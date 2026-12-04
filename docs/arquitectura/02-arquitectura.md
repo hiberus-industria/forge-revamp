@@ -1,0 +1,118 @@
+# 02 · Arquitectura
+
+## Vista de contexto
+
+```
+                 ┌──────────── Máquina de cada persona (N por persona) ────────────┐
+                 │  Claude Code   Copilot CLI   VS Code+Copilot   opencode v2       │
+                 │      │ JSONL       │ SQLite        │ OTEL file     │ SQLite      │
+                 │      └─────────────┴───────┬───────┴───────────────┘             │
+                 │                   forge daemon (Go, user-space)                  │
+                 │        recolectores = ACL de harnesses → UsageEvent v1           │
+                 │        cola local (SQLite) · caché de contexto · statusline      │
+                 └──────────────────────────────┬───────────────────────────────────┘
+                                                │ HTTPS (JWT Keycloak, device flow)
+┌────────────────────────── Servidor Hetzner (Docker) ─────────────────────────────┐
+│  forge-api (Hono/Node)  ── PostgreSQL (existente) ── forge-worker (pg-boss jobs) │
+│        │  sirve SPA estática + /install.sh + /downloads                          │
+│  Keycloak (existente, OIDC)                                                      │
+└──────┬───────────────────┬───────────────────┬──────────────────┬────────────────┘
+       │ REST (clave       │ GitHub App        │ models.dev        │ BCE (tipos
+       │ personal)         │ (webhooks+API)    │ api.json          │ de cambio)
+    Redmine             GitHub            precios modelos      USD→EUR
+```
+
+## Contenedores
+
+| Contenedor | Tecnología | Responsabilidad |
+|---|---|---|
+| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, inbox TUI, statusline, branch |
+| `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
+| `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
+| `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
+| PostgreSQL | Existente en Hetzner (base de datos `forge`) | Persistencia + cola de jobs |
+| Keycloak | Existente | Identidad: SPA (PKCE), CLI (device flow), API (JWT/JWKS) |
+
+## Estructura del repositorio (monorepo)
+
+```
+forge/
+├─ contracts/
+│  ├─ usage-event.v1.schema.json     # contrato canónico CLI → API (fuente de verdad)
+│  └─ openapi.yaml                    # API REST (genera cliente TS para web y tipos Go)
+├─ cli/                               # módulo Go
+│  ├─ cmd/forge/                      # main
+│  └─ internal/
+│     ├─ collect/                     # ACL de harnesses (uno por paquete)
+│     │  ├─ collector.go              # interfaz Collector + registro
+│     │  ├─ claudecode/  copilotcli/  copilotvscode/  opencode/   (kiro/ en fase posterior)
+│     ├─ event/                       # tipos del contrato UsageEvent v1 (generados)
+│     ├─ queue/                       # cola local SQLite + envío con reintentos
+│     ├─ gitctx/                      # cwd → repo canónico, rama
+│     ├─ auth/                        # device flow Keycloak, almacenamiento de tokens
+│     ├─ service/                     # instalación como servicio por SO
+│     ├─ harnesscfg/                  # activar telemetría / statusline / plugin por harness
+│     ├─ api/                         # cliente HTTP del servidor
+│     └─ tui/                         # componentes Bubble Tea (setup, inbox, branch, assign)
+├─ server/
+│  └─ src/
+│     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock
+│     ├─ modules/
+│     │  ├─ identity/                 # personas, dispositivos, roles
+│     │  ├─ catalog/                  # clientes, proyectos, productos, partidas, work items
+│     │  ├─ usage/                    # ingesta de UsageEvent, sesiones
+│     │  ├─ attribution/              # reglas, resolución, bandeja, repartos
+│     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, planes
+│     │  ├─ valuation/                # valoración por evento, asientos, periodos/cierre
+│     │  ├─ timesheets/               # propuestas de horas, exportación
+│     │  └─ reporting/                # read models, dashboards, informes, sugerencias
+│     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
+│     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
+│     └─ main/                        # api.ts, worker.ts, composición (DI manual)
+├─ web/
+├─ deploy/
+└─ docs/
+```
+
+## Estilo arquitectónico: monolito modular hexagonal
+
+```
+   adapters/in (HTTP, jobs, webhooks)
+            │
+            ▼
+   application (casos de uso; define PUERTOS)  ──►  domain (entidades, VO, reglas puras)
+            ▲
+            │ implementan puertos
+   adapters/out (Postgres)   integrations/* (ACL: Redmine, GitHub, models.dev, BCE)
+```
+
+**Reglas de dependencia** (verificadas en CI con `dependency-cruiser`):
+
+1. `domain` solo importa `shared/kernel`. Sin I/O, sin fechas del sistema (usa `Clock`), sin librerías externas salvo utilidades puras.
+2. `application` importa su `domain` y la API pública (`index.ts`) de otros módulos. Nunca el `domain` interno de otro módulo.
+3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Es el único sitio donde aparecen términos como *issue*, *time_entry*, *nano_aiu*.
+4. `main/` es el único que conoce todo (composición manual, sin contenedor DI).
+5. Módulos se comunican por **llamadas síncronas a su API pública** o por **jobs** (pg-boss) para trabajo asíncrono. Sin bus de eventos externo.
+
+## Flujos principales
+
+**Ingesta** — daemon lee fuentes → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → encola `attribution.resolve(eventIds)` y `valuation.value(eventIds)`.
+
+**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en la bandeja agrupado por carpeta/repo-rama/issue. Cambios de reglas o asignaciones manuales → job `attribution.recompute(periodo abierto, ámbito)`.
+
+**Valoración** — `valuation` calcula unidades de plan, coste variable y catálogo por evento con precio y FX de la fecha (ver 06). El prorrateo de asiento se calcula por persona-plan-mes y se reparte por proyecto en `reporting`; se congela al cerrar el periodo.
+
+**Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos/partidas por usuario, exportación de horas), GitHub (issues, ramas vinculadas, PRs, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
+
+## Escalabilidad (sin sobre-ingeniería)
+
+- Volumen estimado: 7 personas × ~1.500 llamadas/día ≈ 10k eventos/día ≈ 4M/año. Postgres con índices por `(person_id, occurred_at)` y `(period)` sobra. Sin particionado inicial; añadir particionado mensual de `usage_events` si se superan ~50M filas.
+- Read models: vistas SQL y vistas materializadas refrescadas por job (cada 5 min y al cerrar mes). Sin almacén analítico separado.
+- Escalar a más equipos: el modelo admite añadir `team_id` más adelante; no se implementa ahora.
+
+## Mantenibilidad
+
+- Añadir un harness = un paquete nuevo en `cli/internal/collect/` que implementa `Collector` + fixtures + entrada en la tabla de `channel_mappings`. El servidor no cambia.
+- Añadir una herramienta externa = un adaptador nuevo en `server/src/integrations/` que implementa puertos existentes.
+- El contrato `usage-event.v1` solo admite cambios **aditivos**; un cambio incompatible crea `v2` y el servidor acepta ambos durante la transición.
+- Versionado del CLI: el servidor publica `minCliVersion`; el daemon se auto-actualiza (`forge update`) si queda por debajo.

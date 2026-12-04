@@ -1,0 +1,72 @@
+# 08 · CLI y daemon (`forge`)
+
+Un único binario Go por SO/arquitectura (más `forge-daemon.exe` en Windows, ver abajo). Sin runtime, sin CGO (`modernc.org/sqlite`), compilado con GoReleaser: `darwin/{amd64,arm64}`, `linux/{amd64,arm64}`, `windows/amd64`.
+
+## Comandos
+
+| Comando | Qué hace | UX |
+|---|---|---|
+| `forge setup` | Asistente: login → detectar harnesses → activar telemetría/statusline/plugin → raíz de trabajo → clave Redmine (opcional) → instalar servicio → backfill del mes con resumen | Bubble Tea + Huh; pasos con ✓ animados, barra de progreso del backfill, resumen "N auto / M bandeja" |
+| `forge login` / `logout` | Device flow Keycloak (abre navegador, muestra código) y registro de dispositivo | Spinner + código grande |
+| `forge status` | Estado del daemon, último envío, cola pendiente, consumo del mes por plan | Tarjetas Lip Gloss, barras de consumo |
+| `forge inbox` | Bandeja TUI (D45): lista agrupada, aceptar/asignar/regla/saltar | Lista navegable, buscador difuso, atajos `↵ a r s ?` |
+| `forge assign [ruta]` | Asignar carpeta actual (o la indicada) a proyecto/partida y crear regla | Selector difuso |
+| `forge use <proyecto> [--until]` / `forge use --clear` | Contexto activo (override, D5) | Selector difuso |
+| `forge branch` | Buscar issue (GitHub) → crear y hacer checkout de rama vinculada `56-slug` (`gh issue develop` si `gh` está disponible; si no, API vía servidor) | Buscador con preview |
+| `forge statusline` | Para Claude Code: lee JSON por stdin, ejecuta statusline previa si existía y añade segmento Forge | < 50 ms, sin red (caché local) |
+| `forge doctor` | Diagnóstico: servicio activo, conectividad, token, cada recolector (detectado, fuente legible, último evento), telemetría pisada por managed settings (D30), versión mínima | Checklist ✓/⚠/✗ con remedio sugerido |
+| `forge update` | Auto-actualización desde `/downloads` | — |
+| `forge daemon` | Proceso de fondo (lo lanza el servicio) | — |
+| `forge debug fixtures --tool X` | Extrae muestras **anonimizadas** de fuentes locales para tests (sin contenido) | — |
+
+Estilo visual común (paquete `tui/theme`): paleta Hiberus/Forge, iconos `◆` (asignado) `◇` (sin asignar), formato `es-ES`. Respetar `NO_COLOR` y terminales sin soporte (degradar a texto plano). Las microinteracciones (spinners, transiciones, confeti discreto al vaciar la bandeja) nunca bloquean ni ralentizan comandos no interactivos.
+
+## Daemon
+
+Bucle cada 60 s (y al arrancar):
+1. Para cada recolector detectado: `Collect(cursor)` → eventos.
+2. Encolar en `queue` (SQLite local, tabla `outbox`, deduplicada por `eventId`).
+3. Enviar lotes ≤ 500 (gzip) a `POST /v1/ingest/events`; borrar de la cola al recibir `accepted`; backoff exponencial (máx 15 min) si falla. **Offline-first**: la cola persiste entre reinicios.
+4. Refrescar caché de contexto (`GET /v1/me/context`) para rutas activas recientes y gasto de hoy.
+5. Heartbeat (`POST /v1/devices/heartbeat`): versión, recolectores, errores de parseo → visible en SPA (Ajustes › Dispositivos) y en `doctor`.
+
+Estado local (`state.db`): `cursors`, `outbox`, `git_cache(path → repo, branch, ttl)`, `context_cache`, `settings`.
+
+Rutas de datos: macOS `~/Library/Application Support/forge`, Linux/WSL `${XDG_STATE_HOME:-~/.local/state}/forge`, Windows `%LOCALAPPDATA%\forge`.
+
+## Servicio sin administrador (D6, D14)
+
+| SO | Mecanismo | Detalle |
+|---|---|---|
+| macOS | LaunchAgent de usuario | `~/Library/LaunchAgents/com.hiberus.forge.plist`, `RunAtLoad`, `KeepAlive`; `launchctl bootstrap gui/$UID` |
+| Linux | `systemd --user` | `~/.config/systemd/user/forge.service`, `systemctl --user enable --now`; `loginctl enable-linger` **no** (requiere admin): el daemon corre mientras haya sesión |
+| WSL2 | `systemd --user` si la distro lo tiene habilitado; si no, **arranque perezoso**: snippet en `~/.profile` que ejecuta `forge daemon --ensure` (lanza en background si no corre, con lockfile) | Cada distro = dispositivo propio |
+| Windows | Clave `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → `forge-daemon.exe` | `forge-daemon.exe` compilado con `-H=windowsgui` (sin ventana de consola). Sin tareas programadas (pueden requerir admin) |
+
+`forge setup` instala; `forge doctor` verifica; `forge uninstall` deshace todo (servicio, config de harnesses con restauración de copias, datos locales opcional).
+
+## Configuración de harnesses (`harnesscfg`)
+
+Siempre con **copia de seguridad** y cambios mínimos e idempotentes; `doctor` detecta si se revirtieron.
+
+| Harness | Cambio |
+|---|---|
+| Claude Code | `~/.claude/settings.json` → `statusLine: {type: "command", command: "forge statusline"}`; si ya había una, se guarda en config Forge y se encadena (D33) |
+| VS Code | settings de usuario: `github.copilot.chat.otel.*` (file exporter) |
+| opencode v2 | Instalar plugin Forge (toast de contexto) en `~/.config/opencode/plugins/` |
+| Copilot CLI | Nada (se lee `session-store.db`) |
+
+## Instalación en un comando
+
+```bash
+curl -fsSL https://forge.<dominio>/install.sh | bash        # macOS, Linux, WSL
+```
+```powershell
+irm https://forge.<dominio>/install.ps1 | iex               # Windows
+```
+
+El script: detecta SO/arch → descarga de `/downloads/<version>/…` → verifica SHA-256 (checksums firmados en el release) → instala en `~/.local/bin` (o `%LOCALAPPDATA%\Programs\forge` + PATH de usuario en `HKCU\Environment`) → ejecuta `forge setup`. Nada requiere admin.
+
+## Distribución
+
+GitHub Actions + GoReleaser en tag `cli-v*` → release en GitHub; el servidor descarga los artefactos del release (token de la GitHub App) y los sirve en `/downloads` (el repo puede ser privado). El servidor publica `latestCliVersion` y `minCliVersion`.

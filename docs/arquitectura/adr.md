@@ -1,0 +1,36 @@
+# ADR · Decisiones de arquitectura
+
+Formato breve: contexto → decisión → consecuencias. Las decisiones de producto están en `docs/grilling/decisiones.md`.
+
+### ADR-01 · Recolección local en vez de APIs de vendors
+**Contexto:** sin acceso a APIs administrativas. **Decisión:** daemon en cada máquina que lee fuentes locales de cada harness. **Consecuencias:** cobertura depende de formatos (algunos no documentados) → recolectores versionados con fixtures y `doctor`.
+
+### ADR-02 · Ficheros locales como fuente principal, OTEL como mejora
+**Contexto:** managed settings corporativos podrían pisar config OTEL (D30); los JSONL/SQLite permiten backfill. **Decisión:** MVP sin receptor OTLP; solo lectura de ficheros (VS Code usa exportador OTEL *a fichero*). **Consecuencias:** sin puertos abiertos en local; menor dependencia de config del usuario.
+
+### ADR-03 · Contrato canónico `UsageEvent v1` en el borde
+**Decisión:** el CLI traduce cada fuente a un contrato JSON Schema versionado; el servidor nunca ve formatos de harness. **Consecuencias:** añadir harness no toca el servidor; cambios solo aditivos.
+
+### ADR-04 · Monolito modular hexagonal + worker, en TypeScript
+**Decisión:** un código, dos entrypoints (API, worker); módulos con `domain/application/adapters` y reglas de dependencia verificadas en CI. **Consecuencias:** simplicidad operativa; límites claros para extraer módulos si algún día hiciera falta.
+
+### ADR-05 · Colas en Postgres (pg-boss), sin broker
+**Decisión:** jobs y cron en Postgres. **Consecuencias:** cero infraestructura nueva; suficiente para el volumen (≈10k eventos/día).
+
+### ADR-06 · Valoración separada de los eventos y fechada
+**Decisión:** eventos inmutables en unidades brutas; precios (models.dev) y FX (BCE) versionados por fecha; valoración recalculable hasta el cierre. **Consecuencias:** precio catálogo y coste real reproducibles; cambios de tarifa = recálculo, no migración.
+
+### ADR-07 · ACL por integración con traductores puros
+**Decisión:** cada sistema externo tiene `client` (I/O) + `translator` (puro, testeado con fixtures) implementando puertos del dominio; IDs externos como `ExternalRef` opaco. **Consecuencias:** el dominio no se corrompe con conceptos de Redmine/GitHub/vendors; cambiar de herramienta = nuevo adaptador.
+
+### ADR-08 · Atribución como función determinista de reglas y vínculos
+**Decisión:** asignaciones de bandeja crean reglas/vínculos, no ediciones sueltas (salvo consumos sin contexto); la imputación se recalcula en periodos abiertos. **Consecuencias:** consistencia, auditabilidad, "no vuelve a preguntar".
+
+### ADR-09 · Go + Bubble Tea para el CLI
+**Decisión:** binario estático sin CGO; Bubble Tea/Lip Gloss/Huh para UX rica (D24). **Consecuencias:** instalación en un comando en todas las plataformas; degradación a texto plano en entornos sin TTY.
+
+### ADR-10 · GitHub Projects como origen del vínculo issue → partida
+**Decisión:** campo single-select "Redmine" sincronizado por la GitHub App, enviando siempre la lista completa con `id` (D48). **Consecuencias:** práctica nueva del equipo al triagear issues; Forge evita escribir números a mano.
+
+### ADR-11 · Sin integración directa con LiteLLM
+**Decisión:** solo el coste/tokens que expone opencode; si viene 0, tokens × precio `tensorx` de models.dev (D29). **Consecuencias:** cero dependencia de la config del proxy corporativo; mapeo de alias confirmable.

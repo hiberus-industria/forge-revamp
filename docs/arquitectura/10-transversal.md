@@ -1,0 +1,60 @@
+# 10 · Transversal: seguridad, privacidad, operación, testing
+
+## Seguridad
+
+| Aspecto | Medida |
+|---|---|
+| Identidad | Keycloak (realm existente). Clientes: `forge-web` (público, PKCE), `forge-cli` (público, device authorization grant, `offline_access`), `forge-api` (bearer-only). Roles de cliente: `forge-user`, `forge-manager` |
+| Tokens en dispositivo | Refresh token en llavero del SO (`zalando/go-keyring`: Keychain, Credential Manager, Secret Service); fallback a fichero `0600` en Linux/WSL sin Secret Service (avisado por `doctor`) |
+| Dispositivos | Registro vinculado a persona; revocables desde SPA; el servidor rechaza eventos de dispositivos revocados |
+| Secretos de terceros | Clave Redmine cifrada AES-256-GCM (clave maestra en variable de entorno del contenedor, rotación por `key_version`). Clave privada GitHub App y secreto webhook como secretos Docker |
+| Webhooks | Verificación HMAC `X-Hub-Signature-256` |
+| Transporte | HTTPS vía proxy inverso existente en Hetzner |
+| Entrada | Validación Zod de todo payload; límites de tamaño de lote; rate limit por dispositivo en ingesta |
+| Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge |
+| Auditoría | `audit_log` para cierres/reaperturas, cambios de planes, catálogo, reglas globales, revocaciones |
+
+## Privacidad (D4, D10)
+
+- **Solo metadatos**: tokens, modelo, tiempos, repo, rama, ruta normalizada, IDs de sesión. Nunca prompts, respuestas, código ni diffs. Los recolectores **no leen** los campos de contenido (se parsea con structs que no los incluyen).
+- Títulos de sesión: opt-in por persona (`session_titles_opt_in`); el daemon no los envía si está desactivado.
+- Rutas: sin nombre de usuario ni home absoluto.
+- Visibilidad: detalle propio; agregados para todos; detalle por persona solo managers.
+- Documentar en la SPA (Ajustes › Privacidad) qué se recoge, exactamente, con ejemplo de evento.
+
+## Observabilidad propia
+
+- Logs estructurados JSON (pino) con `requestId`, `deviceId`, `job`.
+- `/admin/health`: jobs fallidos (pg-boss), recolectores con errores de parseo por versión, alias pendientes, dispositivos sin heartbeat > 48 h, periodos con pendientes.
+- Métricas mínimas en logs; sin stack de observabilidad adicional en MVP.
+
+## Despliegue (Hetzner, D8)
+
+`deploy/docker-compose.yml` (añade a la infraestructura existente, no la sustituye):
+
+```
+forge-api     imagen server, entrypoint api      → puerto interno 8080 (detrás del proxy)
+forge-worker  imagen server, entrypoint worker
+(Postgres y Keycloak existentes: se conecta por red Docker/variables)
+```
+
+- Imagen única multi-stage para `server` (incluye `web` compilada como estáticos servidos por la API).
+- Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `ENCRYPTION_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=Europe/Madrid`.
+- Migraciones al arrancar `forge-api` (bloqueo advisory para no ejecutarlas dos veces).
+- CI (GitHub Actions): lint + tests + build imagen → push a registro (GHCR) → despliegue por SSH (`docker compose pull && up -d`) en tag `server-v*`.
+- Backups: los del Postgres existente; verificar que incluyen la BD `forge`.
+- `deploy/keycloak/`: JSON de clientes y roles para importar o crear manualmente.
+
+## Testing
+
+| Capa | Herramienta | Qué se prueba |
+|---|---|---|
+| Dominio (TS) | Vitest | Invariantes, resolución de atribución, valoración, exceso, asientos, cierre. Sin I/O |
+| ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
+| API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
+| Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta; eventId determinista; dedupe |
+| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, inbox |
+| SPA | Vitest + Testing Library; 1-2 Playwright (login + bandeja) | Componentes críticos |
+| Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
+
+Regla: **ningún paquete de trabajo se cierra sin tests** que cubran sus criterios de aceptación.

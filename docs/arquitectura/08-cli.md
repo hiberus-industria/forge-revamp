@@ -52,7 +52,7 @@ Siempre con **copia de seguridad** y cambios mínimos e idempotentes; `doctor` d
 | Harness | Cambio |
 |---|---|
 | Claude Code | `~/.claude/settings.json` → `statusLine: {type: "command", command: "forge statusline"}`; si ya había una, se guarda en config Forge y se encadena (D33) |
-| VS Code | settings de usuario: `github.copilot.chat.otel.*` (file exporter) |
+| VS Code | settings de usuario: `github.copilot.chat.otel.*` **y** `chat.agentHost.otel.*` (exportador a fichero, `captureContent=false`); en WSL/SSH además `~/.vscode-server/server-env-setup` con `COPILOT_OTEL_*` (ver 04-acl) |
 | opencode v2 | Instalar plugin Forge (toast de contexto) en `~/.config/opencode/plugins/` |
 | Copilot CLI | Nada (se lee `session-store.db`) |
 

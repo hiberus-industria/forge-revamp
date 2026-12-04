@@ -102,6 +102,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
 
 Notas:
 
+- **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir.
 - `tokens` siempre presente (ceros si la fuente no los da, con `estimated: true` y `reported` relleno).
 - La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (configurable sin redeploy del CLI). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
 - El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`), creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA).

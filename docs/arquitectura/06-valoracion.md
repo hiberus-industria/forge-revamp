@@ -42,7 +42,7 @@ Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`
 
 | BillingModel | Unidades de plan | Valor en plan (USD) | Coste variable (USD) |
 |---|---|---|---|
-| `credit_pool` (Copilot) | `reported.nanoUnits → créditos` (exacto) · si no hay: `tokensCost(model, "github-copilot" o catalog_provider) × 100` (marcar `calculated`) | `créditos × nominal_unit_value` | parte de exceso (ver abajo) × `overage_unit_price` |
+| `credit_pool` (Copilot) | `reported.nanoUnits / 1e9` = créditos (exacto, verificado; 1 crédito = 0,01 $) · si no hay: `tokensCost(model, "github-copilot" o catalog_provider) × 100` (marcar `calculated`) | `créditos × nominal_unit_value` | parte de exceso (ver abajo) × `overage_unit_price` |
 | `credit_pool` (Kiro) | `reported.credits` | `créditos × nominal_unit_value` | parte de exceso × precio exceso |
 | `seat_plus_metered` (Claude Ent) | `tokensCost(model, catalog_provider)` en USD (o `reported.costUsd` si existe y > 0) | = unidades | = unidades |
 | `metered` (LiteLLM) | `reported.costUsd` si > 0; si no `tokensCost(model, "tensorx")` (D29) | = unidades | = unidades |

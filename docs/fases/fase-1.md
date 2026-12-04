@@ -21,7 +21,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge; el daemon envía a
 **Entregables:**
 - `internal/collect/collector.go` (interfaz + registro), `internal/gitctx` (repo canónico desde `origin`, rama, caché, normalización de rutas Windows/WSL/posix).
 - `collect/claudecode`: JSONL con dedupe por `message.id`+`requestId` (última línea gana), cursor por fichero/offset.
-- `collect/opencode`: inspección del esquema real de `opencode.db` v2 (y detección de v1), lectura solo lectura, cursor.
+- `collect/opencode`: según esquema verificado en `04-acl.md` (v2 + v1 solo-lectura, completitud, cursor `time_created` con ventana 24 h, regla de rama ≤ 15 min, glob `opencode*.db`).
 - `forge debug fixtures` y fixtures anonimizados en `testdata/` (≥ 2 versiones por herramienta si existen).
 **Aceptación:** tests con fixtures: tokens exactos, `eventId` estable entre ejecuciones, rutas sin usuario, ningún campo de contenido leído (test que falla si el struct incluye `content`/`text`).
 **Fuera de alcance:** Copilot, servicio de SO.
@@ -31,9 +31,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge; el daemon envía a
 **Objetivo:** cubrir Copilot en terminal y en VS Code.
 **Lee:** `AGENTS.md`, `04-acl.md` (§ Copilot CLI, § Copilot en VS Code), `08-cli.md` (§ configuración de harnesses).
 **Entregables:**
-- **Spike de verificación (primero, ≤ 20 % de la sesión):** confirmar con instalaciones reales (a) columnas de `session-store.db`, (b) conversión `nano_aiu`→créditos contra github.com, (c) atributos de los spans OTEL de VS Code que identifican carpeta de trabajo, (d) comportamiento con VS Code Remote-WSL. Anotar resultados en `04-acl.md`.
+- **Comprobación con ficheros reales (primero, ≤ 15 % de la sesión):** las 4 verificaciones pendientes listadas al final de § Copilot en VS Code de `04-acl.md`. Copilot CLI ya está verificado.
 - `collect/copilotcli` (SQLite solo lectura, tolerante a WAL).
-- `collect/copilotvscode` (tail del fichero OTEL con rotación) + `harnesscfg/vscode` (edición JSONC con `hujson`, backup, idempotente).
+- `collect/copilotvscode` (tail del fichero OTEL con rotación, filtro de spans, unión `chat`↔`invoke_agent` por trace, fallback `workspaceStorage`) + `harnesscfg/vscode` (ambos pipelines en settings JSONC con `hujson`, backup, idempotente; `server-env-setup` en WSL/SSH).
 **Aceptación:** tests con fixtures; editar settings dos veces no duplica claves y conserva comentarios.
 **Fuera de alcance:** Kiro.
 

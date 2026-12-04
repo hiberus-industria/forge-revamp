@@ -69,49 +69,112 @@ Traducción (líneas `type: "assistant"`):
 |---|---|---|
 | `session-store.db` (principal) | `$COPILOT_HOME` o `~/.copilot/session-store.db` | Tabla `assistant_usage_events` (1 fila/llamada) + `sessions` (cwd, repository, branch) |
 
-Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). Cursor por `rowid`/`created_at`.
+Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). Cursor por `assistant_usage_events.id` (INTEGER autoincrement).
+
+**Esquema verificado** (schema_version 6, local):
+- `assistant_usage_events`: `id` PK autoinc, `session_id` → sessions, `turn_index`, `agent_id`, `parent_tool_call_id`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `total_nano_aiu`, `request_multiplier`, `duration_ms`, `time_to_first_token_ms`, `inter_token_latency_ms`, `initiator` (`user|agent|sub-agent|compaction`), `api_endpoint`, `reasoning_effort`, `finish_reason`, `content_filter_triggered`, `token_details_json`, `created_at`.
+- `sessions`: `id`, `cwd`, `repository`, `host_type`, `branch`, `summary` (**contenido: no leer**), `created_at`, `updated_at`.
+- **Una fila por llamada a la API** (incluye subagentes y compactación) → se puede sumar sin doble conteo.
 
 | Origen | Destino |
 |---|---|
-| `model`, tokens input/output/cache_read/cache_write/reasoning | `model.raw`, `tokens.*` |
-| `total_nano_aiu` | `reported.nanoUnits` (conversión a créditos en servidor, ver 06) |
+| `model` | `model.raw` |
+| `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens` | `tokens.*` (`cache_write` → `cacheWrite5m`). Nota: `input_tokens` **incluye** cache read/write; el contrato espera input **sin caché** → `tokens.input = input − cache_read − cache_write` (coincide con la facturación en 1739/1742 filas) |
+| `total_nano_aiu` | `reported.nanoUnits` — **coste exacto**: créditos = nano / 1e9; USD = nano / 1e11 |
+| `id` | `eventId = hash("copilot_cli", session_id, id)` |
 | `sessions.cwd/repository/branch` | `context.*` |
 | — | `provider.raw = "github-copilot"` |
+
+**Conversión verificada (confianza alta):** 1 AIU = 1 crédito = 0,01 $; 1 AIU = 1e9 nano AIU. Fuentes: [OTEL reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [SDK usage & billing](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) (`totalNanoAiu / 1e9`), [Models and pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing); opencode `packages/ai/src/protocols/shared.ts` (`nanoAiu / 100_000_000_000`); comprobado localmente: `Σ tokenCount × costPerBatch / batchSize == total_nano_aiu` en 1742/1742 filas.
+
+⚠️ **Las tarifas de GitHub cambian y difieren del catálogo** (p. ej. gpt-5.3-codex se facturó a 0,9× la tarifa actual): usar siempre `total_nano_aiu` como coste; **nunca** una tabla de precios fija. `request_multiplier` / `github.copilot.cost` son multiplicadores, **no** dinero. `events.jsonl` (`session.usage_checkpoint`/`shutdown`) son **totales acumulados** que pueden repetirse con `--resume`: no usar como fuente.
 
 ⚠️ Verificar en F1 la conversión `nano_aiu` → créditos con un caso real contrastado con github.com (Ajustes › Copilot).
 
 ### Copilot en VS Code
 
-| Fuente | Ruta | Uso |
+**Verificado en código** (`microsoft/vscode@main/extensions/copilot/`, v0.78; el repo `vscode-copilot-chat` está archivado y se movió a VS Code). Hay **dos pipelines OTEL** y hay que activar ambos:
+
+| Pipeline | Settings (scope `application`) | Cubre |
 |---|---|---|
-| OTEL a fichero | `forge setup` activa en settings de usuario de VS Code: `github.copilot.chat.otel.enabled=true`, `exporterType="file"`, `outfile=<dir forge>/vscode-otel.jsonl` | El daemon hace *tail* del fichero |
+| Extension host | `github.copilot.chat.otel.{enabled, exporterType, outfile, captureContent, resourceAttributes…}` | Harness local, agente Claude, wrapper Copilot |
+| Agent Host (proceso aparte) | `chat.agentHost.otel.{enabled, exporterType, outfile, captureContent}` | Sesiones del Agent Host |
 
-Rutas de settings: macOS `~/Library/Application Support/Code/User/settings.json`, Windows `%APPDATA%\Code\User\settings.json`, Linux `~/.config/Code/User/settings.json`. Edición **preservando comentarios** (JSONC, librería `tailscale/hujson`) y con copia de seguridad.
+- Variables de entorno con **precedencia sobre settings**: `COPILOT_OTEL_ENABLED`, `COPILOT_OTEL_FILE_EXPORTER_PATH`, `COPILOT_OTEL_CAPTURE_CONTENT=false`, `OTEL_RESOURCE_ATTRIBUTES`. Si hay `outfile`, `exporterType` se fuerza a `file`.
+- Rutas de settings de usuario: macOS `~/Library/Application Support/Code/User/settings.json`, Windows `%APPDATA%\Code\User\settings.json`, Linux `~/.config/Code/User/settings.json`. Edición JSONC preservando comentarios (`tailscale/hujson`) + backup. `outfile` **absoluta** (no expande `~`). `captureContent` siempre `false`.
 
-| Origen (spans `chat` / `invoke_agent`) | Destino |
+**Formato del fichero:** **no es OTLP JSON**. Una línea = un `ReadableSpan` del SDK serializado (atributos de recurso repetidos, timestamps `[sec, nanos]`); spans, logs y métricas **mezclados** en el mismo fichero → quedarse solo con registros de span (`traceId` + `name`).
+
+| Span | Uso |
 |---|---|
-| `gen_ai.request.model` | `model.raw` |
-| `gen_ai.usage.input_tokens` / `output_tokens` / cache | `tokens.*` |
-| `session.id` / `gen_ai.conversation.id` | `session.externalId` |
-| (workspace) | `context.path` — ⚠️ **verificar en F1** qué atributo da la carpeta de trabajo; si no existe, `context` vacío → bandeja |
-
-Sin coste reportado: créditos se calculan en servidor (`estimated=false` en tokens, valoración marcada como calculada). ⚠️ Verificar con VS Code conectado a WSL (Remote) dónde corre la extensión y dónde escribe el fichero.
-
-### opencode v2 (`@opencode/cli` 2.x)
-
-| Fuente | Ruta | Uso |
-|---|---|---|
-| `opencode.db` (principal) | `$OPENCODE_DB` o `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db` (Windows: `%USERPROFILE%\.local\share\opencode\opencode.db`) | Mensajes de asistente / pasos con tokens y coste |
-| Plugin Forge (F3, opcional) | `~/.config/opencode/plugins/forge` | Solo **toast** de contexto (D33); no recolecta |
+| `chat <model>` (1 por llamada LLM) | **Fuente de consumo**: `gen_ai.request.model`/`gen_ai.response.model`, `gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens`, `cache_creation.input_tokens`, `reasoning.output_tokens`, `gen_ai.conversation.id`, `copilot_chat.chat_session_id`, `parent_chat_session_id`, **`copilot_chat.copilot_usage_nano_aiu`** (coste exacto cuando la API lo devuelve → misma conversión que Copilot CLI) |
+| `invoke_agent` | **Solo contexto** (no sumar tokens: son totales): `github.copilot.git.repository`, `github.copilot.git.branch`, `github.copilot.git.commit_sha`. Unir con `chat` por `traceId`/span padre; spans de fondo sin padre → por `parent_chat_session_id` |
 
 | Origen | Destino |
 |---|---|
-| `providerID`, `modelID` | `provider.raw`, `model.raw` |
-| `tokens.{input,output,reasoning,cache.read,cache.write}` | `tokens.*` (`cache.write` → `cacheWrite5m`) |
-| `cost` | `reported.costUsd` (**si es 0 y el proveedor es de pago, se ignora**: D29) |
-| `session.directory` | `context.path` → `gitctx` |
+| `chat`: modelo, tokens, nano AIU | `model.raw`, `tokens.*` (verificar si `input_tokens` incluye caché y normalizar), `reported.nanoUnits` |
+| `invoke_agent` (mismo trace): repo, rama | `context.repo`, `context.branch` |
+| `copilot_chat.chat_session_id` | `session.externalId` |
+| `traceId` + `spanId` | `eventId = hash("copilot_vscode", traceId, spanId)` |
+| — | `provider.raw = "github-copilot"` |
 
-⚠️ Inspeccionar el esquema real (`.schema`) en F1 y fijarlo en fixtures; opencode v1 (`opencode-ai` 1.x) también puede estar instalado: detectar ambos.
+**Sin contexto git** (carpeta no repo, multi-root ambiguo): no hay atributo de carpeta/cwd. Fallback: `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.json(l)` → `workspace.json` del mismo directorio da la URI de la carpeta → `gitctx`. Ventanas vacías: `globalStorage/emptyWindowChatSessions` → bandeja (`nocontext`). Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
+
+**Remote-WSL / Remote-SSH:** la extensión corre en el **host remoto** (extension kind `workspace`), pero los settings `application` **se heredan del usuario local y no se pueden sobrescribir en remoto** → un `outfile` de Windows no sirve dentro de WSL. Solución: el daemon de la distro WSL (es un dispositivo propio, D14) escribe en `~/.vscode-server/server-env-setup` (script que VS Code Server ejecuta al arrancar) `COPILOT_OTEL_ENABLED=true` y `COPILOT_OTEL_FILE_EXPORTER_PATH=<ruta en WSL>`; como el entorno tiene precedencia sobre settings, el fichero se escribe en WSL y lo lee el daemon de WSL. El fallback `workspaceStorage` queda en el lado Windows (URIs `vscode-remote://wsl+<distro>/…` → resolver al dispositivo WSL o bandeja).
+
+⚠️ **Verificar en P1.3 con ficheros reales:** (a) que `chat_session_id` = nombre del fichero en `chatSessions`; (b) forma exacta de cada línea; (c) que `server-env-setup` se aplica en WSL y en SSH y si el Agent Host respeta las variables de entorno; (d) si `input_tokens` incluye caché.
+
+### opencode v2 (`@opencode/cli` 2.x)
+
+**Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`) y en una BD local v2.3.0 (solo esquema y números).
+
+**Ruta de la BD** (`packages/util/src/global-roots.ts`, `packages/cli/src/database-path.ts`): `$OPENCODE_DB` (relativa → bajo el dir de datos) o `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db`. Canales no estándar escriben `opencode-<canal>.db` → **buscar `opencode*.db`**. Comprobación: `opencode debug paths db`.
+
+| SO | Ruta por defecto |
+|---|---|
+| macOS / Linux | `~/.local/share/opencode/opencode.db` (en macOS **no** está en `~/Library`) |
+| Windows | `%USERPROFILE%\.local\share\opencode\opencode.db` (rutas guardadas con `/`: `C:/…`) |
+| WSL | home Linux de la distro (BD distinta de la de Windows) |
+
+**v1 y v2 comparten fichero**: tablas v1 (`session`, `message`, `part`) y v2 (`session_v2`, `session_message`, `session_part`) conviven; v2 importa v1 una vez (`kv['migration.v1-v2']`) **conservando los `id`** → tablas v1 congeladas. Detectar v2: existe `session_v2`.
+
+**Esquema v2** (`core/src/session/sql.ts`): `session_message(id PK 'msg_…', session_id, type, seq, time_created, time_updated, data JSON)`; `session_v2(directory, path, project_id, parent_id, version, …totales)`; `project(worktree, vcs)`. **Una fila `type='assistant'` = un paso/llamada LLM**; `type='compaction'` también cuesta.
+
+| Origen (`session_message.data`) | Destino |
+|---|---|
+| `$.model.providerID`, `$.model.id` | `provider.raw`, `model.raw` |
+| `$.tokens.input` (sin caché), `$.tokens.output` (sin reasoning), `$.tokens.reasoning`, `$.tokens.cache.read`, `$.tokens.cache.write` | `tokens.input`, `output`, `reasoning`, `cacheRead`, `cacheWrite5m` |
+| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` (**si es 0 y el proveedor es de pago, se ignora**: D29) |
+| `$.time.completed` | `occurredAt` |
+| `session_v2.directory` (+ `project.worktree`) | `context.path` → `gitctx` |
+| `session_message.id` | `eventId = hash("opencode", id)` |
+| `$.content` | **nunca seleccionar** (texto) |
+
+**Lectura incremental:**
+- Filas que se actualizan durante el streaming → solo **completadas**: `$.time.completed IS NOT NULL` (o `$.status IN ('completed','failed')` en compactación). Filas abandonadas sin completar y sin tokens → descartar tras 24 h.
+- Cursor por `time_created` (indexado) con **ventana de 24 h hacia atrás** y upsert idempotente por `id`; avanzar el cursor hasta la fila incompleta más antigua.
+- BD en **WAL** (`busy_timeout=5000`): abrir `mode=ro` (no `immutable`), `busy_timeout` propio, transacciones cortas (la BD puede pesar >1 GB).
+- Subagentes en sesiones hijas (`parent_id`): contar por mensaje, **nunca** sumar totales de sesión.
+
+```sql
+SELECT m.id, m.type, m.time_created,
+  json_extract(m.data,'$.model.providerID') provider, json_extract(m.data,'$.model.id') model,
+  json_extract(m.data,'$.tokens.input') tin, json_extract(m.data,'$.tokens.output') tout,
+  json_extract(m.data,'$.tokens.reasoning') treas,
+  json_extract(m.data,'$.tokens.cache.read') tcr, json_extract(m.data,'$.tokens.cache.write') tcw,
+  json_extract(m.data,'$.cost') cost, json_extract(m.data,'$.time.completed') t_done,
+  s.directory, s.parent_id, p.worktree
+FROM session_message m JOIN session_v2 s ON s.id = m.session_id
+LEFT JOIN project p ON p.id = s.project_id
+WHERE m.type IN ('assistant','compaction') AND m.time_created >= :cursor - :lookback_ms
+  AND (json_extract(m.data,'$.time.completed') IS NOT NULL
+       OR json_extract(m.data,'$.status') IN ('completed','failed'))
+ORDER BY m.time_created, m.id;
+```
+
+**BD solo v1** (sin `session_v2`): `message.data` con `$.providerID`, `$.modelID`, `$.tokens{…}`, `$.cost`, `$.time.completed`, `$.path.cwd`; dedupe por `id` y preferir v2 si existen ambas. Almacenamiento JSON pre-1.2 (`<data>/storage/…`): no soportado salvo que aparezca en el equipo.
+
+⚠️ **opencode no guarda la rama.** Se obtiene con `git` sobre `directory` **en el momento de recoger**, así que solo es fiable si la lectura es cercana a la llamada. Regla: rellenar `context.branch` solo si `now − time.completed ≤ 15 min` (operación normal del daemon cada 60 s); en backfill o lecturas tardías `branch = null` → se imputa por regla de carpeta/repo (proyecto) y no a una issue incorrecta. Mejora posible (no MVP): que el plugin Forge de opencode registre la rama por mensaje.
 
 ### Kiro (fase posterior)
 

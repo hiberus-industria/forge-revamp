@@ -38,10 +38,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Dudas abiertas
 
-- [ ] P1.3 · Conversión `nano_aiu` → créditos Copilot (verificar con dato real de github.com).
-- [ ] P1.3 · Atributo de carpeta de trabajo en spans OTEL de VS Code; comportamiento en Remote-WSL.
-- [ ] P1.2 · Esquema exacto de `opencode.db` v2.
-- [ ] Dominio público de Forge en Hetzner (`forge.<dominio>`).
+- [x] P1.3 · Conversión `nano_aiu` → créditos: créditos = nano/1e9, USD = nano/1e11 (verificado: docs GitHub + opencode + 1742/1742 filas locales). Ver 04-acl.
+- [x] P1.3 · VS Code: repo/rama en span `invoke_agent`; fallback `workspaceStorage`; WSL vía `server-env-setup`. Ver 04-acl. Quedan 4 comprobaciones con ficheros reales (listadas en 04-acl).
+- [x] P1.2 · Esquema `opencode.db` v2 verificado (tablas, JSON paths, completitud, WAL, query incremental). opencode no guarda rama → regla de 15 min. Ver 04-acl.
+- [ ] Dominio público de Forge en Hetzner (pendiente de definir por el equipo).
 - [ ] Datos de acceso de la GitHub App (crear la App en la organización antes de P4.2).
 
 ## Verificaciones manuales de instalación (P1.4)

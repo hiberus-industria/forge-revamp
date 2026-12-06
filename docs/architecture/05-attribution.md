@@ -5,16 +5,17 @@ Objetivo: que casi todo el gasto se impute **solo**, y que lo que quede se resue
 ## Idea en una frase por perfil
 
 - **Dev**: rama → issue → tarea Redmine → proyecto. Automático. Sus repos pueden estar donde quieran (no se le obliga a ninguna estructura).
-- **PM / QA / trabajo sin repo**: trabaja dentro de su **carpeta de trabajo** `~/forge/<client>/<project>/` (obligatoria, D62). La carpeta dice el proyecto. Automático.
+- **PM / QA / trabajo sin repo**: trabaja dentro de su **carpeta de trabajo** `~/forge/projects/<client>/<project>/` (obligatoria, D62). La carpeta dice el proyecto. Automático.
 - **Todos**: cada día confirman "Mi día" (proyecto → tarea → horas). Ahí se resuelve lo poco que no se imputó solo y se envían las horas a Redmine.
 
 ## Carpeta de trabajo (D62)
 
-- Estructura **de dos niveles**: `<root>/<client>/<project>/` (lo que haya debajo, libre). Raíz **fija** en el home: `~/forge` (Windows `%USERPROFILE%\forge`, WSL `~/forge` de la distro). No es configurable: así todos la encuentran en el mismo sitio y el CLI no necesita preguntar. Los datos internos del CLI no van aquí (van en la ruta de datos de cada SO, ver 08).
-- `forge setup` y `forge folders` **crean las carpetas** de los proyectos de la persona (desde F4, preseleccionados según su pertenencia en Redmine; antes, elegidos del catálogo).
+- Estructura **de dos niveles** dentro del centro Forge (D65): `~/forge/projects/<client>/<project>/` (lo que haya debajo, libre). `~/forge` es fijo en el home (Windows `%USERPROFILE%\forge`), no configurable: todos lo encuentran en el mismo sitio y el CLI no necesita preguntar.
+- **WSL**: si en el mismo equipo hay Forge en Windows, `~/forge/projects` de la distro es un enlace a `/mnt/c/Users/<u>/forge/projects` (una sola carpeta real). Ambas rutas se normalizan igual.
+- `forge setup` y `forge folders` **crean las carpetas** de los proyectos de la persona (preseleccionados según su pertenencia en Redmine, D68).
 - Cada cliente y proyecto del catálogo tiene un **nombre de carpeta** (`folder_slug`, único; p. ej. `vw/picking`). Cliente interno: `internal/training`, `internal/rnd`… Producto (trabajo de producto sin cliente concreto, D40): `<product>/` en el primer nivel (p. ej. `osiris/`), que se reparte por su clave.
-- **Normalización en el CLI**: si `cwd` está bajo la raíz de trabajo del dispositivo, `context.path` se envía como `@forge/vw/picking/…`. Así el servidor reconoce la carpeta igual en cualquier máquina, sistema o raíz.
-- Carpeta bajo la raíz que no coincide con el catálogo (`@forge/vw/new`) → en "Mi día" se pregunta **una vez** "¿de qué proyecto es esta carpeta?"; la respuesta se guarda como regla personal y no se vuelve a preguntar.
+- **Normalización en el CLI**: si `cwd` está bajo `~/forge/projects`, `context.path` se envía como `@forge/projects/vw/picking/…`. Así el servidor reconoce la carpeta igual en cualquier máquina, sistema o raíz.
+- Carpeta bajo la raíz que no coincide con el catálogo (`@forge/projects/vw/new`) → en "Mi día" se pregunta **una vez** "¿de qué proyecto es esta carpeta?"; la respuesta se guarda como regla personal y no se vuelve a preguntar.
 
 ## Cadena de resolución
 
@@ -36,9 +37,9 @@ Se evalúa en orden; **gana la primera que produce proyecto** (precedencia D39: 
    b. Si no, número inicial en la rama (`^(\d+)[-_/]`) → issue `repo#n` si existe.
    c. WorkItem con tarea → split 100 % al proyecto de la tarea, con `chargeCodeId` y `workItemId`.
    d. WorkItem sin tarea → se guarda `workItemId` y se sigue con 3–5 para el proyecto; en "Mi día" aparece el aviso "esta issue no tiene tarea Redmine" (D48).
-3. **Carpeta de trabajo**: `context.path` = `@forge/<client>/<project>/…` → proyecto por `folder_slug` (o producto `@forge/<product>/…` → reparto).
+3. **Carpeta de trabajo**: `context.path` = `@forge/projects/<client>/<project>/…` → proyecto por `folder_slug` (o producto `@forge/projects/<product>/…` → reparto).
 4. **Regla de carpeta** (personal; prefijo más largo): las creadas al responder "¿de qué proyecto es esta carpeta?" o al asignar un uso de fuera con "siempre esta carpeta".
-5. **Regla de repo** (global; `context.repo` + subruta opcional) → proyecto o producto.
+5. **Regla de repo** (`context.repo` + subruta opcional; personal primero, luego global) → proyecto o producto.
 6. **Asignación manual** de ese consumo concreto (desde "Mi día") → ese destino.
 7. Nada de lo anterior → **sin proyecto** → aparece en "Mi día".
 
@@ -50,7 +51,7 @@ Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: act
 
 ## "Mi día" (D62)
 
-Pantalla `/timesheet` en la SPA y `forge timesheet [date]` en el terminal. Una por persona y día.
+Pantalla `/timesheet` en la SPA. En el terminal, `forge timesheet [date]` muestra el resumen y abre la web (la TUI completa queda fuera del MVP, D69). Una por persona y día.
 
 ```
 Mi día · martes 2 dic                                        Sin confirmar
@@ -64,31 +65,31 @@ Osiris › Cliente A                 1,25 h  1,10 €   Tarea: [#880 Soporte ▾
                                    [ Confirmar día y enviar horas a Redmine ]
 ```
 
-- **Líneas por proyecto**: horas sugeridas (ventanas de actividad, ver § Horas) + coste del día + tarea. Tarea sugerida: la de la issue (devs), la confirmada el último día en ese proyecto, o una de sus tareas asignadas en Redmine.
+- **Líneas por proyecto**: horas sugeridas (ventanas de actividad, ver § Horas) + coste del día + tarea. Tarea sugerida, en este orden: la de la issue (devs), la confirmada el último día en ese proyecto, una de sus tareas asignadas en Redmine, la tarea por defecto del proyecto.
 - **Sin proyecto**: usos que no resolvió nada (fuera de la carpeta de trabajo, repo sin regla, carpeta nueva). Se asignan por uso o por grupo (misma carpeta / misma sesión):
-  - Carpeta nueva bajo `@forge` → "¿de qué proyecto es esta carpeta?" → regla personal (una vez).
-  - Repo sin regla → asignar crea la **regla de repo** global (los repos suelen ser de un proyecto).
+  - Carpeta nueva bajo `@forge/projects` → "¿de qué proyecto es esta carpeta?" → regla personal (una vez).
+  - Repo sin regla → asignar crea una **regla de repo personal** (D68); el manager puede promoverla a global en el catálogo. Así nadie manda por error un repo de producto a un solo cliente para todo el equipo.
   - Fuera de todo (Escritorio, Descargas…) → asignación manual de esos usos; casilla opcional "siempre esta carpeta" → regla personal.
-- **Confirmar día**: fija tareas y horas de ese día; las horas se envían a Redmine (desde F4, con la clave personal, D18) y el gasto queda imputado. Un día confirmado se puede reabrir mientras el mes esté abierto.
+- **Confirmar día**: fija tareas y horas de ese día; las horas se envían a Redmine (con la clave personal, D18) y el gasto queda imputado. Un día confirmado se puede reabrir mientras el mes esté abierto.
 - **Recordatorio**: si el día laborable anterior tiene actividad sin confirmar → statusline/toast `◇ ayer sin confirmar · forge timesheet`, banner en la SPA. Vista de semana para corregir días pasados.
 - **Sin "saltar"**: un día sin confirmar sigue pendiente; al cerrar el mes, lo no imputado queda como "Sin imputar" (D50).
 
 ## Horas (D34, ajustado por D62)
 
 - **Ventanas de actividad** por persona-día-proyecto: consumos consecutivos con huecos ≤ 30 min forman una ventana; redondeo a 0,25 h. Sirven solo para **sugerir** horas: es una pista, no un cronómetro.
-- Aviso si la suma del día supera la jornada con lo ya imputado en Redmine.
-- Al confirmar: una `TimeEntry` por proyecto-tarea-día → `POST /time_entries` (idempotente).
+- Aviso si la suma del día más lo ya imputado en Redmine supera la jornada de la persona (`persons.daily_hours`, por defecto 8).
+- Al confirmar: una `TimeEntry` por proyecto-tarea-día → `POST /time_entries` (idempotente), con la actividad Redmine por defecto del proyecto. Línea sin tarea → tarea por defecto del proyecto; si no tiene, se pide antes de confirmar.
 
 ## Reglas (internas: nadie las gestiona como tales salvo el catálogo)
 
 | Tipo | Condición | Ámbito | Se crea |
 |---|---|---|---|
-| carpeta de trabajo | `@forge/<client>/<project>` | global (es el catálogo) | al dar de alta cliente/proyecto con su `folder_slug` |
+| carpeta de trabajo | `@forge/projects/<client>/<project>` | global (es el catálogo) | al dar de alta cliente/proyecto con su `folder_slug` |
 | `path` | prefijo de ruta | personal | al responder "¿de qué proyecto es esta carpeta?" o "siempre esta carpeta" en "Mi día" |
-| `repo` | repo canónico (+ subruta opcional) | global | manager en catálogo, o al asignar un repo sin regla en "Mi día" (si nadie lo ha hecho antes) |
+| `repo` | repo canónico (+ subruta opcional) | personal o global | personal: al asignar un repo sin regla en "Mi día"; global: manager en catálogo (o promoviendo una personal) |
 | `work_item` | — (no es regla: campo Redmine en GitHub Projects) | — | quien triagea la issue |
 
-Conflicto entre dos reglas `path` de la misma persona con igual prefijo → gana la última. Dos reglas `repo` globales iguales → error de validación.
+Conflicto entre dos reglas personales de la misma persona con igual condición → gana la última. La personal gana a la global. Dos reglas `repo` globales iguales → error de validación.
 
 ## Recálculo
 

@@ -8,7 +8,8 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 
 ```sql
 persons(id, keycloak_sub UNIQUE, email, name, functional_role /*pm|qa|dev|manager*/,
-        session_titles_opt_in bool DEFAULT false, created_at, deactivated_at)   -- la raíz de trabajo es fija: ~/forge (D62)
+        daily_hours numeric(4,2) DEFAULT 8,             -- jornada, para el aviso de "Mi día"
+        session_titles_opt_in bool DEFAULT false, created_at, deactivated_at)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
         cli_version, last_seen_at, created_at, revoked_at)
 credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updated_at,
@@ -18,10 +19,11 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updat
 ## catalog
 
 ```sql
-clients(id, name, aliases text[], internal bool, folder_slug UNIQUE, archived_at)        -- D62: 1er nivel de @forge
+clients(id, name, aliases text[], internal bool, folder_slug UNIQUE, archived_at)        -- D62: 1er nivel de @forge/projects
 projects(id, client_id → clients, name, aliases text[], product_id NULL → products,
-        folder_slug, archived_at, UNIQUE(client_id, folder_slug))                    -- D62: 2º nivel
-products(id, name, aliases text[], folder_slug UNIQUE)   -- @forge/<product>/ → reparto; no colisiona con clients.folder_slug
+        folder_slug, default_charge_code_id NULL, archived_at,
+        UNIQUE(client_id, folder_slug))                    -- D62: 2º nivel; tarea por defecto para "Mi día"
+products(id, name, aliases text[], folder_slug UNIQUE)   -- @forge/projects/<product>/ → reparto; no colisiona con clients.folder_slug
 allocation_keys(id, product_id, valid_from, valid_to NULL)
 allocation_key_shares(allocation_key_id, project_id, share numeric(5,4))   -- Σ = 1
 repositories(id, canonical UNIQUE /*github.com/org/repo*/, default_branch)
@@ -33,6 +35,7 @@ change_requests(id, repository_id, number, title, author_person_id NULL, head_br
 change_request_work_items(change_request_id, work_item_id)
 external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
         UNIQUE(system, kind, external_id))
+-- meta guarda datos propios del sistema externo, p. ej. la actividad Redmine por defecto de un proyecto
 ```
 
 ## usage
@@ -48,7 +51,7 @@ usage_events(
   occurred_at timestamptz, period char(7),       -- 'YYYY-MM' Europe/Madrid
   tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning bigint,
   reported_cost_usd NULL, reported_credits NULL,
-  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*'@forge/…' si está bajo la raíz de trabajo, D62*/, ctx_path_kind,
+  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*'@forge/projects/…' si está bajo la raíz de trabajo, D62*/, ctx_path_kind,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at, superseded_at NULL, late_for_closed_period bool DEFAULT false)
 -- índices: (person_id, occurred_at), (period), (ctx_repo, ctx_branch), (session_id)
@@ -74,7 +77,7 @@ plan_assignments(id, person_id, plan_template_id, valid_from, valid_to NULL,
 ## attribution
 
 ```sql
--- La carpeta de trabajo (@forge/<client>/<project>) no es una fila: sale de catalog.folder_slug (D62)
+-- La carpeta de trabajo (@forge/projects/<client>/<project>) no es una fila: sale de catalog.folder_slug (D62)
 attribution_rules(id, kind /*path|repo*/, scope /*personal|global*/, owner_person_id NULL,
         path_prefix NULL, repository_id NULL, repo_subpath NULL,
         target_project_id NULL, target_product_id NULL,   -- exactamente uno

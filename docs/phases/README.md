@@ -1,0 +1,46 @@
+# Plan de implementación por fases
+
+**3 fases, 15 paquetes** (D69). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
+
+| Fase | Resultado usable | Paquetes |
+|---|---|---|
+| [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1 – P1.7 |
+| [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y proyecto; "Mi día" confirma tareas y envía horas a Redmine; statusline y toast. **Despliegue al equipo** | P2.1 – P2.5 |
+| [F3 · Integraciones, decisión y cierre](phase-3.md) | Issues/ramas/PR de GitHub con coste, dashboards, cierre mensual e informe cliente | P3.1 – P3.3 |
+
+**Despliegue al equipo** (D27, los 7 a la vez): al terminar F2. F1 se usa solo internamente; el backfill del mes en curso hace que no se pierda nada.
+
+## Orden y paralelismo (para ir rápido)
+
+```
+P1.1 ─► P1.2 ─┬─► P1.3 ─► P1.4 ─► P1.5 ─► P1.6 ─► P1.7 ──┐
+              │                                           ├─► P2.3 ─► P2.4 ─► P2.5 ─► 🚀 ─┬─► P3.1
+              └─► P2.1 ─► P2.2 ───────────────────────────┘                               ├─► P3.2
+                                                                                          └─► P3.3
+```
+
+- Tras P1.2 hay **dos pistas independientes**: CLI (P1.3 → P1.7) y servidor/SPA (P2.1 → P2.2). Se pueden llevar en sesiones paralelas (worktrees distintos).
+- Los tres paquetes de F3 son independientes entre sí.
+
+## Fuera del MVP (backlog)
+
+Kiro (CLI + IDE) · "Mi día" en TUI (en el MVP `forge timesheet` abre la web) · `forge branch` (se usa "Create a branch" de GitHub o `gh issue develop`) · pantalla Eficiencia (`/models`) · simulación de coste en otra suscripción · informe en PDF generado en servidor (en el MVP: Excel + vista imprimible) · Microsoft Teams · extensión VS Code · alertas de presupuesto · firma de código (plan B de D64).
+
+## Plantilla de paquete
+
+Cada paquete define:
+- **Objetivo** — una frase.
+- **Lee** — los únicos documentos (y secciones) que hay que cargar.
+- **Entregables** — ficheros/módulos concretos.
+- **Aceptación** — comprobaciones verificables con tests o comandos.
+- **Fuera de alcance** — lo que no hay que hacer aunque tiente.
+
+Si al empezar un paquete se ve que no cabe en una sesión: hacer la parte que deja algo verificable, documentar el resto en `progress.md` como `PN.xb` y parar.
+
+## Reglas de sesión (recordatorio)
+
+1. Empieza leyendo `AGENTS.md`, `docs/progress.md` y el paquete. Nada más salvo lo listado en **Lee**.
+2. Antes de escribir código, escribe en `docs/progress.md` el plan corto del paquete (3-7 pasos).
+3. Termina con tests en verde, `progress.md` actualizado y un commit.
+4. Las dudas no resueltas se anotan; no se amplía el alcance.
+5. Usa modelos más ligeros para tareas mecánicas (scaffolding, CRUD, estilos) y el más capaz para dominio, atribución y valoración.

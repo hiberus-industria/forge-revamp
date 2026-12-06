@@ -4,15 +4,29 @@
 
 | Aspecto | Medida |
 |---|---|
-| Identidad | Keycloak (realm existente). Clientes: `forge-web` (público, PKCE), `forge-cli` (público, device authorization grant, `offline_access`), `forge-api` (bearer-only). Roles de cliente: `forge-user`, `forge-manager` |
-| Tokens en dispositivo | Refresh token en llavero del SO (`zalando/go-keyring`: Keychain, Credential Manager, Secret Service); fallback a fichero `0600` en Linux/WSL sin Secret Service (avisado por `doctor`) |
+| Identidad | Keycloak (lo gestiona el equipo; realm como código en `deploy/keycloak/`). Clientes: `forge-web` (público, PKCE), `forge-cli` (público, device authorization grant, `offline_access`), `forge-api` (bearer-only). Roles de cliente: `forge-user`, `forge-manager` |
+| Tokens en dispositivo | Refresh token en `~/forge/state/credentials`: cifrado con **DPAPI** de usuario en Windows; fichero `0600` en macOS/Linux/WSL. **No** se usa el llavero: sin firma de código, macOS pediría permiso tras cada actualización (D64) |
 | Dispositivos | Registro vinculado a persona; revocables desde SPA; el servidor rechaza eventos de dispositivos revocados |
 | Secretos de terceros | Clave Redmine cifrada AES-256-GCM (clave maestra en variable de entorno del contenedor, rotación por `key_version`). Clave privada GitHub App y secreto webhook como secretos Docker |
 | Webhooks | Verificación HMAC `X-Hub-Signature-256` |
 | Transporte | HTTPS vía proxy inverso existente en Hetzner |
 | Entrada | Validación Zod de todo payload; límites de tamaño de lote; rate limit por dispositivo en ingesta |
-| Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge |
+| Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge. Sin firma de código: ver § Distribución sin firma |
 | Auditoría | `audit_log` para cierres/reaperturas, cambios de planes, catálogo, reglas globales, revocaciones |
+
+## Distribución sin firma (D64)
+
+Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema bloqueen Forge. Sin firma de código, se cuida cada punto que miran:
+
+| Riesgo | Medida |
+|---|---|
+| macOS Gatekeeper bloquea binarios no firmados | Solo evalúa ficheros con atributo de cuarentena, que ponen navegadores y apps de mensajería; `curl` no lo pone. Los binarios arm64 deben llevar al menos firma *ad-hoc*: la pone el linker de Go. Nunca distribuir por descarga desde el navegador |
+| macOS llavero pide permiso tras cada actualización | No usar el llavero (credenciales en fichero `0600`) |
+| Windows SmartScreen ("Windows protegió su PC") | Salta con ficheros marcados como descargados de internet al abrirlos desde el Explorador. La instalación es por PowerShell y el daemon lo arranca Forge, no el usuario. **Verificar en P1.7** que no aparece |
+| Defender/antivirus: heurísticas de malware | Ubicación estándar de apps de usuario (`%LOCALAPPDATA%\Programs\forge`), entrada en "Aplicaciones instaladas" (`HKCU\…\Uninstall`), recurso de versión (empresa, producto, descripción), nombre claro en `Run` ("Forge"), sin empaquetadores (UPX), sin PowerShell ofuscado ni `-EncodedCommand`, script de instalación legible |
+| Falso positivo en un release | Enviar el binario al portal de muestras de Microsoft como falso positivo (no requiere IT) y no publicar como `latest` hasta resolverlo. Paso del runbook de release |
+
+**Verificación obligatoria** antes del despliegue: instalación, actualización y reinicio en equipos de Hiberus con el antivirus corporativo activo (checklist en `progress.md`). **Plan B**, solo si el bloqueo persiste: firma de código (Apple Developer ID; Azure Artifact Signing en Windows).
 
 ## Privacidad (D4, D10)
 
@@ -42,8 +56,7 @@ forge-worker  imagen server, entrypoint worker
 - Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `ENCRYPTION_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=Europe/Madrid`.
 - Migraciones al arrancar `forge-api` (bloqueo advisory para no ejecutarlas dos veces).
 - CI (GitHub Actions): lint + tests + build imagen → push a registro (GHCR) → despliegue por SSH (`docker compose pull && up -d`) en tag `server-v*`.
-- Backups: los del Postgres existente; verificar que incluyen la BD `forge`.
-- `deploy/keycloak/`: JSON de clientes y roles para importar o crear manualmente.
+- Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/` (realm como código). Backups: verificar que incluyen la BD `forge`.
 
 ## Testing
 

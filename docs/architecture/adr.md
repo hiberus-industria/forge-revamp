@@ -1,6 +1,6 @@
 # ADR · Decisiones de arquitectura
 
-Formato breve: contexto → decisión → consecuencias. Las decisiones de producto están en `docs/grilling/decisiones.md`.
+Formato breve: contexto → decisión → consecuencias. Las decisiones de producto están en `docs/grilling/decisions.md`.
 
 ### ADR-01 · Recolección local en vez de APIs de vendors
 **Contexto:** sin acceso a APIs administrativas. **Decisión:** daemon en cada máquina que lee fuentes locales de cada harness. **Consecuencias:** cobertura depende de formatos (algunos no documentados) → recolectores versionados con fixtures y `doctor`.
@@ -30,7 +30,7 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 **Decisión:** binario estático sin CGO; Bubble Tea/Lip Gloss/Huh para UX rica (D24). **Consecuencias:** instalación en un comando en todas las plataformas; degradación a texto plano en entornos sin TTY.
 
 ### ADR-10 · GitHub Projects como origen del vínculo issue → partida
-**Decisión:** campo single-select "Redmine" sincronizado por la GitHub App, enviando siempre la lista completa con `id` (D48). **Consecuencias:** práctica nueva del equipo al triagear issues; Forge evita escribir números a mano.
+**Decisión:** campo numérico "Redmine" en cada GitHub Project con el id de la tarea; Forge solo lo lee y lo valida (D67, sustituye D48). **Consecuencias:** práctica nueva del equipo al triagear issues (escribir un número); sin sincronizar opciones ni límites de opciones; errores de tecleo detectados y avisados.
 
 ### ADR-11 · Sin integración directa con LiteLLM
 **Decisión:** solo el coste/tokens que expone opencode; si viene 0, tokens × precio `tensorx` de models.dev (D29). **Consecuencias:** cero dependencia de la config del proxy corporativo; mapeo de alias confirmable.

@@ -21,7 +21,7 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 | models.dev | Servidor | precios → `PriceVersion` | `pricing.PriceFeed` |
 | BCE | Servidor | XML de tipos → `FxRate` | `pricing.FxFeed` |
 | Redmine | Servidor | proyectos/tareas → candidatos de `Project`/`ChargeCode`; `TimeEntry` → time_entries | `catalog.ChargeCodeSource`, `timesheets.TimeEntrySink` |
-| GitHub | Servidor | issues/ramas/PRs/Projects → `WorkItem`/`ChangeRequest`; resumen → comentario PR | `catalog.WorkItemSource`, `catalog.ChargeCodeFieldSync`, `reporting.ChangeRequestPublisher` |
+| GitHub | Servidor | issues/ramas/PRs/Projects → `WorkItem`/`ChangeRequest`; resumen → comentario PR | `catalog.WorkItemSource`, `catalog.WorkItemChargeCodeReader`, `reporting.ChangeRequestPublisher` |
 | Keycloak | Servidor | claims JWT → `Person`/roles | `identity.IdentityProvider` |
 
 ---
@@ -40,7 +40,9 @@ type Collector interface {
 
 - `since` = inicio del mes en curso en el primer run (backfill D25); después, cursor incremental.
 - Cada recolector resuelve `context.repo` y `branch` con `gitctx` (cacheado por ruta; si la ruta ya no existe, `repo=null` y se conserva `path`).
-- `gitctx` normaliza la ruta: si está bajo la **raíz de trabajo** (`~/forge`), `context.path = "@forge/<rest>"` (D62), igual en macOS, Linux, Windows y WSL.
+- **Repo canónico** desde `origin`: `host/owner/name`. Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
+- **Rama en el momento de la llamada** (D66): si la fuente no guarda la rama por llamada, `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o `t` anterior a la entrada más antigua → `branch = null` (se imputa por carpeta/repo).
+- `gitctx` normaliza la ruta: si está bajo `~/forge/projects` (o, en WSL, su enlace a la carpeta de Windows), `context.path = "@forge/projects/<rest>"` (D62, D65), igual en macOS, Linux, Windows y WSL.
 - Normalización de ruta: sustituir home por `~`, separador `/`, eliminar nombre de usuario; `pathKind` indica el origen.
 
 ### Claude Code
@@ -92,7 +94,8 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens` | `tokens.*` (`cache_write` → `cacheWrite5m`). Nota: `input_tokens` **incluye** cache read/write; el contrato espera input **sin caché** → `tokens.input = input − cache_read − cache_write` (coincide con la facturación en 1739/1742 filas) |
 | `total_nano_aiu` | `reported.credits` = nano / 1e9 — **coste exacto** (USD = nano / 1e11). La conversión se hace aquí: el contrato no conoce el nano AIU |
 | `id` | `eventId = hash("copilot_cli", session_id, id)` |
-| `sessions.cwd/repository/branch` | `context.*` |
+| `sessions.cwd/repository` | `context.path`, `context.repo` |
+| `branchAt(repo, timestamp)` (D66); fallback `sessions.branch` (es la rama **al empezar** la sesión) | `context.branch` |
 | — | `provider.raw = "github-copilot"` |
 
 **Conversión verificada (confianza alta):** 1 AIU = 1 crédito = 0,01 $; 1 AIU = 1e9 nano AIU. Fuentes: [OTEL reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [SDK usage & billing](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) (`totalNanoAiu / 1e9`), [Models and pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing); opencode `packages/ai/src/protocols/shared.ts` (`nanoAiu / 100_000_000_000`); comprobado localmente: `Σ tokenCount × costPerBatch / batchSize == total_nano_aiu` en 1742/1742 filas.
@@ -111,7 +114,8 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 | Agent Host (proceso aparte) | `chat.agentHost.otel.{enabled, exporterType, outfile, captureContent}` | Sesiones Copilot CLI y agente Claude lanzados desde VS Code (`service.namespace=vscode.agent-host`) | **No activar**: ese uso ya se lee de `session-store.db` y de `~/.claude/projects` |
 
 - Variables de entorno con **precedencia sobre settings**: `COPILOT_OTEL_ENABLED`, `COPILOT_OTEL_FILE_EXPORTER_PATH`, `COPILOT_OTEL_CAPTURE_CONTENT=false`, `OTEL_RESOURCE_ATTRIBUTES`. Si hay `outfile`, `exporterType` se fuerza a `file`.
-- Rutas de settings de usuario: macOS `~/Library/Application Support/Code/User/settings.json`, Windows `%APPDATA%\Code\User\settings.json`, Linux `~/.config/Code/User/settings.json`. Edición JSONC preservando comentarios (`tailscale/hujson`) + backup. `outfile` **absoluta** (no expande `~`). `captureContent` siempre `false`.
+- Rutas de settings de usuario: macOS `~/Library/Application Support/Code/User/settings.json`, Windows `%APPDATA%\Code\User\settings.json`, Linux `~/.config/Code/User/settings.json`. Edición JSONC preservando comentarios (`tailscale/hujson`) + backup. `outfile` **absoluta** (no expande `~`): `~/forge/telemetry/vscode/copilot-chat.jsonl` expandido (D65). `captureContent` siempre `false`.
+- **Tamaño del fichero**: VS Code solo añade y nunca rota. El recolector lo **trunca** cuando lo ha consumido entero, supera 20 MB y lleva 5 min sin escribirse: VS Code escribe en modo *append*, así que tras truncar sigue escribiendo al principio sin perder nada. Comprobar al truncar que el tamaño no cambió desde la última lectura (si cambió, no truncar y reintentar). En Windows, verificar en P1.5 que se puede truncar con VS Code abierto; si no, truncar solo con VS Code cerrado. `doctor` avisa si pasa de 200 MB.
 
 **Formato del fichero** (verificado con fichero real, Copilot Chat 0.77, 2026-12-06): **no es OTLP JSON**. Una línea = un objeto serializado del SDK; en el mismo fichero hay **spans, logs y métricas mezclados**:
 - **Span**: tiene `traceId`, `spanId`, `name`, `attributes`, `startTime`/`endTime` como `[seg, nanos]`, `parentSpanContext` (si tiene padre) y `resource._rawAttributes` (lista de pares).
@@ -163,13 +167,13 @@ Matices:
 El transcript no dice el modo. **Pista para distinguirlos** (comprobado en la prueba, modelo del grupo Copilot → modo proxy): la línea del transcript **no tiene `requestId`**. Las llamadas que van directas a Anthropic siempre lo traen (`req_…`). Regla:
 - `entrypoint = "sdk-ts"` **sin** `requestId` → `provider.raw = "github-copilot"` (lo paga Copilot; unidades `calculated` a partir de tokens, porque el nano AIU no llega al transcript).
 - `entrypoint = "sdk-ts"` **con** `requestId` → `provider.raw = "anthropic"` (modo native: el `claude` CLI usa las credenciales del usuario; en Hiberus, Claude Enterprise).
-- Por qué funciona: en `proxy` las peticiones van al proxy local, que no reenvía el `request-id` de Anthropic (✅ comprobado: `requestId` nulo); en `native` el `claude` CLI llama directamente a Anthropic, como en la terminal, donde todas las líneas reales traen `requestId` (✅ 5.457/5.457 llamadas locales, salvo los mensajes `<synthetic>`). Comprobación final, baja prioridad: una sesión `native` (modelo del grupo Anthropic) en P1.3.
+- Por qué funciona: en `proxy` las peticiones van al proxy local, que no reenvía el `request-id` de Anthropic (✅ comprobado: `requestId` nulo); en `native` el `claude` CLI llama directamente a Anthropic, como en la terminal, donde todas las líneas reales traen `requestId` (✅ 5.457/5.457 llamadas locales, salvo los mensajes `<synthetic>`). Comprobación final, baja prioridad: una sesión `native` (modelo del grupo Anthropic) en P1.5.
 
 ✅ Comprobado que no hay uso del Agent Host fuera de `session-store.db` y `~/.claude` en los cuatro casos probados → **no se activa** ese pipeline.
 
-**Remote-WSL / Remote-SSH:** la extensión corre en el **host remoto** (extension kind `workspace`), pero los settings `application` **se heredan del usuario local y no se pueden sobrescribir en remoto** → un `outfile` de Windows no sirve dentro de WSL. Solución: el daemon de la distro WSL (es un dispositivo propio, D14) escribe en `~/.vscode-server/server-env-setup` (script que VS Code Server ejecuta al arrancar) `COPILOT_OTEL_ENABLED=true` y `COPILOT_OTEL_FILE_EXPORTER_PATH=<ruta en WSL>`; como el entorno tiene precedencia sobre settings, el fichero se escribe en WSL y lo lee el daemon de WSL. El fallback `workspaceStorage` queda en el lado Windows (URIs `vscode-remote://wsl+<distro>/…` → resolver al dispositivo WSL o bandeja).
+**Remote-WSL / Remote-SSH:** la extensión corre en el **host remoto** (extension kind `workspace`), pero los settings `application` **se heredan del usuario local y no se pueden sobrescribir en remoto** → un `outfile` de Windows no sirve dentro de WSL. Solución: el daemon de la distro WSL (es un dispositivo propio, D14) escribe en `~/.vscode-server/server-env-setup` (script que VS Code Server ejecuta al arrancar) `COPILOT_OTEL_ENABLED=true`, `COPILOT_OTEL_FILE_EXPORTER_PATH=<~/forge/telemetry/vscode/copilot-chat.jsonl de la distro>` y `forge daemon --ensure` (arranca el daemon de la distro al abrir VS Code Remote); como el entorno tiene precedencia sobre settings, el fichero se escribe en WSL y lo lee el daemon de WSL. El fallback `workspaceStorage` queda en el lado Windows (URIs `vscode-remote://wsl+<distro>/…` → resolver al dispositivo WSL o bandeja).
 
-Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fichero en `chatSessions`; (b) ✅ forma de cada línea (arriba). ⚠️ Pendientes para P1.3: (c) que `server-env-setup` se aplica en WSL y en SSH; (d) si `input_tokens` incluye la caché (afecta solo al precio de catálogo).
+Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fichero en `chatSessions`; (b) ✅ forma de cada línea (arriba). ⚠️ Pendientes para P1.5: (c) que `server-env-setup` se aplica en WSL y en SSH; (d) si `input_tokens` incluye la caché (afecta solo al precio de catálogo).
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
@@ -191,7 +195,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 |---|---|
 | `$.model.providerID`, `$.model.id` | `provider.raw`, `model.raw` |
 | `$.tokens.input` (sin caché), `$.tokens.output` (sin reasoning), `$.tokens.reasoning`, `$.tokens.cache.read`, `$.tokens.cache.write` | `tokens.input`, `output`, `reasoning`, `cacheRead`, `cacheWrite5m` |
-| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` **tal cual, también si es 0** (el servidor decide: si es 0 en una suscripción de pago por uso valora con `fallback_price_provider`, D29). Si `providerID = github-copilot`: además `reported.credits = cost × 100` (opencode calcula el coste desde el nano AIU; **verificar con datos reales en P1.2**) |
+| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` **tal cual, también si es 0** (el servidor decide: si es 0 en una suscripción de pago por uso valora con `fallback_price_provider`, D29). Si `providerID = github-copilot`: además `reported.credits = cost × 100` (opencode calcula el coste desde el nano AIU; **verificar con datos reales en P1.4**) |
 | `$.time.completed` | `occurredAt` |
 | `session_v2.directory` (+ `project.worktree`) | `context.path` → `gitctx` |
 | `session_message.id` | `eventId = hash("opencode", id)` |
@@ -223,7 +227,7 @@ ORDER BY m.time_created, m.id;
 
 **BD solo v1** (sin `session_v2`): `message.data` con `$.providerID`, `$.modelID`, `$.tokens{…}`, `$.cost`, `$.time.completed`, `$.path.cwd`; dedupe por `id` y preferir v2 si existen ambas. Almacenamiento JSON pre-1.2 (`<data>/storage/…`): no soportado salvo que aparezca en el equipo.
 
-⚠️ **opencode no guarda la rama.** Se obtiene con `git` sobre `directory` **en el momento de recoger**, así que solo es fiable si la lectura es cercana a la llamada. Regla: rellenar `context.branch` solo si `now − time.completed ≤ 15 min` (operación normal del daemon cada 60 s); en backfill o lecturas tardías `branch = null` → se imputa por regla de carpeta/repo (proyecto) y no a una issue incorrecta. Mejora posible (no MVP): que el plugin Forge de opencode registre la rama por mensaje.
+⚠️ **opencode no guarda la rama.** Se obtiene con `gitctx.branchAt(repo, time.completed)` desde el reflog (D66): exacta también en backfill y lecturas tardías.
 
 ### Kiro (fase posterior)
 
@@ -241,13 +245,14 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | `GET /issues.json?project_id=…&status_id=open` | `ChargeCode` con `ExternalRef(redmine, issue, id)` | Las tareas Redmine son **partidas**, no work items (D46) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (para avisos de jornada) | Solo lectura |
 | `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
-| `TimeEntry` confirmado | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`, `activity_id`) | Actividad por defecto configurable por proyecto |
+| `TimeEntry` confirmado | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`, `activity_id`) | Actividad por defecto del proyecto: en `ExternalRef(redmine, project).meta.activityId`, elegida por el manager en el catálogo |
+| `GET /enumerations/time_entry_activities.json` | actividades disponibles (para elegir la de cada proyecto) | Solo lectura |
 
 `comments` de la entrada: `"[Forge] #56 Cambiar color botón X; #57 …"` (títulos de work items — son metadatos de GitHub, no contenido de prompts).
 
 ## ACL de GitHub (servidor)
 
-GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read & write* (leer ramas y crear la rama vinculada desde `forge branch` cuando no hay `gh`, mutación `createLinkedBranch`), *Metadata: read*, organización *Projects: read & write*. Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`.
+GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read & write* (leer ramas y crear la rama vinculada desde `forge branch` cuando no hay `gh`, mutación `createLinkedBranch`), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`.
 
 | GitHub | Dominio |
 |---|---|
@@ -255,19 +260,20 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 | Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47) |
 | Número inicial en nombre de rama (`56-…`) | pista de `WorkItem` (fallback) |
 | PR | `ChangeRequest` (autor, rama head, estado, issues que cierra `closingIssuesReferences`) |
-| Campo single-select "Redmine" del Project | `WorkItem.chargeCodeId` (D48) |
+| Campo numérico "Redmine" del Project = id de la tarea Redmine | `WorkItem.chargeCodeId` (D67) |
 | `ChangeRequestCostSummary` (dominio) | comentario PR con marcador `<!-- forge:pr-cost -->` (upsert, no duplicar) |
 
-**Sincronización del campo "Redmine"** (`ChargeCodeFieldSync`):
-1. Leer opciones actuales del campo (con `id`, `name`, `color`, `description`).
-2. Calcular lista deseada = partidas abiertas del proyecto Forge vinculado; partidas cerradas se mantienen renombradas `"(cerrada) …"`.
-3. Enviar **lista completa con `id` de las existentes** mediante `updateProjectV2Field` (sobrescribe la lista; sin `id` se pierden valores asignados).
-4. Guardar mapeo `optionId ↔ chargeCodeId` en `external_refs`.
+**Campo "Redmine"** (D67): campo de tipo **número** llamado `Redmine` en cada GitHub Project (convención; no se configura por proyecto). Quien crea o triagea la issue escribe el id de la tarea Redmine (`4521`). Forge no escribe en Projects:
+1. Webhook `projects_v2_item` (o sync periódico) → leer el valor del campo `Redmine` del item.
+2. Buscar `ChargeCode` con `ExternalRef(redmine, issue, 4521)`. Existe, abierta y de un proyecto del catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`.
+3. No existe, cerrada o de un proyecto sin dar de alta → no se enlaza; aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
+4. Issue en varios Projects con valores distintos → el primero no vacío y aviso.
 
 ## ACL de precios y tipos de cambio
 
 - **models.dev** (`https://models.dev/api.json`): `providers[p].models[m].cost.{input,output,cache_read,cache_write,reasoning,context_over_200k,tiers}` en USD/1M tokens → `PriceVersion(provider, model, components, validFrom)`. Solo se inserta versión nueva si cambia algún componente.
-- **BCE**: `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml` → `FxRate(USD→EUR, date)`. Fines de semana/festivos: último valor publicado.
+- **BCE**: `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml` → `FxRate(USD→EUR, date)`. Fines de semana/festivos: último valor publicado. **Carga inicial y relleno de huecos** (servidor parado unos días): `eurofxref-hist-90d.xml` (mismo formato, últimos 90 días).
+- **Carga inicial de precios**: el primer snapshot de models.dev se guarda con `valid_from` = día 1 del mes anterior al despliegue, para valorar el backfill (D25). Si un precio cambió en ese intervalo, se corrige a mano en el alias/precio y se revalora (periodo abierto).
 
 ## ACL de Keycloak
 

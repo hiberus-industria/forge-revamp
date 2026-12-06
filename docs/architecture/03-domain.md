@@ -28,7 +28,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. | issue GitHub #56 |
 | `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. | PR #88 |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
-| `ProjectFolder` | Carpeta de trabajo | Carpeta obligatoria `<root>/<client>/<project>/` para el trabajo sin repo; su nombre identifica el proyecto (D62). | `~/forge/vw/picking` |
+| `ProjectFolder` | Carpeta de trabajo | Carpeta obligatoria `~/forge/projects/<client>/<project>/` para el trabajo sin repo; su nombre identifica el proyecto (D62). | `~/forge/projects/vw/picking` |
 | `AttributionRule` | Regla | Condición sobre `WorkContext` → destino. Interna: se crea sola desde "Mi día" o el catálogo. | repo `github.com/org/osiris` → Osiris |
 | `Attribution` | Imputación | Resultado de resolver un consumo: destino(s) + origen + versión. | — |
 | `AttributionSplit` | Reparto | Fracción de un consumo asignada a un proyecto (suma = 1). | Osiris 34/33/33 |
@@ -94,7 +94,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "context": {
     "repo": "github.com/hiberus-i50/vw-picking",   // null si no es repo git
     "branch": "56-cambiar-color-boton",
-    "path": "@forge/vw/picking/web",            // bajo la raíz de trabajo → @forge/…; si no, ~ , separador '/', sin usuario
+    "path": "@forge/projects/vw/picking/web",            // bajo la raíz de trabajo → @forge/projects/…; si no, ~ , separador '/', sin usuario
     "pathKind": "posix"                             // posix | windows | wsl
   },
   "durationMs": 4210,

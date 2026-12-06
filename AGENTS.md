@@ -6,30 +6,30 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 
 ## Cómo trabajar (economía de sesión)
 
-1. **Una sesión = un paquete de trabajo** (`docs/fases/fase-N.md`, apartado `PN.x`). No encadenes paquetes en la misma sesión.
-2. Al empezar: lee `docs/progreso.md` → el paquete asignado → **solo** los documentos listados en su "Lee". No explores el repo entero.
-3. Si algo no está decidido en los docs, **no inventes**: anótalo en `docs/progreso.md` › *Dudas abiertas* y elige la opción más simple y reversible.
-4. Al terminar: tests en verde, actualiza `docs/progreso.md` (estado, decisiones tomadas, siguiente paso) y haz un commit por paquete (Conventional Commits).
+1. **Una sesión = un paquete de trabajo** (`docs/phases/phase-N.md`, apartado `PN.x`). No encadenes paquetes en la misma sesión.
+2. Al empezar: lee `docs/progress.md` → el paquete asignado → **solo** los documentos listados en su "Lee". No explores el repo entero.
+3. Si algo no está decidido en los docs, **no inventes**: anótalo en `docs/progress.md` › *Dudas abiertas* y elige la opción más simple y reversible.
+4. Al terminar: tests en verde, actualiza `docs/progress.md` (estado, decisiones tomadas, siguiente paso) y haz un commit por paquete (Conventional Commits).
 5. Si el paquete crece más de lo previsto, para, divide y deja el resto documentado como nuevo paquete.
 
 ## Mapa de documentación
 
 | Documento | Contenido |
 |---|---|
-| `docs/grilling/decisiones.md` | Decisiones de producto (D1…Dn). Fuente de verdad de requisitos. |
-| `docs/arquitectura/01-vision.md` | Problema, alcance, perfiles, no-objetivos. |
-| `docs/arquitectura/02-arquitectura.md` | Contenedores, stack, estructura del repo, reglas de dependencias. |
-| `docs/arquitectura/03-dominio.md` | Lenguaje ubicuo, bounded contexts, agregados, invariantes, contrato canónico. |
-| `docs/arquitectura/04-acl.md` | Capas anticorrupción: cómo se traduce cada herramienta al dominio. |
-| `docs/arquitectura/05-atribucion.md` | Algoritmo de imputación, reglas, bandeja, reparto. |
-| `docs/arquitectura/06-valoracion.md` | Precios, tipos de cambio, planes, prorrateo de asiento, cierre. |
-| `docs/arquitectura/07-datos.md` | Esquema PostgreSQL. |
-| `docs/arquitectura/08-cli.md` | CLI/daemon Go: recolectores, cola, servicio por SO, instalador, TUI. |
-| `docs/arquitectura/09-api-spa.md` | API REST y pantallas de la SPA. |
-| `docs/arquitectura/10-transversal.md` | Seguridad, privacidad, observabilidad, despliegue, testing. |
-| `docs/arquitectura/adr.md` | Decisiones de arquitectura (ADR) resumidas. |
-| `docs/fases/README.md` | Plan por fases y paquetes. |
-| `docs/progreso.md` | Estado vivo del proyecto (actualízalo siempre). |
+| `docs/grilling/decisions.md` | Decisiones de producto (D1…Dn). Fuente de verdad de requisitos. |
+| `docs/architecture/01-vision.md` | Problema, alcance, perfiles, no-objetivos. |
+| `docs/architecture/02-architecture.md` | Contenedores, stack, estructura del repo, reglas de dependencias. |
+| `docs/architecture/03-domain.md` | Lenguaje ubicuo, bounded contexts, agregados, invariantes, contrato canónico. |
+| `docs/architecture/04-acl.md` | Capas anticorrupción: cómo se traduce cada herramienta al dominio. |
+| `docs/architecture/05-attribution.md` | Algoritmo de imputación, reglas, bandeja, reparto. |
+| `docs/architecture/06-valuation.md` | Precios, tipos de cambio, planes, prorrateo de asiento, cierre. |
+| `docs/architecture/07-data-model.md` | Esquema PostgreSQL. |
+| `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |
+| `docs/architecture/09-api-spa.md` | API REST y pantallas de la SPA. |
+| `docs/architecture/10-cross-cutting.md` | Seguridad, privacidad, observabilidad, despliegue, testing. |
+| `docs/architecture/adr.md` | Decisiones de arquitectura (ADR) resumidas. |
+| `docs/phases/README.md` | Plan por fases y paquetes. |
+| `docs/progress.md` | Estado vivo del proyecto (actualízalo siempre). |
 
 ## Estructura del repo
 
@@ -53,7 +53,7 @@ docs/       Documentación
 
 ## Convenciones
 
-- Código, identificadores, commits y nombres de tablas en **inglés**. Documentación y UI en **español** (es-ES, formato `1.234,56 €`).
+- Código, identificadores, nombres de ficheros y directorios (también los de `docs/`), rutas de la SPA y de la API, comandos del CLI, tablas y columnas en **inglés**, con el término técnico correcto (no traducción literal). Commits en inglés. Documentación y UI en **español** (es-ES, formato `1.234,56 €`).
 - TypeScript estricto (`strict: true`, sin `any`), validación en bordes con **Zod**. Go: `gofmt`, `golangci-lint`, errores envueltos con contexto.
 - Tests: dominio con tests unitarios puros; adaptadores con fixtures; API con Postgres real (Testcontainers). Ningún paquete se cierra sin tests.
 - Migraciones SQL versionadas y solo hacia delante.

@@ -26,7 +26,7 @@ Un sistema propio que:
 
 | Perfil | Trabaja con | Qué necesita de Forge |
 |---|---|---|
-| PM | Carpetas de trabajo `~/forge/<client>/<project>/` (obligatorias, D62), sin repos/ramas | Imputación automática por carpeta, "Mi día" para confirmar tarea y horas, ver su consumo |
+| PM | Carpetas de trabajo `~/forge/projects/<client>/<project>/` (obligatorias, D62), sin repos/ramas | Imputación automática por carpeta, "Mi día" para confirmar tarea y horas, ver su consumo |
 | QA | Ramas/PRs ajenas, repos compartidos | Su coste aparece en la PR que valida (rol QA) |
 | Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama→issue, "Mi día" en terminal (`forge timesheet`) |
 | Manager | SPA | Planes, cierre mensual, informes cliente, dimensionamiento |
@@ -35,7 +35,7 @@ Un sistema propio que:
 
 - Harnesses: **Claude Code, opencode v2 (+ LiteLLM), Copilot CLI, Copilot VS Code** (D19).
 - Integraciones: **Redmine** (lectura + horas sugeridas con clave personal), **GitHub** (App: ramas vinculadas, campo Redmine en Projects, comentario de coste en PR).
-- Dashboards informativos, cierre mensual, informe cliente PDF/Excel.
+- Dashboards informativos, cierre mensual, informe cliente (Excel + vista imprimible a PDF).
 
 ## No objetivos (MVP)
 

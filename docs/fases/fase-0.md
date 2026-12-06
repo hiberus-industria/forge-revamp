@@ -38,5 +38,5 @@ Resultado: monorepo con contratos, servidor hexagonal vacío con login Keycloak,
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, tema claro/oscuro, layout con navegación de las pantallas (vacías con estado explicativo), login OIDC PKCE, página "Inicio" mostrando `GET /v1/me`.
 - Imagen Docker multi-stage (server + web estáticos), `deploy/docker-compose.yml`, workflow de despliegue por SSH en tag `server-v*`.
 - `deploy/keycloak/`: definición de clientes `forge-web`, `forge-cli`, `forge-api` y roles.
-**Aceptación:** en el servidor Hetzner, `https://forge.<dominio>` permite login con Keycloak corporativo y muestra el nombre del usuario.
-**Fuera de alcance:** dashboards, bandeja.
+**Aceptación:** en el servidor Hetzner, `https://forge.devhi.com.es` permite login con Keycloak corporativo y muestra el nombre del usuario.
+**Fuera de alcance:** dashboards, "Mi día".

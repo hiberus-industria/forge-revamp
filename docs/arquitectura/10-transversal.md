@@ -53,8 +53,8 @@ forge-worker  imagen server, entrypoint worker
 | ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
 | API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
 | Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta; eventId determinista; dedupe |
-| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, inbox |
-| SPA | Vitest + Testing Library; 1-2 Playwright (login + bandeja) | Componentes críticos |
+| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, dia |
+| SPA | Vitest + Testing Library; 1-2 Playwright (login + Mi día) | Componentes críticos |
 | Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
 
 Regla: **ningún paquete de trabajo se cierra sin tests** que cubran sus criterios de aceptación.

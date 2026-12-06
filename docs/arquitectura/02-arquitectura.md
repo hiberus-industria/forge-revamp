@@ -26,7 +26,7 @@
 
 | Contenedor | Tecnología | Responsabilidad |
 |---|---|---|
-| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, inbox TUI, statusline, branch |
+| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, "Mi día" en TUI, statusline, branch |
 | `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
 | `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
@@ -53,7 +53,7 @@ forge/
 │     ├─ service/                     # instalación como servicio por SO
 │     ├─ harnesscfg/                  # activar telemetría / statusline / plugin por harness
 │     ├─ api/                         # cliente HTTP del servidor
-│     └─ tui/                         # componentes Bubble Tea (setup, inbox, branch, assign)
+│     └─ tui/                         # componentes Bubble Tea (setup, dia, branch, assign)
 ├─ server/
 │  └─ src/
 │     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock
@@ -61,10 +61,10 @@ forge/
 │     │  ├─ identity/                 # personas, dispositivos, roles
 │     │  ├─ catalog/                  # clientes, proyectos, productos, partidas, work items
 │     │  ├─ usage/                    # ingesta de UsageEvent, sesiones
-│     │  ├─ attribution/              # reglas, resolución, bandeja, repartos
+│     │  ├─ attribution/              # reglas, resolución, "Mi día", repartos
 │     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, planes
 │     │  ├─ valuation/                # valoración por evento, asientos, periodos/cierre
-│     │  ├─ timesheets/               # propuestas de horas, exportación
+│     │  ├─ timesheets/               # "Mi día": horas sugeridas, confirmación, exportación
 │     │  └─ reporting/                # read models, dashboards, informes, sugerencias
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
 │     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
@@ -98,9 +98,9 @@ forge/
 
 **Ingesta** — daemon lee fuentes → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → encola `attribution.resolve(eventIds)` y `valuation.value(eventIds)`.
 
-**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en la bandeja agrupado por carpeta/repo-rama/issue. Cambios de reglas o asignaciones manuales → job `attribution.recompute(periodo abierto, ámbito)`.
+**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en "Mi día" como "Sin proyecto" (D62). Cambios de reglas, asignaciones manuales o tareas confirmadas → job `attribution.recompute(openPeriod, scope)`.
 
-**Valoración** — `valuation` calcula unidades de plan, coste variable y catálogo por evento con precio y FX de la fecha (ver 06). El prorrateo de asiento se calcula por persona-plan-mes y se reparte por proyecto en `reporting`; se congela al cerrar el periodo.
+**Valoración** — `valuation` calcula unidades de plan, coste y catálogo por evento con precio y FX de la fecha (ver 06). El asiento sin consumir se calcula por persona-plan-mes y se imputa al proyecto interno "Licencias" (D61); se congela al cerrar el periodo.
 
 **Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos/partidas por usuario, exportación de horas), GitHub (issues, ramas vinculadas, PRs, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
 

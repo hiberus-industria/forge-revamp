@@ -40,13 +40,14 @@ type Collector interface {
 
 - `since` = inicio del mes en curso en el primer run (backfill D25); después, cursor incremental.
 - Cada recolector resuelve `context.repo` y `branch` con `gitctx` (cacheado por ruta; si la ruta ya no existe, `repo=null` y se conserva `path`).
+- `gitctx` normaliza la ruta: si está bajo la **raíz de trabajo** (`~/forge`), `context.path = "@forge/<rest>"` (D62), igual en macOS, Linux, Windows y WSL.
 - Normalización de ruta: sustituir home por `~`, separador `/`, eliminar nombre de usuario; `pathKind` indica el origen.
 
 ### Claude Code
 
 | Fuente | Ruta | Uso |
 |---|---|---|
-| Transcripts JSONL (principal, D30) | `$CLAUDE_CONFIG_DIR` o `~/.claude/projects/<cwd-codificado>/<session>.jsonl` (Windows: `%USERPROFILE%\.claude\…`) | Backfill e incremental |
+| Transcripts JSONL (principal, D30) | `$CLAUDE_CONFIG_DIR` o `~/.claude/projects/<cwd-codificado>/<session>.jsonl` **y** `<cwd-codificado>/<session>/subagents/agent-*.jsonl` (Windows: `%USERPROFILE%\.claude\…`) | Backfill e incremental |
 | OTEL (opcional, mejora) | `claude_code.api_request` | Futuro; no necesario para MVP |
 
 Traducción (líneas `type: "assistant"`):
@@ -57,11 +58,19 @@ Traducción (líneas `type: "assistant"`):
 | `message.usage.input_tokens` / `output_tokens` | `tokens.input` / `tokens.output` |
 | `message.usage.cache_read_input_tokens` | `tokens.cacheRead` |
 | `message.usage.cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens` (fallback `cache_creation_input_tokens` → 5m) | `tokens.cacheWrite5m` / `cacheWrite1h` |
+| `message.usage.speed` | `speed` (`standard`/`fast`; ausente → `standard`) |
 | `timestamp`, `sessionId`, `cwd`, `gitBranch`, `version` | `occurredAt`, `session.externalId`, `context.path`, `context.branch`, `tool.version` |
 | — | `provider.raw = "anthropic"`, `reported.costUsd = null` |
-| `eventId` | `hash("claude_code", sessionId, message.id, requestId)`; si una llamada aparece en varias líneas, **quedarse con la última** (usage final) |
+| `eventId` | `hash("claude_code", message.id)` — **sin `sessionId`**; si falta `requestId` (proxy de Copilot del agente Claude de VS Code u otros gateways): `hash("claude_code", sessionId, message.id)` — **nunca** con `timestamp`, porque cada bloque de la misma respuesta lleva su propio timestamp y se contaría varias veces |
 
-⚠️ Formato no documentado: tests con fixtures de varias versiones. Retención local por defecto ~30 días → el daemon debe leer al menos a diario.
+**Verificado** (2026-12, 11.079 líneas reales de Claude Code 2.1.x y código de [ccusage](https://github.com/ryoppippi/ccusage) `rust/adapters/claude/src/dedupe.rs`), D57:
+- Claude Code escribe **una línea por bloque de contenido** (thinking, text, tool_use) de la misma respuesta, pero las escribe **cuando la respuesta ya ha terminado**: todas llevan el mismo `usage` final y `stop_reason` (0 discrepancias en 3.883 llamadas multilínea). Da igual qué línea se lea → **no hace falta retener llamadas abiertas**. Única precaución: no procesar una última línea sin `\n` (escritura a medias); el cursor por fichero/offset avanza solo hasta el último `\n`.
+- La **misma respuesta aparece en varios ficheros** con el mismo `message.id`/`requestId` (fork de subagente que copia el último mensaje del padre; `/btw` reproduce el uso del padre con **otro** `requestId`; resume). Por eso la clave es `message.id` sin `sessionId` ni `requestId`, y el servidor deduplica globalmente.
+- Subagentes en `<session>/subagents/agent-*.jsonl` (`isSidechain: true`, `agentId`); 39 de 80 transcripts locales eran de subagentes → sin ellos se pierde gasto.
+- Líneas con `model: "<synthetic>"` (`isApiErrorMessage: true`) tienen uso 0 → descartar.
+- Campo `entrypoint` (`cli`, …) disponible para distinguir el origen (ver § Doble conteo).
+
+⚠️ Formato no documentado: tests con fixtures de varias versiones. Retención local por defecto ~30 días (`cleanupPeriodDays`) → el daemon debe leer al menos a diario.
 
 ### Copilot CLI
 
@@ -75,12 +84,13 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 - `assistant_usage_events`: `id` PK autoinc, `session_id` → sessions, `turn_index`, `agent_id`, `parent_tool_call_id`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `total_nano_aiu`, `request_multiplier`, `duration_ms`, `time_to_first_token_ms`, `inter_token_latency_ms`, `initiator` (`user|agent|sub-agent|compaction`), `api_endpoint`, `reasoning_effort`, `finish_reason`, `content_filter_triggered`, `token_details_json`, `created_at`.
 - `sessions`: `id`, `cwd`, `repository`, `host_type`, `branch`, `summary` (**contenido: no leer**), `created_at`, `updated_at`.
 - **Una fila por llamada a la API** (incluye subagentes y compactación) → se puede sumar sin doble conteo.
+- Las filas se insertan **con la llamada ya terminada** (1742/1742 con `duration_ms` y tokens; ninguna a medias) → basta el cursor por `id`, sin ventana de reposo.
 
 | Origen | Destino |
 |---|---|
 | `model` | `model.raw` |
 | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens` | `tokens.*` (`cache_write` → `cacheWrite5m`). Nota: `input_tokens` **incluye** cache read/write; el contrato espera input **sin caché** → `tokens.input = input − cache_read − cache_write` (coincide con la facturación en 1739/1742 filas) |
-| `total_nano_aiu` | `reported.nanoUnits` — **coste exacto**: créditos = nano / 1e9; USD = nano / 1e11 |
+| `total_nano_aiu` | `reported.credits` = nano / 1e9 — **coste exacto** (USD = nano / 1e11). La conversión se hace aquí: el contrato no conoce el nano AIU |
 | `id` | `eventId = hash("copilot_cli", session_id, id)` |
 | `sessions.cwd/repository/branch` | `context.*` |
 | — | `provider.raw = "github-copilot"` |
@@ -93,36 +103,73 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 
 ### Copilot en VS Code
 
-**Verificado en código** (`microsoft/vscode@main/extensions/copilot/`, v0.78; el repo `vscode-copilot-chat` está archivado y se movió a VS Code). Hay **dos pipelines OTEL** y hay que activar ambos:
+**Verificado en código** (`microsoft/vscode@main/extensions/copilot/`, v0.78; el repo `vscode-copilot-chat` está archivado y se movió a VS Code). Hay **dos pipelines OTEL**, pero **solo se activa el del extension host** (D60):
 
-| Pipeline | Settings (scope `application`) | Cubre |
-|---|---|---|
-| Extension host | `github.copilot.chat.otel.{enabled, exporterType, outfile, captureContent, resourceAttributes…}` | Harness local, agente Claude, wrapper Copilot |
-| Agent Host (proceso aparte) | `chat.agentHost.otel.{enabled, exporterType, outfile, captureContent}` | Sesiones del Agent Host |
+| Pipeline | Settings (scope `application`) | Cubre | Forge |
+|---|---|---|---|
+| Extension host | `github.copilot.chat.otel.{enabled, exporterType, outfile, captureContent, resourceAttributes…}` | Copilot Chat propio (`service.name=copilot-chat`) | **Activar** |
+| Agent Host (proceso aparte) | `chat.agentHost.otel.{enabled, exporterType, outfile, captureContent}` | Sesiones Copilot CLI y agente Claude lanzados desde VS Code (`service.namespace=vscode.agent-host`) | **No activar**: ese uso ya se lee de `session-store.db` y de `~/.claude/projects` |
 
 - Variables de entorno con **precedencia sobre settings**: `COPILOT_OTEL_ENABLED`, `COPILOT_OTEL_FILE_EXPORTER_PATH`, `COPILOT_OTEL_CAPTURE_CONTENT=false`, `OTEL_RESOURCE_ATTRIBUTES`. Si hay `outfile`, `exporterType` se fuerza a `file`.
 - Rutas de settings de usuario: macOS `~/Library/Application Support/Code/User/settings.json`, Windows `%APPDATA%\Code\User\settings.json`, Linux `~/.config/Code/User/settings.json`. Edición JSONC preservando comentarios (`tailscale/hujson`) + backup. `outfile` **absoluta** (no expande `~`). `captureContent` siempre `false`.
 
-**Formato del fichero:** **no es OTLP JSON**. Una línea = un `ReadableSpan` del SDK serializado (atributos de recurso repetidos, timestamps `[sec, nanos]`); spans, logs y métricas **mezclados** en el mismo fichero → quedarse solo con registros de span (`traceId` + `name`).
+**Formato del fichero** (verificado con fichero real, Copilot Chat 0.77, 2026-12-06): **no es OTLP JSON**. Una línea = un objeto serializado del SDK; en el mismo fichero hay **spans, logs y métricas mezclados**:
+- **Span**: tiene `traceId`, `spanId`, `name`, `attributes`, `startTime`/`endTime` como `[seg, nanos]`, `parentSpanContext` (si tiene padre) y `resource._rawAttributes` (lista de pares).
+- **Log**: tiene `hrTime` y `body` (p. ej. `"GenAI inference: <model>"`, `copilot_chat.agent.turn`). ⚠️ **Repite los mismos tokens** que el span `chat` (mismo `gen_ai.response.id`) → **ignorar todos los logs**.
+- **Métrica**: ignorar.
 
 | Span | Uso |
 |---|---|
-| `chat <model>` (1 por llamada LLM) | **Fuente de consumo**: `gen_ai.request.model`/`gen_ai.response.model`, `gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens`, `cache_creation.input_tokens`, `reasoning.output_tokens`, `gen_ai.conversation.id`, `copilot_chat.chat_session_id`, `parent_chat_session_id`, **`copilot_chat.copilot_usage_nano_aiu`** (coste exacto cuando la API lo devuelve → misma conversión que Copilot CLI) |
-| `invoke_agent` | **Solo contexto** (no sumar tokens: son totales): `github.copilot.git.repository`, `github.copilot.git.branch`, `github.copilot.git.commit_sha`. Unir con `chat` por `traceId`/span padre; spans de fondo sin padre → por `parent_chat_session_id` |
+| `chat <model>` (1 por llamada LLM) | **Única fuente de consumo**: `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens`, `gen_ai.response.id`, `gen_ai.agent.name`, `copilot_chat.chat_session_id` (en llamadas auxiliares: `copilot_chat.parent_chat_session_id`), **`copilot_chat.copilot_usage_nano_aiu`** (coste exacto, misma conversión que Copilot CLI) |
+| `invoke_agent <agente>` | **Solo contexto** (lleva totales del turno: no sumar): `github.copilot.git.branch`, `github.copilot.git.commit_sha`. **No trae el repositorio** (comprobado) → el repo sale de la carpeta (ver *Carpeta* abajo) |
+
+**Llamadas auxiliares gratuitas:** VS Code hace llamadas propias (título de la sesión, `progressMessages`) con modelos de coste 0 (`copilot_usage_nano_aiu = 0`). No cuestan a Hiberus → **se descartan** (D58).
 
 | Origen | Destino |
 |---|---|
-| `chat`: modelo, tokens, nano AIU | `model.raw`, `tokens.*` (verificar si `input_tokens` incluye caché y normalizar), `reported.nanoUnits` |
-| `invoke_agent` (mismo trace): repo, rama | `context.repo`, `context.branch` |
+| `chat`: modelo, tokens, nano AIU | `model.raw`, `tokens.*` (pendiente: si `input_tokens` incluye la caché; no afecta al coste, que es el nano AIU exacto, solo al catálogo), `reported.credits` = nano / 1e9 |
+| `invoke_agent` (mismo trace): rama | `context.branch` |
+| carpeta del workspace (ver abajo) → `gitctx` | `context.path`, `context.repo` |
 | `copilot_chat.chat_session_id` | `session.externalId` |
 | `traceId` + `spanId` | `eventId = hash("copilot_vscode", traceId, spanId)` |
 | — | `provider.raw = "github-copilot"` |
 
-**Sin contexto git** (carpeta no repo, multi-root ambiguo): no hay atributo de carpeta/cwd. Fallback: `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.json(l)` → `workspace.json` del mismo directorio da la URI de la carpeta → `gitctx`. Ventanas vacías: `globalStorage/emptyWindowChatSessions` → bandeja (`nocontext`). Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
+**Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Antes: → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.json(l)` → `workspace.json` del mismo directorio da la URI de la carpeta → `gitctx`. Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en "Mi día" como "Sin proyecto". Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
+
+### Doble conteo entre harnesses (verificado, D60)
+
+Investigado en código (`microsoft/vscode@main`, `@anthropic-ai/claude-agent-sdk`) y **comprobado con una prueba real** (2026-12-06: un "hola" en chat local, sesión Copilot SDK, sesión Claude SDK y `copilot` en la terminal de VS Code, con los dos pipelines OTEL activados). Una misma llamada **puede aparecer en dos fuentes**:
+
+| Caso | Dónde aparece | Fuente que manda | Qué se descarta |
+|---|---|---|---|
+| Sesiones **Copilot CLI** lanzadas desde VS Code (Agent Host actual; extension host en versiones anteriores, `origin: "vscode"` en `~/.copilot/session-state/<id>/vscode.metadata.json`) | `session-store.db` **y** spans `chat` en el OTEL del Agent Host (✅ comprobado: misma llamada, mismo nano AIU 54.614.700 en ambos; atributo `github.copilot.nano_aiu`, `service.name=github-copilot`) | `session-store.db` (1 fila/llamada con `total_nano_aiu`) | Spans OTEL con `service.name=github-copilot`, bajo un `invoke_agent copilotcli` (`gen_ai.agent.name=copilotcli`) o cuyo `gen_ai.conversation.id` sea una sesión de `session-store.db` |
+| **Copilot CLI en una terminal de VS Code** | `session-store.db`; según el código VS Code le pasa `COPILOT_OTEL_FILE_EXPORTER_PATH` y podría escribir también en el OTEL del extension host (en la prueba **no** apareció) | `session-store.db` | Mismo filtro, por seguridad |
+| **Agente Claude** de VS Code (Agent Host + Claude Agent SDK, que lanza el `claude` CLI) | `~/.claude/projects` (✅ comprobado: `entrypoint: "sdk-ts"`); en el OTEL del Agent Host solo aparece un span de sesión, **sin uso** | Transcript JSONL (tokens) | — |
+| opencode con proveedor `github-copilot` | Solo `opencode.db` (llama a la API directamente) | `opencode.db` | — (no hay solape; consume la misma cuota de Copilot) |
+
+**Quién paga el agente Claude de VS Code** (documentación oficial de VS Code, [*Agent harnesses › Claude*](https://code.visualstudio.com/docs/agents/run/agent-harnesses#_claude), y código `src/vs/platform/agentHost/node/claude/claudeTransportMode.ts` y `claudeSdkOptions.ts`, revisados 2026-12-06). Hay dos modos:
+
+| Modo | Cuándo se usa | Credenciales | Quién paga |
+|---|---|---|---|
+| `proxy` ("GitHub Copilot subscription") | Se elige un modelo del grupo **Copilot** en el selector; o, si el modelo no indica proveedor, cuando hay sesión de GitHub | Proxy local de VS Code → API de Copilot (el SDK no recibe el nano AIU) | **Copilot** ("Usage is billed through your Copilot subscription") |
+| `native` ("Bring your own key") | Se elige un modelo del grupo **Anthropic** en el selector (**aunque haya sesión de GitHub**); o no hay sesión de GitHub pero sí credenciales de Claude | Las **del propio `claude` CLI del usuario**: `ANTHROPIC_API_KEY`, el login de suscripción (`claude login`, en el llavero del SO), `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) o un proveedor externo (Bedrock, Vertex, gateway) | Quien sea dueño de esa credencial |
+
+Matices:
+- La web de VS Code llama a todo el modo `native` "BYOK" ("use a Claude API key or another supported Claude BYOK option"), pero el código confirma que **incluye el login de suscripción** de Claude Code (comentarios: *"a `claude login` credential lives in the macOS keychain"*, *"Reads the user's real `~/.claude` config so subscription models (e.g. Opus) surface"*). No es solo con clave de API.
+- Lo que decide el modo es **el modelo elegido**, no tener o no sesión de GitHub: con ambos disponibles, el selector agrupa los modelos en **Anthropic** y **Copilot**.
+- En un equipo de Hiberus el `claude` CLI está logueado con **Claude Enterprise**, así que `native` = Claude Enterprise, igual que usar Claude Code en la terminal. Si alguien usara una clave personal, Forge no puede distinguirlo (ocurre igual con Claude Code CLI; se asume).
+- VS Code **desactiva** el agente Claude cuando aplican *enterprise-managed settings* de Copilot; si la organización los activa, este caso desaparece.
+
+El transcript no dice el modo. **Pista para distinguirlos** (comprobado en la prueba, modelo del grupo Copilot → modo proxy): la línea del transcript **no tiene `requestId`**. Las llamadas que van directas a Anthropic siempre lo traen (`req_…`). Regla:
+- `entrypoint = "sdk-ts"` **sin** `requestId` → `provider.raw = "github-copilot"` (lo paga Copilot; unidades `calculated` a partir de tokens, porque el nano AIU no llega al transcript).
+- `entrypoint = "sdk-ts"` **con** `requestId` → `provider.raw = "anthropic"` (modo native: el `claude` CLI usa las credenciales del usuario; en Hiberus, Claude Enterprise).
+- Por qué funciona: en `proxy` las peticiones van al proxy local, que no reenvía el `request-id` de Anthropic (✅ comprobado: `requestId` nulo); en `native` el `claude` CLI llama directamente a Anthropic, como en la terminal, donde todas las líneas reales traen `requestId` (✅ 5.457/5.457 llamadas locales, salvo los mensajes `<synthetic>`). Comprobación final, baja prioridad: una sesión `native` (modelo del grupo Anthropic) en P1.3.
+
+✅ Comprobado que no hay uso del Agent Host fuera de `session-store.db` y `~/.claude` en los cuatro casos probados → **no se activa** ese pipeline.
 
 **Remote-WSL / Remote-SSH:** la extensión corre en el **host remoto** (extension kind `workspace`), pero los settings `application` **se heredan del usuario local y no se pueden sobrescribir en remoto** → un `outfile` de Windows no sirve dentro de WSL. Solución: el daemon de la distro WSL (es un dispositivo propio, D14) escribe en `~/.vscode-server/server-env-setup` (script que VS Code Server ejecuta al arrancar) `COPILOT_OTEL_ENABLED=true` y `COPILOT_OTEL_FILE_EXPORTER_PATH=<ruta en WSL>`; como el entorno tiene precedencia sobre settings, el fichero se escribe en WSL y lo lee el daemon de WSL. El fallback `workspaceStorage` queda en el lado Windows (URIs `vscode-remote://wsl+<distro>/…` → resolver al dispositivo WSL o bandeja).
 
-⚠️ **Verificar en P1.3 con ficheros reales:** (a) que `chat_session_id` = nombre del fichero en `chatSessions`; (b) forma exacta de cada línea; (c) que `server-env-setup` se aplica en WSL y en SSH y si el Agent Host respeta las variables de entorno; (d) si `input_tokens` incluye caché.
+Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fichero en `chatSessions`; (b) ✅ forma de cada línea (arriba). ⚠️ Pendientes para P1.3: (c) que `server-env-setup` se aplica en WSL y en SSH; (d) si `input_tokens` incluye la caché (afecta solo al precio de catálogo).
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
@@ -144,7 +191,7 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 |---|---|
 | `$.model.providerID`, `$.model.id` | `provider.raw`, `model.raw` |
 | `$.tokens.input` (sin caché), `$.tokens.output` (sin reasoning), `$.tokens.reasoning`, `$.tokens.cache.read`, `$.tokens.cache.write` | `tokens.input`, `output`, `reasoning`, `cacheRead`, `cacheWrite5m` |
-| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` (**si es 0 y el proveedor es de pago, se ignora**: D29) |
+| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` **tal cual, también si es 0** (el servidor decide: si es 0 en una suscripción de pago por uso valora con `fallback_price_provider`, D29). Si `providerID = github-copilot`: además `reported.credits = cost × 100` (opencode calcula el coste desde el nano AIU; **verificar con datos reales en P1.2**) |
 | `$.time.completed` | `occurredAt` |
 | `session_v2.directory` (+ `project.worktree`) | `context.path` → `gitctx` |
 | `session_message.id` | `eventId = hash("opencode", id)` |
@@ -155,6 +202,8 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 - Cursor por `time_created` (indexado) con **ventana de 24 h hacia atrás** y upsert idempotente por `id`; avanzar el cursor hasta la fila incompleta más antigua.
 - BD en **WAL** (`busy_timeout=5000`): abrir `mode=ro` (no `immutable`), `busy_timeout` propio, transacciones cortas (la BD puede pesar >1 GB).
 - Subagentes en sesiones hijas (`parent_id`): contar por mensaje, **nunca** sumar totales de sesión.
+- Comprobado en BD local (2026-12): la fila `assistant` se crea al empezar con 0 tokens y `time.completed` nulo y se actualiza al terminar (5 filas abandonadas así en 6.853) → el filtro de completitud es imprescindible.
+- En la misma BD conviven canales que paga Hiberus (`litellm`) y otros que no (`zai-coding-plan`, `opencode-go`…) → se descartan en local salvo que estén mapeados (D58). En `litellm`, el mismo modelo viene a veces con `cost` 0 y a veces no (1.357/5.276 en `glm-5.3-flash`) → el respaldo D29 se usará a menudo.
 
 ```sql
 SELECT m.id, m.type, m.time_created,
@@ -191,13 +240,14 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager decide cliente y alta |
 | `GET /issues.json?project_id=…&status_id=open` | `ChargeCode` con `ExternalRef(redmine, issue, id)` | Las tareas Redmine son **partidas**, no work items (D46) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (para avisos de jornada) | Solo lectura |
+| `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
 | `TimeEntry` confirmado | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`, `activity_id`) | Actividad por defecto configurable por proyecto |
 
 `comments` de la entrada: `"[Forge] #56 Cambiar color botón X; #57 …"` (títulos de work items — son metadatos de GitHub, no contenido de prompts).
 
 ## ACL de GitHub (servidor)
 
-GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (ramas), *Metadata: read*, organización *Projects: read & write*. Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`.
+GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read & write* (leer ramas y crear la rama vinculada desde `forge branch` cuando no hay `gh`, mutación `createLinkedBranch`), *Metadata: read*, organización *Projects: read & write*. Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`.
 
 | GitHub | Dominio |
 |---|---|

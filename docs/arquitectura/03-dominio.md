@@ -28,15 +28,15 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. | issue GitHub #56 |
 | `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. | PR #88 |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
-| `AttributionRule` | Regla | Condición sobre `WorkContext` → destino. | carpeta `~/trabajo/acme` → Acme › MES |
+| `ProjectFolder` | Carpeta de trabajo | Carpeta obligatoria `<root>/<client>/<project>/` para el trabajo sin repo; su nombre identifica el proyecto (D62). | `~/forge/vw/picking` |
+| `AttributionRule` | Regla | Condición sobre `WorkContext` → destino. Interna: se crea sola desde "Mi día" o el catálogo. | repo `github.com/org/osiris` → Osiris |
 | `Attribution` | Imputación | Resultado de resolver un consumo: destino(s) + origen + versión. | — |
 | `AttributionSplit` | Reparto | Fracción de un consumo asignada a un proyecto (suma = 1). | Osiris 34/33/33 |
-| `InboxGroup` | Grupo de bandeja | Consumos sin resolver agrupados por clave (carpeta, repo+rama, work item). | — |
-| `Valuation` | Valoración | Unidades de plan, valor en plan, coste variable y catálogo de un consumo. | — |
-| `SeatCharge` | Cargo de asiento | Coste de asiento de una persona-plan-mes. | — |
+| `Valuation` | Valoración | Unidades de plan, coste y catálogo de un consumo. | — |
+| `SeatCharge` | Cargo de asiento | Asiento de una persona-plan-mes y la parte **sin consumir** (coste del área, proyecto Licencias, D61). | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
-| `TimeSuggestion` | Propuesta de horas | Horas sugeridas por persona-día-partida a partir de ventanas de actividad. | — |
-| `TimeEntry` | Imputación de horas | Propuesta confirmada y exportada. | `time_entry` Redmine |
+| `DailyTimesheet` | Mi día | Revisión diaria de una persona: por proyecto, horas sugeridas, coste y tarea; al confirmar fija tareas y horas (D62). | — |
+| `TimeEntry` | Imputación de horas | Línea de un día confirmado exportada. | `time_entry` Redmine |
 | `ExternalRef` | Referencia externa | `(system, kind, externalId)` que vincula una entidad del dominio a un sistema externo. Opaca para el dominio. | `("redmine","issue","4521")` |
 
 ## Bounded contexts (módulos)
@@ -54,20 +54,20 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `catalog` | `Client`, `Project`, `Product` (con `AllocationKey[]`), `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch` |
 | `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente, resolución de `ModelRef` y `Subscription` | `eventsByIds`, `eventsInPeriod` |
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `PlanTemplate`, `PlanAssignment` | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `assignmentAt(person, subscription, date)` |
-| `attribution` | `AttributionRule`, `Attribution` | Resolver destino de cada consumo, bandeja, recálculo | `attributionsFor(events)`, `inbox(person)` |
+| `attribution` | `AttributionRule`, `Attribution` | Resolver destino de cada consumo, asignaciones manuales, recálculo | `attributionsFor(events)`, `unresolvedFor(person, day)` |
 | `valuation` | `Valuation`, `SeatCharge`, `Period` | Valorar consumos, cargos de asiento, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
-| `timesheets` | `TimeSuggestion`, `TimeEntry` | Ventanas de actividad → horas sugeridas; exportación | `weekSuggestions`, `confirm` |
+| `timesheets` | `DailyTimesheet`, `TimeEntry` | "Mi día": ventanas de actividad → horas sugeridas, tarea por proyecto-día, confirmación y exportación | `timesheetFor(person, day)`, `confirmTimesheet`, `chargeCodeFor(person, day, project)` |
 | `reporting` | (read models) | Dashboards, informes, sugerencias de planes, coste por PR | consultas |
 
 ## Invariantes clave
 
-1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op.
-2. **Un Project pertenece a exactamente un Client**. Los trabajos internos tienen cliente "Hiberus Industria 5.0" con proyectos `Interno`, `Formación`, `I+D`, `Preventa` (D44).
+1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor en periodo abierto sustituye las medidas (auditado, D56).
+2. **Un Project pertenece a exactamente un Client**. Los trabajos internos tienen cliente "Hiberus Industria 5.0" con proyectos `Interno`, `Formación`, `I+D`, `Preventa` (D44) y `Licencias` (asiento sin consumir, D61).
 3. **AllocationKey suma 100 %** y sus proyectos pertenecen al `Product`. Las vigencias de un producto no se solapan.
-4. **Attribution: Σ splits = 1** para un consumo resuelto. Un consumo sin resolver no tiene splits y está en bandeja.
+4. **Attribution: Σ splits = 1** para un consumo resuelto. Un consumo sin resolver no tiene splits y aparece en "Mi día" como "Sin proyecto".
 5. **Proyecto obligatorio, partida opcional** (D35): un split siempre tiene `projectId`; `chargeCodeId` y `workItemId` son opcionales.
 6. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, el proyecto del split es el del ChargeCode (la tarea manda, D40).
-7. **Periodo cerrado = congelado**: no se recalculan imputaciones ni valoraciones con `occurredAt` en ese periodo; los cambios de reglas solo afectan a periodos abiertos. Reapertura solo `manager`, auditada.
+7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de reglas y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55). Reapertura solo `manager`, auditada.
 8. **PlanAssignment** de una persona para una misma `Subscription` no se solapa en el tiempo.
 9. **Valoración reproducible**: toda valoración referencia la versión de precio y el FX usados.
 10. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código. `Session.title` solo existe si la persona activó el opt-in.
@@ -83,16 +83,18 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "occurredAt": "2026-12-04T10:31:22.120Z",
   "deviceId": "dev_01J…",            // asignado en registro; la persona sale del JWT
   "tool": { "kind": "claude_code", "version": "2.1.336" },
+  "parserRev": 1,                     // revisión del recolector (D56)
   "session": { "externalId": "8f1c…", "title": null },   // title solo con opt-in
   "provider": { "raw": "anthropic" }, // proveedor tal como lo nombra la herramienta
   "model": { "raw": "claude-sonnet-5-5-20261015" },
   "tokens": { "input": 1200, "output": 830, "cacheRead": 54000,
               "cacheWrite5m": 0, "cacheWrite1h": 2100, "reasoning": 0 },
-  "reported": { "costUsd": 0.0311, "credits": null, "nanoUnits": null },
+  "speed": "standard",               // standard | fast (fast mode se factura más caro, D57)
+  "reported": { "costUsd": 0.0311, "credits": null },   // el recolector convierte unidades propias (p. ej. nano AIU) a créditos
   "context": {
     "repo": "github.com/hiberus-i50/vw-picking",   // null si no es repo git
     "branch": "56-cambiar-color-boton",
-    "path": "~/trabajo/vw-picking/web",           // normalizada: ~ , separador '/', sin usuario
+    "path": "@forge/vw/picking/web",            // bajo la raíz de trabajo → @forge/…; si no, ~ , separador '/', sin usuario
     "pathKind": "posix"                             // posix | windows | wsl
   },
   "durationMs": 4210,
@@ -104,6 +106,7 @@ Notas:
 
 - **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir.
 - `tokens` siempre presente (ceros si la fuente no los da, con `estimated: true` y `reported` relleno).
+- **Solo canales que paga Hiberus** (D58): el CLI descarta en local los consumos de canales `(tool.kind, provider.raw)` que no estén en la lista que publica el servidor; solo envía un contador por canal descartado en el heartbeat.
 - La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (configurable sin redeploy del CLI). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
 - El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`), creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA).
 

@@ -11,8 +11,8 @@ Hoy solo se conoce el gasto **por persona y harness**. No se sabe **a qué clien
 Un sistema propio que:
 
 1. **Recoge** telemetría de uso de IA en cada máquina (solo metadatos), sin permisos de administrador.
-2. **Valora** cada uso de tres formas: unidades del plan, coste real para Hiberus (asiento prorrateado + exceso) y precio catálogo del proveedor del modelo.
-3. **Imputa** el gasto a cliente → proyecto → tarea Redmine → issue/PR GitHub con el máximo automatismo y una bandeja para lo no resuelto.
+2. **Valora** cada uso de tres formas: unidades del plan, coste para Hiberus (créditos/tokens a precio del plan, incluido el extra) y precio catálogo del proveedor del modelo. La parte de los asientos que no se usa queda como coste del área (D61).
+3. **Imputa** el gasto a cliente → proyecto → tarea Redmine → issue/PR GitHub con el máximo automatismo y un ritual diario de un minuto ("Mi día", D62) para lo no resuelto y las horas.
 4. **Expone** una SPA como centro neurálgico del desarrollo con IA y se integra con Redmine (horas) y GitHub (issues, PRs).
 
 ## Decisiones que debe habilitar (D20)
@@ -26,9 +26,9 @@ Un sistema propio que:
 
 | Perfil | Trabaja con | Qué necesita de Forge |
 |---|---|---|
-| PM | Carpetas por cliente, sin repos/ramas | Imputar sin fricción (bandeja por carpeta), ver su consumo, gasto de sus proyectos |
+| PM | Carpetas de trabajo `~/forge/<client>/<project>/` (obligatorias, D62), sin repos/ramas | Imputación automática por carpeta, "Mi día" para confirmar tarea y horas, ver su consumo |
 | QA | Ramas/PRs ajenas, repos compartidos | Su coste aparece en la PR que valida (rol QA) |
-| Dev | Repos, ramas desde issues, varias máquinas | Atribución automática por rama→issue, bandeja en terminal |
+| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama→issue, "Mi día" en terminal (`forge timesheet`) |
 | Manager | SPA | Planes, cierre mensual, informes cliente, dimensionamiento |
 
 ## Alcance del MVP
@@ -48,6 +48,6 @@ Un sistema propio que:
 ## Métricas de éxito
 
 - ≥ 95 % del gasto de cada mes imputado a proyecto antes del cierre.
-- Mediana de tiempo de imputación por persona < 5 min/semana.
+- Mediana de tiempo de imputación por persona ≈ 1 min/día (confirmar "Mi día").
 - Instalación en una máquina nueva < 5 min con un solo comando.
-- Diferencia entre coste real calculado por Forge y lo que reporta cada vendor por persona < 5 % (validación manual mensual los 3 primeros meses).
+- Diferencia < 5 % entre los **créditos/unidades** que calcula Forge y los que cada persona ve en su cuenta del vendor, y entre el **extra** calculado por persona y el gasto por persona que muestra la herramienta corporativa (D53; validación manual mensual los 3 primeros meses).

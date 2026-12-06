@@ -5,15 +5,15 @@
 | Fase | Resultado usable | Paquetes |
 |---|---|---|
 | [F0 · Cimientos](fase-0.md) | Repo, contratos, servidor vacío desplegable con login | P0.1 – P0.3 |
-| [F1 · Recolección](fase-1.md) | Los 7 instalan Forge y el gasto de Claude Code, opencode y Copilot llega al servidor | P1.1 – P1.4 |
-| [F2 · Valoración](fase-2.md) | Cada consumo tiene unidades de plan, coste real y catálogo en € | P2.1 – P2.2 |
-| [F3 · Imputación](fase-3.md) | SPA con catálogo, reglas, bandeja (web + TUI), statusline | P3.1 – P3.3 |
+| [F1 · Recolección](fase-1.md) | El instalador funciona y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno de prueba; el equipo instala tras F3) | P1.1 – P1.4 |
+| [F2 · Valoración](fase-2.md) | Cada consumo tiene unidades de plan, coste y catálogo en € | P2.1 – P2.2 |
+| [F3 · Imputación](fase-3.md) | Catálogo con carpetas de trabajo, motor de imputación, "Mi día" (web + TUI, sin envío a Redmine), statusline | P3.1 – P3.3 |
 | [F4 · Integraciones](fase-4.md) | Redmine (catálogo, horas) y GitHub (issues, ramas, campo Redmine, coste en PR) | P4.1 – P4.3 |
 | [F5 · Decisión y cierre](fase-5.md) | Dashboards, dimensionar planes, cierre mensual, informe cliente | P5.1 – P5.2 |
 
-**Despliegue al equipo** (D27, los 7 a la vez): al terminar F3 (ya hay bandeja e imputación). F1–F2 se usan solo en dogfooding interno, pero el backfill del mes en curso hace que no se pierda nada.
+**Despliegue al equipo** (D27, los 7 a la vez): al terminar F3 (ya hay carpetas de trabajo, imputación y "Mi día"). F1–F2 se usan solo en dogfooding interno, pero el backfill del mes en curso hace que no se pierda nada.
 
-**Post-MVP (backlog):** Kiro (CLI + IDE), Microsoft Teams (alertas, bandeja), extensión VS Code (barra de estado), OTEL como fuente adicional, `pool_scope=org` afinado, alertas de presupuesto.
+**Post-MVP (backlog):** Kiro (CLI + IDE), Microsoft Teams (alertas, recordatorio de "Mi día"), extensión VS Code (barra de estado), OTEL como fuente adicional, alertas de presupuesto.
 
 ## Plantilla de paquete
 

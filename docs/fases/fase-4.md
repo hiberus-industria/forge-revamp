@@ -1,18 +1,18 @@
 # F4 · Integraciones Redmine y GitHub
 
-Resultado: catálogo prerrellenado desde Redmine, horas sugeridas exportables, issues/ramas/PRs enlazadas, campo Redmine en GitHub Projects y comentario de coste en cada PR.
+Resultado: catálogo prerrellenado desde Redmine, "Mi día" con envío de horas a Redmine y tareas sugeridas, issues/ramas/PRs enlazadas, campo Redmine en GitHub Projects y comentario de coste en cada PR.
 
 ## P4.1 · Redmine: catálogo y horas — M
 
 **Objetivo:** Redmine como fuente de partidas y destino de horas, con la clave personal de cada uno.
-**Lee:** `AGENTS.md`, `04-acl.md` (§ principios, § Redmine), `07-datos.md` (§ credentials, timesheets), `09-api-spa.md` (§ horas), decisiones D7, D18, D23, D34, D41.
+**Lee:** `AGENTS.md`, `04-acl.md` (§ principios, § Redmine), `07-datos.md` (§ credentials, timesheets), `05-atribucion.md` (§ "Mi día", § horas), `09-api-spa.md` (§ Mi día), decisiones D7, D18, D23, D34, D41, D62.
 **Entregables:**
 - `integrations/redmine` (client + translator + fixtures) implementando `ChargeCodeSource` y `TimeEntrySink`.
 - `PUT /v1/me/credentials/redmine` (cifrado) + paso opcional en `forge setup`.
-- `GET /v1/redmine/candidates` → prerrelleno de catálogo (manager asigna cliente); job `catalog.syncRedmine` (partidas abiertas/cerradas).
-- Módulo `timesheets`: ventanas de actividad (hueco > 30 min corta, redondeo 0,25 h, por persona-día-partida; sin partida → proyecto con partida por defecto configurable), aviso de jornada con horas ya imputadas, confirmación y exportación idempotente.
-- SPA `/horas`.
-**Aceptación:** tests del algoritmo de ventanas; test de ACL con fixtures; exportar dos veces no duplica entradas.
+- `GET /v1/redmine/candidates` → prerrelleno de catálogo (manager asigna cliente); job `catalog.syncRedmine` (partidas abiertas/cerradas y **horas de todo el proyecto** en `project_time_entries`, con la clave de cualquier miembro, D52). (verificado: la clave de un miembro ve las horas de todos).
+- `timesheets`: exportación idempotente de los días confirmados a Redmine (`TimeEntrySink`), aviso de jornada con horas ya imputadas, tareas sugeridas desde las asignadas en Redmine; `forge setup`/`forge folders` preseleccionan los proyectos de la persona en Redmine.
+- En "Mi día" (SPA y TUI) se activa "Confirmar día **y enviar horas a Redmine**".
+**Aceptación:** test de ACL con fixtures; exportar dos veces no duplica entradas; proyecto sin ningún miembro con clave → "horas no disponibles".
 **Fuera de alcance:** GitHub.
 
 ## P4.2 · GitHub App: work items, ramas y campo Redmine — M
@@ -35,5 +35,5 @@ Resultado: catálogo prerrellenado desde Redmine, horas sugeridas exportables, i
 **Entregables:**
 - Vista `mv_change_request_costs`; `GET /v1/change-requests/{repo}/{n}/cost`.
 - Job `reporting.prComment` con debounce 15 min y actualización final al merge; upsert por marcador `<!-- forge:pr-cost -->`.
-**Aceptación:** test: dos actualizaciones generan un solo comentario editado; roles Desarrollo/QA/Revisión correctos.
+**Aceptación:** test: dos actualizaciones generan un solo comentario editado; roles Desarrollo/QA/Revisión correctos; el comentario no contiene nombres de personas (D59).
 **Fuera de alcance:** checks de GitHub, avisos de rama sin issue.

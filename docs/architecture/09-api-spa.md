@@ -37,6 +37,7 @@ React + Vite, TanStack Router (rutas tipadas) + TanStack Query (cliente generado
 | Ruta | Pantalla | Perfil | Contenido clave |
 |---|---|---|---|
 | `/` | **Inicio** (D36) | todos | Consumo de mis planes (barras vs incluido + previsión fin de mes) · Mi gasto por proyecto (toggle Coste / Catálogo) · Pendientes (días sin confirmar, días para cierre) · Proyectos (solo managers: todos, D63) |
+| `/onboarding` | **Primeros pasos** | todos | Primer acceso sin equipos: qué recoge Forge, instalar (comando por SO, avanza solo con el primer heartbeat), clave Redmine (posponible), carpetas de trabajo, recuperación del mes. Sin navegación de la app; "Terminar más tarde" → Inicio con recordatorio. Ver `docs/design/visual-direction.md` |
 | `/timesheet` | **Mi día** (D62) | todos | Líneas por proyecto y tarea (horas sugeridas, coste, tarea sugerida en la línea "sin tarea"), "Sin proyecto" con asignación por grupo, aviso de jornada, "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos de teclado; aviso de usos nuevos tras confirmar |
 | `/projects` | **Rentabilidad** (D20) | todos (agregado) | Por cliente/proyecto/partida: coste, catálogo, horas Redmine, €/h IA, top PRs, tendencia |
 | `/models` | **Eficiencia** (backlog, D69) | todos | Mix de modelos/herramientas, coste por PR, tasa de caché, coste por 1k tokens de salida |

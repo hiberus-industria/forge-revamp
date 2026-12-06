@@ -48,6 +48,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - 2026-12-06 · pre-P1.1 · Revisión 2 → D70–D80: día confirmado congelado y asignación manual primero; líneas por proyecto-tarea; horas por ventanas de la persona repartidas por nº de usos (+15 min por ventana); uso en github.com aceptado; planes como la herramienta corporativa (licencia/cuota, Copilot 19 $ = 1.900 créditos, Claude Ent asiento 0, meses completos sin prorrateo); ventana de la rama en el coste de PR; Remote-SSH fuera; sin overrides por persona; proyectos internos; privacidad en equipo pequeño. Además: reconciliación con Redmine, `github_login`/`redmine_user_id`, `device_status`, endpoints de personas/canales/reglas, ajustes sin doble conteo y reapertura solo del último mes cerrado, carga inicial de precios/FX desde el primer consumo, títulos opt-in fuera del MVP, 18 paquetes.
 
+- 2026-12-06 · pre-P2.1 · Dirección visual de la SPA «Lápiz y tinta» (cuaderno de trabajo, papel de ingeniería / plano azul, Recursive, lápiz = provisional y tinta = confirmado, «Mi día» como único momento orquestado). Ver `docs/design/visual-direction.md`; P2.1 la traduce a tokens de Tailwind/shadcn.
+
 ## Dudas abiertas
 
 - [x] P1.5 · Conversión `nano_aiu` → créditos: créditos = nano/1e9, USD = nano/1e11 (verificado: docs GitHub + opencode + 1742/1742 filas locales). Ver 04-acl.
@@ -60,6 +62,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [ ] P1.5 · Comprobaciones con ficheros reales: sesión *native* con `requestId`, (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto.
 - [ ] P1.6 · Verificar que VS Code Remote-WSL ejecuta `server-env-setup` al arrancar (lanza `forge daemon --ensure`).
 - [ ] P1.7 · Verificar en equipos de Hiberus con antivirus activo: instalación, actualización y reinicio sin bloqueos ni avisos de SmartScreen (D64).
+- [ ] Personas · Una persona recién dada de alta no tiene rol funcional. En el prototipo aparece como «Sin rol» y sus PR cuentan así en el desglose (D37) hasta que un manager se lo pone. Alternativa: «Desarrollo» por defecto. Confirmar antes de P3.
+- [ ] Cierre de mes · ¿Los días con uso sin confirmar **bloquean** el cierre? En el prototipo no bloquean: el manager marca que lo entiende y esos días se cierran como están (imputados por reglas o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar. Opción más simple y reversible; confirmar antes de P3.
 - [x] *Fast mode* = 2× sobre todos los componentes (documentación oficial de Anthropic, 2026-12-06). Ver 06.
 - [x] Keycloak y Postgres los gestiona el equipo: realm como código y Postgres ≥ 15 son tareas de P1.2, no dependencias externas.
 - [ ] P1.4 · opencode con proveedor `github-copilot`: confirmar con datos reales que `cost × 100` = créditos exactos.

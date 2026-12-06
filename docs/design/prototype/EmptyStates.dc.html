@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estados vacíos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+<div style="max-width:1180px;margin:0 auto">
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Estados vacíos y avisos</h1>
+<p style="margin:8px 0 0;max-width:640px;font-size:20px;line-height:28px">Cada vacío dice qué ha pasado y cuál es el siguiente paso. El arreglo está donde aparece el problema.</p>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:40px 40px;margin-top:40px">
+
+<section aria-labelledby="e0">
+<h2 id="e0" style="{{s.cap}}">Inicio, con los primeros pasos sin terminar</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">Te faltan 2 de los 5 primeros pasos.</p>
+<p style="{{s.muted}}">Sin Forge instalado en ningún equipo, tu mes seguirá en blanco. Conectar Redmine puede esperar: «Mi día» te lo pedirá al enviar horas.</p>
+<a href="Onboarding.dc.html" style="{{s.primaryMt}}">Seguir con los primeros pasos</a>
+</div>
+</section>
+
+<section aria-labelledby="e1">
+<h2 id="e1" style="{{s.cap}}">Mi día, sin nada pendiente</h2>
+<div style="{{s.sheet}}">
+<p style="{{s.date}}">Viernes, 18 de diciembre</p>
+<div style="display:flex;gap:4px;margin:20px 0 16px">
+<sc-for list="{{week}}" as="w" hint-placeholder-count="5"><span style="flex:1;display:flex;flex-direction:column;gap:4px"><span style="{{w.style}}"></span><span style="{{w.lab}}">{{w.d}} ✓</span></span></sc-for>
+</div>
+<p style="margin:0;font-size:20px;line-height:28px">Todo en tinta hasta hoy.</p>
+<p style="{{s.muted}}">Lo que hagas a partir de ahora aparecerá aquí a lápiz para que lo confirmes al acabar el día.</p>
+</div>
+</section>
+
+<section aria-labelledby="e2">
+<h2 id="e2" style="{{s.cap}}">Mi día, un día laborable sin uso de IA</h2>
+<div style="{{s.sheet}}">
+<p style="{{s.date}}">Miércoles, 9 de diciembre</p>
+<p style="margin:20px 0 0;font-size:20px;line-height:28px">No hay uso de IA este día.</p>
+<p style="{{s.muted}}">Si trabajaste con IA y no aparece, tu equipo quizá no estaba enviando. Ejecuta <code style="{{s.code}}">forge doctor</code> en él para comprobarlo.</p>
+<a href="#" style="{{s.secondary}}">Ir al siguiente día pendiente</a>
+</div>
+</section>
+
+<section aria-labelledby="e3">
+<h2 id="e3" style="{{s.cap}}">Mi día, falta la clave de Redmine</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">Para enviar tus horas, Forge necesita tu clave de Redmine.</p>
+<form onSubmit="{{saveKey}}" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:16px">
+<label style="flex:1 1 240px;display:flex;flex-direction:column;gap:6px">
+<span style="font-size:14px;line-height:20px">Clave de acceso a la API</span>
+<input type="password" autocomplete="off" value="{{key}}" onChange="{{typeKey}}" style="{{s.input}}">
+</label>
+<button type="submit" style="{{s.primary}}">{{saveLabel}}</button>
+</form>
+<p style="{{s.muted}}">{{keyHelp}}</p>
+<div style="{{s.ctaRow}}">
+<span style="{{s.blocked}}">{{ctaText}}</span>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="e4">
+<h2 id="e4" style="{{s.cap}}">Ajustes › Dispositivos, un equipo que ha dejado de enviar</h2>
+<div style="{{s.sheet}}">
+<div style="{{s.devRow}}">
+<div><div style="font-weight:600">MacBook Pro de trabajo</div><div style="{{s.small}}">macOS. Último envío hace 3 min.</div></div>
+<span style="{{s.small}}">Al día</span>
+</div>
+<div style="{{s.devRow}}">
+<div><div style="font-weight:600">Portátil Windows</div><div style="{{s.smallRed}}">Sin envíos desde el martes 15 a las 18:02.</div></div>
+<button style="{{s.ghost}}">Quitar equipo</button>
+</div>
+<p style="{{s.muted}}">Abre una terminal en el portátil Windows y ejecuta <code style="{{s.code}}">forge doctor</code>. Te dirá qué falla y cómo arreglarlo. Si ya no lo usas, quítalo.</p>
+</div>
+</section>
+
+<section aria-labelledby="e5">
+<h2 id="e5" style="{{s.cap}}">Inicio, el primer día del mes</h2>
+<div style="{{s.sheet}}">
+<p style="{{s.date}}">Diciembre</p>
+<div style="display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:3px;align-items:end;height:8px;margin:12px 0 0">
+<sc-for list="{{month}}" as="m" hint-placeholder-count="31"><span style="{{m.style}}"></span></sc-for>
+</div>
+<p style="margin:16px 0 0;font-size:20px;line-height:28px">Diciembre acaba de empezar.</p>
+<p style="{{s.muted}}">Noviembre se cerró con 241,30 € en IA, todo imputado.</p>
+<a href="#" style="{{s.secondary}}">Ver noviembre</a>
+</div>
+</section>
+
+<section aria-labelledby="e6">
+<h2 id="e6" style="{{s.cap}}">Catálogo vacío (manager)</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">Aún no hay proyectos en el catálogo.</p>
+<p style="{{s.muted}}">Forge los trae de Redmine con sus tareas y miembros. Solo tendrás que asignar a cada uno su cliente y el nombre de su carpeta.</p>
+<button style="{{s.primaryMt}}">Importar proyectos de Redmine</button>
+<p style="{{s.muted}}">Mientras tanto, el uso de todo el equipo se guarda y se imputará al crear los proyectos.</p>
+</div>
+</section>
+
+<section aria-labelledby="e7">
+<h2 id="e7" style="{{s.cap}}">Error al cargar</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">No se ha podido cargar tu gasto.</p>
+<p style="{{s.muted}}">El servidor de Forge no responde. Tus equipos siguen guardando el uso y lo enviarán cuando vuelva.</p>
+<button style="{{s.primaryMt}}">Reintentar</button>
+</div>
+</section>
+
+<section aria-labelledby="e8">
+<h2 id="e8" style="{{s.cap}}">Gasto por proyecto, sin uso este mes</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">Este mes no has usado IA en ningún proyecto.</p>
+<p style="{{s.muted}}">Si sí la has usado, revisa en Ajustes que tus equipos estén enviando.</p>
+<a href="#" style="{{s.secondary}}">Ver mis equipos</a>
+</div>
+</section>
+
+</div>
+<p style="{{s.sample}}">Datos de ejemplo.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":2040}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { key: '', saved: false, err: false }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const { key, saved, err } = this.state;
+    const week = ['L 14', 'M 15', 'X 16', 'J 17', 'V 18'].map((d) => ({ d, style: 'display:block;height:8px;border-radius:2px;background:' + c.ink, lab: 'font-size:13px;line-height:18px;color:' + c.ink }));
+    const month = [];
+    for (let n = 1; n <= 31; n++) {
+      const dow = new Date(2026, 11, n).getDay(), off = dow === 0 || dow === 6 || n === 8 || n === 25;
+      month.push({ style: 'display:block;border-radius:1px;height:' + (off ? 0 : 2) + 'px;background:' + (n === 1 ? c.mark : 'repeating-linear-gradient(90deg,' + c.rule + ' 0 3px,transparent 3px 6px)') + (n === 1 ? ';height:6px' : '') });
+    }
+    const btn = 'display:inline-flex;align-items:center;height:48px;padding:0 20px;border:0;border-radius:4px;font-weight:650;cursor:pointer;text-decoration:none;';
+    return {
+      week, month, key,
+      typeKey: (e) => this.setState({ key: e.target.value, err: false }),
+      saveKey: (e) => { e.preventDefault(); if (key.trim().length < 20) this.setState({ err: true }); else this.setState({ saved: true, err: false }); },
+      saveLabel: saved ? 'Clave guardada' : 'Guardar clave',
+      keyHelp: err ? 'Esa clave es demasiado corta. Cópiala entera desde Redmine › Mi cuenta › Clave de acceso a la API.' : saved ? 'Comprobada contra Redmine. Ya puedes confirmar el día.' : 'La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada y solo sirve para enviar tus horas.',
+      ctaText: saved ? 'Confirmar día y enviar horas: disponible' : 'Confirmar día y enviar horas: guarda tu clave primero',
+      s: {
+        root: 'min-height:100vh;padding:48px clamp(16px,4vw,56px) 56px;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        cap: 'margin:0 0 10px;font-size:14px;line-height:20px;font-weight:600;color:' + c.graph,
+        sheet: 'padding:24px clamp(16px,2.5vw,28px);border-radius:4px;background:' + c.sheet,
+        date: 'margin:0;font-size:28px;line-height:32px;font-weight:650',
+        muted: 'margin:12px 0 0;color:' + c.graph + (err ? '' : ''),
+        small: 'font-size:14px;line-height:20px;color:' + c.graph,
+        smallRed: 'font-size:14px;line-height:20px;color:' + c.red,
+        code: "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;font-size:14px;color:" + c.ink,
+        input: 'height:48px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + (err ? c.red : c.rule) + ';background:' + c.paper,
+        primary: btn + 'background:' + (saved ? 'transparent' : c.ink) + ';color:' + (saved ? c.ink : c.onInk) + (saved ? ';box-shadow:inset 0 0 0 1px ' + c.rule : ''),
+        primaryMt: btn + 'margin-top:16px;background:' + c.ink + ';color:' + c.onInk,
+        secondary: btn + 'margin-top:16px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        ghost: 'height:44px;padding:0 14px;border:0;border-radius:4px;cursor:pointer;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        ctaRow: 'margin-top:20px;padding-top:16px;border-top:1px solid ' + c.rule,
+        blocked: 'font-size:14px;line-height:20px;color:' + (saved ? c.ink : c.red),
+        devRow: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;padding:12px 0;border-bottom:1px solid ' + c.rule,
+        sample: 'margin:40px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

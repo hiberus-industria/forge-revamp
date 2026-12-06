@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe de cliente</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pen{transition:color .5s ease,font-variation-settings .5s ease}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){.pen{transition:none!important}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+.page{padding:28px 20px!important}
+}
+@media print{
+.appnav,.noprint{display:none!important}
+.fx{background:#fff!important}
+main{padding:0!important;max-width:none!important}
+.page{box-shadow:none!important;margin:0!important;max-width:none!important;padding:0!important;background:#fff!important;color:#1C2541!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="#" aria-current="page" style="{{s.navActive}}">Informes</a>
+<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
+</div>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<div class="noprint">
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Informe de cliente</h1>
+<p style="{{s.lead}}">El uso de IA de un cliente en un mes, listo para enviar. Sin nombres de personas y sin las licencias del área.</p>
+
+<div style="{{s.controls}}">
+<label style="{{s.field}}"><span style="{{s.lab}}">Cliente</span>
+<select onChange="{{setClient}}" value="{{client}}" style="{{s.select}}">
+<option value="ferro">Ferroluz</option>
+<option value="ebro">Talleres Ebro</option>
+</select></label>
+<label style="{{s.field}}"><span style="{{s.lab}}">Mes</span>
+<select onChange="{{setMonth}}" value="{{month}}" style="{{s.select}}">
+<option value="dic">Diciembre de 2026 (abierto)</option>
+<option value="nov">Noviembre de 2026</option>
+</select></label>
+<div style="{{s.field}}"><span style="{{s.lab}}">Detalle</span>
+<div role="group" aria-label="Detalle" style="display:flex;gap:4px;flex-wrap:wrap">
+<sc-for list="{{levels}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.label}}</button></sc-for>
+</div></div>
+<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-left:auto">
+<button onClick="{{print}}" style="{{s.primary}}">{{printCta}}</button>
+<button onClick="{{excel}}" style="{{s.secondary}}">Descargar Excel</button>
+</div>
+</div>
+<sc-if value="{{toast}}" hint-placeholder-val="{{ false }}"><p role="status" style="{{s.toast}}">{{toast}}</p></sc-if>
+</div>
+
+<article class="page pen" aria-label="Vista previa del informe" style="{{s.page}}">
+<sc-if value="{{draft}}" hint-placeholder-val="{{ false }}">
+<p style="{{s.draftNote}}">Borrador. Diciembre sigue abierto: estas cifras pueden cambiar hasta el cierre del mes.</p>
+</sc-if>
+<div style="{{s.meta}}">
+<span>Hiberus Industria 5.0</span><span>{{issued}}</span>
+</div>
+<h2 style="{{s.docTitle}}">{{d.client}}</h2>
+<p style="{{s.docSub}}">Uso de inteligencia artificial en {{d.monthName}}</p>
+<p style="{{s.docLead}}">{{d.summary}}</p>
+
+<div role="table" aria-label="Por proyecto" style="margin-top:28px">
+<div role="row" style="{{s.pHead}}"><span role="columnheader">Proyecto</span><span role="columnheader" style="text-align:right">Horas</span><span role="columnheader" style="text-align:right">Coste de IA</span><span role="columnheader" style="text-align:right">IA por hora</span><span role="columnheader" style="text-align:right">Catálogo</span></div>
+<sc-for list="{{d.projects}}" as="p" hint-placeholder-count="2">
+<div role="row" style="{{s.pRow}}"><span role="cell" style="font-weight:600">{{p.name}}</span><span role="cell" style="text-align:right">{{p.hours}}</span><span role="cell" style="text-align:right;font-weight:600">{{p.cost}}</span><span role="cell" style="text-align:right">{{p.rate}}</span><span role="cell" style="{{s.catCell}}">{{p.cat}}</span></div>
+</sc-for>
+<div role="row" style="{{s.pTotal}}"><span role="cell">Total</span><span role="cell" style="text-align:right">{{d.hours}}</span><span role="cell" style="text-align:right">{{d.cost}}</span><span role="cell" style="text-align:right">{{d.rate}}</span><span role="cell" style="{{s.catCell}}">{{d.cat}}</span></div>
+</div>
+
+<sc-if value="{{showTasks}}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{d.projects}}" as="p" hint-placeholder-count="2">
+<section style="margin-top:36px">
+<h3 style="{{s.h3}}">{{p.name}}</h3>
+<sc-if value="{{showPRs}}" hint-placeholder-val="{{ false }}"><p style="{{s.models}}">Modelos: {{p.models}}</p></sc-if>
+<div role="table" aria-label="{{p.tasksLabel}}" style="margin-top:8px">
+<div role="row" style="{{s.tHead}}"><span role="columnheader">Tarea de Redmine</span><span role="columnheader" style="text-align:right">Horas</span><span role="columnheader" style="text-align:right">Coste de IA</span><span role="columnheader" style="text-align:right">IA por hora</span></div>
+<sc-for list="{{p.tasks}}" as="t" hint-placeholder-count="3">
+<div role="row" style="{{s.tRow}}"><span role="cell">{{t.name}}</span><span role="cell" style="text-align:right">{{t.hours}}</span><span role="cell" style="text-align:right">{{t.cost}}</span><span role="cell" style="text-align:right">{{t.rate}}</span></div>
+<sc-if value="{{showPRs}}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{t.prs}}" as="r" hint-placeholder-count="1">
+<div role="row" style="{{s.prRow}}"><span role="cell"><span style="{{s.prRef}}">{{r.ref}}</span> {{r.title}}</span><span role="cell"></span><span role="cell" style="text-align:right">{{r.cost}}</span><span role="cell"></span></div>
+</sc-for>
+</sc-if>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</sc-if>
+
+<footer style="{{s.docFoot}}">
+<p style="margin:0"><strong>Cómo leer este informe.</strong> El coste de IA es lo que Hiberus paga por ese uso según sus planes con cada proveedor. El catálogo es lo que costaría el mismo uso al precio público de cada proveedor, y se da solo como referencia. Las horas son las imputadas en Redmine.</p>
+<sc-if value="{{showPRs}}" hint-placeholder-val="{{ false }}"><p style="margin:8px 0 0">El coste de una PR incluye el uso en su rama y en las issues que cierra, desde que se crea la rama hasta que se integra. Puede ser parte del coste de su tarea.</p></sc-if>
+<p style="margin:8px 0 0">{{d.closedNote}}</p>
+</footer>
+</article>
+
+<p class="noprint" style="{{s.sample}}">Datos de ejemplo. La vista previa es lo que se imprime: el resto de la pantalla no sale en el PDF.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { client: 'ferro', month: 'nov', level: 'tasks', toast: '' }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const st = this.state, draft = st.month === 'dic';
+    const pencil = "font-variation-settings:'CASL' 1;", ink = "font-variation-settings:'CASL' 0;";
+    const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
+    const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const nf = new Intl.NumberFormat('es-ES', { useGrouping: 'always' });
+    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
+    const T = (name, cost, hours, prs) => ({ name, cost, hours, prs: (prs || []).map(([ref, title, cost]) => ({ ref, title, cost })) });
+    const DATA = {
+      ferro: { name: 'Ferroluz', nov: [
+        { name: 'Gemelo digital de planta', cat: 902.1, models: 'Claude Sonnet 5.5 (62 %), GPT-5.3 Codex (24 %), otros (14 %)', tasks: [
+          T('#5120 Modelo de simulación', 210.4, 60, [['gemelo-planta #198', 'Modelo térmico base', 88.2], ['gemelo-planta #201', 'Ajuste de parámetros', 41.1]]),
+          T('#5121 Ingesta de sensores', 128.3, 84, [['gemelo-planta #203', 'Cliente MQTT', 57.8]]),
+          T('#5122 Panel de operación', 66.5, 54)] },
+        { name: 'App de mantenimiento', cat: 815.3, models: 'Claude Sonnet 5.5 (48 %), GPT-5.2 (37 %), otros (15 %)', tasks: [
+          T('#4785 Soporte y QA', 198.1, 180, [['app-mantenimiento #301', 'Corrección de sincronización offline', 44.6]]),
+          T('#4790 Revisión QA de órdenes', 174.3, 130, [['app-mantenimiento #312', 'Validación de órdenes cerradas', 39.9]])] }],
+        dic: [
+        { name: 'Gemelo digital de planta', cat: 1140.2, models: 'Claude Sonnet 5.5 (58 %), GPT-5.3 Codex (31 %), otros (11 %)', tasks: [
+          T('#5120 Modelo de simulación', 260.09, 64, [['gemelo-planta #212', 'Modelo térmico del horno', 97.34], ['gemelo-planta #215', 'Calibración del modelo', 56.35]]),
+          T('#5121 Ingesta de sensores', 148.0, 81, [['gemelo-planta #207', 'Ingesta MQTT de sensores', 71.72]]),
+          T('#5122 Panel de operación', 72.39, 52), T('Sin tarea asignada', 31.82, 8)] },
+        { name: 'App de mantenimiento', cat: 842.6, models: 'Claude Sonnet 5.5 (51 %), GPT-5.2 (34 %), otros (15 %)', tasks: [
+          T('#4785 Soporte y QA', 210.5, 170), T('#4790 Revisión QA de órdenes', 181.25, 128, [['app-mantenimiento #312', 'Validación de órdenes cerradas', 22.4]])] }] },
+      ebro: { name: 'Talleres Ebro', nov: [
+        { name: 'Portal de proveedores', cat: 1380.5, models: 'Claude Sonnet 5.5 (71 %), GPT-5.2 (20 %), otros (9 %)', tasks: [
+          T('#4800 Desarrollo general', 301.2, 210, [['portal-proveedores #180', 'Pantalla de pedidos', 74.9]]),
+          T('#4821 Migrar autenticación a OIDC', 228.4, 120, [['portal-proveedores #188', 'OIDC: inicio de sesión', 96.3], ['portal-proveedores #191', 'Refresco de tokens', 52.1]]),
+          T('#4833 Rendimiento del buscador', 113.2, 75, [['portal-proveedores #185', 'Índices del buscador', 61.4]])] }],
+        dic: [
+        { name: 'Portal de proveedores', cat: 1472.3, models: 'Claude Sonnet 5.5 (69 %), GPT-5.2 (22 %), otros (9 %)', tasks: [
+          T('#4800 Desarrollo general', 289.6, 196), T('#4821 Migrar autenticación a OIDC', 312.7, 160, [['portal-proveedores #196', 'Migración de usuarios a OIDC', 118.2]]), T('#4840 Exportación de facturas', 81.9, 56)] },
+        { name: 'Integración SAP', cat: 210.4, models: 'Claude Sonnet 5.5 (80 %), otros (20 %)', tasks: [T('#5201 Conector de pedidos', 96.4, 120)] }] }
+    };
+    const cl = DATA[st.client], rows = cl[st.month];
+    const rate = (cost, h) => h ? eur.format(cost / h) : '—';
+    const projects = rows.map((p) => {
+      const cost = p.tasks.reduce((a, t) => a + t.cost, 0), hours = p.tasks.reduce((a, t) => a + t.hours, 0);
+      return { name: p.name, cost: eur.format(cost), hours: nf.format(hours) + ' h', rate: rate(cost, hours), cat: eur.format(p.cat), models: p.models,
+        tasksLabel: 'Tareas de ' + p.name, _c: cost, _h: hours, _cat: p.cat,
+        tasks: p.tasks.map((t) => ({ name: t.name, cost: eur.format(t.cost), hours: nf.format(t.hours) + ' h', rate: rate(t.cost, t.hours), prs: t.prs.map((r) => ({ ref: r.ref, title: r.title, cost: eur.format(r.cost) })) })) };
+    });
+    const tc = projects.reduce((a, p) => a + p._c, 0), th = projects.reduce((a, p) => a + p._h, 0), tcat = projects.reduce((a, p) => a + p._cat, 0);
+    const monthName = st.month === 'nov' ? 'noviembre de 2026' : 'diciembre de 2026';
+    const d = { client: cl.name, monthName, projects, cost: eur.format(tc), hours: nf.format(th) + ' h', rate: rate(tc, th), cat: eur.format(tcat),
+      summary: eur.format(tc) + ' de IA en ' + nf.format(th) + ' horas de trabajo: ' + rate(tc, th) + ' por hora, en ' + (projects.length === 1 ? 'un proyecto' : projects.length + ' proyectos') + '. Al precio de catálogo de los proveedores serían ' + eur.format(tcat) + '.',
+      closedNote: draft ? 'Cifras provisionales a 18 de diciembre de 2026.' : 'Cifras cerradas el 2 de diciembre de 2026.' };
+    const LV = [['projects', 'Proyectos'], ['tasks', 'Tareas'], ['prs', 'Tareas, PR y modelos']];
+    const levels = LV.map(([id, label]) => ({ label, on: st.level === id ? 'true' : 'false', pick: () => this.setState({ level: id }),
+      style: 'height:40px;padding:0 12px;border:0;border-radius:4px;cursor:pointer;font-size:15px;' + (st.level === id ? 'background:' + c.mark + ';font-weight:600;color:' + c.ink : 'background:transparent;box-shadow:inset 0 0 0 1px ' + c.rule + ';color:' + c.ink) }));
+    const docInk = draft ? pencil : ink;
+    const L = { sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', rule: '#D3DACD' }; // el informe es papel: siempre en claro
+    const pGrid = 'display:grid;grid-template-columns:minmax(0,2.2fr) repeat(4,minmax(0,1fr));gap:12px;';
+    const tGrid = 'display:grid;grid-template-columns:minmax(0,2.6fr) repeat(3,minmax(0,1fr));gap:12px;';
+    const fileName = 'forge-' + (st.client === 'ferro' ? 'ferroluz' : 'talleres-ebro') + '-2026-' + (st.month === 'nov' ? '11' : '12') + '.xlsx';
+    return {
+      c, d, levels, draft, client: st.client, month: st.month,
+      showTasks: st.level !== 'projects', showPRs: st.level === 'prs',
+      issued: draft ? 'Borrador del 18 de diciembre de 2026' : 'Emitido el 3 de diciembre de 2026',
+      printCta: draft ? 'Imprimir borrador' : 'Imprimir o guardar en PDF',
+      toast: st.toast,
+      print: () => this.setState({ toast: 'Se abre el diálogo de impresión del navegador; elige «Guardar como PDF».' }),
+      excel: () => this.setState({ toast: 'Descargado ' + fileName + ': una hoja por proyecto, con tareas, PR y modelos.' }),
+      setClient: (e) => this.setState({ client: e.target.value, toast: '' }), setMonth: (e) => this.setState({ month: e.target.value, toast: '' }),
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        lead: 'margin:8px 0 0;max-width:600px;font-size:18px;line-height:26px',
+        controls: 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 20px;margin-top:28px',
+        field: 'display:flex;flex-direction:column;gap:4px',
+        lab: 'font-size:14px;line-height:20px;color:' + c.graph,
+        select: 'height:40px;padding:0 10px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
+        primary: btn + 'background:' + c.ink + ';color:' + c.onInk,
+        secondary: btn + 'background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        toast: 'margin:12px 0 0;display:inline-block;padding:4px 10px;border-radius:2px;font-size:14px;line-height:20px;background:' + c.soft,
+        page: 'margin:28px 0 0;max-width:794px;box-sizing:border-box;padding:56px 64px 48px;border-radius:2px;background:' + L.sheet + ';color:' + L.ink + ';box-shadow:0 0 0 1px ' + c.rule + ';' + docInk,
+        draftNote: 'margin:0 0 24px;padding:8px 12px;border-radius:2px;font-size:14px;line-height:20px;' + pencil + 'box-shadow:inset 0 0 0 1px ' + L.graph + ';color:' + L.graph,
+        meta: 'display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;line-height:20px;color:' + L.graph,
+        docTitle: 'margin:28px 0 0;font-size:36px;line-height:44px;font-weight:650;letter-spacing:-0.015em',
+        docSub: 'margin:4px 0 0;font-size:18px;line-height:26px;color:' + L.graph,
+        docLead: 'margin:20px 0 0;max-width:600px;font-size:18px;line-height:28px',
+        pHead: pGrid + 'padding:8px 0;font-size:13px;line-height:18px;color:' + L.graph + ';border-bottom:1px solid ' + L.ink,
+        pRow: pGrid + 'align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + L.rule,
+        pTotal: pGrid + 'align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;font-weight:650;border-top:1px solid ' + L.ink + ';margin-top:-1px',
+        catCell: 'text-align:right;color:' + L.graph,
+        h3: 'margin:0;font-size:18px;line-height:24px;font-weight:650;padding-bottom:6px;border-bottom:1px solid ' + L.ink,
+        models: 'margin:6px 0 0;font-size:14px;line-height:20px;color:' + L.graph,
+        tHead: tGrid + 'padding:6px 0;font-size:13px;line-height:18px;color:' + L.graph + ';border-bottom:1px solid ' + L.rule,
+        tRow: tGrid + 'align-items:baseline;padding:8px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + L.rule,
+        prRow: tGrid + 'align-items:baseline;padding:4px 0 6px 20px;font-size:14px;line-height:20px;color:' + L.graph + ';border-bottom:1px dashed ' + L.rule,
+        prRef: 'font-size:13px;' + mono,
+        docFoot: 'margin-top:40px;padding-top:16px;border-top:1px solid ' + L.rule + ';font-size:13px;line-height:20px;color:' + L.graph,
+        sample: 'margin:24px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

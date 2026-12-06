@@ -234,4 +234,6 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 
 ## Prototipo
 
-Prototipo interactivo de «Mi día» (claro y oscuro): https://claude.ai/artifact/WS3dKJa7VGfkctMxP3C5ZB
+- Fuentes en el repo: `docs/design/prototype/`, con un visor local (ver su `README.md`). Son la referencia de cada pantalla, sus estados y sus textos.
+- Valores exactos para implementar: `docs/design/tokens.md`.
+- Lienzo publicado con todas las pantallas en claro, oscuro y móvil: https://claude.ai/artifact/WS3dKJa7VGfkctMxP3C5ZB

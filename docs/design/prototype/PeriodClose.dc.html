@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cierre de mes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pen{transition:color .5s ease,font-variation-settings .5s ease,background-color .6s ease,box-shadow .6s ease}
+button,input,select,textarea{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){.pen{transition:none!important}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="#" aria-current="page" style="{{s.navActive}}">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
+</div>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<h1 class="pen" style="{{s.h1}}">Cierre de diciembre</h1>
+<p style="{{s.lead}}">{{lead}}</p>
+
+<!-- Días por persona -->
+<section style="{{s.sheet}}" aria-labelledby="h-days">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}"><h2 id="h-days" style="{{s.h2}}">Días confirmados en «Mi día»</h2>
+<p style="{{s.small}}">Cada persona confirma sus días; tú no puedes hacerlo por ella. A quien le falten, Forge se lo recuerda en Inicio y en la statusline.</p></div>
+<span style="{{daysTotalStyle}}">{{daysTotal}}</span>
+</div>
+<div style="overflow-x:auto;margin-top:16px">
+<div role="table" aria-label="Días por persona" style="min-width:760px">
+<div role="row" style="{{s.dayGrid}}">
+<span role="columnheader" style="{{s.lab}}">Persona</span>
+<span role="columnheader" style="{{s.nums}}"><sc-for list="{{nums}}" as="n" hint-placeholder-count="31"><span style="{{n.style}}">{{n.d}}</span></sc-for></span>
+<span role="columnheader" style="{{s.labR}}">Confirmados</span>
+</div>
+<sc-for list="{{people}}" as="p" hint-placeholder-count="7">
+<div role="row" style="{{p.row}}">
+<span role="cell" style="font-weight:600">{{p.name}}</span>
+<span role="cell" aria-label="{{p.aria}}" style="{{s.strip}}"><sc-for list="{{p.cells}}" as="x" hint-placeholder-count="31"><span class="pen" style="{{x.style}}"></span></sc-for></span>
+<span role="cell" class="pen" style="{{p.stStyle}}">{{p.st}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="{{s.legend}}">
+<span style="{{s.legItem}}"><span style="{{s.keyInk}}"></span>Confirmado</span>
+<span style="{{s.legItem}}"><span style="{{s.keyPen}}"></span>Con uso, sin confirmar</span>
+<sc-if value="{{closedPend}}" hint-placeholder-val="{{ false }}"><span style="{{s.legItem}}"><span style="{{s.keyHollow}}"></span>Cerrado sin confirmar</span></sc-if>
+<span style="{{s.legItem}}"><span style="{{s.keyNone}}"></span>Laborable sin uso de IA</span>
+<span style="{{s.legItem}}">En blanco: fin de semana y festivos (8 y 25)</span>
+</div>
+</section>
+
+<!-- Valoración -->
+<section style="{{s.sheet}}" aria-labelledby="h-val">
+<h2 id="h-val" style="{{s.h2}}">Valoración</h2>
+<div style="{{s.checkRow}}">
+<span class="pen" style="{{aliasMark}}">{{aliasIcon}}</span>
+<div style="flex:1 1 360px;min-width:0">
+<div style="font-weight:600">{{aliasTitle}}</div>
+<sc-if value="{{aliasOpen}}" hint-placeholder-val="{{ true }}">
+<p style="{{s.small}}"><code style="{{s.code}}">gpt-5.3-codex-preview</code>: 41 usos de Copilot CLI. Sin decidirlo no se puede calcular su precio de catálogo. Forge sugiere GPT-5.3 Codex (OpenAI).</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+<button onClick="{{aliasOk}}" style="{{s.primarySm}}">Confirmar sugerencia</button>
+<button onClick="{{aliasNone}}" style="{{s.secondarySm}}">No tiene precio de catálogo</button>
+</div>
+</sc-if>
+<sc-if value="{{aliasDone}}" hint-placeholder-val="{{ false }}"><p style="{{s.small}}">{{aliasDoneText}}</p></sc-if>
+</div>
+</div>
+<div style="{{s.checkRow}}">
+<span style="{{s.okMark}}">✓</span>
+<div style="flex:1 1 360px;min-width:0"><div style="font-weight:600">Todos los usos tienen precio</div><p style="{{s.small}}">3.412 usos valorados con las tarifas y el tipo de cambio de su día.</p></div>
+</div>
+<div style="{{s.checkRowLast}}">
+<span style="{{s.warnMark}}">!</span>
+<div style="flex:1 1 360px;min-width:0"><div style="font-weight:600">Un equipo no envía desde antes de fin de mes</div>
+<p style="{{s.small}}">El portátil Windows de Ana Ruiz no envía desde el martes 15. Si tiene uso de diciembre, llegará tarde: no cambiará este cierre y saldrá como ajuste en el de enero. No impide cerrar.</p></div>
+</div>
+</section>
+
+<!-- Cuadre -->
+<section style="{{s.sheet}}" aria-labelledby="h-sq">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}"><h2 id="h-sq" style="{{s.h2}}">Cuadre</h2>
+<p style="{{s.small}}">Lo pagado a cada proveedor se reparte entero: el coste de los usos va a sus proyectos y el asiento sin consumir, a Licencias.</p></div>
+</div>
+<div style="overflow-x:auto;margin-top:12px">
+<div role="table" aria-label="Cuadre de diciembre" style="min-width:640px">
+<div role="row" style="{{s.sqHead}}"><span role="columnheader">Suscripción</span><span role="columnheader" style="text-align:right">Pagado</span><span role="columnheader" style="text-align:right">Coste de los usos</span><span role="columnheader" style="text-align:right">Asiento sin consumir</span><span role="columnheader"></span></div>
+<sc-for list="{{sq}}" as="q" hint-placeholder-count="3">
+<div role="row" class="pen" style="{{q.row}}"><span role="cell"><span style="font-weight:600">{{q.name}}</span> <span style="{{s.tiny}}">{{q.meta}}</span></span><span role="cell" style="text-align:right">{{q.paid}}</span><span role="cell" style="text-align:right">{{q.uses}}</span><span role="cell" style="text-align:right">{{q.unused}}</span><span role="cell" style="{{s.okCell}}">cuadra</span></div>
+</sc-for>
+<div role="row" class="pen" style="{{sqTotal.row}}"><span role="cell">Total</span><span role="cell" style="text-align:right">{{sqTotal.paid}}</span><span role="cell" style="text-align:right">{{sqTotal.uses}}</span><span role="cell" style="text-align:right">{{sqTotal.unused}}</span><span role="cell"></span></div>
+</div>
+</div>
+<p style="{{s.after}}">En euros: 1.614,78 € al cambio del BCE del 31 de diciembre (0,9520). Cada uso se convierte al cambio de su día, así que en euros puede variar unos céntimos.</p>
+<div style="{{s.adjBox}}">
+<div style="font-weight:600">Ajustes de meses anteriores</div>
+<p style="{{s.small}}">Después de cerrar noviembre llegaron 4 usos del 27 de noviembre (el portátil Windows de Ana Ruiz estuvo sin red). Noviembre no se toca: la diferencia, <strong>+3,12 €</strong> en Portal de proveedores, se publica con este cierre.</p>
+</div>
+</section>
+
+<!-- Acción -->
+<section class="pen" style="{{s.closeBox}}" aria-live="polite">
+<sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}">
+<p style="margin:0;font-size:18px;line-height:26px;font-weight:600">{{closeTitle}}</p>
+<p style="{{s.small}}">{{closeNote}}</p>
+<sc-if value="{{needsAck}}" hint-placeholder-val="{{ false }}">
+<label style="{{s.ack}}"><input type="checkbox" onChange="{{toggleAck}}" checked="{{ack}}" style="width:18px;height:18px;margin:3px 0 0;flex:none"> <span>{{ackText}}</span></label>
+</sc-if>
+</div>
+<button onClick="{{close}}" style="{{closeBtn}}">{{closeCta}}</button>
+</div>
+</sc-if>
+<sc-if value="{{closed}}" hint-placeholder-val="{{ false }}">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}">
+<p style="margin:0;font-size:18px;line-height:26px;font-weight:600">Diciembre cerrado. Sus cifras ya son definitivas.</p>
+<p style="{{s.small}}">Los informes de cliente usan ya estas cifras. Lo que llegue tarde irá a «Ajustes de meses anteriores» en el cierre de enero.</p>
+</div>
+<button onClick="{{askReopen}}" style="{{s.secondary}}">Reabrir diciembre</button>
+</div>
+<sc-if value="{{reopening}}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{reopen}}" style="margin-top:16px">
+<label for="why" style="{{s.labInk}}">¿Por qué lo reabres?</label>
+<p style="{{s.small}}">Queda en el historial. Solo se puede reabrir el último mes cerrado; al volver a cerrarlo, sus cifras se guardan como versión 2.</p>
+<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px">
+<input id="why" onChange="{{typeWhy}}" value="{{why}}" placeholder="Por ejemplo: faltaba la clave de reparto de Osiris" style="{{s.input}}">
+<button type="submit" style="{{reopenBtn}}">Reabrir</button>
+<button type="button" onClick="{{cancelReopen}}" style="{{s.ghostSm}}">Cancelar</button>
+</div>
+</form>
+</sc-if>
+</sc-if>
+</section>
+
+<!-- Historial -->
+<section style="margin-top:40px" aria-labelledby="h-hist">
+<h2 id="h-hist" style="{{s.h2}}">Historial</h2>
+<div role="table" aria-label="Historial de cierres" style="margin-top:8px">
+<sc-for list="{{history}}" as="h" hint-placeholder-count="3">
+<div role="row" style="{{s.histRow}}"><span role="cell" style="font-weight:600">{{h.month}}</span><span role="cell">{{h.what}}</span><span role="cell" style="{{s.tinyR}}">{{h.ver}}</span></div>
+</sc-for>
+</div>
+</section>
+
+<p style="{{s.sample}}">Datos de ejemplo a sábado 2 de enero de 2027. <button onClick="{{simulate}}" style="{{s.link}}">{{simCta}}</button></p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { alias: 'open', confirmedAll: false, ack: false, closed: false, reopening: false, why: '', reopened: '' };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const st = this.state;
+    const pencil = "font-variation-settings:'CASL' 1;", ink = "font-variation-settings:'CASL' 0;";
+    const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
+    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
+    const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
+    const off = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ';cursor:not-allowed';
+    const small = 'margin:4px 0 0;font-size:14px;line-height:20px;color:' + c.graph;
+    const hatch = 'repeating-linear-gradient(135deg,' + c.graph + ' 0 1.2px,transparent 1.2px 5px)';
+
+    // Diciembre 2026: el 1 es martes. Festivos 8 y 25.
+    const dow = (d) => (d + 1) % 7; // 0 = domingo
+    const OFF = (d) => [0, 6].includes(dow(d)) || d === 8 || d === 25;
+    const P = [
+      { name: 'Ana Ruiz', idle: [24, 31], pend: [] },
+      { name: 'Marta Gil', idle: [28, 29, 30, 31], pend: [] },
+      { name: 'Pablo Sanz', idle: [], pend: [30] },
+      { name: 'Lucía Ortega', idle: [11], pend: [] },
+      { name: 'Javier Prieto', idle: [31], pend: [22, 23] },
+      { name: 'Elena Navarro', idle: [3, 4], pend: [] },
+      { name: 'Diego Romero', idle: [21, 22, 23, 24, 28, 29, 30, 31], pend: [] }
+    ];
+    const allConf = st.confirmedAll;
+    let pendDays = 0, pendPeople = 0;
+    const people = P.map((p, pi) => {
+      const pend = allConf ? [] : p.pend; pendDays += pend.length; if (pend.length) pendPeople++;
+      let act = 0;
+      const cells = Array.from({ length: 31 }, (_, i) => {
+        const d = i + 1, base = 'display:block;height:20px;border-radius:2px;transition-delay:' + (st.closed ? (pi * 31 + i) * 6 : 0) + 'ms;';
+        if (OFF(d)) return { style: base + 'background:transparent' };
+        if (p.idle.includes(d)) return { style: base + 'box-shadow:inset 0 -2px 0 ' + c.rule };
+        act++;
+        if (pend.includes(d)) return { style: base + (st.closed ? 'box-shadow:inset 0 0 0 1.5px ' + c.ink : 'background:' + hatch + ';box-shadow:inset 0 0 0 1px ' + c.graph) };
+        return { style: base + 'background:' + c.ink };
+      });
+      const done = act - pend.length;
+      return { name: p.name, cells, aria: done + ' de ' + act + ' días con uso confirmados',
+        st: pend.length && st.closed ? 'Sin confirmar: ' + pend.join(' y ') : pend.length ? 'Faltan ' + (pend.length === 1 ? 'el ' + pend[0] : 'el ' + pend.slice(0, -1).join(', ') + ' y el ' + pend[pend.length - 1]) : done + ' de ' + act,
+        stStyle: 'text-align:right;white-space:nowrap;font-size:14px;line-height:20px;' + (pend.length && !st.closed ? pencil + 'color:' + c.red : ink + 'color:' + c.graph),
+        row: 'display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:16px;align-items:center;padding:8px 0;border-bottom:1px solid ' + c.rule };
+    });
+    const nums = Array.from({ length: 31 }, (_, i) => ({ d: i + 1, style: 'text-align:center;font-size:12px;line-height:16px;color:' + c.graph + ';opacity:' + (OFF(i + 1) ? 0.45 : 1) }));
+
+    const aliasOpen = st.alias === 'open' && !st.closed;
+    const blockers = aliasOpen ? 1 : 0;
+    const needsAck = pendDays > 0 && blockers === 0;
+    const canClose = blockers === 0 && (pendDays === 0 || st.ack);
+    const pl = (n, a, b) => n === 1 ? a : b;
+    const lead = st.closed ? 'Diciembre está en tinta: 2.743,90 € de IA en 1.684 horas de trabajo, imputados a 9 proyectos y a Licencias.'
+      : blockers ? 'Falta decidir 1 modelo para poder cerrar. Además, ' + pendDays + ' ' + pl(pendDays, 'día', 'días') + ' de ' + pendPeople + ' ' + pl(pendPeople, 'persona sigue', 'personas siguen') + ' a lápiz.'
+      : pendDays ? 'Ya puedes cerrar, pero ' + pendDays + ' ' + pl(pendDays, 'día sigue', 'días siguen') + ' a lápiz. Si cierras ahora, quedan como están.'
+      : 'Todo listo. Al cerrar, diciembre pasa a tinta y sus cifras ya no cambian.';
+
+    const usd = (n) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n) + ' $';
+    const sqRow = 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) 72px;gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';' + (st.closed ? ink + 'color:' + c.ink : pencil + 'color:' + c.ink);
+    const sq = [
+      { name: 'Copilot', meta: '5 asientos de 19 $ y 2 de 39 $, más el extra', paid: 187.2, uses: 162.85, unused: 24.35 },
+      { name: 'Claude Enterprise', meta: 'asiento de 0 $, uso a tarifa API', paid: 1412.6, uses: 1412.6, unused: 0 },
+      { name: 'LiteLLM (TensorX)', meta: 'pago por uso', paid: 96.4, uses: 96.4, unused: 0 }
+    ].map((q) => ({ name: q.name, meta: q.meta, paid: usd(q.paid), uses: usd(q.uses), unused: q.unused ? usd(q.unused) : '—', row: sqRow }));
+    const sqTotal = { paid: usd(1696.2), uses: usd(1671.85), unused: usd(24.35), row: sqRow + ';font-weight:650;border-bottom:0' };
+
+    const history = [
+      ...(st.reopened ? [{ month: 'Diciembre', what: 'Reabierto el 2 de enero por ti: «' + st.reopened + '»', ver: 'abierto' }] : []),
+      ...(st.closed ? [{ month: 'Diciembre', what: 'Cerrado el 2 de enero por ti.', ver: 'versión ' + (st.reopened ? 2 : 1) }] : []),
+      { month: 'Noviembre', what: 'Cerrado el 2 de diciembre por Marta Gil.', ver: 'versión 1' },
+      { month: 'Octubre', what: 'Reabierto el 5 de noviembre por Marta Gil: «Faltaba la clave de reparto de Osiris». Cerrado de nuevo el mismo día.', ver: 'versión 2' },
+      { month: 'Septiembre', what: 'Cerrado el 1 de octubre por Marta Gil.', ver: 'versión 1' }
+    ];
+    if (st.closed && st.reopened) history.splice(0, 2, history[1], history[0]);
+
+    return {
+      lead, people, nums, closedPend: st.closed && pendDays > 0,
+      daysTotal: pendDays && st.closed ? pendDays + ' días cerrados sin confirmar' : pendDays ? pendDays + ' ' + pl(pendDays, 'día', 'días') + ' sin confirmar' : 'Todos confirmados',
+      daysTotalStyle: 'flex:none;font-size:15px;' + (pendDays && !st.closed ? pencil + 'color:' + c.red : ink + 'color:' + c.graph),
+      aliasOpen, aliasDone: !aliasOpen,
+      aliasTitle: aliasOpen ? '1 modelo sin decidir' : 'Todos los modelos decididos',
+      aliasDoneText: st.alias === 'none' ? 'gpt-5.3-codex-preview: sin precio de catálogo (n/d). Su coste no cambia.' : 'gpt-5.3-codex-preview es GPT-5.3 Codex (OpenAI). Su precio de catálogo ya está calculado.',
+      aliasIcon: aliasOpen ? '1' : '✓',
+      aliasMark: 'flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:14px;font-weight:650;' + (aliasOpen ? pencil + 'color:' + c.red + ';box-shadow:inset 0 0 0 1.5px ' + c.red : 'color:' + c.ink + ';box-shadow:inset 0 0 0 1.5px ' + c.ink),
+      aliasOk: () => this.setState({ alias: 'ok' }), aliasNone: () => this.setState({ alias: 'none' }),
+      sq, sqTotal,
+      open: !st.closed, closed: st.closed, needsAck, ack: st.ack,
+      ackText: 'Entiendo que los ' + pendDays + ' días sin confirmar se cierran como están: imputados por las reglas o como «Sin imputar», y sin horas enviadas a Redmine.',
+      toggleAck: (e) => this.setState({ ack: e.target.checked }),
+      closeTitle: blockers ? 'Aún no se puede cerrar' : 'Cerrar diciembre',
+      closeNote: blockers ? 'Decide el modelo pendiente de arriba. Lo demás no impide cerrar.' : 'Al cerrar se fija el asiento sin consumir, se guardan las cifras del mes y se publican los ajustes de noviembre.',
+      closeCta: pendDays && !blockers ? 'Cerrar con ' + pendDays + ' días a lápiz' : 'Cerrar diciembre',
+      closeBtn: (canClose ? primary : off) + ';flex:none',
+      close: () => { if (canClose) this.setState({ closed: true, reopening: false }); },
+      askReopen: () => this.setState({ reopening: true }), cancelReopen: () => this.setState({ reopening: false, why: '' }),
+      reopening: st.reopening, why: st.why, typeWhy: (e) => this.setState({ why: e.target.value }),
+      reopenBtn: st.why.trim().length >= 5 ? primary : off,
+      reopen: (e) => { e.preventDefault(); if (st.why.trim().length >= 5) this.setState({ closed: false, reopening: false, reopened: st.why.trim(), why: '', ack: false }); },
+      history,
+      simCta: st.confirmedAll ? 'Volver al principio' : 'Simular que Pablo y Javier confirman sus días',
+      simulate: () => this.setState(st.confirmedAll ? { confirmedAll: false, alias: 'open', closed: false, ack: false, reopened: '' } : { confirmedAll: true }),
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        h1: 'margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em;' + (st.closed ? ink : pencil),
+        lead: 'margin:8px 0 0;max-width:660px;font-size:20px;line-height:28px;text-wrap:balance',
+        small, tiny: 'font-size:13px;line-height:18px;color:' + c.graph + ';font-weight:400',
+        tinyR: 'text-align:right;font-size:14px;color:' + c.graph,
+        sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px) 24px;border-radius:4px;background:' + c.sheet,
+        headRow: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px 24px',
+        headText: 'flex:1 1 420px;min-width:0',
+        h2: 'margin:0;font-size:18px;line-height:24px;font-weight:650',
+        lab: 'font-size:14px;line-height:20px;color:' + c.graph, labR: 'font-size:14px;line-height:20px;color:' + c.graph + ';text-align:right',
+        labInk: 'font-size:15px;line-height:20px;font-weight:600',
+        dayGrid: 'display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:16px;align-items:end;padding:0 0 6px;border-bottom:1px solid ' + c.rule,
+        nums: 'display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:3px',
+        strip: 'display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:3px',
+        legend: 'display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:16px;font-size:14px;line-height:20px;color:' + c.graph,
+        legItem: 'display:inline-flex;align-items:center;gap:8px',
+        keyInk: 'width:14px;height:14px;border-radius:2px;background:' + c.ink,
+        keyPen: 'width:14px;height:14px;border-radius:2px;background:' + hatch + ';box-shadow:inset 0 0 0 1px ' + c.graph,
+        keyHollow: 'width:14px;height:14px;border-radius:2px;box-shadow:inset 0 0 0 1.5px ' + c.ink,
+        keyNone: 'width:14px;height:14px;box-shadow:inset 0 -2px 0 ' + c.rule,
+        checkRow: 'display:flex;gap:16px;align-items:flex-start;padding:16px 0;border-bottom:1px solid ' + c.rule,
+        checkRowLast: 'display:flex;gap:16px;align-items:flex-start;padding:16px 0 0',
+        okMark: 'flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:14px;font-weight:650;box-shadow:inset 0 0 0 1.5px ' + c.ink,
+        warnMark: 'flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:15px;font-weight:700;color:' + c.graph + ';box-shadow:inset 0 0 0 1.5px ' + c.graph,
+        code: 'font-size:14px;color:' + c.ink + ';' + mono,
+        sqHead: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) 72px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        okCell: 'text-align:right;font-size:14px;color:' + c.graph,
+        after: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        adjBox: 'margin-top:20px;padding:14px 16px;border-radius:4px;background:' + c.paper,
+        closeBox: 'margin-top:32px;padding:24px clamp(16px,2.5vw,28px);border-radius:4px;' + (st.closed ? 'background:' + c.soft : 'box-shadow:inset 0 0 0 1px ' + c.rule),
+        ack: 'display:flex;gap:10px;align-items:flex-start;margin-top:14px;max-width:560px;font-size:15px;line-height:22px;cursor:pointer',
+        input: 'flex:1 1 320px;min-width:0;box-sizing:border-box;height:44px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
+        histRow: 'display:grid;grid-template-columns:120px minmax(0,1fr) 90px;gap:16px;padding:10px 0;font-size:15px;line-height:22px;border-bottom:1px solid ' + c.rule,
+        primarySm: primary + ';height:40px', secondary: btn + 'flex:none;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        ghostSm: btn + 'height:44px;padding:0 4px;background:transparent;color:' + c.ink + ';text-decoration:underline;text-underline-offset:3px;font-weight:500',
+        link: 'padding:0;border:0;background:transparent;font-size:13px;color:' + c.ink + ';text-decoration:underline;text-underline-offset:3px;cursor:pointer',
+        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

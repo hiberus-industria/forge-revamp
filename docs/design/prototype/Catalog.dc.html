@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Catálogo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pen{transition:color .5s ease,font-variation-settings .5s ease,background-color .6s ease}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+td,th{padding:10px 12px;vertical-align:top}
+@media (prefers-reduced-motion:reduce){.pen{transition:none}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
+<a href="#" aria-current="page" style="{{s.navActive}}">Catálogo</a>
+<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
+</div>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
+<div>
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Catálogo</h1>
+<p style="{{s.lead}}">Clientes, proyectos y carpetas que usa Forge para imputar. Los proyectos y tareas vienen de Redmine.</p>
+</div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+<button style="{{s.secondary}}">Sincronizar con Redmine</button>
+<span style="{{s.small}}">Última sincronización hace 2 h.</span>
+</div>
+</div>
+
+<div role="tablist" aria-label="Secciones del catálogo" style="{{s.tabs}}">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span style="{{t.badge}}">{{t.count}}</span></sc-if></button>
+</sc-for>
+</div>
+
+<sc-if value="{{atProj}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{hasPending}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="h-pend" style="{{s.pendBox}}">
+<h2 id="h-pend" style="{{s.h2red}}">{{pendTitle}}</h2>
+<p style="{{s.small}}">Llegan a lápiz desde Redmine. Dales cliente y carpeta para que Forge pueda imputarles uso.</p>
+<sc-for list="{{pending}}" as="p" hint-placeholder-count="2">
+<form onSubmit="{{p.save}}" style="{{s.pendRow}}">
+<div style="flex:1 1 220px;min-width:0">
+<div class="pen" style="{{s.penName}}">{{p.name}}</div>
+<div style="{{s.small}}">Redmine #{{p.rid}}. {{p.members}}</div>
+</div>
+<label style="{{s.field}}"><span style="{{s.lab}}">Cliente</span>
+<select value="{{p.client}}" onChange="{{p.setClient}}" style="{{s.input}}">
+<option value="">Elige cliente…</option>
+<sc-for list="{{clientOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.name}}</option></sc-for>
+</select>
+</label>
+<label style="{{s.field}}"><span style="{{s.lab}}">Carpeta</span>
+<input value="{{p.slug}}" onChange="{{p.setSlug}}" style="{{s.input}}">
+</label>
+<button type="submit" disabled="{{p.blocked}}" style="{{p.btn}}">Dar de alta</button>
+<p style="{{p.hintStyle}}">{{p.hint}}</p>
+</form>
+</sc-for>
+</section>
+</sc-if>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<section aria-label="{{g.name}}" style="{{s.sheet}}">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px">
+<h2 style="{{s.h2}}">{{g.name}}</h2>
+<code style="{{s.code}}">~/forge/projects/{{g.slug}}/</code>
+</div>
+<div style="overflow-x:auto;margin-top:8px">
+<div role="table" aria-label="{{g.name}}" style="min-width:640px">
+<div role="row" style="{{s.gHead}}"><span role="columnheader">Proyecto</span><span role="columnheader">Carpeta</span><span role="columnheader">Tarea por defecto</span><span role="columnheader" style="text-align:right">Personas</span><span role="columnheader" style="text-align:right">Uso en diciembre</span></div>
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+<div role="row" class="pen" style="{{r.tr}}">
+<span role="cell"><span style="font-weight:600">{{r.name}}</span><sc-if value="{{r.isNew}}" hint-placeholder-val="{{ false }}"> <span style="{{s.small}}">recién dado de alta</span></sc-if></span>
+<span role="cell"><code style="{{s.code}}">{{r.slug}}</code></span>
+<span role="cell" style="{{r.taskStyle}}">{{r.task}}</span>
+<span role="cell" style="text-align:right">{{r.people}}</span>
+<span role="cell" style="text-align:right">{{r.use}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</section>
+</sc-for>
+<p style="{{s.licNote}}">«Licencias» es un proyecto de sistema: recibe los asientos sin consumir, no tiene carpeta y nadie puede imputarle uso.</p>
+</sc-if>
+
+<sc-if value="{{atProd}}" hint-placeholder-val="{{ false }}">
+<section style="{{s.sheet}}">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px">
+<h2 style="{{s.h2}}">Osiris</h2>
+<code style="{{s.code}}">~/forge/projects/osiris/</code>
+</div>
+<p style="{{s.small}}">Producto sin cliente concreto: su uso se reparte entre proyectos según esta clave. Cambiarla crea una versión nueva desde el mes que elijas; los meses anteriores no se tocan.</p>
+<div style="{{s.stack}}">
+<sc-for list="{{shares}}" as="k" hint-placeholder-count="3"><span style="{{k.seg}}"></span></sc-for>
+</div>
+<sc-for list="{{shares}}" as="k" hint-placeholder-count="3">
+<div style="{{s.shareRow}}">
+<span style="display:flex;align-items:center;gap:10px;min-width:0"><span style="{{k.key}}"></span><span>{{k.name}}</span></span>
+<label style="display:flex;align-items:center;gap:6px"><span style="{{s.vh}}">Porcentaje para {{k.name}}</span>
+<input type="number" min="0" max="100" value="{{k.pct}}" onChange="{{k.set}}" style="{{s.num}}"> %</label>
+</div>
+</sc-for>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:20px">
+<label style="display:flex;align-items:center;gap:8px"><span>Desde</span>
+<select style="{{s.inputSm}}"><option>enero de 2027</option><option>diciembre de 2026 (mes abierto)</option></select></label>
+<span style="{{s.sumStyle}}">{{sumText}}</span>
+<button disabled="{{badSum}}" onClick="{{saveKey}}" style="{{s.keyBtn}}">{{keyCta}}</button>
+</div>
+<p style="{{s.small}}">Clave vigente desde octubre de 2026: 40 / 35 / 25.</p>
+</section>
+</sc-if>
+
+<sc-if value="{{atRepo}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{hasCand}}" hint-placeholder-val="{{ true }}">
+<section style="{{s.pendBox}}">
+<h2 style="{{s.h2red}}">Reglas personales que se repiten</h2>
+<p style="{{s.small}}">Varias personas han asignado el mismo repositorio al mismo destino en «Mi día». Hazla global y dejará de preguntarse al resto.</p>
+<div style="{{s.pendRow}}">
+<div style="flex:1 1 260px;min-width:0"><code style="{{s.codeInk}}">hiberus/sap-connector</code><div style="{{s.small}}">A Integración SAP (Talleres Ebro). La tienen 3 personas.</div></div>
+<button onClick="{{promote}}" style="{{s.primary}}">Hacer global</button>
+</div>
+</section>
+</sc-if>
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">Reglas globales de repositorio</h2>
+<p style="{{s.small}}">Solo para repositorios sin rama ligada a una issue. La regla personal de cada persona gana a la global.</p>
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="3">
+<div class="pen" style="{{r.row}}">
+<code style="{{s.codeInk}}">{{r.repo}}</code>
+<span>{{r.target}}</span>
+</div>
+</sc-for>
+</section>
+</sc-if>
+
+<sc-if value="{{atModel}}" hint-placeholder-val="{{ false }}">
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">Modelos por identificar</h2>
+<p style="{{s.small}}">Nombres que han enviado las herramientas y Forge no ha reconocido solo. Hasta que los confirmes, su precio de catálogo es una suposición.</p>
+<sc-for list="{{aliases}}" as="a" hint-placeholder-count="2">
+<div style="{{s.aliasRow}}">
+<div style="flex:1 1 260px;min-width:0"><code style="{{s.codeInk}}">{{a.raw}}</code><div style="{{s.small}}">{{a.meta}}</div></div>
+<div class="pen" style="{{a.sugStyle}}">{{a.sug}}</div>
+<sc-if value="{{a.openSug}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<button onClick="{{a.ok}}" style="{{s.primarySm}}">Confirmar sugerencia</button>
+<button onClick="{{a.none}}" style="{{s.secondarySm}}">No tiene precio de catálogo</button>
+</div>
+</sc-if>
+<sc-if value="{{a.openBare}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<button onClick="{{a.none}}" style="{{s.primarySm}}">No tiene precio de catálogo</button>
+<button style="{{s.secondarySm}}">Elegir modelo…</button>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<p style="{{s.small}}">Un modelo sin precio de catálogo (por ejemplo, exclusivo de Copilot) no bloquea el cierre: su catálogo aparece como n/d.</p>
+</section>
+</sc-if>
+
+<p style="{{s.sample}}">Datos de ejemplo.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { tab: 'proj', justAdded: '', promoted: false,
+      pending: [{ id: 'sap', name: 'Integración SAP', rid: 412, members: '3 miembros.', client: 'ebro', slug: 'integracion-sap' },
+                { id: 'gru', name: 'Telemetría de grúas', rid: 431, members: '2 miembros. Cliente nuevo en Redmine: Puerto de Bilbao.', client: '', slug: 'telemetria-gruas' }],
+      projects: [
+        { c: 'ebro', name: 'Portal de proveedores', slug: 'portal-proveedores', task: '#4800 Desarrollo general', people: 4, use: 684.2 },
+        { c: 'ferro', name: 'App de mantenimiento', slug: 'app-mantenimiento', task: '#4785 Soporte y QA', people: 3, use: 391.75 },
+        { c: 'ferro', name: 'Gemelo digital de planta', slug: 'gemelo-digital', task: '', people: 2, use: 512.3 },
+        { c: 'int', name: 'Interno', slug: 'general', task: '#100 Gestión del área', people: 7, use: 22.1 },
+        { c: 'int', name: 'Formación', slug: 'training', task: '#101 Formación', people: 5, use: 48.9 },
+        { c: 'int', name: 'I+D', slug: 'rnd', task: '#102 Investigación', people: 2, use: 17.4 },
+        { c: 'int', name: 'Preventa', slug: 'presales', task: '#103 Ofertas', people: 3, use: 9.85 },
+        { c: 'int', name: 'Forge', slug: 'forge', task: '#4902 Diseño de la SPA', people: 2, use: 143.6 },
+        { c: 'int', name: 'Licencias', slug: '', task: '', people: 0, use: null }
+      ],
+      shares: [40, 35, 25], keySaved: false,
+      aliases: [{ raw: 'gpt-5.3-codex-preview', meta: 'Copilot CLI. 41 usos desde el 12 de diciembre.', sug: 'GPT-5.3 Codex (OpenAI)', st: 'open' },
+                { raw: 'raptor-mini', meta: 'Copilot en VS Code. 9 usos.', sug: null, st: 'open' }]
+    };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const st = this.state, eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
+    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
+    const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
+    const off = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ';cursor:not-allowed';
+    const CL = [{ id: 'ebro', name: 'Talleres Ebro', slug: 'talleres-ebro' }, { id: 'ferro', name: 'Ferroluz', slug: 'ferroluz' }, { id: 'int', name: 'Hiberus Industria 5.0', slug: 'internal' }, { id: 'pb', name: 'Puerto de Bilbao', slug: 'puerto-bilbao', fresh: true }];
+    const allSlugs = st.projects.map((p) => p.c + '/' + p.slug);
+    const setP = (id, patch) => this.setState({ pending: st.pending.map((p) => p.id === id ? { ...p, ...patch } : p) });
+    const pending = st.pending.map((p) => {
+      const cl = CL.find((x) => x.id === p.client), ok = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug), dup = cl && allSlugs.includes(p.client + '/' + p.slug);
+      const blocked = !cl || !ok || dup;
+      const hint = !cl ? (p.id === 'gru' ? 'Redmine lo asocia a Puerto de Bilbao, que aún no está en el catálogo: elígelo y se creará con la carpeta puerto-bilbao.' : 'Elige su cliente.') : !ok ? 'Solo minúsculas, números y guiones.' : dup ? 'Ya hay un proyecto con esa carpeta en ' + cl.name + '.' : 'Se creará ~/forge/projects/' + cl.slug + '/' + p.slug + ' en los equipos de sus miembros.';
+      return { ...p, blocked, hint, btn: blocked ? off : primary,
+        hintStyle: 'flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:' + (cl && (!ok || dup) ? c.red : c.graph) + ';' + (cl && ok && !dup ? mono : ''),
+        setClient: (e) => setP(p.id, { client: e.target.value }), setSlug: (e) => setP(p.id, { slug: e.target.value.trim() }),
+        save: (e) => { e.preventDefault(); if (blocked) return; this.setState({ pending: st.pending.filter((x) => x.id !== p.id), justAdded: p.name, projects: [...st.projects, { c: p.client, name: p.name, slug: p.slug, task: '', people: 3, use: 0 }] }); } };
+    });
+    const groups = CL.filter((cl) => st.projects.some((p) => p.c === cl.id)).map((cl) => ({ name: cl.name, slug: cl.slug, rows: st.projects.filter((p) => p.c === cl.id).map((p) => ({
+      name: p.name, slug: p.slug || 'sin carpeta', isNew: p.name === st.justAdded,
+      task: p.slug === '' ? 'No asignable' : p.task || 'Sin tarea por defecto: se pregunta en «Mi día»',
+      taskStyle: 'color:' + (p.task ? c.ink : c.graph), people: p.people || '—', use: p.use === null ? 'Asientos sin consumir' : eur.format(p.use),
+      tr: 'display:grid;grid-template-columns:minmax(0,1.3fr) minmax(150px,1fr) minmax(0,1.6fr) 72px 120px;gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';background:' + (p.name === st.justAdded ? c.soft : 'transparent') })) }));
+    const sum = st.shares.reduce((a, b) => a + b, 0), NAMES = ['Portal de proveedores', 'App de mantenimiento', 'Gemelo digital de planta'], OP = [1, 0.62, 0.34];
+    const shares = st.shares.map((v, i) => ({ name: NAMES[i], pct: v,
+      seg: 'display:block;height:100%;width:' + Math.max(0, v) / Math.max(100, sum) * 100 + '%;background:' + c.ink + ';opacity:' + OP[i],
+      key: 'flex:none;width:14px;height:14px;border-radius:2px;background:' + c.ink + ';opacity:' + OP[i],
+      set: (e) => { const n = st.shares.slice(); n[i] = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)); this.setState({ shares: n, keySaved: false }); } }));
+    const rules = [{ repo: 'hiberus/portal-proveedores', target: 'Portal de proveedores (Talleres Ebro)' }, { repo: 'hiberus/osiris-core', target: 'Osiris: se reparte por su clave' }, { repo: 'hiberus/forge', target: 'Forge (Hiberus Industria 5.0)' }]
+      .concat(st.promoted ? [{ repo: 'hiberus/sap-connector', target: 'Integración SAP (Talleres Ebro)', fresh: true }] : [])
+      .map((r) => ({ ...r, row: 'display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;padding:12px 0;border-bottom:1px solid ' + c.rule + ';background:' + (r.fresh ? c.soft : 'transparent') }));
+    const setA = (i, s) => this.setState({ aliases: st.aliases.map((a, j) => j === i ? { ...a, st: s } : a) });
+    const aliases = st.aliases.map((a, i) => ({ raw: a.raw, meta: a.meta, openSug: a.st === 'open' && !!a.sug, openBare: a.st === 'open' && !a.sug,
+      sug: a.st === 'ok' ? 'Confirmado: ' + a.sug : a.st === 'none' ? 'Sin precio de catálogo (n/d)' : a.sug ? 'Sugerencia: ' + a.sug : 'Ningún modelo del catálogo se parece.',
+      sugStyle: 'flex:1 1 220px;' + (a.st === 'open' ? "font-variation-settings:'CASL' 1;color:" + c.graph : "font-variation-settings:'CASL' 0;color:" + c.ink),
+      ok: () => setA(i, 'ok'), none: () => setA(i, 'none') }));
+    const nPend = st.pending.length, nCand = st.promoted ? 0 : 1, nAlias = st.aliases.filter((a) => a.st === 'open').length;
+    const TABS = [['proj', 'Proyectos', nPend], ['prod', 'Productos y reparto', 0], ['repo', 'Repositorios', nCand], ['model', 'Modelos', nAlias]];
+    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: st.tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
+      style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (st.tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
+      badge: "font-size:14px;font-variation-settings:'CASL' 1;color:" + c.red }));
+    return {
+      tabs, atProj: st.tab === 'proj', atProd: st.tab === 'prod', atRepo: st.tab === 'repo', atModel: st.tab === 'model',
+      pending, hasPending: nPend > 0, pendTitle: nPend === 1 ? '1 proyecto de Redmine por completar' : nPend + ' proyectos de Redmine por completar',
+      clientOpts: CL.map((x) => ({ id: x.id, name: x.fresh && !st.projects.some((p) => p.c === x.id) ? x.name + ' (nuevo)' : x.name })), groups,
+      shares, sumText: sum === 100 ? 'Suma 100 %' : 'Suma ' + sum + ' %: tiene que sumar 100 %', badSum: sum !== 100,
+      keyCta: st.keySaved ? 'Clave guardada desde enero' : 'Guardar nueva clave', saveKey: () => this.setState({ keySaved: true }),
+      rules, hasCand: !st.promoted, promote: () => this.setState({ promoted: true }), aliases,
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        lead: 'margin:8px 0 0;max-width:600px;font-size:18px;line-height:26px',
+        small: 'margin:4px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        secondary: btn + 'background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        tabs: 'display:flex;flex-wrap:wrap;margin-top:32px;border-bottom:1px solid ' + c.rule,
+        pendBox: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px);border-radius:4px;box-shadow:inset 0 0 0 1px ' + c.red,
+        h2red: 'margin:0;font-size:18px;line-height:24px;font-weight:650;color:' + c.red,
+        h2: 'margin:0;font-size:18px;line-height:24px;font-weight:650',
+        pendRow: 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;padding:16px 0;border-bottom:1px dashed ' + c.rule,
+        penName: "font-weight:600;font-variation-settings:'CASL' 1;color:" + c.ink,
+        field: 'flex:1 1 160px;min-width:0;display:flex;flex-direction:column;gap:4px',
+        lab: 'font-size:14px;line-height:20px;color:' + c.graph,
+        input: 'width:100%;min-width:0;box-sizing:border-box;height:44px;padding:0 10px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
+        inputSm: 'height:40px;padding:0 8px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper,
+        sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px);border-radius:4px;background:' + c.sheet,
+        code: 'font-size:14px;white-space:nowrap;color:' + c.graph + ';' + mono,
+        codeInk: 'font-size:15px;color:' + c.ink + ';' + mono,
+        gHead: 'display:grid;grid-template-columns:minmax(0,1.3fr) minmax(150px,1fr) minmax(0,1.6fr) 72px 120px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        stack: 'display:flex;height:14px;margin-top:20px;border-radius:2px;overflow:hidden;background:' + c.rule,
+        shareRow: 'display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid ' + c.rule,
+        num: 'width:76px;height:40px;padding:0 8px;text-align:right;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper,
+        vh: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)',
+        sumStyle: 'font-size:15px;color:' + (sum === 100 ? c.graph : c.red),
+        keyBtn: sum === 100 ? primary : off,
+        primary, primarySm: primary + ';height:40px', secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        aliasRow: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 0;border-bottom:1px solid ' + c.rule,
+        licNote: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

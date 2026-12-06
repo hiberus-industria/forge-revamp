@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Primeros pasos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pen{transition:color .5s ease,font-variation-settings .5s ease}
+.bar{transition:height .4s ease,width .4s ease}
+button,input{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+@media (max-width:680px){.num{display:none}}
+@media (prefers-reduced-motion:reduce){.pen,.bar{transition:none}}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+<header style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:24px clamp(16px,4vw,56px)">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<a href="Home.dc.html" style="{{s.later}}">Terminar más tarde</a>
+</header>
+
+<div style="display:flex;flex-wrap:wrap;gap:32px clamp(32px,5vw,80px);max-width:1160px;margin:0 auto;padding:24px clamp(16px,4vw,56px) 64px;align-items:flex-start">
+
+<nav aria-label="Primeros pasos" style="flex:1 1 220px;max-width:280px">
+<p style="{{s.indexHead}}">Primeros pasos</p>
+<ol style="list-style:none;margin:12px 0 0;padding:0">
+<sc-for list="{{index}}" as="i" hint-placeholder-count="5">
+<li style="{{i.li}}">
+<button onClick="{{i.go}}" disabled="{{i.locked}}" aria-current="{{i.cur}}" style="{{i.btn}}">
+<span style="{{i.markStyle}}">{{i.mark}}</span>
+<span class="pen" style="{{i.text}}">{{i.label}}</span>
+</button>
+</li>
+</sc-for>
+</ol>
+<p style="{{s.indexNote}}">Te llevará unos 5 minutos.</p>
+</nav>
+
+<main style="flex:999 1 520px;min-width:0;max-width:720px">
+
+<sc-if value="{{at1}}" hint-placeholder-val="{{ true }}">
+<h1 style="{{s.h1}}">Antes de empezar</h1>
+<p style="{{s.lead}}">Forge registra cuánto cuesta tu uso de IA y a qué proyecto va, para imputar las horas y el gasto sin que tengas que apuntarlo.</p>
+<div style="display:flex;flex-wrap:wrap;gap:24px 48px;margin-top:32px">
+<div style="flex:1 1 240px">
+<h2 style="{{s.h2}}">Lo que recoge</h2>
+<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama o carpeta de trabajo</li><li>Hora y equipo</li></ul>
+</div>
+<div style="flex:1 1 240px">
+<h2 style="{{s.h2}}">Lo que nunca lee ni envía</h2>
+<ul style="{{s.ul}}"><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código y tus documentos</li></ul>
+</div>
+</div>
+<p style="{{s.body}}">Tu detalle lo ves tú. El equipo ve totales por cliente y proyecto, y los managers, el detalle por persona. Lo tienes todo explicado en Ajustes › Privacidad.</p>
+<div style="{{s.actions}}"><button onClick="{{next}}" style="{{s.primary}}">Entendido, continuar</button></div>
+</sc-if>
+
+<sc-if value="{{at2}}" hint-placeholder-val="{{ false }}">
+<h1 style="{{s.h1}}">Instala Forge en tu equipo</h1>
+<p style="{{s.lead}}">Pega este comando en una terminal. No pide permisos de administrador y abre un asistente corto. Esta página avanzará sola.</p>
+<div role="tablist" aria-label="Sistema operativo" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:28px">
+<button role="tab" aria-selected="{{unixOn}}" onClick="{{pickUnix}}" style="{{s.tabUnix}}">macOS, Linux y WSL</button>
+<button role="tab" aria-selected="{{winOn}}" onClick="{{pickWin}}" style="{{s.tabWin}}">Windows</button>
+</div>
+<div style="{{s.cmdBox}}">
+<code style="{{s.code}}">{{cmd}}</code>
+<button onClick="{{copy}}" style="{{s.copyBtn}}">{{copyLabel}}</button>
+</div>
+<div role="status" aria-live="polite" style="{{s.sheet}}">
+<p style="{{s.statusText}}">{{device}}</p>
+<sc-if value="{{hasTools}}" hint-placeholder-val="{{ false }}">
+<p style="{{s.small}}">Herramientas detectadas en este equipo:</p>
+<ul style="list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="4"><li style="{{s.chip}}">{{t}}</li></sc-for>
+</ul>
+</sc-if>
+</div>
+<p style="{{s.small}}">¿Trabajas en más equipos? Repite el comando en cada uno cuando quieras. Cada distribución de WSL cuenta como un equipo.</p>
+<div style="{{s.actions}}"><button onClick="{{next}}" disabled="{{waiting}}" style="{{s.primaryWait}}">{{installCta}}</button></div>
+</sc-if>
+
+<sc-if value="{{at3}}" hint-placeholder-val="{{ false }}">
+<h1 style="{{s.h1}}">Conecta Redmine</h1>
+<p style="{{s.lead}}">Con tu clave, «Mi día» envía tus horas a Redmine al confirmar cada día. Si ya la pegaste en la terminal, este paso aparece hecho.</p>
+<form onSubmit="{{saveKey}}" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:28px">
+<label style="flex:1 1 280px;display:flex;flex-direction:column;gap:6px">
+<span style="font-size:14px;line-height:20px">Clave de acceso a la API</span>
+<input type="password" autocomplete="off" value="{{key}}" onChange="{{typeKey}}" style="{{s.input}}">
+</label>
+<button type="submit" style="{{s.primary}}">{{saveLabel}}</button>
+</form>
+<p style="{{s.keyHelp}}">{{keyHelp}}</p>
+<div style="{{s.actions}}">
+<button onClick="{{next}}" disabled="{{noKey}}" style="{{s.primaryKey}}">Continuar</button>
+<button onClick="{{next}}" style="{{s.linkBtn}}">Lo haré más tarde</button>
+</div>
+</sc-if>
+
+<sc-if value="{{at4}}" hint-placeholder-val="{{ false }}">
+<h1 style="{{s.h1}}">Tus carpetas de trabajo</h1>
+<p style="{{s.lead}}">El asistente ha creado una carpeta por cada proyecto tuyo en Redmine. Cuando trabajes sin repositorio, hazlo dentro de la carpeta del proyecto y Forge sabrá a qué va cada uso.</p>
+<div style="{{s.sheet}}">
+<sc-for list="{{folders}}" as="f" hint-placeholder-count="3">
+<div style="{{s.folderRow}}">
+<div><div style="font-weight:600">{{f.name}}</div><code style="{{s.inlineCode}}">{{f.path}}</code></div>
+<span style="{{s.small0}}">Creada</span>
+</div>
+</sc-for>
+</div>
+<p style="{{s.body}}">En un repositorio no hace falta: Forge usa la rama y su issue. Si te asignan un proyecto nuevo, <code style="{{s.inlineCode}}">forge folders</code> crea su carpeta.</p>
+<div style="{{s.actions}}"><button onClick="{{next}}" style="{{s.primary}}">Continuar</button></div>
+</sc-if>
+
+<sc-if value="{{at5}}" hint-placeholder-val="{{ false }}">
+<h1 style="{{s.h1}}">{{t5}}</h1>
+<p style="{{s.lead}}">{{l5}}</p>
+<div style="display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:4px;align-items:end;height:120px;margin-top:32px">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="31"><span class="bar" style="{{d.bar}}"></span></sc-for>
+</div>
+<div style="{{s.axis}}">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="31"><span class="num" style="{{d.num}}">{{d.n}}</span></sc-for>
+</div>
+<div role="status" aria-live="polite" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin-top:16px">
+<span style="{{s.progTrack}}"><span class="bar" style="{{s.progFill}}"></span></span>
+<span style="{{s.small0}}">{{p5}}</span>
+</div>
+<sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+<div style="{{s.actions}}">
+<a href="Main.dc.html" style="{{s.primary}}">Revisar el primer día</a>
+<a href="Home.dc.html" style="{{s.secondary}}">Ir a Inicio</a>
+</div>
+</sc-if>
+</sc-if>
+
+<p style="{{s.sample}}">Simulación con datos de ejemplo: el equipo se conecta 2 segundos después de copiar el comando. <button onClick="{{reset}}" style="{{s.linkSmall}}">Volver a empezar</button></p>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":960}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = this.init(); }
+  init() { return { step: 1, reached: 1, os: 'unix', copied: false, conn: 0, tools: 0, key: '', saved: false, err: false, filled: 0 }; }
+  componentWillUnmount() { this.stop(); }
+  stop() { clearTimeout(this.t1); clearInterval(this.iv); clearInterval(this.bf); }
+  go(n) {
+    this.setState({ step: n, reached: Math.max(this.state.reached, n) });
+    if (n === 5 && this.state.filled < 13) {
+      clearInterval(this.bf);
+      this.bf = setInterval(() => { if (this.state.filled >= 13) clearInterval(this.bf); else this.setState({ filled: this.state.filled + 1 }); }, 380);
+    }
+  }
+  connect() {
+    this.t1 = setTimeout(() => {
+      this.setState({ conn: 1 });
+      this.iv = setInterval(() => { if (this.state.tools >= 4) clearInterval(this.iv); else this.setState({ tools: this.state.tools + 1 }); }, 450);
+    }, 2000);
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const st = this.state, hatch = 'repeating-linear-gradient(135deg,' + c.graph + ' 0 1.5px,transparent 1.5px 5px)';
+    const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
+    const btn = 'display:inline-flex;align-items:center;height:48px;padding:0 22px;border:0;border-radius:4px;font-weight:650;font-size:16px;cursor:pointer;text-decoration:none;';
+    const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
+    const waitBtn = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ";cursor:default;font-variation-settings:'CASL' 1";
+    const LABELS = ['Antes de empezar', 'Instala Forge', 'Conecta Redmine', 'Tus carpetas', 'Tu mes'];
+    const doneStep = (n) => n === 3 ? st.saved : n < st.reached || (n === 5 && st.filled >= 13);
+    const index = LABELS.map((label, k) => {
+      const n = k + 1, d = doneStep(n), cur = n === st.step;
+      return { label, mark: d ? '✓' : String(n), cur: cur ? 'step' : 'false', locked: n > st.reached,
+        li: 'border-bottom:1px solid ' + c.rule,
+        btn: 'width:100%;display:flex;align-items:baseline;gap:12px;padding:10px 8px;border:0;text-align:left;border-radius:2px;cursor:' + (n > st.reached ? 'default' : 'pointer') + ';background:' + (cur ? c.soft : 'transparent'),
+        markStyle: 'flex:none;width:18px;text-align:center;font-size:14px;font-weight:650;color:' + (d ? c.ink : c.graph),
+        text: "font-variation-settings:'CASL' " + (d ? 0 : 1) + ';color:' + (d || cur ? c.ink : c.graph) + (cur ? ';font-weight:600' : ''),
+        go: () => n <= st.reached && this.go(n) };
+    });
+    const unix = st.os === 'unix';
+    const cmd = unix ? 'curl -fsSL https://forge.devhi.com.es/install.sh | bash' : 'irm https://forge.devhi.com.es/install.ps1 | iex';
+    const TOOLS = ['Claude Code', 'Copilot CLI', 'Copilot en VS Code', 'opencode'];
+    const pill = (on) => 'height:40px;padding:0 14px;border:0;border-radius:4px;cursor:pointer;font-size:15px;background:' + (on ? c.mark : 'transparent') + ';color:' + c.ink + ';box-shadow:' + (on ? 'none' : 'inset 0 0 0 1px ' + c.rule);
+    const TODAY = 18, spend = { 1: 15.10, 2: 12.15, 3: 17.72, 4: 23.95, 7: 19.40, 9: 14.80, 10: 21.30, 11: 9.60, 14: 18.20, 15: 26.40, 16: 16.75, 17: 22.10, 18: 11.30 };
+    const shown = new Set(Object.keys(spend).map(Number).slice(0, st.filled));
+    const days = [];
+    for (let n = 1; n <= 31; n++) {
+      const dow = new Date(2026, 11, n).getDay(), off = dow === 0 || dow === 6 || n === 8 || n === 25;
+      const h = shown.has(n) ? Math.round(spend[n] / 26.4 * 112) : 0;
+      days.push({ n,
+        bar: 'display:block;width:100%;border-radius:2px 2px 0 0;' + (h ? 'height:' + h + 'px;background:' + hatch + ';box-shadow:inset 0 0 0 1px ' + c.graph : 'height:' + (off ? 0 : 2) + 'px;background:' + (n > TODAY ? 'repeating-linear-gradient(90deg,' + c.rule + ' 0 3px,transparent 3px 6px)' : c.rule)),
+        num: 'text-align:center;font-size:13px;line-height:20px;border-radius:2px;color:' + (n === TODAY ? c.ink : c.graph) + ';background:' + (n === TODAY ? c.mark : 'transparent') + (off ? ';opacity:.6' : '') });
+    }
+    const done = st.filled >= 13;
+    return {
+      index, at1: st.step === 1, at2: st.step === 2, at3: st.step === 3, at4: st.step === 4, at5: st.step === 5,
+      next: () => this.go(st.step + 1),
+      reset: () => { this.stop(); this.setState(this.init()); },
+      unixOn: unix ? 'true' : 'false', winOn: unix ? 'false' : 'true',
+      pickUnix: () => this.setState({ os: 'unix', copied: false }), pickWin: () => this.setState({ os: 'win', copied: false }),
+      cmd, copyLabel: st.copied ? 'Copiado' : 'Copiar',
+      copy: () => { try { navigator.clipboard.writeText(cmd).catch(() => {}); } catch (e) {} if (!st.copied && !st.conn) this.connect(); this.setState({ copied: true }); },
+      device: st.conn ? 'MacBook Pro de trabajo conectado.' : st.copied ? 'Esperando a tu equipo…' : 'Ningún equipo conectado todavía.',
+      hasTools: st.tools > 0, tools: TOOLS.slice(0, st.tools),
+      waiting: !st.conn, installCta: st.conn ? 'Continuar' : 'Esperando a tu equipo…',
+      key: st.key, noKey: !st.saved,
+      typeKey: (e) => this.setState({ key: e.target.value, err: false }),
+      saveKey: (e) => { e.preventDefault(); if (st.key.trim().length < 20) this.setState({ err: true }); else this.setState({ saved: true, err: false }); },
+      saveLabel: st.saved ? 'Clave guardada' : 'Guardar clave',
+      keyHelp: st.err ? 'Esa clave es demasiado corta. Cópiala entera desde Redmine › Mi cuenta › Clave de acceso a la API.' : st.saved ? 'Comprobada contra Redmine: eres miembro de 3 proyectos.' : 'La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada y solo sirve para enviar tus horas.',
+      folders: [
+        { name: 'Portal de proveedores', path: '~/forge/projects/talleres-ebro/portal-proveedores' },
+        { name: 'App de mantenimiento', path: '~/forge/projects/ferroluz/app-mantenimiento' },
+        { name: 'Forge', path: '~/forge/projects/internal/forge' }
+      ],
+      days, done,
+      t5: done ? 'Tu mes, a lápiz' : 'Recuperando tu mes',
+      l5: done ? 'Ya tienes diciembre. 10 días se imputaron solos; 3 tienen consumos sin proyecto que te preguntaremos en «Mi día». Nada cuenta como confirmado hasta que lo pases a tinta.' : 'Forge está leyendo lo que tus herramientas guardaron este mes en este equipo.',
+      p5: done ? '13 días con actividad recuperados.' : st.filled + ' de 13 días con actividad',
+      s: {
+        root: 'min-height:100vh;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        later: 'font-size:15px;color:' + c.graph,
+        indexHead: 'margin:0;font-weight:650',
+        indexNote: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        h1: 'margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em',
+        lead: 'margin:12px 0 0;max-width:600px;font-size:20px;line-height:28px',
+        h2: 'margin:0;font-size:16px;line-height:24px;font-weight:650',
+        ul: 'margin:8px 0 0;padding-left:20px',
+        body: 'margin:28px 0 0;max-width:600px;color:' + c.graph,
+        actions: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:36px;padding-top:24px;border-top:1px solid ' + c.rule,
+        primary: primary, secondary: btn + 'background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        primaryWait: st.conn ? primary : waitBtn, primaryKey: st.saved ? primary : waitBtn,
+        tabUnix: pill(unix), tabWin: pill(!unix),
+        cmdBox: 'display:flex;align-items:center;gap:12px;margin-top:-1px;padding:8px 8px 8px 16px;border-radius:0 4px 4px 4px;background:' + c.sheet + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        code: 'flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:15px;' + mono,
+        inlineCode: 'font-size:14px;line-height:20px;overflow-wrap:anywhere;color:' + c.graph + ';' + mono,
+        copyBtn: 'flex:none;height:44px;padding:0 16px;border:0;border-radius:4px;cursor:pointer;font-weight:650;background:' + (st.copied ? 'transparent' : c.ink) + ';color:' + (st.copied ? c.ink : c.onInk) + (st.copied ? ';box-shadow:inset 0 0 0 1px ' + c.rule : ''),
+        sheet: 'margin-top:24px;padding:20px 24px;border-radius:4px;background:' + c.sheet,
+        statusText: 'margin:0;font-size:18px;line-height:28px;' + (st.conn ? 'color:' + c.ink : "font-variation-settings:'CASL' 1;color:" + c.graph),
+        chip: 'padding:4px 10px;border-radius:4px;font-size:14px;line-height:20px;box-shadow:inset 0 0 0 1px ' + c.rule,
+        small: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        small0: 'font-size:14px;line-height:20px;color:' + c.graph,
+        input: 'height:48px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + (st.err ? c.red : c.rule) + ';background:' + c.sheet,
+        keyHelp: 'margin:12px 0 0;font-size:14px;line-height:20px;color:' + (st.err ? c.red : st.saved ? c.ink : c.graph),
+        linkBtn: 'border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline;color:' + c.ink,
+        folderRow: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;padding:12px 0;border-bottom:1px solid ' + c.rule,
+        axis: 'display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:4px;margin-top:6px;border-top:1px solid ' + c.rule + ';padding-top:4px',
+        progTrack: 'flex:0 1 240px;height:6px;border-radius:2px;display:flex;background:' + c.rule,
+        progFill: 'display:block;height:100%;border-radius:2px;width:' + (st.filled / 13 * 100).toFixed(1) + '%;background:' + c.ink,
+        sample: 'margin:48px 0 0;font-size:13px;line-height:20px;color:' + c.graph,
+        linkSmall: 'border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline;font-size:13px;color:' + c.ink
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

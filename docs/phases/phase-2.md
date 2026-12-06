@@ -5,7 +5,7 @@ Resultado: cada consumo tiene unidades de plan, coste y catálogo en €; el cat
 ## P2.1 · SPA base, pricing y planes
 
 **Objetivo:** SPA con login y las fuentes de referencia fechadas (precios, FX, planes).
-**Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, principios UX, § modelos, canales, planes), `06-valuation.md` (§ tipos de plan, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, principios UX, § modelos, canales, planes), `06-valuation.md` (§ tipos de plan, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing), `docs/design/visual-direction.md`, `docs/design/tokens.md` y `docs/design/prototype/README.md` (pantallas de Planes y Catálogo).
 **Entregables:**
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, claro/oscuro, layout con navegación (pantallas vacías con estado explicativo), login OIDC PKCE, Inicio con `GET /v1/me`. Servida como estáticos por la API.
 - Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model`, `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `no_catalog`, D58), `PriceVersion`, `FxRate`, `PlanTemplate` (sin `overage_allowed`, D77), `PlanAssignment` (meses completos, sin solapes, D74).

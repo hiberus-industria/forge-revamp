@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+<body>
+<div id="root"></div>
+<script>
+// Visor local de los prototipos .dc.html (solo para revisar el diseño; no es código de la app).
+// Uso: viewer.html?f=Main.dc.html[&props={"theme":"dark"}][&a=acciones]
+// Sin ?f= muestra el índice de pantallas.
+(async () => {
+  const q0 = new URLSearchParams(location.search);
+  if (!q0.get('f')) {
+    const S = [['Main', 'Mi día'], ['Home', 'Inicio'], ['Onboarding', 'Primeros pasos'], ['EmptyStates', 'Estados vacíos y avisos'], ['Profitability', 'Rentabilidad'], ['Settings', 'Ajustes'], ['PeriodClose', 'Cierre de mes'], ['Reports', 'Informe de cliente'], ['Plans', 'Planes'], ['PlanSizing', 'Dimensionar planes'], ['Catalog', 'Catálogo'], ['People', 'Personas']];
+    const dark = encodeURIComponent(JSON.stringify({ theme: 'dark' }));
+    document.body.style.cssText = 'font:16px/1.6 system-ui;margin:40px';
+    document.body.innerHTML = '<h1>Forge: prototipo de la SPA</h1><ul>' + S.map(([f, t]) => '<li>' + t + ': <a href="?f=' + f + '.dc.html">claro</a> · <a href="?f=' + f + '.dc.html&props=' + dark + '">oscuro</a></li>').join('') + '</ul><p>Para móvil, estrecha la ventana por debajo de 760 px.</p>';
+    return;
+  }
+  const q = new URLSearchParams(location.search);
+  const file = q.get('f'), props = JSON.parse(q.get('props') || '{}');
+  const src = await (await fetch('./' + file)).text();
+  const doc = new DOMParser().parseFromString(src, 'text/html');
+  const xdc = doc.querySelector('x-dc');
+  const helmet = xdc.querySelector('helmet');
+  for (const n of [...helmet.children]) document.head.appendChild(n.cloneNode(true));
+  helmet.remove();
+  const tpl = xdc.innerHTML;
+  const scriptEl = doc.querySelector('script[data-dc-script]');
+  class DCLogic { constructor(p) { this.props = p; this.state = {}; } setState(u) { Object.assign(this.state, typeof u === 'function' ? u(this.state) : u); schedule(); } forceUpdate() { schedule(); } }
+  window.DCLogic = DCLogic;
+  const Component = new Function('DCLogic', scriptEl.textContent + '\nreturn Component;')(DCLogic);
+  const comp = new Component(props);
+  const get = (ctx, path) => { path = path.trim(); if (path === 'true') return true; if (path === 'false') return false; if (/^-?\d+(\.\d+)?$/.test(path)) return +path; return path.split('.').reduce((o, k) => o == null ? undefined : o[k], ctx); };
+  const EV = { onClick: 'click', onChange: 'change', onSubmit: 'submit', onKeyDown: 'keydown', onFocus: 'focusin', onInput: 'input' };
+  const tmplRoot = document.createElement('template'); tmplRoot.innerHTML = tpl;
+  const SVG = 'http://www.w3.org/2000/svg';
+  function render(node, ctx, out, svg) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue.replace(/\{\{([^}]+)\}\}/g, (_, p) => { const v = get(ctx, p); return v == null ? '' : String(v); }))); return; }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'sc-for') { const m = node.getAttribute('list').match(/\{\{([^}]+)\}\}/); const list = get(ctx, m[1]) || []; const as = node.getAttribute('as');
+      list.forEach((it, i) => { const c = Object.assign(Object.create(ctx), { [as]: it, $index: i }); for (const ch of node.childNodes) render(ch, c, out, svg); }); return; }
+    if (tag === 'sc-if') { const m = node.getAttribute('value').match(/\{\{([^}]+)\}\}/); if (get(ctx, m[1])) for (const ch of node.childNodes) render(ch, ctx, out, svg); return; }
+    if (tag === 'dc-import') { const d = document.createElement('div'); d.textContent = '[import ' + node.getAttribute('name') + ']'; out.appendChild(d); return; }
+    const isSvg = svg || tag === 'svg';
+    const el = isSvg ? document.createElementNS(SVG, node.tagName === 'svg' ? 'svg' : node.localName) : document.createElement(tag);
+    for (const a of [...node.attributes]) {
+      const whole = a.value.match(/^\{\{([^}]+)\}\}$/);
+      let name = a.name; if (name === 'tabindex') name = 'tabindex';
+      const evKey = Object.keys(EV).find((k) => k.toLowerCase() === name);
+      if (evKey) { const fn = whole ? get(ctx, whole[1]) : null; if (typeof fn === 'function') { let ev = EV[evKey]; if (ev === 'change' && tag === 'input') ev = 'input'; el.addEventListener(ev, (e) => fn(e)); } continue; }
+      let v = whole ? get(ctx, whole[1]) : a.value.replace(/\{\{([^}]+)\}\}/g, (_, p) => { const x = get(ctx, p); return x == null ? '' : String(x); });
+      if (name === 'disabled' || name === 'selected' || name === 'checked') { if (v === true || v === 'true' || v === '') el.setAttribute(name, ''); continue; }
+      if (name === 'value' && (tag === 'select' || tag === 'input')) { el.__value = v; continue; }
+      if (v === false || v == null) continue;
+      el.setAttribute(name, String(v));
+    }
+    for (const ch of node.childNodes) render(ch, ctx, el, isSvg);
+    out.appendChild(el);
+    if (el.__value !== undefined) { if (tag === 'select') setTimeout(() => { el.value = el.__value; }); else el.value = el.__value; }
+  }
+  let pending = false;
+  function schedule() { if (pending) return; pending = true; queueMicrotask(() => { pending = false; draw(); }); }
+  function draw() {
+    const root = document.getElementById('root'), vals = comp.renderVals();
+    const frag = document.createDocumentFragment();
+    for (const ch of tmplRoot.content.childNodes) render(ch, vals, frag, false);
+    root.replaceChildren(frag);
+  }
+  // Los enlaces entre pantallas abren la otra pantalla en este visor, con el mismo tema.
+  document.addEventListener('click', (e) => { const l = e.target.closest('a[href$=".dc.html"]'); if (!l) return; e.preventDefault();
+    const n = new URLSearchParams(); n.set('f', l.getAttribute('href')); if (q.get('props')) n.set('props', q.get('props')); location.search = n.toString(); });
+  if (comp.componentDidMount) comp.componentDidMount();
+  draw();
+  // scripted actions: a=click:Text|wait:ms|key:k|meta-enter|select:idx=value|type:idx=value
+  const acts = (q.get('a') || '').split('|').filter(Boolean);
+  const findBtn = (t) => [...document.querySelectorAll('button,a')].find((b) => b.textContent.replace(/\s+/g, ' ').trim().includes(t));
+  for (const a of acts) {
+    await new Promise((r) => setTimeout(r, 60));
+    const [k, ...rest] = a.split(':'); const arg = rest.join(':');
+    if (k === 'check') { const x = document.querySelectorAll('input[type=checkbox]')[+arg]; x.checked = !x.checked; x.dispatchEvent(new Event('input', { bubbles: true })); }
+    else if (k === 'btn') { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.replace(/\s+/g, ' ').trim().startsWith(decodeURIComponent(arg))); if (b) b.click(); }
+    else if (k === 'click') { const b = findBtn(arg); if (b) b.click(); else console.log('no button', arg); }
+    else if (k === 'wait') await new Promise((r) => setTimeout(r, +arg));
+    else if (k === 'select') { const [i, v] = arg.split('='); const s = document.querySelectorAll('select')[+i]; s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }
+    else if (k === 'type') { const [i, v] = arg.split('='); const s = document.querySelectorAll('input')[+i]; s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }
+    else if (k === 'submit') { const f = document.querySelectorAll('form')[+arg]; f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+    else if (k === 'meta-enter') document.querySelector('[tabindex]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+  }
+})().catch((e) => { document.body.innerHTML = '<pre style="color:red">' + e.stack + '</pre>'; });
+</script>
+</body>
+</html>

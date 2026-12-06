@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rentabilidad</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.bar{transition:width .4s ease}
+button,select{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+.g{display:grid;grid-template-columns:minmax(0,1.5fr) 110px 80px minmax(0,1.6fr) 140px;gap:0 20px;align-items:center}
+@container (max-width:760px){.g{grid-template-columns:minmax(0,1fr) 96px}.hide{display:none!important}}
+@media (prefers-reduced-motion:reduce){.bar{transition:none}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="#" aria-current="page" style="{{s.navActive}}">Rentabilidad</a>
+</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
+</div>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Rentabilidad</h1>
+<p style="{{s.lead}}">{{lead}}</p>
+
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin-top:24px">
+<div role="group" aria-label="Periodo" style="display:flex;flex-wrap:wrap;gap:4px">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="2"><button aria-pressed="{{p.on}}" onClick="{{p.pick}}" style="{{p.style}}">{{p.label}}</button></sc-for>
+</div>
+<label style="display:flex;align-items:center;gap:8px"><span style="{{s.lab}}">Cliente</span>
+<select value="{{client}}" onChange="{{setClient}}" style="{{s.select}}">
+<option value="">Todos</option><option value="Talleres Ebro">Talleres Ebro</option><option value="Ferroluz">Ferroluz</option><option value="Hiberus Industria 5.0">Hiberus Industria 5.0</option>
+</select></label>
+<div role="group" aria-label="Valoración" style="display:flex;gap:4px">
+<button aria-pressed="{{costOn}}" onClick="{{showCost}}" style="{{s.segCost}}">Coste</button>
+<button aria-pressed="{{catOn}}" onClick="{{showCat}}" style="{{s.segCat}}">Catálogo</button>
+</div>
+</div>
+
+<section aria-label="Proyectos" style="{{s.sheet}}">
+<div class="g" style="{{s.head}}"><span>Proyecto</span><span style="text-align:right">{{costHead}}</span><span class="hide" style="text-align:right">Horas</span><span>IA por hora de trabajo</span><span class="hide" style="text-align:right">Últimos 6 meses</span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<button class="g" aria-pressed="{{r.on}}" onClick="{{r.pick}}" style="{{r.style}}">
+<span><span style="font-weight:600">{{r.name}}</span><br><span style="{{s.small}}">{{r.client}}</span></span>
+<span style="{{r.num}}">{{r.cost}}</span>
+<span class="hide" style="{{r.num}}">{{r.hours}}</span>
+<span style="display:flex;flex-direction:column;gap:6px">
+<span style="{{r.rateStyle}}">{{r.rate}}</span>
+<span style="{{s.track}}"><span class="bar" style="{{r.fill}}"></span><span style="{{r.avg}}"></span></span>
+</span>
+<span class="hide" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+<span style="display:flex;align-items:flex-end;gap:5px;height:28px">
+<sc-for list="{{r.spark}}" as="b" hint-placeholder-count="6"><span style="{{b}}"></span></sc-for>
+</span>
+<span style="{{s.small}}">{{r.chg}}</span>
+</span>
+</button>
+</sc-for>
+<div class="g" style="{{s.total}}"><span>{{totalLabel}}</span><span style="{{s.numT}}">{{total}}</span><span class="hide" style="{{s.numT}}">{{totalHours}}</span><span style="{{s.numT0}}">{{avgText}} <span style="{{s.smallInline}}">(la raya vertical)</span></span><span class="hide"></span></div>
+<p style="{{s.note}}">Pulsa un proyecto para ver su detalle. {{periodNote}}</p>
+<p style="{{s.note0}}">IA por hora = gasto en IA entre horas registradas en Redmine. No es bueno ni malo por sí mismo: sirve para comparar proyectos y ver cómo cambia.</p>
+</section>
+
+<section aria-labelledby="h-det" style="margin-top:40px">
+<h2 id="h-det" style="margin:0;font-size:24px;line-height:32px;font-weight:650">{{d.name}} <span style="{{s.clientInline}}">{{d.client}}</span></h2>
+<p style="{{s.sentence}}">{{d.sentence}}</p>
+<div style="display:flex;flex-wrap:wrap;gap:32px 48px;margin-top:24px">
+<div style="flex:1 1 320px;min-width:0">
+<h3 style="{{s.h3}}">Por tarea de Redmine</h3>
+<div style="overflow-x:auto">
+<div role="table" aria-label="Por tarea de Redmine" style="min-width:380px">
+<div role="row" style="{{s.tHead}}"><span role="columnheader">Tarea</span><span role="columnheader" style="text-align:right">{{costHead}}</span><span role="columnheader" style="text-align:right">Horas</span><span role="columnheader" style="text-align:right">Por hora</span></div>
+<sc-for list="{{d.tasks}}" as="t" hint-placeholder-count="4">
+<div role="row" style="{{s.tRow}}"><span role="cell">{{t.name}}</span><span role="cell" style="{{t.num}}">{{t.cost}}</span><span role="cell" style="{{t.num}}">{{t.hours}}</span><span role="cell" style="{{t.rateStyle}}">{{t.rate}}</span></div>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="flex:1 1 320px;min-width:0">
+<h3 style="{{s.h3}}">Pull requests con más gasto</h3>
+<sc-if value="{{d.hasPrs}}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{d.prs}}" as="r" hint-placeholder-count="3">
+<div style="{{s.prRow}}">
+<div style="display:flex;justify-content:space-between;gap:16px;align-items:baseline">
+<span style="min-width:0"><span style="{{s.code}}">{{r.ref}}</span> {{r.title}}</span>
+<span style="{{d.numInline}}">{{r.cost}}</span>
+</div>
+<span style="{{s.trackPr}}"><span class="bar" style="{{r.bar}}"></span></span>
+<span style="{{s.small}}">{{r.roles}}</span>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{d.noPrs}}" hint-placeholder-val="{{ false }}"><p style="{{s.note}}">Sin pull requests: es trabajo sin repositorio, imputado por carpeta.</p></sc-if>
+</div>
+</div>
+<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
+<div style="max-width:360px;margin-top:32px">
+<h3 style="{{s.h3}}">Por persona <span style="{{s.smallInline}}">solo managers</span></h3>
+<sc-for list="{{d.people}}" as="p" hint-placeholder-count="3">
+<div style="{{s.personRow}}"><span>{{p.name}}</span><span style="{{d.numInline}}">{{p.cost}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+</section>
+
+<p style="{{s.sample}}">Datos de ejemplo.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"manager":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { period: 'dic', mode: 'cost', client: '', sel: 'gem' }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD' };
+    const st = this.state, per = st.period, cat = st.mode === 'cat';
+    const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const int = new Intl.NumberFormat('es-ES', { useGrouping: 'always' });
+    const n2 = (v) => v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const P = [
+      { id: 'gem', name: 'Gemelo digital de planta', client: 'Ferroluz', dic: [512.30, 205, 1140.20], nov: [391.20, 198, 880.30], q: [1243.10, 589, 2768.40], trend: [1.10, 1.25, 1.42, 1.71, 1.98, 2.50],
+        tasks: [['#5120 Modelo de simulación', .5077, .3122], ['#5121 Ingesta de sensores', .2889, .3951], ['#5122 Panel de operación', .1413, .2537], ['Sin tarea', .0621, .039]],
+        prs: [['gemelo-planta #212', 'Modelo térmico del horno', .19, 'Desarrollo 91 %, revisión 9 %'], ['gemelo-planta #207', 'Ingesta MQTT de sensores', .14, 'Desarrollo 80 %, QA 20 %'], ['gemelo-planta #215', 'Calibración del modelo', .11, 'Desarrollo 100 %']], people: [['Javier Prieto', .62], ['Lucía Ortega', .38]],
+        insight: 'Lo que más pesa es el modelo de simulación: la mitad del gasto en un tercio de las horas.' },
+      { id: 'portal', name: 'Portal de proveedores', client: 'Talleres Ebro', dic: [684.20, 412, 1503.10], nov: [702.10, 436, 1540.00], q: [2017.40, 1281, 4430.70], trend: [1.48, 1.52, 1.57, 1.55, 1.61, 1.66],
+        tasks: [['#4815 Endpoint de pedidos', .38, .34], ['#4821 Migrar autenticación a OIDC', .29, .22], ['#4800 Desarrollo general', .24, .36], ['Sin tarea', .09, .08]],
+        prs: [['portal-proveedores #318', 'Autenticación con OIDC', .21, 'Desarrollo 78 %, QA 22 %'], ['portal-proveedores #305', 'Endpoint de pedidos', .17, 'Desarrollo 85 %, revisión 15 %'], ['portal-proveedores #312', 'Revisión de órdenes de trabajo', .06, 'QA 100 %']], people: [['Pablo Sanz', .41], ['Lucía Ortega', .33], ['Marta Gil', .14], ['Ana Ruiz', .12]],
+        insight: 'Estable: sube despacio desde el verano, al ritmo de la migración a OIDC.' },
+      { id: 'forge', name: 'Forge', client: 'Hiberus Industria 5.0', dic: [143.60, 96, 315.90], nov: [120.40, 88, 266.00], q: [370.50, 273, 815.10], trend: [0, 0, 0, 1.21, 1.37, 1.50],
+        tasks: [['#4902 Diseño de la SPA', .58, .52], ['#4903 Recolectores', .42, .48]],
+        prs: [['forge #12', 'Recolector de opencode', .22, 'Desarrollo 100 %']], people: [['Elena Navarro', .55], ['Diego Romero', .45]], insight: 'Proyecto nuevo desde octubre.' },
+      { id: 'app', name: 'App de mantenimiento', client: 'Ferroluz', dic: [391.75, 298, 862.40], nov: [409.30, 301, 900.10], q: [1212.60, 896, 2667.70], trend: [1.41, 1.39, 1.35, 1.38, 1.36, 1.31],
+        tasks: [['#4790 Revisión QA de órdenes', .44, .41], ['#4785 Soporte y QA', .35, .40], ['Sin tarea', .21, .19]],
+        prs: [['app-mantenimiento #144', 'Órdenes de trabajo offline', .16, 'Desarrollo 70 %, QA 30 %'], ['app-mantenimiento #139', 'Firma del técnico', .09, 'QA 100 %']], people: [['Marta Gil', .52], ['Pablo Sanz', .30], ['Ana Ruiz', .18]],
+        insight: 'Baja poco a poco: casi todo es QA de órdenes de trabajo.' },
+      { id: 'form', name: 'Formación', client: 'Hiberus Industria 5.0', dic: [48.90, 40, 99.10], nov: [59.60, 42, 121.40], q: [162.40, 121, 330.80], trend: [1.05, 1.30, 1.12, 1.44, 1.42, 1.22],
+        tasks: [['#101 Formación', 1, 1]], prs: [], people: [['Diego Romero', .5], ['Ana Ruiz', .3], ['Marta Gil', .2]], insight: 'Varía según los cursos del mes.' },
+      { id: 'sap', name: 'Integración SAP', client: 'Talleres Ebro', dic: [96.40, 120, 233.80], nov: [64.10, 96, 150.20], q: [202.30, 290, 491.50], trend: [0, 0, .58, .61, .67, .80],
+        tasks: [['#5301 Conector de pedidos', .7, .65], ['Sin tarea', .3, .35]],
+        prs: [['sap-connector #8', 'Mapeo de pedidos', .31, 'Desarrollo 100 %']], people: [['Pablo Sanz', .7], ['Javier Prieto', .3]], insight: 'El que menos IA usa por hora: mucho trabajo de análisis con el cliente.' }
+    ];
+    const open = per === 'dic', pencil = "font-variation-settings:'CASL' 1;color:" + c.graph, inkNum = 'color:' + c.ink;
+    const val = (p) => p[per][cat ? 2 : 0], hrs = (p) => p[per][1], rate = (p) => val(p) / hrs(p);
+    const vis = P.filter((p) => !st.client || p.client === st.client).sort((a, b) => rate(b) - rate(a));
+    const tot = vis.reduce((a, p) => a + val(p), 0), th = vis.reduce((a, p) => a + hrs(p), 0), avg = tot / th;
+    const max = Math.max(...P.map(rate)) * 1.1, smax = 2.6;
+    const selP = vis.find((p) => p.id === st.sel) || vis[0];
+    const numS = 'text-align:right;white-space:nowrap;' + (open ? pencil : inkNum);
+    const rows = vis.map((p) => {
+      const r = rate(p), hi = r > avg * 1.3, on = p.id === selP.id, chg = p.trend[4] ? Math.round((p.trend[5] / p.trend[4] - 1) * 100) : null;
+      return { name: p.name, client: p.client, cost: eur.format(val(p)), hours: int.format(hrs(p)) + ' h', rate: n2(r) + ' € por hora', on: on ? 'true' : 'false', num: numS,
+        rateStyle: 'font-size:17px;font-weight:650;' + (hi ? "font-variation-settings:'CASL' " + (open ? 1 : 0) + ';color:' + c.red : open ? pencil : inkNum),
+        fill: 'position:absolute;left:0;top:0;bottom:0;border-radius:2px;width:' + (r / max * 100).toFixed(1) + '%;background:' + (hi ? c.red : open ? c.graph : c.ink),
+        avg: 'position:absolute;top:-5px;bottom:-5px;width:2px;background:' + c.ink + ';left:' + (avg / max * 100).toFixed(1) + '%',
+        spark: p.trend.map((v, i) => 'display:block;width:6px;border-radius:1px 1px 0 0;height:' + (v ? Math.max(3, Math.round(v / smax * 28)) : 2) + 'px;background:' + (!v ? c.rule : i === 5 ? c.graph : c.ink)),
+        chg: chg === null ? 'Nuevo' : (chg > 0 ? '+' : '−') + Math.abs(chg) + ' % frente a nov.',
+        pick: () => this.setState({ sel: p.id }),
+        style: 'width:100%;padding:14px 12px;margin:0;border:0;border-bottom:1px solid ' + c.rule + ';text-align:left;cursor:pointer;background:' + (on ? c.soft : 'transparent') };
+    });
+    const top = vis[0], topDiff = Math.round((rate(top) / avg - 1) * 100);
+    const scope = st.client ? st.client : 'el área';
+    const when = per === 'dic' ? 'En diciembre' : per === 'nov' ? 'En noviembre' : 'De septiembre a noviembre';
+    const lead = vis.length < 2
+      ? when + ', ' + top.name + ' lleva ' + eur.format(val(top)) + ' de IA en ' + int.format(hrs(top)) + ' horas: ' + n2(rate(top)) + ' € por hora.'
+      : when + ', ' + scope + (open ? ' lleva ' : ' gastó ') + eur.format(tot) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(th) + ' horas de trabajo: ' + n2(avg) + ' € por hora. ' + top.name + ' es el que más IA usa por hora de trabajo: ' + n2(rate(top)) + ' €, un ' + topDiff + ' % más que la media.';
+    const sv = val(selP), sh = hrs(selP), sr = rate(selP), diff = Math.round((sr / avg - 1) * 100);
+    const tasks = selP.tasks.map(([name, fc, fh]) => { const tc = sv * fc, tt = Math.max(1, Math.round(sh * fh)), r = tc / tt;
+      return { name, cost: eur.format(tc), hours: int.format(tt) + ' h', rate: n2(r) + ' €', num: numS,
+        rateStyle: 'text-align:right;white-space:nowrap;' + (r > avg * 1.3 ? "font-variation-settings:'CASL' " + (open ? 1 : 0) + ';color:' + c.red : open ? pencil : inkNum) }; });
+    const pmax = Math.max(0.0001, ...selP.prs.map((x) => x[2]));
+    const prs = selP.prs.map(([ref, title, f, roles]) => ({ ref, title, roles, cost: eur.format(sv * f), bar: 'display:block;height:100%;border-radius:2px;width:' + (f / pmax * 100) + '%;background:' + (open ? c.graph : c.ink) }));
+    const seg = (on) => 'height:40px;padding:0 14px;border:0;border-radius:4px;cursor:pointer;font-size:15px;white-space:nowrap;background:' + (on ? c.mark : 'transparent') + ';color:' + c.ink + ';box-shadow:' + (on ? 'none' : 'inset 0 0 0 1px ' + c.rule);
+    return {
+      lead, rows, client: st.client, manager: this.props.manager ?? true,
+      costHead: cat ? 'Catálogo' : 'Gasto IA',
+      total: eur.format(tot), totalHours: int.format(th) + ' h', avgText: n2(avg) + ' € por hora', totalLabel: st.client ? 'Total ' + st.client : 'Área',
+      periodNote: open ? 'Diciembre sigue abierto: sus cifras van a lápiz y pueden cambiar hasta el cierre.' : 'Periodo cerrado: cifras en tinta.',
+      periods: [['dic', 'Diciembre'], ['nov', 'Noviembre'], ['q', 'Sep–nov']].map(([id, label]) => ({ label, on: per === id ? 'true' : 'false', style: seg(per === id), pick: () => this.setState({ period: id }) })),
+      setClient: (e) => this.setState({ client: e.target.value, sel: '' }),
+      costOn: cat ? 'false' : 'true', catOn: cat ? 'true' : 'false', showCost: () => this.setState({ mode: 'cost' }), showCat: () => this.setState({ mode: 'cat' }),
+      d: { name: selP.name, client: selP.client, tasks, prs, hasPrs: prs.length > 0, noPrs: prs.length === 0,
+        sentence: eur.format(sv) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(sh) + ' horas: ' + n2(sr) + ' € por hora, ' + (diff >= 0 ? 'un ' + diff + ' % más' : 'un ' + Math.abs(diff) + ' % menos') + ' que la media. ' + selP.insight + (cat ? '' : ' A precio de catálogo serían ' + eur.format(selP[per][2]) + '.'),
+        people: selP.people.map(([name, f]) => ({ name, cost: eur.format(sv * f) })), numInline: 'white-space:nowrap;' + (open ? pencil : inkNum) },
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        lead: 'margin:8px 0 0;max-width:700px;font-size:20px;line-height:28px',
+        lab: 'font-size:15px;color:' + c.graph,
+        select: 'height:40px;padding:0 8px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
+        segCost: seg(!cat), segCat: seg(cat),
+        sheet: 'margin-top:24px;padding:8px clamp(12px,2vw,16px) 20px;border-radius:4px;background:' + c.sheet,
+        head: 'padding:12px;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        track: 'position:relative;display:block;height:8px;border-radius:2px;background:' + c.rule,
+        total: 'padding:14px 12px;font-weight:650',
+        numT: 'text-align:right;white-space:nowrap;' + (open ? pencil : inkNum),
+        numT0: 'white-space:nowrap;' + (open ? pencil : inkNum),
+        small: 'font-size:14px;line-height:20px;color:' + c.graph,
+        smallInline: 'font-size:14px;line-height:20px;font-weight:400;color:' + c.graph,
+        note: 'margin:12px 12px 0;font-size:14px;line-height:20px;color:' + c.graph,
+        note0: 'margin:4px 12px 0;font-size:14px;line-height:20px;color:' + c.graph,
+        clientInline: 'font-size:16px;font-weight:400;color:' + c.graph,
+        sentence: 'margin:8px 0 0;max-width:700px;font-size:18px;line-height:26px',
+        h3: 'margin:0 0 4px;font-size:16px;line-height:24px;font-weight:650',
+        tHead: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        tRow: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
+        code: "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;font-size:14px;color:" + c.graph,
+        prRow: 'padding:12px 0;border-bottom:1px solid ' + c.rule,
+        trackPr: 'display:flex;height:8px;margin:8px 0 6px;border-radius:2px;background:' + c.rule,
+        personRow: 'display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid ' + c.rule,
+        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

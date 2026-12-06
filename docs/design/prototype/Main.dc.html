@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mi día</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pen{transition:color .5s ease,font-variation-settings .5s ease,background-color .5s ease,box-shadow .5s ease}
+button,select{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+@container (max-width:680px){.row{grid-template-columns:minmax(0,1fr) auto 68px!important;padding-left:8px!important;padding-right:8px!important}.row>:first-child{grid-column:1/-1}.row .task{grid-column:1/-1;order:2}.row>:nth-child(3){order:3;grid-column:1/3;justify-content:flex-start!important}.row>:nth-child(4){order:4}.rhead{display:none!important}.num{display:none}.daywrap{flex-direction:column!important;align-items:stretch!important}.weektabs{flex-direction:row!important;padding-top:0!important;overflow-x:auto}}
+@media (prefers-reduced-motion:reduce){.pen{transition:none!important}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" tabIndex="0" onKeyDown="{{onKey}}" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:32px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="#" aria-current="page" style="{{s.navActive}}">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
+</div>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+<p class="navnote" style="{{s.navNote}}">2 dispositivos enviando. Último envío hace 3 min.</p>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1040px;padding:40px clamp(16px,4vw,56px) 56px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:28px">
+<div>
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">{{day.title}}</h1>
+<p style="{{s.status}}">{{day.status}}</p>
+</div>
+<div style="text-align:right">
+<div class="pen" style="{{day.totalStyle}}">{{day.hours}}</div>
+<div style="{{s.muted}}">{{day.cost}} en IA</div>
+</div>
+</div>
+
+<div class="daywrap" style="display:flex;align-items:flex-start">
+<div class="weektabs" role="tablist" aria-label="Días de la semana" style="display:flex;flex-direction:column;gap:4px;padding-top:8px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+<button role="tab" aria-selected="{{t.on}}" aria-label="{{t.aria}}" onClick="{{t.pick}}" style="{{t.style}}">
+<span style="font-size:14px;line-height:16px">{{t.wd}}</span>
+<span style="font-size:20px;line-height:24px;font-weight:650">{{t.num}}</span>
+<span style="{{t.markStyle}}">{{t.mark}}</span>
+</button>
+</sc-for>
+</div>
+
+<section style="{{s.sheet}}">
+<div class="row rhead" style="{{s.head}}">
+<span>Proyecto</span><span class="task">Tarea</span><span style="text-align:right">Horas</span><span style="text-align:right">Coste IA</span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<div class="row" onFocus="{{r.select}}" style="{{r.rowStyle}}">
+<div><div style="font-weight:600">{{r.project}}</div><div style="{{s.small}}">{{r.client}}</div></div>
+<div class="task"><div class="pen" style="{{r.penA}}">{{r.task}}</div><div style="{{s.small}}">{{r.why}}</div></div>
+<div style="display:flex;align-items:center;justify-content:flex-end;gap:2px">
+<sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><button aria-label="Quitar 15 minutos" onClick="{{r.minus}}" style="{{s.step}}">−</button></sc-if>
+<span class="pen" style="{{r.penB}}">{{r.hours}}</span>
+<sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><button aria-label="Añadir 15 minutos" onClick="{{r.plus}}" style="{{s.step}}">+</button></sc-if>
+</div>
+<div class="pen" style="{{r.penC}}">{{r.cost}}</div>
+</div>
+</sc-for>
+
+<sc-if value="{{hasGroups}}" hint-placeholder-val="{{ true }}">
+<div style="{{s.groupHead}}">
+<span style="font-weight:650">Sin proyecto</span>
+<span style="{{s.muted}}">Asigna estos consumos para poder confirmar el día.</span>
+</div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<div class="row" style="{{s.groupRow}}">
+<div><div style="font-weight:600">{{g.label}}</div><div style="{{s.small}}">{{g.detail}}</div></div>
+<div class="task">
+<select aria-label="{{g.aria}}" onChange="{{g.assign}}" style="{{s.select}}">
+<option value="">Asignar a un proyecto…</option>
+<sc-for list="{{projects}}" as="p" hint-placeholder-count="3"><option value="{{p.id}}">{{p.name}}</option></sc-for>
+</select>
+</div>
+<div></div>
+<div class="pen" style="{{s.redCost}}">{{g.cost}}</div>
+</div>
+</sc-for>
+</sc-if>
+
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-top:24px">
+<p style="{{s.note}}">{{day.note}}</p>
+<sc-if value="{{day.open}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{confirm}}" disabled="{{day.blocked}}" style="{{s.primary}}">{{day.cta}}</button>
+</sc-if>
+<sc-if value="{{day.confirmed}}" hint-placeholder-val="{{ false }}">
+<button onClick="{{reopen}}" style="{{s.secondary}}">Reabrir día</button>
+</sc-if>
+</div>
+<div role="status" aria-live="polite">
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}"><div style="{{s.toast}}">{{toast}}</div></sc-if>
+</div>
+</section>
+</div>
+
+<section aria-label="Diciembre" style="margin-top:40px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px">
+<h2 style="margin:0;font-size:20px;line-height:24px;font-weight:650">Diciembre</h2>
+<p style="{{s.muted}}">{{monthNote}}</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:4px;margin-top:12px">
+<sc-for list="{{month}}" as="m" hint-placeholder-count="31">
+<div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+<button class="pen" aria-label="{{m.aria}}" disabled="{{m.disabled}}" onClick="{{m.pick}}" style="{{m.style}}"></button>
+<span class="num" style="{{m.numStyle}}">{{m.d}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+
+<div style="{{s.legend}}">
+<span><kbd style="{{s.kbd}}">j</kbd> <kbd style="{{s.kbd}}">k</kbd> moverse</span>
+<span><kbd style="{{s.kbd}}">+</kbd> <kbd style="{{s.kbd}}">−</kbd> 15 minutos</span>
+<span><kbd style="{{s.kbd}}">⌘</kbd> <kbd style="{{s.kbd}}">↵</kbd> confirmar el día</span>
+</div>
+<p style="{{s.sample}}">Datos de ejemplo.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const P = (p, task, why, min, cost) => ({ p, task, why, min, cost });
+    this.state = { sel: 'd4', row: 0, toast: '', days: {
+      n30: { wd: 'L', num: 30, title: 'Lunes, 30 de noviembre', confirmed: true, rows: [P('portal', '#4815 Endpoint de pedidos', 'Por la rama feat/4815-pedidos', 300, 15.2), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 150, 5.1)], groups: [] },
+      d1: { wd: 'M', num: 1, title: 'Martes, 1 de diciembre', confirmed: true, rows: [P('portal', '#4815 Endpoint de pedidos', 'Por la rama feat/4815-pedidos', 270, 11.9), P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 120, 3.2)], groups: [] },
+      d2: { wd: 'X', num: 2, title: 'Miércoles, 2 de diciembre', confirmed: true, rows: [P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 360, 9.75), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 60, 2.4)], groups: [] },
+      d3: { wd: 'J', num: 3, title: 'Jueves, 3 de diciembre', confirmed: false, rows: [P('portal', '#4821 Migrar autenticación a OIDC', 'Por la rama feat/4821-oidc', 240, 10.3), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 180, 6.8)], groups: [{ id: 'g0', label: 'Claude Code fuera de carpeta', detail: '6 llamadas entre 9:40 y 10:15', cost: 0.62 }] },
+      d4: { wd: 'V', num: 4, title: 'Viernes, 4 de diciembre', confirmed: false, rows: [P('portal', '#4821 Migrar autenticación a OIDC', 'Por la rama feat/4821-oidc', 200, 12.4), P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 70, 4.05), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 120, 6.3)], groups: [{ id: 'g1', label: 'Carpeta ~/scratch', detail: 'opencode, 14 llamadas', cost: 0.85 }, { id: 'g2', label: 'Sin carpeta ni repositorio', detail: 'Copilot CLI, 5 llamadas', cost: 0.35 }] }
+    } };
+  }
+  upd(fn) {
+    const id = this.state.sel, days = { ...this.state.days }, d = days[id];
+    days[id] = fn({ ...d, rows: d.rows.map((r) => ({ ...r })), groups: [...d.groups] });
+    this.setState({ days });
+  }
+  adjust(i, delta) {
+    const d = this.state.days[this.state.sel];
+    if (d.confirmed || !d.rows[i]) return;
+    this.upd((x) => { x.rows[i].min = Math.max(0, x.rows[i].min + delta); return x; });
+  }
+  assign(gid, pid) {
+    if (!pid) return;
+    this.upd((x) => {
+      const g = x.groups.find((y) => y.id === gid), r = x.rows.find((y) => y.p === pid);
+      if (r) r.cost += g.cost; else x.rows.push({ p: pid, task: 'Elige una tarea', why: 'Asignado a mano', min: 0, cost: g.cost });
+      x.groups = x.groups.filter((y) => y.id !== gid);
+      return x;
+    });
+  }
+  confirm() {
+    const d = this.state.days[this.state.sel];
+    if (d.confirmed || d.groups.length) return;
+    const total = d.rows.reduce((a, r) => a + r.min, 0);
+    this.upd((x) => { x.confirmed = true; return x; });
+    this.setState({ toast: 'Día confirmado. ' + this.h(total) + ' enviadas a Redmine.' });
+    clearTimeout(this.tm);
+    this.tm = setTimeout(() => this.setState({ toast: '' }), 5000);
+  }
+  componentWillUnmount() { clearTimeout(this.tm); }
+  h(m) { return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const PR = { portal: ['Portal de proveedores', 'Talleres Ebro'], mant: ['App de mantenimiento', 'Ferroluz'], forge: ['Forge', 'Interno'] };
+    const { days, sel, row } = this.state, d = days[sel], conf = d.confirmed;
+    const pen = (delay, extra) => 'color:' + (conf ? c.ink : c.graph) + ";font-variation-settings:'CASL' " + (conf ? 0 : 1) + ';transition-delay:' + delay + 'ms;' + (extra || '');
+    const total = d.rows.reduce((a, r) => a + r.min, 0), cost = d.rows.reduce((a, r) => a + r.cost, 0) + d.groups.reduce((a, g) => a + g.cost, 0);
+    const grid = 'display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) 140px 88px;gap:8px 16px;align-items:center;';
+    const rows = d.rows.map((r, i) => ({
+      project: PR[r.p][0], client: PR[r.p][1], task: r.task, why: r.why, hours: this.h(r.min), cost: eur.format(r.cost), editable: !conf,
+      rowStyle: grid + 'min-height:64px;padding:8px 12px;border-bottom:1px solid ' + c.rule + ';background:' + (!conf && i === row ? c.soft : 'transparent'),
+      penA: pen(i * 110), penB: pen(i * 110 + 90, 'min-width:56px;text-align:center;font-size:17px'), penC: pen(i * 110 + 180, 'text-align:right;font-size:17px'),
+      select: () => this.setState({ row: i }), minus: () => this.adjust(i, -15), plus: () => this.adjust(i, 15)
+    }));
+    const groups = d.groups.map((g) => ({ ...g, cost: eur.format(g.cost), aria: 'Asignar ' + g.label + ' a un proyecto', assign: (e) => this.assign(g.id, e.target.value) }));
+    const short = 480 - total;
+    const tabs = Object.keys(days).map((k) => {
+      const x = days[k], on = k === sel;
+      return { wd: x.wd, num: x.num, mark: x.confirmed ? '✓' : '•', on: on ? 'true' : 'false', aria: x.title + (x.confirmed ? ', confirmado' : ', pendiente'),
+        markStyle: 'font-size:14px;line-height:16px;color:' + (x.confirmed ? c.ink : c.red),
+        style: 'width:56px;min-height:76px;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:4px 0 0 4px;' + (on ? 'background:' + c.sheet + ';color:' + c.ink : 'background:transparent;color:' + c.graph),
+        pick: () => this.setState({ sel: k, row: 0 }) };
+    });
+    const pending = [], month = [];
+    for (let n = 1; n <= 31; n++) {
+      const dow = new Date(2026, 11, n).getDay(), off = dow === 0 || dow === 6 || n === 8 || n === 25, x = days['d' + n];
+      if (x && !x.confirmed) pending.push(n);
+      const st = x ? (x.confirmed ? 'background:' + c.ink : 'background:transparent;box-shadow:inset 0 0 0 1.5px ' + c.red) : off ? 'background:' + c.rule + ';opacity:.55' : 'background:transparent;box-shadow:inset 0 0 0 1px ' + c.rule;
+      const isSel = 'd' + n === sel;
+      month.push({ d: n, disabled: !x, aria: n + ' de diciembre' + (x ? (x.confirmed ? ', confirmado' : ', pendiente') : off ? ', festivo o fin de semana' : ''),
+        style: 'width:100%;height:28px;border:0;padding:0;border-radius:2px;transition-delay:' + (isSel ? 520 : 0) + 'ms;cursor:' + (x ? 'pointer' : 'default') + ';' + st,
+        numStyle: 'font-size:13px;line-height:20px;padding:0 3px;border-radius:2px;color:' + (isSel ? c.ink : c.graph) + ';background:' + (isSel ? c.mark : 'transparent'),
+        pick: () => x && this.setState({ sel: 'd' + n, row: 0 }) });
+    }
+    const nConf = [1, 2, 3, 4].filter((n) => days['d' + n] && days['d' + n].confirmed).length;
+    const monthNote = nConf + (nConf === 1 ? ' día en tinta. ' : ' días en tinta. ') + (pending.length ? 'Pendiente' + (pending.length > 1 ? 's: ' : ': ') + pending.join(' y ') + ' de diciembre.' : 'Todo al día.');
+    const n = d.groups.length;
+    return {
+      onKey: (e) => {
+        if (e.target.tagName === 'SELECT') return;
+        const k = e.key;
+        if ((e.metaKey || e.ctrlKey) && k === 'Enter') { e.preventDefault(); this.confirm(); }
+        else if (k === 'j' || k === 'ArrowDown') { e.preventDefault(); this.setState({ row: Math.min(d.rows.length - 1, row + 1) }); }
+        else if (k === 'k' || k === 'ArrowUp') { e.preventDefault(); this.setState({ row: Math.max(0, row - 1) }); }
+        else if (k === '+' || k === '=') this.adjust(row, 15);
+        else if (k === '-') this.adjust(row, -15);
+      },
+      confirm: () => this.confirm(),
+      reopen: () => this.upd((x) => { x.confirmed = false; return x; }),
+      tabs, rows, groups, hasGroups: n > 0, month, monthNote,
+      projects: Object.keys(PR).map((id) => ({ id, name: PR[id][0] + ' (' + PR[id][1] + ')' })),
+      toast: this.state.toast, hasToast: !!this.state.toast,
+      day: { title: d.title, hours: this.h(total), cost: eur.format(cost), confirmed: conf, open: !conf, blocked: n > 0,
+        totalStyle: pen(d.rows.length * 110 + 120, 'font-size:28px;line-height:32px;font-weight:650'),
+        status: conf ? 'En tinta: confirmado y enviado a Redmine.' : 'A lápiz: revisa lo sugerido y confirma.',
+        cta: n ? 'Asigna ' + n + (n > 1 ? ' consumos' : ' consumo') + ' para confirmar' : 'Confirmar día y enviar horas',
+        note: conf ? this.h(total) + ' enviadas a Redmine en ' + d.rows.length + ' proyectos. Si algo no cuadra, reabre el día.' : short > 0 ? 'Te faltan ' + this.h(short) + ' para tu jornada de 8 h. Ajusta las horas si trabajaste sin IA.' : 'Jornada completa.' },
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;outline:none;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        navGroup: 'font-size:14px;line-height:20px;padding:4px 0;color:' + c.graph,
+        navNote: 'margin:8px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        status: 'margin:4px 0 0;color:' + c.graph,
+        muted: 'margin:0;color:' + c.graph,
+        small: 'font-size:14px;line-height:20px;color:' + c.graph,
+        sheet: 'flex:1;min-width:0;background:' + c.sheet + ';border-radius:0 4px 4px 4px;padding:12px clamp(12px,2.5vw,28px) 28px',
+        head: grid + 'padding:8px 12px;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        groupHead: 'display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:24px 12px 8px;color:' + c.red,
+        groupRow: grid + 'min-height:64px;padding:8px 12px;border-bottom:1px dashed ' + c.rule,
+        select: 'width:100%;max-width:320px;height:44px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper + ';color:' + c.ink,
+        redCost: "text-align:right;font-size:17px;font-variation-settings:'CASL' 1;color:" + c.red,
+        step: 'width:44px;height:44px;border:0;border-radius:4px;background:transparent;cursor:pointer;font-size:20px;color:' + c.graph,
+        note: 'flex:1 1 280px;margin:0;max-width:460px;color:' + c.graph,
+        primary: 'flex:none;height:48px;padding:0 22px;border:0;border-radius:4px;font-weight:650;font-size:16px;' + (n ? 'background:transparent;color:' + c.red + ';box-shadow:inset 0 0 0 1px ' + c.red + ';cursor:not-allowed' : 'background:' + c.ink + ';color:' + c.onInk + ';cursor:pointer'),
+        secondary: 'height:48px;padding:0 22px;border:0;border-radius:4px;font-size:16px;cursor:pointer;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        toast: 'margin-top:16px;padding:12px 16px;border-radius:4px;background:' + c.ink + ';color:' + c.onInk,
+        legend: 'display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:32px;font-size:14px;line-height:20px;color:' + c.graph,
+        kbd: 'font:inherit;display:inline-block;min-width:22px;padding:0 6px;text-align:center;border-radius:4px;box-shadow:inset 0 0 0 1px ' + c.rule + ';color:' + c.ink,
+        sample: 'margin:16px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

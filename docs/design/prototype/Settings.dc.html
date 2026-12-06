@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ajustes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.pen{transition:color .5s ease,font-variation-settings .5s ease,background-color .6s ease}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){.pen{transition:none}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+</div>
+<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
+</div>
+</sc-if>
+<a href="#" aria-current="page" style="{{s.navActive}}">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Ajustes</h1>
+<p style="{{s.lead}}">Tus conexiones, tus equipos, las carpetas que Forge recuerda por ti y lo que sabe de tu trabajo.</p>
+
+<div role="tablist" aria-label="Secciones de ajustes" style="{{s.tabs}}">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span style="{{t.badge}}">{{t.count}}</span></sc-if></button>
+</sc-for>
+</div>
+
+<!-- ============ Cuenta ============ -->
+<sc-if value="{{atAccount}}" hint-placeholder-val="{{ true }}">
+<section style="{{s.sheet}}">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}"><h2 style="{{s.h2}}">Redmine</h2><p style="{{s.small}}">Con tu clave, Forge envía las horas que confirmas en «Mi día» como si lo hicieras tú, con tus permisos.</p></div>
+</div>
+<sc-if value="{{rm.connected}}" hint-placeholder-val="{{ true }}">
+<div style="{{s.kv}}">
+<div><div style="{{s.lab}}">Conectado como</div><div style="font-weight:600">aruiz (Ana Ruiz)</div></div>
+<div><div style="{{s.lab}}">Clave</div><code style="{{s.codeInk}}">{{rm.masked}}</code></div>
+<div><div style="{{s.lab}}">Último envío</div><div>{{rm.last}}</div></div>
+<div style="display:flex;gap:8px;align-self:center;flex-wrap:wrap">
+<button onClick="{{rm.edit}}" style="{{s.secondarySm}}">Cambiar clave</button>
+<button onClick="{{rm.drop}}" style="{{s.ghostSm}}">Quitar</button>
+</div>
+</div>
+<sc-if value="{{rm.saved}}" hint-placeholder-val="{{ false }}"><p class="pen" style="{{s.okLine}}">Clave nueva guardada. Comprobada contra Redmine: funciona.</p></sc-if>
+</sc-if>
+<sc-if value="{{rm.form}}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{rm.submit}}" style="margin-top:16px">
+<label for="rmkey" style="{{s.labInk}}">Clave de acceso a la API</label>
+<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px">
+<input id="rmkey" autocomplete="off" spellcheck="false" placeholder="40 caracteres" onChange="{{rm.type}}" value="{{rm.draft}}" style="{{s.input}}">
+<button type="submit" style="{{rm.btn}}">Guardar clave</button>
+<sc-if value="{{rm.canCancel}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{rm.cancel}}" style="{{s.ghostSm}}">Cancelar</button></sc-if>
+</div>
+<p style="{{rm.hintStyle}}">{{rm.hint}}</p>
+</form>
+</sc-if>
+<sc-if value="{{rm.none}}" hint-placeholder-val="{{ false }}"><p style="{{s.redLine}}">Sin clave, los días se siguen confirmando, pero las horas quedan pendientes de envío hasta que la pongas.</p></sc-if>
+</section>
+
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">GitHub</h2>
+<p style="{{s.small}}">Con tu usuario, Forge reconoce tus pull requests y tus revisiones para calcular su coste. En la PR no aparece tu nombre.</p>
+<form onSubmit="{{gh.submit}}" style="{{s.kv}}">
+<div style="flex:1 1 260px;min-width:0"><label for="gh" style="{{s.lab}}">Usuario de GitHub</label>
+<div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap"><input id="gh" spellcheck="false" onChange="{{gh.type}}" value="{{gh.draft}}" style="{{s.input}}">
+<button type="submit" style="{{gh.btn}}">{{gh.cta}}</button></div>
+<p style="{{s.small}}">{{gh.note}}</p></div>
+</form>
+</section>
+
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">Tu ficha</h2>
+<p style="{{s.small}}">Estos datos los mantiene un manager en Personas. Si algo no cuadra, díselo.</p>
+<div style="{{s.kv}}">
+<div><div style="{{s.lab}}">Jornada</div><div>8 h al día</div><div style="{{s.tiny}}">«Mi día» te avisa si faltan horas.</div></div>
+<div><div style="{{s.lab}}">Rol en los proyectos</div><div>Desarrollo</div><div style="{{s.tiny}}">Es el rol con el que apareces en el coste de una PR.</div></div>
+<div><div style="{{s.lab}}">Acceso</div><div>{{accessText}}</div><div style="{{s.tiny}}">Viene del inicio de sesión de Hiberus.</div></div>
+</div>
+</section>
+</sc-if>
+
+<!-- ============ Equipos ============ -->
+<sc-if value="{{atDevices}}" hint-placeholder-val="{{ false }}">
+<section style="{{s.sheet}}">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}"><h2 style="{{s.h2}}">Tus equipos</h2><p style="{{s.small}}">Cada equipo guarda tu uso aunque no haya conexión y lo envía cuando puede. Cada distribución de WSL cuenta como un equipo.</p></div>
+<button onClick="{{toggleAdd}}" style="{{s.secondarySm}}">{{addCta}}</button>
+</div>
+<sc-if value="{{adding}}" hint-placeholder-val="{{ false }}">
+<div style="{{s.addBox}}">
+<div style="{{s.lab}}">En el equipo nuevo, pega esto en una terminal:</div>
+<code style="{{s.cmd}}">curl -fsSL https://forge.devhi.com.es/install.sh | bash</code>
+<div style="{{s.tiny}}">En Windows: <code style="{{s.codeInk}}">irm https://forge.devhi.com.es/install.ps1 | iex</code>. Aparecerá aquí en cuanto envíe su primera señal.</div>
+</div>
+</sc-if>
+<sc-for list="{{devices}}" as="d" hint-placeholder-count="3">
+<div style="{{d.row}}">
+<button onClick="{{d.toggle}}" aria-expanded="{{d.openAttr}}" style="{{s.devBtn}}">
+<span style="flex:1 1 220px;min-width:0;text-align:left"><span style="font-weight:600">{{d.name}}</span><span style="{{s.tinyBlock}}">{{d.meta}}</span></span>
+<span style="{{d.stateStyle}}">{{d.state}}</span>
+<span aria-hidden="true" style="{{d.chev}}">›</span>
+</button>
+<sc-if value="{{d.open}}" hint-placeholder-val="{{ false }}">
+<div style="padding:4px 0 16px">
+<div role="table" aria-label="{{d.toolsLabel}}">
+<sc-for list="{{d.tools}}" as="t" hint-placeholder-count="3">
+<div role="row" style="{{s.toolRow}}"><span role="cell">{{t.name}}</span><span role="cell" style="{{s.tinyG}}">{{t.src}}</span><span role="cell" style="{{t.stStyle}}">{{t.st}}</span></div>
+</sc-for>
+</div>
+<p style="{{s.small}}">{{d.dropped}}</p>
+<sc-if value="{{d.fix}}" hint-placeholder-val="{{ false }}"><p style="{{s.fixLine}}">{{d.fix}} <code style="{{s.codeInk}}">forge doctor</code>{{d.fix2}}</p></sc-if>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px">
+<sc-if value="{{d.askRemove}}" hint-placeholder-val="{{ false }}">
+<span style="{{s.small}}">Dejará de enviar y su uso pendiente se perderá. Lo ya recibido se queda.</span>
+<button onClick="{{d.remove}}" style="{{s.dangerSm}}">{{d.removeCta}}</button>
+<button onClick="{{d.keep}}" style="{{s.ghostSm}}">Mantener</button>
+</sc-if>
+<sc-if value="{{d.canAsk}}" hint-placeholder-val="{{ true }}"><button onClick="{{d.ask}}" style="{{s.ghostSm}}">Quitar equipo</button></sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{removedName}}" hint-placeholder-val="{{ false }}"><p class="pen" style="{{s.okLine}}">{{removedName}} quitado. Si lo vuelves a instalar, aparecerá como equipo nuevo.</p></sc-if>
+</section>
+</sc-if>
+
+<!-- ============ Mis carpetas ============ -->
+<sc-if value="{{atRules}}" hint-placeholder-val="{{ false }}">
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">Lo que Forge recuerda por ti</h2>
+<p style="{{s.small}}">Cada vez que en «Mi día» respondes «¿de qué proyecto es esta carpeta?» o asignas un repositorio, Forge lo apunta para no volver a preguntar. Borrar una no toca los días confirmados: solo hace que la próxima vez se pregunte otra vez.</p>
+<sc-for list="{{ruleGroups}}" as="g" hint-placeholder-count="2">
+<h3 style="{{s.h3}}">{{g.title}}</h3>
+<sc-for list="{{g.rules}}" as="r" hint-placeholder-count="2">
+<div class="pen" style="{{r.row}}">
+<div style="flex:1 1 300px;min-width:0"><code style="{{r.codeStyle}}">{{r.from}}</code><div style="{{s.tiny}}">{{r.origin}}</div></div>
+<div style="{{r.toStyle}}">{{r.to}}</div>
+<div style="flex:none;min-width:96px;text-align:right">
+<sc-if value="{{r.live}}" hint-placeholder-val="{{ true }}"><button onClick="{{r.del}}" style="{{s.ghostSm}}" aria-label="{{r.delLabel}}">Borrar</button></sc-if>
+<sc-if value="{{r.gone}}" hint-placeholder-val="{{ false }}"><button onClick="{{r.undo}}" style="{{s.ghostSm}}">Deshacer</button></sc-if>
+</div>
+</div>
+</sc-for>
+</sc-for>
+<p style="{{s.after}}">Las reglas de repositorio para todo el equipo las mantiene un manager en el catálogo. La tuya gana a la del equipo.</p>
+</section>
+</sc-if>
+
+<!-- ============ Privacidad ============ -->
+<sc-if value="{{atPrivacy}}" hint-placeholder-val="{{ false }}">
+<section style="margin-top:32px">
+<div style="display:flex;flex-wrap:wrap;gap:24px 48px">
+<div style="flex:1 1 260px">
+<h2 style="{{s.h2}}">Lo que recoge</h2>
+<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta de trabajo</li><li>Hora y equipo</li></ul>
+</div>
+<div style="flex:1 1 260px">
+<h2 style="{{s.h2}}">Lo que nunca lee ni envía</h2>
+<ul style="{{s.ul}}"><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código, tus diffs y tus documentos</li><li>Los títulos de tus sesiones</li></ul>
+</div>
+</div>
+</section>
+
+<section style="{{s.sheet}}">
+<div style="{{s.headRow}}">
+<div style="{{s.headText}}"><h2 style="{{s.h2}}">Un uso de IA, tal cual sale de tu equipo</h2>
+<p style="{{s.small}}">Esto es todo lo que Forge recibe cuando le pides algo a Claude Code en el Portal de proveedores. Pulsa una línea para ver para qué sirve.</p></div>
+<button onClick="{{toggleRaw}}" style="{{s.secondarySm}}">{{rawCta}}</button>
+</div>
+<sc-if value="{{showRaw}}" hint-placeholder-val="{{ false }}"><pre style="{{s.pre}}">{{raw}}</pre></sc-if>
+<sc-if value="{{showFields}}" hint-placeholder-val="{{ true }}">
+<div role="list" style="margin-top:12px">
+<sc-for list="{{fields}}" as="f" hint-placeholder-count="10">
+<button role="listitem" onClick="{{f.pick}}" aria-pressed="{{f.onAttr}}" style="{{f.row}}">
+<span style="{{s.fKey}}">{{f.key}}</span>
+<span style="{{s.fVal}}">{{f.val}}</span>
+<span class="pen" style="{{f.noteStyle}}">{{f.note}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+<p style="{{s.after}}">No hay ningún campo para el texto de la conversación: no se omite al enviar, es que Forge no lo lee.</p>
+</section>
+
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">Quién ve qué</h2>
+<div role="table" aria-label="Quién ve qué" style="margin-top:8px">
+<sc-for list="{{who}}" as="w" hint-placeholder-count="4">
+<div role="row" style="{{s.whoRow}}"><span role="cell" style="font-weight:600">{{w.who}}</span><span role="cell">{{w.what}}</span></div>
+</sc-for>
+</div>
+<p style="{{s.after}}">En un equipo pequeño, un rol de la PR («QA») o un proyecto en el que trabaja una sola persona pueden dejar adivinar quién es. Lo sabemos y lo aceptamos: preferimos contarlo a esconderlo.</p>
+</section>
+</sc-if>
+
+<p style="{{s.sample}}">Datos de ejemplo a viernes 18 de diciembre de 2026.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"tab":{"editor":"enum","options":["account","devices","rules","privacy"],"default":"account"},"manager":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { tab: null,
+      rm: 'ok', rmDraft: '', rmSaved: false,
+      gh: 'anaruiz-hb', ghDraft: 'anaruiz-hb', ghSaved: false,
+      openDev: 'win', askDev: '', removed: [], adding: false,
+      gone: [], field: 'context.path', raw: false };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const manager = this.props.manager ?? true;
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
+    const st = this.state, tab = st.tab || this.props.tab || 'account';
+    const pencil = "font-variation-settings:'CASL' 1;", ink = "font-variation-settings:'CASL' 0;";
+    const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
+    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
+    const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
+    const off = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ';cursor:not-allowed';
+    const small = 'margin:4px 0 0;font-size:14px;line-height:20px;color:' + c.graph;
+
+    // ---- Redmine
+    const draftOk = /^[0-9a-f]{40}$/i.test(st.rmDraft.trim());
+    const rm = {
+      connected: st.rm === 'ok', form: st.rm === 'edit' || st.rm === 'none', none: st.rm === 'none', canCancel: st.rm === 'edit',
+      saved: st.rmSaved && st.rm === 'ok', masked: '••••••••••••' + (st.rmSaved ? st.rmDraft.trim().slice(-4) : '3f9a'),
+      last: 'Viernes 4 de diciembre, 3 entradas',
+      draft: st.rmDraft, btn: draftOk ? primary : off,
+      hint: st.rmDraft && !draftOk ? 'Tiene 40 caracteres, solo números y letras de la a a la f. Revisa que la has copiado entera.' : 'La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada.',
+      hintStyle: small + ';margin-top:8px;' + (st.rmDraft && !draftOk ? 'color:' + c.red : ''),
+      edit: () => this.setState({ rm: 'edit', rmDraft: '', rmSaved: false }), drop: () => this.setState({ rm: 'none', rmDraft: '', rmSaved: false }),
+      cancel: () => this.setState({ rm: 'ok' }), type: (e) => this.setState({ rmDraft: e.target.value }),
+      submit: (e) => { e.preventDefault(); if (draftOk) this.setState({ rm: 'ok', rmSaved: true }); }
+    };
+    // ---- GitHub
+    const ghOk = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(st.ghDraft.trim()), ghDirty = st.ghDraft.trim() !== st.gh;
+    const gh = { draft: st.ghDraft, cta: st.ghSaved && !ghDirty ? 'Guardado' : 'Guardar', btn: ghOk && ghDirty ? primary : off,
+      note: !ghOk ? 'Solo letras, números y guiones sueltos, como en GitHub.' : st.ghSaved && !ghDirty ? 'Desde ahora, tus PR se reconocen como ' + st.gh + '.' : 'Lo tomamos de gh al instalar Forge.',
+      type: (e) => this.setState({ ghDraft: e.target.value, ghSaved: false }),
+      submit: (e) => { e.preventDefault(); if (ghOk && ghDirty) this.setState({ gh: st.ghDraft.trim(), ghSaved: true }); } };
+
+    // ---- Equipos
+    const DEV = [
+      { id: 'mac', name: 'MacBook Pro de trabajo', short: 'MacBook Pro', meta: 'macOS. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 3 min',
+        tools: [['Claude Code', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI', 'Ficheros de sesión', 'Leyendo'], ['Copilot en VS Code', 'Telemetría a fichero', 'Leyendo'], ['opencode', 'Base de datos local', 'Leyendo']],
+        dropped: 'Este mes ha descartado 12 usos de opencode con tu cuenta personal: no los paga Hiberus y no han salido del equipo.' },
+      { id: 'win', name: 'Portátil Windows', short: 'el portátil Windows', meta: 'Windows 11. Forge 0.4.1.', ok: false, state: 'Sin envíos desde el martes 15', last: '',
+        tools: [['Copilot en VS Code', 'Telemetría a fichero', 'Sin datos desde el 15'], ['Claude Code', 'Ficheros de sesión', 'Sin datos desde el 15']],
+        dropped: 'Última señal: martes 15 de diciembre a las 18:02.',
+        fix: 'Puede estar apagado o sin el servicio de Forge. Abre una terminal en él y ejecuta', fix2: ': te dirá qué falla y cómo arreglarlo. Lo que use mientras tanto se guarda y llegará cuando vuelva.' },
+      { id: 'wsl', name: 'Ubuntu en WSL', short: 'Ubuntu en WSL', meta: 'En el portátil Windows. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 2 h',
+        tools: [['Claude Code', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI', 'Ficheros de sesión', 'Leyendo']],
+        dropped: 'No ha descartado nada este mes.' }
+    ].filter((d) => !st.removed.includes(d.id));
+    const devices = DEV.map((d, i) => {
+      const open = st.openDev === d.id, ask = st.askDev === d.id;
+      return { name: d.name, toolsLabel: 'Herramientas de ' + d.name, removeCta: 'Quitar ' + d.short, meta: d.meta + (d.last ? ' Último envío ' + d.last + '.' : ''), state: d.state, open, openAttr: open ? 'true' : 'false',
+        dropped: d.dropped, fix: d.fix || '', fix2: d.fix2 || '', askRemove: ask, canAsk: !ask,
+        tools: d.tools.map(([name, src, s]) => ({ name, src, st: s, stStyle: 'text-align:right;white-space:nowrap;font-size:14px;color:' + (s === 'Leyendo' ? c.graph : c.red) })),
+        row: 'border-bottom:1px solid ' + c.rule + (i === 0 ? ';border-top:1px solid ' + c.rule : ''),
+        stateStyle: 'flex:none;font-size:14px;line-height:20px;' + (d.ok ? 'color:' + c.graph : 'color:' + c.red + ';' + pencil),
+        chev: 'flex:none;width:16px;font-size:20px;color:' + c.graph + ';transition:transform .2s ease;transform:rotate(' + (open ? 90 : 0) + 'deg)',
+        toggle: () => this.setState({ openDev: open ? '' : d.id, askDev: '' }), ask: () => this.setState({ askDev: d.id }), keep: () => this.setState({ askDev: '' }),
+        remove: () => this.setState({ removed: [...st.removed, d.id], askDev: '', openDev: '', removedName: d.name }) };
+    });
+    const nBad = DEV.filter((d) => !d.ok).length;
+
+    // ---- Reglas personales
+    const R = [
+      { g: 'Carpetas', id: 'r1', from: '~/forge/projects/ferroluz/pruebas-mqtt', to: 'Gemelo digital de planta', cl: 'Ferroluz', origin: 'Respondiste en «Mi día» el 3 de diciembre. 14 usos este mes.' },
+      { g: 'Carpetas', id: 'r2', from: '~/demos/portal-ebro', to: 'Portal de proveedores', cl: 'Talleres Ebro', origin: 'Marcaste «siempre esta carpeta» el 27 de noviembre. 6 usos este mes.' },
+      { g: 'Repositorios', id: 'r3', from: 'hiberus/sap-connector', to: 'Integración SAP', cl: 'Talleres Ebro', origin: 'Asignaste el repositorio el 9 de diciembre. 22 usos este mes.' },
+      { g: 'Repositorios', id: 'r4', from: 'hiberus/scripts-planta', to: 'App de mantenimiento', cl: 'Ferroluz', origin: 'Asignaste el repositorio el 2 de diciembre. 3 usos este mes.' }
+    ];
+    const ruleGroups = ['Carpetas', 'Repositorios'].map((g) => ({ title: g, rules: R.filter((r) => r.g === g).map((r) => {
+      const gone = st.gone.includes(r.id);
+      return { from: r.from, delLabel: 'Borrar la regla de ' + r.from, to: r.to + ' (' + r.cl + ')', origin: gone ? 'Borrada. La próxima vez, «Mi día» te preguntará.' : r.origin, live: !gone, gone,
+        row: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 0;border-bottom:1px solid ' + c.rule,
+        codeStyle: 'font-size:15px;color:' + (gone ? c.graph : c.ink) + ';' + mono + (gone ? 'text-decoration:line-through;text-decoration-color:' + c.graph : ''),
+        toStyle: 'flex:1 1 220px;min-width:0;' + (gone ? pencil + 'color:' + c.graph + ';text-decoration:line-through' : ink),
+        del: () => this.setState({ gone: [...st.gone, r.id] }), undo: () => this.setState({ gone: st.gone.filter((x) => x !== r.id) }) };
+    }) }));
+
+    // ---- Privacidad
+    const F = [
+      ['occurredAt', '2026-12-18T10:31:22Z', 'Cuándo. Con esto se sabe de qué día es y cuánto duró tu actividad.'],
+      ['deviceId', 'dev_01JF8M…', 'Desde qué equipo. Tu nombre no va en el evento: sale de tu inicio de sesión.'],
+      ['tool', 'claude_code 2.1.336', 'Qué herramienta y qué versión.'],
+      ['model', 'claude-sonnet-5-5', 'Qué modelo. De él sale el precio.'],
+      ['tokens', 'entrada 1.200, salida 830, caché 56.100', 'Cuánto se usó. Son cantidades: no dicen nada de lo que escribiste.'],
+      ['reported.costUsd', '0,0311', 'El coste que da la propia herramienta, cuando lo da.'],
+      ['context.repo', 'github.com/hiberus/portal-proveedores', 'En qué repositorio estabas. Sirve para saber a qué proyecto va.'],
+      ['context.branch', '4821-migrar-oidc', 'La rama. Si empieza por un número de tarea, el uso va a esa tarea.'],
+      ['context.path', '@forge/projects/talleres-ebro/portal-proveedores', 'La carpeta, contada desde tu carpeta de Forge. Nunca lleva tu usuario ni la ruta de tu equipo.'],
+      ['session.title', 'null', 'Siempre vacío: el título de la sesión no se envía.']
+    ];
+    const fields = F.map(([key, val, note]) => {
+      const on = st.field === key;
+      return { key, val, note, onAttr: on ? 'true' : 'false', pick: () => this.setState({ field: on ? '' : key }),
+        row: 'display:grid;grid-template-columns:minmax(120px,160px) minmax(0,1.5fr) minmax(0,1.3fr);gap:4px 20px;width:100%;align-items:baseline;text-align:left;padding:10px 12px;margin:0 -12px;border:0;border-bottom:1px solid ' + c.rule + ';cursor:pointer;border-radius:2px;background:' + (on ? c.soft : 'transparent'),
+        noteStyle: 'font-size:14px;line-height:20px;' + (on ? ink + 'color:' + c.ink : pencil + 'color:' + c.graph) };
+    });
+    const raw = JSON.stringify({ schema: 'forge.usage.v1', eventId: 'sha256:9c41…', occurredAt: '2026-12-18T10:31:22.120Z', deviceId: 'dev_01JF8M…',
+      tool: { kind: 'claude_code', version: '2.1.336' }, parserRev: 1, session: { externalId: '8f1c…', title: null }, provider: { raw: 'anthropic' },
+      model: { raw: 'claude-sonnet-5-5' }, tokens: { input: 1200, output: 830, cacheRead: 54000, cacheWrite5m: 0, cacheWrite1h: 2100, reasoning: 0 },
+      speed: 'standard', reported: { costUsd: 0.0311, credits: null },
+      context: { repo: 'github.com/hiberus/portal-proveedores', branch: '4821-migrar-oidc', path: '@forge/projects/talleres-ebro/portal-proveedores', pathKind: 'posix' },
+      durationMs: 4210, estimated: false }, null, 2);
+    const who = [
+      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día y a qué proyecto fue.' },
+      { who: 'Todo el área', what: 'Totales por cliente y proyecto. Sin nombres.' },
+      { who: 'Managers', what: 'El detalle por persona, para dimensionar planes y cerrar el mes.' },
+      { who: 'Quien vea la PR en GitHub', what: 'El coste total, por rol (desarrollo, QA, revisión) y herramienta. Sin nombres.' }
+    ];
+
+    const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['rules', 'Mis carpetas', 0], ['privacy', 'Privacidad', 0]];
+    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
+      style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
+      badge: 'font-size:14px;' + pencil + 'color:' + c.red }));
+
+    return {
+      manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atRules: tab === 'rules', atPrivacy: tab === 'privacy',
+      rm, gh, accessText: manager ? 'Manager' : 'Usuario',
+      devices, adding: st.adding, addCta: st.adding ? 'Cerrar' : 'Añadir un equipo', toggleAdd: () => this.setState({ adding: !st.adding }),
+      removedName: st.removedName || '',
+      ruleGroups, fields, raw, showRaw: st.raw, showFields: !st.raw, rawCta: st.raw ? 'Ver explicado' : 'Ver el JSON',
+      toggleRaw: () => this.setState({ raw: !st.raw }), who,
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        lead: 'margin:8px 0 0;max-width:600px;font-size:18px;line-height:26px;text-wrap:balance',
+        small, tiny: 'margin-top:2px;font-size:13px;line-height:18px;color:' + c.graph, tinyBlock: 'display:block;font-size:13px;line-height:18px;color:' + c.graph,
+        tinyG: 'font-size:14px;color:' + c.graph,
+        tabs: 'display:flex;flex-wrap:wrap;margin-top:32px;border-bottom:1px solid ' + c.rule,
+        sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px) 24px;border-radius:4px;background:' + c.sheet,
+        headRow: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px 24px',
+        headText: 'flex:1 1 420px;min-width:0', after: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
+        h2: 'margin:0;font-size:18px;line-height:24px;font-weight:650',
+        h3: 'margin:24px 0 4px;font-size:15px;line-height:20px;font-weight:650;color:' + c.graph,
+        kv: 'display:flex;flex-wrap:wrap;gap:16px 40px;margin-top:16px',
+        lab: 'font-size:14px;line-height:20px;color:' + c.graph, labInk: 'font-size:14px;line-height:20px;font-weight:600',
+        input: 'flex:1 1 260px;min-width:0;max-width:440px;box-sizing:border-box;height:44px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper + ';' + mono,
+        codeInk: 'font-size:15px;color:' + c.ink + ';' + mono,
+        cmd: 'display:block;margin:8px 0;padding:12px 14px;border-radius:4px;font-size:15px;overflow-x:auto;white-space:nowrap;box-shadow:inset 0 0 0 1px ' + c.rule + ';' + mono,
+        addBox: 'margin:16px 0 8px;padding:16px;border-radius:4px;background:' + c.paper,
+        devBtn: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;width:100%;padding:14px 0;border:0;background:transparent;cursor:pointer;text-align:left',
+        toolRow: 'display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:12px;padding:6px 0;font-size:15px;line-height:20px;border-bottom:1px dashed ' + c.rule,
+        fixLine: 'margin:12px 0 0;max-width:640px;font-size:15px;line-height:22px',
+        okLine: 'margin:12px 0 0;font-size:14px;line-height:20px;padding:2px 6px;align-self:flex-start;display:inline-block;border-radius:2px;background:' + c.soft,
+        redLine: 'margin:12px 0 0;font-size:14px;line-height:20px;color:' + c.red,
+        ul: 'margin:8px 0 0;padding-left:20px;font-size:16px;line-height:26px',
+        fKey: 'font-size:14px;line-height:20px;color:' + c.graph + ';overflow-wrap:anywhere;' + mono,
+        fVal: 'font-size:14px;line-height:20px;color:' + c.ink + ';overflow-wrap:anywhere;' + mono,
+        pre: 'margin:16px 0 0;padding:16px;border-radius:4px;font-size:13px;line-height:20px;overflow-x:auto;background:' + c.paper + ';' + mono,
+        whoRow: 'display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:4px 24px;padding:10px 0;border-bottom:1px solid ' + c.rule,
+        secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        ghostSm: btn + 'height:40px;padding:0 4px;background:transparent;color:' + c.ink + ';text-decoration:underline;text-underline-offset:3px;font-weight:500',
+        dangerSm: btn + 'height:40px;background:transparent;color:' + c.red + ';box-shadow:inset 0 0 0 1px ' + c.red,
+        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

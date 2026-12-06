@@ -27,7 +27,9 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |
 | `docs/architecture/09-api-spa.md` | API REST y pantallas de la SPA. |
 | `docs/architecture/10-cross-cutting.md` | Seguridad, privacidad, observabilidad, despliegue, testing. |
-| `docs/design/visual-direction.md` | Dirección visual de la SPA (color, tipografía, «Mi día»). Léelo antes de tocar `web/`. |
+| `docs/design/visual-direction.md` | Dirección visual de la SPA y decisiones de cada pantalla. Léelo antes de tocar `web/`. |
+| `docs/design/tokens.md` | Valores exactos de color, tipografía, forma y movimiento para el tema de `web/`. |
+| `docs/design/prototype/` | Prototipo interactivo de todas las pantallas (referencia, no código). Ver su `README.md`. |
 | `docs/architecture/adr.md` | Decisiones de arquitectura (ADR) resumidas. |
 | `docs/phases/README.md` | Plan por fases y paquetes. |
 | `docs/progress.md` | Estado vivo del proyecto (actualízalo siempre). |

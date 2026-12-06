@@ -6,20 +6,22 @@ Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 945
 
 | Grupo | Endpoints | Quién |
 |---|---|---|
-| Ingesta | `POST /ingest/events` (lote ≤ 500, gzip; respuesta `{accepted, duplicated, superseded, rejected[]}`), `GET /ingest/channels` (canales que paga Hiberus, D58) | dispositivo |
+| Ingesta | `POST /ingest/events` (lote ≤ 500, gzip; respuesta `{accepted, duplicated, superseded, rejected[]}`; el `deviceId` debe ser de la persona del token, si no 403), `GET /ingest/channels` (canales que paga Hiberus, D58) | dispositivo |
 | Dispositivos | `POST /devices` (registro), `POST /devices/heartbeat`, `GET /me/devices`, `DELETE /me/devices/{id}` | persona |
 | Contexto | `GET /me/context?repo&branch&path` (destino + gasto de hoy + días sin confirmar) | dispositivo |
-| Yo | `GET /me`, `PATCH /me` (opt-in títulos), `PUT /me/credentials/redmine`, `GET /me/project-folders` (carpetas de trabajo de mis proyectos, D62) | persona |
-| Mi día | `GET /me/timesheets?from&to` (estado por día), `GET /me/timesheets/{date}` (líneas por proyecto + sin proyecto), `PATCH /me/timesheets/{date}/lines/{projectId}` `{chargeCodeId, minutes}`, `POST /me/timesheets/{date}/assign` `{usageEventIds \| groupKey, projectId \| productId, always?: bool}` (always → regla personal o de repo), `POST /me/timesheets/{date}/confirm` (fija y exporta horas), `POST /me/timesheets/{date}/reopen` | persona |
+| Yo | `GET /me`, `PATCH /me` (login de GitHub), `PUT /me/credentials/redmine`, `GET /me/project-folders` (carpetas de trabajo de mis proyectos, D62) | persona |
+| Mi día | `GET /me/timesheets?from&to` (estado por día), `GET /me/timesheets/{date}` (líneas por proyecto + sin proyecto), `PATCH /me/timesheets/{date}/lines/{lineId}` `{chargeCodeId, minutes}` (líneas por proyecto-tarea, D71), `POST /me/timesheets/{date}/assign` `{usageEventIds \| groupKey, projectId \| productId, always?: bool}` (always → regla personal o de repo), `POST /me/timesheets/{date}/confirm` (fija, congela la imputación y exporta horas, D70), `POST /me/timesheets/{date}/reopen` (descongela; al reconfirmar corrige o borra en Redmine solo las entradas de Forge) | persona |
 | Contexto activo | `POST /me/active-context`, `DELETE /me/active-context` | persona |
-| Catálogo | `GET/POST/PATCH /clients`, `/projects`, `/products` (+ `/allocation-keys`), `GET /charge-codes?projectId`, `GET /work-items?q`, `GET /redmine/candidates` | lectura: todos · escritura: manager |
-| Reglas | `GET/DELETE /rules` (personales: dueño; globales: manager), `POST /rules/{id}/promote` (regla de repo personal → global, manager, D68); se crean solas desde "Mi día" o en catálogo | persona/manager |
-| Modelos | `GET /model-aliases?status=pending`, `PATCH /model-aliases/{raw}` | manager |
+| Catálogo | `GET/POST/PATCH /clients`, `/projects`, `/products` (+ `/allocation-keys`), `GET /charge-codes?projectId`, `GET /work-items?q`, `GET/POST/PATCH /repositories`, `GET /redmine/candidates`, `GET /redmine/activities` | lectura: todos · escritura: manager |
+| Reglas | `GET/DELETE /rules` (personales: dueño; globales: manager), `POST /me/rules` (regla de carpeta personal, `forge assign`), `POST /rules` (regla de repo global, manager), `POST /rules/{id}/promote` (personal → global, manager, D68); el resto se crean solas desde "Mi día" | persona/manager |
+| Modelos | `GET /model-aliases?status=pending`, `PATCH /model-aliases/{id}` | manager |
+| Canales | `GET/POST/PATCH/DELETE /channel-mappings` (herramienta + proveedor → suscripción, D58; incluye los descartados que llegan en los heartbeats) | manager |
+| Personas | `GET /persons`, `PATCH /persons/{id}` (rol funcional, jornada `daily_hours`, login de GitHub) | manager |
 | Planes | `GET/POST/PATCH /plan-templates`, `/plan-assignments` | manager |
 | Periodos | `GET /periods`, `GET /periods/{p}/checklist`, `POST /periods/{p}/close`, `POST /periods/{p}/reopen {reason}` | manager |
 | Dashboards | `GET /dashboards/home`, `/dashboards/projects`, `/dashboards/plans` (`/dashboards/models`: backlog, D69) (filtros: periodo, cliente, proyecto, persona*, herramienta) | *persona solo manager |
-| Informes | `GET /reports/clients/{id}?period=…&format=json|pdf|xlsx` | manager |
-| Coste PR | `GET /change-requests/{repo}/{n}/cost` | todos |
+| Informes | `GET /reports/clients/{id}?period=…&format=json|xlsx` (PDF: vista imprimible, D69) | manager |
+| Coste PR | `GET /change-requests/cost?repo=…&number=…` (el repo canónico lleva `/`) | todos |
 | Webhooks | `POST /webhooks/github` (firma HMAC) | GitHub |
 | Distribución | `GET /install.sh`, `GET /install.ps1`, `GET /downloads/*`, `GET /cli/versions` | público |
 | Salud | `GET /healthz`, `GET /admin/health` (recolectores con errores, jobs fallidos, alias pendientes) | público / manager |
@@ -35,15 +37,16 @@ React + Vite, TanStack Router (rutas tipadas) + TanStack Query (cliente generado
 | Ruta | Pantalla | Perfil | Contenido clave |
 |---|---|---|---|
 | `/` | **Inicio** (D36) | todos | Consumo de mis planes (barras vs incluido + previsión fin de mes) · Mi gasto por proyecto (toggle Coste / Catálogo) · Pendientes (días sin confirmar, días para cierre) · Proyectos (solo managers: todos, D63) |
-| `/timesheet` | **Mi día** (D62) | todos | Líneas por proyecto (horas sugeridas, coste, tarea sugerida), "Sin proyecto" con asignación por grupo, aviso de jornada, "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos como la TUI |
+| `/timesheet` | **Mi día** (D62) | todos | Líneas por proyecto y tarea (horas sugeridas, coste, tarea sugerida en la línea "sin tarea"), "Sin proyecto" con asignación por grupo, aviso de jornada, "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos de teclado; aviso de usos nuevos tras confirmar |
 | `/projects` | **Rentabilidad** (D20) | todos (agregado) | Por cliente/proyecto/partida: coste, catálogo, horas Redmine, €/h IA, top PRs, tendencia |
 | `/models` | **Eficiencia** (backlog, D69) | todos | Mix de modelos/herramientas, coste por PR, tasa de caché, coste por 1k tokens de salida |
 | `/plan-sizing` | **Dimensionar planes** (D51) | manager | Uso vs incluido por persona-plan (3 meses), asientos sin uso, sugerencias explicadas |
 | `/period-close` | **Cierre de mes** (D50) | manager | Checklist por persona, alias pendientes, botón cerrar/reabrir, historial |
 | `/reports` | **Informe cliente** (D49) | manager | Vista previa imprimible (PDF desde el navegador) + Excel |
-| `/catalog` | **Catálogo** | manager (escritura) | Clientes y proyectos con su **nombre de carpeta** (prerrelleno Redmine), productos y claves de reparto, repos, reglas globales, alias de modelos |
-| `/settings` | **Ajustes** | todos | Clave Redmine, dispositivos (estado, último envío, errores), opt-in títulos, mis carpetas asignadas (reglas personales, se pueden borrar), **Privacidad** (D59: qué se recoge y para qué, qué no, quién ve qué, ejemplo de evento) |
-| `/settings/plans` | **Planes** (D26) | manager | Plantillas y asignaciones por persona con vigencias y overrides |
+| `/catalog` | **Catálogo** | manager (escritura) | Clientes y proyectos con su **nombre de carpeta** (prerrelleno Redmine), productos y claves de reparto, repos, reglas globales, alias de modelos, **canales** (D58) |
+| `/settings` | **Ajustes** | todos | Clave Redmine, login de GitHub, dispositivos (estado, último envío, errores), mis carpetas asignadas (reglas personales, se pueden borrar), **Privacidad** (D59: qué se recoge y para qué, qué no, quién ve qué, ejemplo de evento; en un equipo pequeño un rol o un proyecto puede delatar a la persona, D79) |
+| `/settings/plans` | **Planes** (D26, D74) | manager | Plantillas y asignaciones por persona por meses completos |
+| `/settings/people` | **Personas** | manager | Rol funcional, jornada, login de GitHub y dispositivos de cada persona |
 
 ### Principios de UX
 

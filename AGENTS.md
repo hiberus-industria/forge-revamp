@@ -21,7 +21,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/02-architecture.md` | Contenedores, stack, estructura del repo, reglas de dependencias. |
 | `docs/architecture/03-domain.md` | Lenguaje ubicuo, bounded contexts, agregados, invariantes, contrato canónico. |
 | `docs/architecture/04-acl.md` | Capas anticorrupción: cómo se traduce cada herramienta al dominio. |
-| `docs/architecture/05-attribution.md` | Algoritmo de imputación, reglas, bandeja, reparto. |
+| `docs/architecture/05-attribution.md` | Algoritmo de imputación, reglas, "Mi día", horas, reparto, coste por PR. |
 | `docs/architecture/06-valuation.md` | Precios, tipos de cambio, planes, prorrateo de asiento, cierre. |
 | `docs/architecture/07-data-model.md` | Esquema PostgreSQL. |
 | `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |
@@ -44,7 +44,7 @@ docs/       Documentación
 
 ## Reglas no negociables
 
-- **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`) y en `cli/internal/collect/`.
+- **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`, `integrations/`) y en el CLI (`cli/internal/collect/`, `cli/internal/harnesscfg/`).
 - **Toda integración entra por una ACL**: un adaptador que traduce el idioma externo a tipos del dominio, con tests de contrato sobre fixtures reales anonimizados.
 - **Solo metadatos**: nunca se leen ni envían prompts, respuestas ni código (D4). Los títulos de sesión son opt-in.
 - **Unidades brutas + valoración separada**: los eventos guardan tokens/créditos; el dinero se calcula con tablas fechadas (precio, tipo de cambio). Nunca sobrescribas un evento para "corregir" un precio.

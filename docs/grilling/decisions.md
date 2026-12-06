@@ -7,10 +7,10 @@
 
 | Herramienta | Modelo de cobro | Notas |
 |---|---|---|
-| GitHub Copilot Enterprise | AI Credits (1 crédito = 0,01 $), 3.900/asiento/mes | Algunos usuarios tienen límite superior (budget extra). Completions gratis. |
+| GitHub Copilot | **Licencia**: asiento con cuota incluida del mismo importe (p. ej. 19 $ → 1.900 AI Credits; 1 crédito = 0,01 $); a otras personas se les puede dar más cuota; límite de uso fijado en la herramienta corporativa | Completions gratis. **→ D74** |
 | Kiro Pro+ | 2.000 créditos/mes (40 $), extra 0,04 $/crédito | No expone tokens → precio catálogo solo **estimado**. |
-| Claude Enterprise | Asiento + uso a tarifa API | Coste catálogo ≈ coste real (salvo descuento contractual). |
-| LiteLLM corporativo → TensorX | Pago por token | Se usa **vía opencode v2**. Etiquetable con `x-litellm-tags`. |
+| Claude Enterprise | **Licencia**: asiento (hoy 0, puede cambiar) sin cuota incluida + uso a tarifa API, con límite de uso | Coste catálogo ≈ coste real (salvo descuento contractual). **→ D74** |
+| LiteLLM corporativo → TensorX | **Cuota**: pago por token | Se usa **vía opencode v2**. Etiquetable con `x-litellm-tags`. |
 
 Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot). SO: macOS, Linux, Windows, WSL2; un perfil puede usar varias máquinas.
 
@@ -20,7 +20,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 |---|---|---|
 | D1 | Catálogo cliente/proyecto | **Propio en la tool**, mapeado a Redmine y GitHub. |
 | D2 | Granularidad | Cliente → proyecto → tarea Redmine → issue/PR GitHub, **siempre que sea posible** (niveles opcionales). |
-| D3 | Valoración | Triple: unidades del plan (créditos/tokens), € equivalentes en el plan (+ exceso si aplica y está permitido), y **precio catálogo** del proveedor del modelo vía API. Incluir coste de asiento prorrateado. Eventos guardados en unidades brutas; valoración separada con tarifas fechadas + tipo de cambio. |
+| D3 | Valoración | Triple: unidades del plan (créditos/tokens), € equivalentes en el plan (+ exceso si aplica y está permitido), y **precio catálogo** del proveedor del modelo vía API. Incluir coste de asiento prorrateado. Eventos guardados en unidades brutas; valoración separada con tarifas fechadas + tipo de cambio. **→ Cifras de coste: D61.** |
 | D4 | Privacidad | Solo metadatos. Resumen/título **opt-in** y sin coste IA extra (reutilizar títulos que ya genera el harness). |
 | D5 | Atribución | **Reglas automáticas + bandeja** de pendientes en la SPA con sugerencias; contexto activo como override opcional. |
 | D6 | Instalación | CLI + daemon **sin permisos de admin**, instalación con un comando (`curl … \| bash`, equivalente PowerShell en Windows). |
@@ -36,7 +36,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 | D15 | Fuente de precios | **models.dev** principal (MIT), LiteLLM JSON como fallback; snapshot diario en Postgres para valoración fechada. Curado manual solo: multiplicadores Kiro, tarifas/límites de plan por persona. |
 
 | D16 | Superficies | **Solo los harnesses listados** (PMs/QAs incluidos). Sin claude.ai web/desktop ni Copilot web. |
-| D17 | Coste en PR | **GitHub App** (⚠️ requiere aprobación de admin de la org GitHub de Hiberus → dependencia externa; plan B: Action reutilizable contra el mismo endpoint). |
+| D17 | Coste en PR | **GitHub App** (⚠️ requiere aprobación de admin de la org GitHub de Hiberus → dependencia externa; plan B: Action reutilizable contra el mismo endpoint). **→ Resuelto por D28.** |
 | D18 | Redmine auth | **Clave de acceso a la API personal** de cada usuario (Redmine › *Mi cuenta* › *Clave de acceso a la API*), enviada en cabecera `X-Redmine-API-Key` y cifrada en Postgres. Forge actúa **como el propio usuario** con sus permisos (ve sus proyectos, imputa con su permiso *Imputar tiempo*). Sin cuenta de administración ni `X-Redmine-Switch-User`. REST API ya habilitada en la instancia ✅. |
 | D19 | MVP harnesses | Claude Code, opencode v2 + LiteLLM, Copilot (CLI + VS Code). **Kiro → fase 2.** |
 
@@ -47,7 +47,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 
 | D24 | Stack | CLI/daemon en **Go** (binario estático por SO; `curl \| bash` y `irm \| iex`), con **Bubble Tea** (Charm) donde aporte UX/microinteracciones "wow" (login, bandeja en terminal, estado). Backend + SPA en **TypeScript**; Postgres; Keycloak OIDC. |
 | D25 | Backfill | Al instalar, importar desde el **día 1 del mes en curso**; entra en bandeja. **→ Lo no imputado aparece en "Mi día" (D62).** |
-| D26 | Planes | **Forge gestiona planes de forma explícita** (sin inferencia): plantillas por plan (precio asiento, créditos incluidos, precio extra) + **asignación por persona con fecha de vigencia y overrides** (p.ej. límite Copilot superior). Edición cómoda en SPA por manager. Se asume duplicidad con la tool corporativa (7 personas, coste bajo). |
+| D26 | Planes | **Forge gestiona planes de forma explícita** (sin inferencia): plantillas por plan (precio asiento, créditos incluidos, precio extra) + **asignación por persona con fecha de vigencia y overrides** (p.ej. límite Copilot superior). Edición cómoda en SPA por manager. Se asume duplicidad con la tool corporativa (7 personas, coste bajo). **→ Sin overrides por persona (D77); plantillas y meses completos (D74).** |
 | D27 | Despliegue | **Todo el equipo (7) desde el día 1**, sin piloto. Implica: instalador y bandeja muy pulidos antes del lanzamiento. **→ Despliegue al terminar F2 (D69).** |
 
 | D28 | Org GitHub | **La org la gestiona el área** → GitHub App sin dependencia externa. |
@@ -57,7 +57,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 ### Defaults asumidos (sin pregunta; revisar si no encajan)
 
 - Tipo de cambio USD→EUR diario (BCE), guardado por fecha y congelado en el cierre.
-- Evento sin proyecto resoluble → "Mi día" (D62); categorías internas no facturables en catálogo (Interno, Formación, Preventa).
+- Evento sin proyecto resoluble → "Mi día" (D62); categorías internas no facturables en catálogo (D78).
 - Daemon con cola local persistente (offline-first): si no hay red, encola y reenvía.
 - Identificadores de sesión del harness como clave de deduplicación (re-imports idempotentes).
 - Rutas/carpetas se envían normalizadas (hash opcional de path) — solo metadatos (D4).
@@ -113,7 +113,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 |---|---|---|
 | D42 | Dispositivos | Cada máquina/distro WSL es un dispositivo vinculado a la persona; vista unificada en SPA. |
 | D43 | Sesión multi-tarea | La atribución se hace **por llamada al modelo** según la rama/cwd activa en ese momento (no por sesión completa). |
-| D44 | Uso no facturable | Todo uso se registra (es gasto de empresa); lo no facturable va a **proyectos internos** (Formación, I+D, Interno). Sin modo pausa/oculto. |
+| D44 | Uso no facturable | Todo uso se registra (es gasto de empresa); lo no facturable va a **proyectos internos** (Formación, I+D, Interno). Sin modo pausa/oculto. **→ Lista de proyectos internos: D78.** |
 | D45 | TUI | `forge inbox` en Bubble Tea con atajos (aceptar, asignar, crear regla, saltar); mismo backend que la SPA. **→ Sustituida por D62** (`forge timesheet`). |
 | D46 | Modelo de trabajo | **Issue GitHub = unidad de trabajo** (granular); **tarea Redmine = saco de imputación** (genérico, p.ej. "UI/UX"). Cadena: rama → issue GH → tarea Redmine → proyecto → cliente. |
 | D47 | Rama → issue | Ramas creadas desde la issue (botón GitHub "Create a branch", `gh issue develop`, o `forge branch`) → **vínculo oficial GitHub** (linked branches, vía API). Fallback: número inicial en el nombre (`56-…`). PR ↔ issue por `Closes #56`. Sin prefijos `rm-`/`gh-`. |
@@ -125,7 +125,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 
 | # | Tema | Decisión |
 |---|---|---|
-| D49 | Informe cliente | Importe principal = **coste** de los usos para Hiberus (créditos/tokens a precio del plan, incluido el extra; ver D61); **catálogo** como referencia. Desglose proyecto → tarea Redmine → issue/PR → modelo, horas Redmine y €/h IA. Export PDF y Excel. |
+| D49 | Informe cliente | Importe principal = **coste** de los usos para Hiberus (créditos/tokens a precio del plan, incluido el extra; ver D61); **catálogo** como referencia. Desglose proyecto → tarea Redmine → issue/PR → modelo, horas Redmine y €/h IA. Export PDF y Excel. **→ Coste: D61; PDF = vista imprimible (D69).** |
 | D50 | Cierre mensual | **Checklist + recordatorios**: desde el día 25 banner en SPA y aviso en statusline/CLI ("N pendientes · cierre en X días"); checklist por persona (bandeja vacía, horas confirmadas); el manager cierra; lo no asignado queda visible como "Sin imputar". Sin email ni Teams en MVP. **→ Ajustada por D62** (checklist = días confirmados). |
 | D51 | Dimensionar planes | **Datos + sugerencias explicadas** (tendencia 3 meses, uso vs incluido, coste simulado del mismo uso en otro plan/harness). Siempre informativo, nunca automático. |
 
@@ -136,7 +136,7 @@ Revisión de la documentación antes de P0.1. Las decisiones de esta sección **
 | # | Tema | Decisión |
 |---|---|---|
 | D52 | Horas Redmine del proyecto | Rentabilidad, €/h IA e informe cliente usan las **horas de todo el proyecto**, no solo las exportadas desde Forge. El job `catalog.syncRedmine` lee `time_entries?project_id=…` con la clave de **cualquier miembro** del proyecto que la tenga configurada (permiso Redmine *Ver tiempo dedicado*) y guarda cada entrada por su id de Redmine (idempotente). Si ningún miembro tiene clave: "horas no disponibles", nunca una cifra parcial. ✅ Verificado en la instancia (2026-12-06): la clave de un miembro devuelve las imputaciones de todos. |
-| D53 | Exceso por persona | Los límites de gasto (en €, p. ej. Pepe: 100 € = asiento + variable) los fija otra área en la herramienta corporativa y **se aplican allí**: nadie puede superarlos. Por eso **Forge no los registra ni los gestiona**. El exceso es simplemente lo que cada persona gasta **por encima de los créditos incluidos en su plan** (3.900 en Copilot), y se factura al área. Se calcula **por persona** (desaparece `pool_scope = org`). Validación mensual: el extra que calcula Forge por persona frente al gasto por persona que muestra la herramienta corporativa. (El "límite Copilot superior" de D26 se refiere a este límite, que no se modela en Forge.) |
+| D53 | Exceso por persona | Los límites de gasto (en €, p. ej. Pepe: 100 € = asiento + variable) los fija otra área en la herramienta corporativa y **se aplican allí**: nadie puede superarlos. Por eso **Forge no los registra ni los gestiona**. El exceso es simplemente lo que cada persona gasta **por encima de los créditos incluidos en su plan** (3.900 en Copilot), y se factura al área. Se calcula **por persona** (desaparece `pool_scope = org`). Validación mensual: el extra que calcula Forge por persona frente al gasto por persona que muestra la herramienta corporativa. (El "límite Copilot superior" de D26 se refiere a este límite, que no se modela en Forge.) **→ Cuota incluida según plantilla (D74, D77).** |
 | D54 | Reparto del exceso | El exceso se calcula **por persona-suscripción-mes** (no consumo a consumo en orden de fecha): `O = max(0, U − I)` y cada consumo carga `unidades × O / U`. No depende del orden de llegada; cualquier consumo nuevo de un mes abierto recalcula ese persona-mes completo (job con debounce). |
 | D55 | Ingesta tardía | Los consumos que llegan para un **mes cerrado** se imputan y valoran con normalidad, pero **no tocan su snapshot**. En el siguiente cierre aparece una línea **"Ajustes de meses anteriores"** = (mes cerrado recalculado con los tardíos) − (snapshot), por proyecto. Reabrir sigue siendo posible. El checklist de cierre avisa de dispositivos sin conexión desde antes de fin de mes. |
 | D56 | Corrección de recolectores | El contrato lleva `parserRev` (entero por recolector, se sube al cambiar la lógica de traducción). Mismo `eventId` con `parserRev` **mayor** y mes abierto → se **sustituyen las medidas** (auditado) y se recalculan imputación y valoración; igual o menor → no-op. `forge resync --tool X --since DATE` reinicia el cursor y vuelve a leer mientras el harness conserve los datos. Corregir una **medida** no contradice "no sobrescribir eventos para corregir precios". |
@@ -152,4 +152,22 @@ Revisión de la documentación antes de P0.1. Las decisiones de esta sección **
 | D66 | Contexto git | **Rama en el momento de cada llamada** desde el reflog local de git (`gitctx.branchAt`), para harnesses que no la guardan por llamada (opencode, Copilot CLI); sustituye la regla de 15 min. **Alias SSH** del remoto resueltos con `ssh -G`. |
 | D67 | Issue → tarea Redmine | Sustituye el single-select de D48: campo **numérico "Redmine"** en los GitHub Projects (convención de nombre en todos) donde se escribe el **id de la tarea Redmine**. Forge solo lo lee y lo valida (existe, abierta, proyecto dado de alta); si no vale, aviso en "Mi día" y en salud. Sin sincronizar opciones ni configurar qué Project usa cada proyecto. Permiso de la App: Projects **read**. |
 | D68 | Catálogo antes del despliegue | La **lectura de Redmine** (proyectos, tareas, miembros, horas del proyecto) y la clave personal se adelantan a F2: el catálogo llega prerrellenado (el manager solo asigna cliente y nombre de carpeta) y "Mi día" envía horas a Redmine desde el primer día. Las **reglas de repo creadas desde "Mi día" son personales**; el manager las promueve a globales. Nuevos datos: jornada por persona (`daily_hours`, por defecto 8), tarea por defecto por proyecto, actividad Redmine por defecto por proyecto. |
-| D69 | Plan de fases | **3 fases, 15 paquetes** de una sesión: F1 recolección (uso interno), F2 valoración e imputación (→ despliegue a los 7), F3 GitHub, dashboards y cierre (paquetes independientes). Dos pistas paralelas tras P1.2. Fuera del MVP: TUI de "Mi día" (`forge timesheet` muestra resumen y abre la web), `forge branch`, `/models`, PDF generado en servidor (vista imprimible + Excel), simulación en otra suscripción. Equipo dueño de Keycloak y Postgres: sin dependencias externas para P1.2. |
+| D69 | Plan de fases | **3 fases, 15 paquetes** de una sesión: F1 recolección (uso interno), F2 valoración e imputación (→ despliegue a los 7), F3 GitHub, dashboards y cierre (paquetes independientes). Dos pistas paralelas tras P1.2. Fuera del MVP: TUI de "Mi día" (`forge timesheet` muestra resumen y abre la web), `forge branch`, `/models`, PDF generado en servidor (vista imprimible + Excel), simulación en otra suscripción. Equipo dueño de Keycloak y Postgres: sin dependencias externas para P1.2. **→ 18 paquetes (D80).** |
+
+## Revisión de diseño 2 (2026-12-06)
+
+Segunda revisión antes de P1.1. Las decisiones de esta sección **prevalecen** sobre las anteriores con las que choquen.
+
+| # | Tema | Decisión |
+|---|---|---|
+| D70 | Día confirmado | **Confirmar un día congela la imputación de sus usos**: ni reglas nuevas, ni el campo "Redmine" de una issue, ni la promoción de reglas los mueven. Solo **reabrir el día** (con el mes abierto) los recalcula; al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas**. Los usos que llegan después de confirmar (dispositivo sin red) se imputan con normalidad y "Mi día" los señala ("N usos nuevos desde la confirmación"); las horas enviadas no cambian salvo que se reabra. La **asignación manual** de un uso concreto pasa a ser lo primero del algoritmo (gana a contexto activo y reglas). |
+| D71 | Varias tareas por día | "Mi día" tiene **una línea por proyecto y tarea**. Los usos con tarea (issue → tarea Redmine) van a la línea de esa tarea; los usos sin tarea, a la línea "sin tarea" del proyecto, donde la persona elige tarea (sugerida). Al confirmar, las líneas con la misma tarea se funden: **una entrada de Redmine por proyecto-tarea-día**. |
+| D72 | Horas sugeridas | Ventanas por **persona-día sin mirar el proyecto** (un hueco > 30 min corta). Duración de una ventana = último uso − primer uso **+ 15 min** (un uso aislado = 0,25 h). La duración de cada ventana se reparte entre las líneas **en proporción al nº de usos**; un uso de producto cuenta según su clave de reparto (D40). Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si hubo uso. El total del día no supera el tiempo real de actividad (salvo redondeo) y el trabajo de producto llega a Redmine repartido entre los proyectos cliente. |
+| D73 | Uso fuera de Forge | El consumo de Copilot en github.com (chat web, revisión de PRs, coding agent) gasta la misma cuota pero Forge no lo ve: **se acepta** (hoy nadie del equipo lo usa). Si alguien lo usa, su exceso sale más bajo y su asiento sin consumir más alto, y aparece como diferencia en la validación mensual (D53). |
+| D74 | Planes como la herramienta corporativa | Dos tipos, como en la herramienta corporativa: **licencia** (asiento fijo + cuota incluida + límite de uso) y **cuota** (pago por uso). Copilot: asiento 19 $ con **cuota incluida del mismo importe** (1.900 créditos; el asiento es uso prepagado, D61); quien tenga más cuota usa otra plantilla (D77). Claude Enterprise: asiento **0 hoy** (editable con vigencia si cambia), sin cuota incluida, uso a tarifa API. LiteLLM/TensorX: cuota. El límite de uso no se modela (D53). **Sin prorrateo**: las asignaciones van por **meses completos** (asiento y cuota enteros el mes de alta y el de baja); así el cuadre (D61) se cumple siempre. |
+| D75 | Coste de una PR | Cuentan los usos de sus issues de cierre y los usos en su rama head **desde la creación de la rama** (o de la PR si no se conoce) **hasta el merge o cierre**. Las ramas de larga vida (`main`, `master`, `develop`, `release/*` y la rama por defecto del repo) **nunca** aportan uso por rama. |
+| D76 | Remote-SSH | **Fuera del MVP.** El uso de Copilot en VS Code conectado por SSH se ejecuta en el servidor remoto y no se recoge; `forge doctor` avisa si detecta workspaces `ssh-remote`. Remote-WSL sí se soporta (D14). |
+| D77 | Sin excepciones por persona | Se eliminan `overage_allowed` y los overrides de la asignación: el exceso siempre es posible (los límites los aplica la herramienta corporativa) y una cuota distinta es **otra plantilla de plan** (p. ej. "Copilot 39": 39 $, 3.900 créditos). Sustituye los overrides de D26. |
+| D78 | Proyectos internos | Cliente interno "Hiberus Industria 5.0" (carpeta `internal`) con **Interno** (`internal/general`), **Formación** (`internal/training`), **I+D** (`internal/rnd`) y **Preventa** (`internal/presales`); el manager puede añadir más. **Licencias** es de sistema: recibe el asiento sin consumir (D61), no tiene carpeta y no se puede elegir al imputar. |
+| D79 | Privacidad en equipo pequeño | Se acepta que, en un equipo de 7, un rol de la PR ("QA") o un proyecto de una sola persona permita deducir quién es. Se explica en Ajustes › Privacidad. |
+| D80 | Correcciones de la revisión 2 | Resueltas sin decisión de producto: Redmine (tareas abiertas y cerradas, **sin subproyectos** —no se usan—, miembros, usuario de la clave, reconciliación de entradas marcadas `[Forge]`); `persons.github_login` (de `gh` o pedido en `forge setup`) y `persons.redmine_user_id`; títulos de sesión opt-in (D4) **fuera del MVP**; Keycloak accesible desde internet ✅; paquetes reordenados y divididos (**18 paquetes**: P1.3, P2.3 y P2.4 en a/b; en F3, P3.1 antes que P3.2 y P3.3); el CLI se publica en el servidor sin depender de la GitHub App. |

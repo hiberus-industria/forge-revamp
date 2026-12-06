@@ -4,9 +4,9 @@
 
 | Aspecto | Medida |
 |---|---|
-| Identidad | Keycloak (lo gestiona el equipo; realm como código en `deploy/keycloak/`). Clientes: `forge-web` (público, PKCE), `forge-cli` (público, device authorization grant, `offline_access`), `forge-api` (bearer-only). Roles de cliente: `forge-user`, `forge-manager` |
-| Tokens en dispositivo | Refresh token en `~/forge/state/credentials`: cifrado con **DPAPI** de usuario en Windows; fichero `0600` en macOS/Linux/WSL. **No** se usa el llavero: sin firma de código, macOS pediría permiso tras cada actualización (D64) |
-| Dispositivos | Registro vinculado a persona; revocables desde SPA; el servidor rechaza eventos de dispositivos revocados |
+| Identidad | Keycloak (lo gestiona el equipo; accesible desde internet para dispositivos fuera de la red; realm como código en `deploy/keycloak/`, con mapper de audiencia `forge-api`). Clientes: `forge-web` (público, PKCE), `forge-cli` (público, device authorization grant, `offline_access`), `forge-api` (bearer-only). Roles de cliente: `forge-user`, `forge-manager` |
+| Tokens en dispositivo | Refresh token en `~/forge/state/credentials`: cifrado con **DPAPI** de usuario en Windows; fichero `0600` en macOS/Linux/WSL. **No** se usa el llavero: sin firma de código, macOS pediría permiso tras cada actualización (D64). Solo el daemon refresca (lock), para evitar carreras con la rotación de refresh tokens |
+| Dispositivos | Registro vinculado a persona; revocables desde SPA; el servidor rechaza eventos de dispositivos revocados o que no son de la persona del token |
 | Secretos de terceros | Clave Redmine cifrada AES-256-GCM (clave maestra en variable de entorno del contenedor, rotación por `key_version`). Clave privada GitHub App y secreto webhook como secretos Docker |
 | Webhooks | Verificación HMAC `X-Hub-Signature-256` |
 | Transporte | HTTPS vía proxy inverso existente en Hetzner |
@@ -31,7 +31,8 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 ## Privacidad (D4, D10)
 
 - **Solo metadatos**: tokens, modelo, tiempos, repo, rama, ruta normalizada, IDs de sesión. Nunca prompts, respuestas, código ni diffs. Los recolectores **no leen** los campos de contenido (se parsea con structs que no los incluyen).
-- Títulos de sesión: opt-in por persona (`session_titles_opt_in`); el daemon no los envía si está desactivado.
+- Títulos de sesión: opt-in previsto (D4) pero **fuera del MVP** (D80): el daemon nunca los envía.
+- Equipo pequeño: un rol en la PR o un proyecto de una sola persona puede delatarla; se acepta y se explica en Ajustes › Privacidad (D79).
 - Rutas: sin nombre de usuario ni home absoluto.
 - Visibilidad: detalle propio; agregados para todos; detalle por persona solo managers.
 - Documentar en la SPA (Ajustes › Privacidad) qué se recoge, exactamente, con ejemplo de evento.
@@ -66,7 +67,7 @@ forge-worker  imagen server, entrypoint worker
 | ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
 | API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
 | Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta; eventId determinista; dedupe |
-| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, dia |
+| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, assign y use |
 | SPA | Vitest + Testing Library; 1-2 Playwright (login + Mi día) | Componentes críticos |
 | Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
 

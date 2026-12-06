@@ -26,7 +26,7 @@
 
 | Contenedor | Tecnología | Responsabilidad |
 |---|---|---|
-| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, "Mi día" en TUI, statusline, branch |
+| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, statusline, resumen de "Mi día" |
 | `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
 | `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
@@ -53,7 +53,7 @@ forge/
 │     ├─ service/                     # instalación como servicio por SO
 │     ├─ harnesscfg/                  # activar telemetría / statusline / plugin por harness
 │     ├─ api/                         # cliente HTTP del servidor
-│     └─ tui/                         # componentes Bubble Tea (setup, dia, branch, assign)
+│     └─ tui/                         # componentes Bubble Tea (setup, assign, use) + theme
 ├─ server/
 │  └─ src/
 │     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock
@@ -102,7 +102,7 @@ forge/
 
 **Valoración** — `valuation` calcula unidades de plan, coste y catálogo por evento con precio y FX de la fecha (ver 06). El asiento sin consumir se calcula por persona-plan-mes y se imputa al proyecto interno "Licencias" (D61); se congela al cerrar el periodo.
 
-**Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos/partidas por usuario, exportación de horas), GitHub (issues, ramas vinculadas, PRs, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
+**Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos, miembros, partidas, horas de todo el proyecto, exportación de horas), GitHub (issues, ramas vinculadas, PRs, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
 
 ## Escalabilidad (sin sobre-ingeniería)
 
@@ -112,7 +112,7 @@ forge/
 
 ## Mantenibilidad
 
-- Añadir un harness = un paquete nuevo en `cli/internal/collect/` que implementa `Collector` + fixtures + entrada en la tabla de `channel_mappings`. El servidor no cambia.
+- Añadir un harness = un paquete nuevo en `cli/internal/collect/` que implementa `Collector` + fixtures + fila en `channel_mappings`. El servidor no cambia de código (`tool.kind` es una cadena validada por patrón, no un enum).
 - Añadir una herramienta externa = un adaptador nuevo en `server/src/integrations/` que implementa puertos existentes.
 - El contrato `usage-event.v1` solo admite cambios **aditivos**; un cambio incompatible crea `v2` y el servidor acepta ambos durante la transición.
 - Versionado del CLI: el servidor publica `minCliVersion`; el daemon se auto-actualiza (`forge update`) si queda por debajo.

@@ -24,7 +24,7 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 **Decisión:** cada sistema externo tiene `client` (I/O) + `translator` (puro, testeado con fixtures) implementando puertos del dominio; IDs externos como `ExternalRef` opaco. **Consecuencias:** el dominio no se corrompe con conceptos de Redmine/GitHub/vendors; cambiar de herramienta = nuevo adaptador.
 
 ### ADR-08 · Atribución como función determinista de reglas y vínculos
-**Decisión:** la imputación es una función de entradas: catálogo (carpetas de trabajo), reglas, vínculos, asignaciones manuales de consumos concretos y tareas confirmadas en "Mi día" (D62). Nunca se edita el resultado; se recalcula en periodos abiertos. **Consecuencias:** consistencia, auditabilidad, "no vuelve a preguntar".
+**Decisión:** la imputación es una función de entradas: catálogo (carpetas de trabajo), reglas, vínculos, asignaciones manuales de consumos concretos y tareas confirmadas en "Mi día" (D62). Nunca se edita el resultado; se recalcula en periodos abiertos, salvo los días confirmados, que quedan congelados hasta reabrirlos (D70). **Consecuencias:** consistencia, auditabilidad, "no vuelve a preguntar".
 
 ### ADR-09 · Go + Bubble Tea para el CLI
 **Decisión:** binario estático sin CGO; Bubble Tea/Lip Gloss/Huh para UX rica (D24). **Consecuencias:** instalación en un comando en todas las plataformas; degradación a texto plano en entornos sin TTY.

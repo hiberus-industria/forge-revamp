@@ -29,27 +29,37 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Aceptación:** test de integración (Testcontainers): un JWT de prueba crea la persona y `GET /v1/me` la devuelve; sin token → 401; regla de dependencias violada → CI falla; `https://forge.devhi.com.es/healthz` responde tras desplegar.
 **Fuera de alcance:** SPA (P2.1), módulos de negocio.
 
-## P1.3 · Núcleo CLI, centro `~/forge` e ingesta
+## P1.3a · Ingesta en el servidor
 
-**Objetivo:** el CLI se autentica, crea su centro en `~/forge`, registra el dispositivo y envía eventos de forma fiable e idempotente.
-**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos login/status, § centro Forge, § daemon), `03-domain.md` (§ contrato), `07-data-model.md` (§ usage), `09-api-spa.md` (§ ingesta, dispositivos), `04-acl.md` (§ principios de recolección, `gitctx`).
+**Objetivo:** el servidor registra dispositivos y acepta eventos de forma idempotente.
+**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `07-data-model.md` (§ identity, § usage, `pricing.subscriptions`), `09-api-spa.md` (§ ingesta, dispositivos), `06-valuation.md` (§ seed inicial de suscripciones).
 **Entregables:**
-- CLI (`cobra`): `forge login/logout/status`; device flow Keycloak; credenciales en `~/forge/state/` (DPAPI en Windows, `0600` en macOS/Linux, D64).
+- Módulo `usage`: `POST /v1/devices`, `POST /v1/devices/heartbeat` (guarda `device_status`), `POST /v1/ingest/events` (upsert idempotente, sustitución por `parserRev` mayor en periodo abierto D56, `deviceId` de la persona del token), `sessions`, cálculo de `period`.
+- `pricing.subscriptions` mínima con su seed (D74; P2.1 completa el módulo) y `channel_mappings` (seed: `claude_code/*`→Claude Ent, `claude_code/github-copilot`→Copilot (D60), `copilot_cli/*` y `copilot_vscode/*`→Copilot, `opencode/litellm`→LiteLLM, `opencode/github-copilot`→Copilot; la entrada exacta gana al comodín), `GET /v1/ingest/channels` (D58).
+- Jobs `attribution.resolve` y `valuation.value` encolados (handlers vacíos).
+**Aceptación:** tests (Testcontainers): mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n; dispositivo revocado o de otra persona → 403; `(claude_code, github-copilot)` resuelve Copilot y `(claude_code, anthropic)` Claude Ent.
+**Fuera de alcance:** CLI.
+
+## P1.3b · Núcleo CLI y centro `~/forge`
+
+**Objetivo:** el CLI se autentica, crea su centro en `~/forge`, registra el dispositivo y envía eventos de forma fiable.
+**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos login/status, § daemon, § centro Forge), `03-domain.md` (§ contrato), `04-acl.md` (§ ACL de harnesses: introducción y `gitctx`), `09-api-spa.md` (§ ingesta, dispositivos).
+**Entregables:**
+- CLI (`cobra`): `forge login/logout/status`; device flow Keycloak; credenciales en `~/forge/state/` (DPAPI en Windows, `0600` en macOS/Linux, D64); solo el daemon refresca el token (lock).
 - `internal/home`: estructura de `~/forge` (D65) y `README.md` generado.
-- `internal/queue` (SQLite `outbox`, dedupe por `eventId`, lotes ≤ 500 gzip, backoff) e `internal/api`.
+- `internal/queue` (SQLite `outbox`, dedupe por `eventId`, lotes ≤ 500 gzip, backoff, `dead_letter`) e `internal/api`.
 - `internal/gitctx`: repo canónico desde `origin` (alias SSH resueltos con `ssh -G`, D66), `branchAt(repo, t)` desde el reflog (D66), normalización de rutas Windows/WSL/posix y prefijo `@forge/projects/` (D62, D65).
-- Servidor módulo `usage`: `POST /v1/devices`, `POST /v1/devices/heartbeat`, `POST /v1/ingest/events` (upsert idempotente, sustitución por `parserRev` mayor en periodo abierto, D56), `sessions`, `channel_mappings` (seed: `claude_code/*`→Claude Ent, `claude_code/github-copilot`→Copilot (D60), `copilot_cli/*` y `copilot_vscode/*`→Copilot, `opencode/litellm`→LiteLLM, `opencode/github-copilot`→Copilot), `GET /v1/ingest/channels` (D58), cálculo de `period`.
-- CLI: filtro por canal antes de encolar + contadores de descartados en el heartbeat (D58). Jobs `attribution.resolve` y `valuation.value` encolados (handlers vacíos).
-**Aceptación:** tests: mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n; dispositivo revocado → 403; sin red acumula y envía al volver; canal no mapeado no se envía y aparece en el contador; `branchAt` con un reflog de fixture devuelve la rama correcta antes y después de un checkout; `git@github-alias:org/repo` → `github.com/org/repo`.
+- Filtro por canal antes de encolar (sin lista de canales no se lee nada) + contadores de descartados en el heartbeat (D58).
+**Aceptación:** tests: sin red acumula y envía al volver; canal no mapeado no se envía y aparece en el contador; sin lista de canales no se descarta nada; un `rejected` va a `dead_letter` y no bloquea la cola; `branchAt` con un reflog de fixture devuelve la rama correcta antes y después de un checkout; `git@github-alias:org/repo` → `github.com/org/repo`.
 **Fuera de alcance:** recolectores reales (usar un recolector `fake`), servicio de SO.
 
 ## P1.4 · Recolectores Claude Code y opencode v2
 
 **Objetivo:** traducir sus fuentes locales a `UsageEvent v1`.
-**Lee:** `AGENTS.md`, `04-acl.md` (§ principios, § Claude Code, § opencode v2, § Doble conteo), `08-cli.md` (§ `forge debug fixtures`).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ principios, § Claude Code, § opencode v2, § Doble conteo), `08-cli.md` (§ `forge debug fixtures`).
 **Entregables:**
 - `internal/collect/collector.go` (interfaz + registro).
-- `collect/claudecode` (D57): JSONL de sesión **y** `subagents/agent-*.jsonl`; `eventId` por `message.id` sin `sessionId`; descartar `<synthetic>`; `speed`; `entrypoint = sdk-ts` sin `requestId` → `provider.raw = github-copilot`, con `requestId` → `anthropic` (D60); cursor por fichero/offset hasta el último `\n`.
+- `collect/claudecode` (D57): JSONL de sesión **y** `subagents/agent-*.jsonl`; `eventId` por `message.id`, siempre sin `sessionId` (sin `message.id` → descartar y contar); descartar `<synthetic>`; `speed`; `entrypoint = sdk-ts` sin `requestId` → `provider.raw = github-copilot`, con `requestId` → `anthropic` (D60); cursor por fichero/offset hasta el último `\n`.
 - `collect/opencode`: según esquema verificado en `04-acl.md` (v2 + v1 solo-lectura, completitud, cursor `time_created` con ventana 24 h, rama con `branchAt`, glob `opencode*.db`; coste tal cual, con `github-copilot` además créditos = coste × 100 — verificar con datos reales).
 - `forge resync --tool X --since` (D56); `forge debug fixtures` y fixtures anonimizados en `testdata/`.
 **Aceptación:** tests con fixtures: tokens exactos, `eventId` estable entre ejecuciones, la misma respuesta en dos transcripts genera un solo `eventId`, una última línea sin `\n` no se procesa, rutas sin usuario, ningún campo de contenido leído (test que falla si el struct incluye `content`/`text`).
@@ -58,11 +68,11 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 ## P1.5 · Recolectores Copilot CLI y VS Code
 
 **Objetivo:** cubrir Copilot en terminal y en VS Code.
-**Lee:** `AGENTS.md`, `04-acl.md` (§ Copilot CLI, § Copilot en VS Code, § Doble conteo), `08-cli.md` (§ centro Forge, § configuración de harnesses).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ Copilot CLI, § Copilot en VS Code, § Doble conteo), `08-cli.md` (§ centro Forge, § configuración de harnesses).
 **Entregables:**
-- **Primero (≤ 15 % de la sesión), comprobaciones con ficheros reales** pendientes en `04-acl.md`: (c) `server-env-setup` en WSL/SSH, (d) caché en `input_tokens`, truncado del fichero OTEL en Windows con VS Code abierto, sesión *native* con `requestId`.
-- `collect/copilotcli` (SQLite solo lectura, tolerante a WAL; rama con `branchAt`, fallback `sessions.branch`).
-- `collect/copilotvscode`: lee `~/forge/telemetry/vscode/copilot-chat.jsonl` (solo spans `chat *`; ignorar logs y métricas), descarta nano AIU = 0, repo desde la carpeta del workspace, unión `chat`↔`invoke_agent` por trace, **truncado** tras consumirlo (D65); `harnesscfg/vscode` (solo pipeline del extension host, `hujson`, backup, idempotente; `server-env-setup` en WSL/SSH).
+- **Primero (≤ 15 % de la sesión), comprobaciones con ficheros reales** pendientes en `04-acl.md`: (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto, sesión *native* con `requestId`.
+- `collect/copilotcli` (SQLite solo lectura, tolerante a WAL; rama con `branchAt`, fallback `sessions.branch`; descarta filas con nano AIU = 0; reinicia el cursor si la BD se recrea).
+- `collect/copilotvscode`: lee `~/forge/telemetry/vscode/copilot-chat.jsonl` (solo spans `chat *`; ignorar logs y métricas), descarta nano AIU = 0, repo desde la carpeta del workspace, unión `chat`↔`invoke_agent` por trace, **truncado** tras consumirlo (D65); `harnesscfg/vscode` (solo pipeline del extension host, `hujson`, backup, idempotente; `server-env-setup` en WSL).
 **Aceptación:** tests con fixtures; editar settings dos veces no duplica claves y conserva comentarios; una sesión Copilot CLI lanzada desde VS Code se cuenta una sola vez; el truncado no pierde líneas escritas durante la lectura (test con escritor concurrente).
 **Fuera de alcance:** Kiro.
 
@@ -83,8 +93,8 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Objetivo:** instalación en un comando, guiada y verificable.
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos setup/doctor, § instalación, § distribución), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución).
 **Entregables:**
-- `forge setup` (Bubble Tea/Huh): login → detección → activar config de harnesses → crear `~/forge` → servicio → backfill desde día 1 del mes con progreso y resumen. (Las carpetas de proyectos se crean en P2.5, cuando exista el catálogo.)
-- `forge doctor` con las comprobaciones de `08-cli.md` (incluidas las de VS Code, D30).
-- GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64); servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `/cli/versions`.
-**Aceptación:** instalación limpia en macOS, Windows y WSL2 **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`); `doctor` detecta servicio parado y telemetría de VS Code desactivada; reinicio de máquina → daemon vuelve a correr.
+- `forge setup` (Bubble Tea/Huh): login → crear `~/forge` → detección → activar config de harnesses → servicio → backfill desde día 1 del mes con progreso y resumen. (Las carpetas de proyectos se crean en P2.5, cuando exista el catálogo.)
+- `forge doctor` con las comprobaciones de `08-cli.md` (incluidas las de VS Code, D30, y el aviso de workspaces `ssh-remote`, D76).
+- GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64) que sube los artefactos al servidor por SSH (sin GitHub App); servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `/cli/versions`.
+**Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`); `doctor` detecta servicio parado y telemetría de VS Code desactivada; reinicio de máquina → daemon vuelve a correr.
 **Fuera de alcance:** statusline y carpetas de proyectos (P2.5).

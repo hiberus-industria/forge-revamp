@@ -28,7 +28,7 @@ Un sistema propio que:
 |---|---|---|
 | PM | Carpetas de trabajo `~/forge/projects/<client>/<project>/` (obligatorias, D62), sin repos/ramas | Imputación automática por carpeta, "Mi día" para confirmar tarea y horas, ver su consumo |
 | QA | Ramas/PRs ajenas, repos compartidos | Su coste aparece en la PR que valida (rol QA) |
-| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama→issue, "Mi día" en terminal (`forge timesheet`) |
+| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama→issue, "Mi día" (resumen con `forge timesheet`) |
 | Manager | SPA | Planes, cierre mensual, informes cliente, dimensionamiento |
 
 ## Alcance del MVP
@@ -39,7 +39,7 @@ Un sistema propio que:
 
 ## No objetivos (MVP)
 
-- Kiro (fase posterior), Microsoft Teams, extensión de VS Code, claude.ai web/desktop, Copilot en github.com, coding agent cloud.
+- Kiro (fase posterior), Microsoft Teams, extensión de VS Code, claude.ai web/desktop, Copilot en github.com y coding agent cloud (su consumo de cuota no se ve, D73), VS Code Remote-SSH (D76).
 - Presupuestos con alertas o bloqueos (solo informativo, D13).
 - Captura de contenido de prompts/código.
 - Integración directa con LiteLLM o APIs administrativas de vendors.
@@ -50,4 +50,4 @@ Un sistema propio que:
 - ≥ 95 % del gasto de cada mes imputado a proyecto antes del cierre.
 - Mediana de tiempo de imputación por persona ≈ 1 min/día (confirmar "Mi día").
 - Instalación en una máquina nueva < 5 min con un solo comando.
-- Diferencia < 5 % entre los **créditos/unidades** que calcula Forge y los que cada persona ve en su cuenta del vendor, y entre el **extra** calculado por persona y el gasto por persona que muestra la herramienta corporativa (D53; validación manual mensual los 3 primeros meses).
+- Diferencia < 5 % entre los **créditos/unidades** que calcula Forge y los que cada persona ve en su cuenta del vendor, y entre el **extra** calculado por persona y el gasto por persona que muestra la herramienta corporativa (D53; validación manual mensual los 3 primeros meses). Si alguien usa Copilot en github.com, esa diferencia es esperada (D73).

@@ -1,11 +1,11 @@
 # Plan de implementación por fases
 
-**3 fases, 15 paquetes** (D69). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
+**3 fases, 18 paquetes** (D69, D80). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
 
 | Fase | Resultado usable | Paquetes |
 |---|---|---|
-| [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1 – P1.7 |
-| [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y proyecto; "Mi día" confirma tareas y envía horas a Redmine; statusline y toast. **Despliegue al equipo** | P2.1 – P2.5 |
+| [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1, P1.2, P1.3a, P1.3b, P1.4 – P1.7 |
+| [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y proyecto; "Mi día" confirma tareas y envía horas a Redmine; statusline y toast. **Despliegue al equipo** | P2.1, P2.2, P2.3a, P2.3b, P2.4a, P2.4b, P2.5 |
 | [F3 · Integraciones, decisión y cierre](phase-3.md) | Issues/ramas/PR de GitHub con coste, dashboards, cierre mensual e informe cliente | P3.1 – P3.3 |
 
 **Despliegue al equipo** (D27, los 7 a la vez): al terminar F2. F1 se usa solo internamente; el backfill del mes en curso hace que no se pierda nada.
@@ -13,18 +13,20 @@
 ## Orden y paralelismo (para ir rápido)
 
 ```
-P1.1 ─► P1.2 ─┬─► P1.3 ─► P1.4 ─► P1.5 ─► P1.6 ─► P1.7 ──┐
-              │                                           ├─► P2.3 ─► P2.4 ─► P2.5 ─► 🚀 ─┬─► P3.1
-              └─► P2.1 ─► P2.2 ───────────────────────────┘                               ├─► P3.2
-                                                                                          └─► P3.3
+P1.1 ─► P1.2 ─┬─► P1.3a ─► P1.3b ─► P1.4 ─► P1.5 ─► P1.6 ─► P1.7 ──┐
+              │                                                      ├─► P2.3a ─► P2.3b ─► P2.4a ─► P2.4b ─► P2.5 ─► 🚀
+              └─► P2.1 ─► P2.2 ──────────────────────────────────────┘
+
+🚀 ─► P3.1 ─┬─► P3.2
+            └─► P3.3
 ```
 
-- Tras P1.2 hay **dos pistas independientes**: CLI (P1.3 → P1.7) y servidor/SPA (P2.1 → P2.2). Se pueden llevar en sesiones paralelas (worktrees distintos).
-- Los tres paquetes de F3 son independientes entre sí.
+- Tras P1.2 hay **dos pistas independientes**: recolección (P1.3a → P1.7) y servidor/SPA (P2.1 → P2.2). Se pueden llevar en sesiones paralelas (worktrees distintos).
+- En F3, **P3.1 va primero** (sus PRs y work items alimentan Rentabilidad y el informe cliente); después P3.2 y P3.3 son independientes entre sí.
 
 ## Fuera del MVP (backlog)
 
-Kiro (CLI + IDE) · "Mi día" en TUI (en el MVP `forge timesheet` abre la web) · `forge branch` (se usa "Create a branch" de GitHub o `gh issue develop`) · pantalla Eficiencia (`/models`) · simulación de coste en otra suscripción · informe en PDF generado en servidor (en el MVP: Excel + vista imprimible) · Microsoft Teams · extensión VS Code · alertas de presupuesto · firma de código (plan B de D64).
+Kiro (CLI + IDE) · "Mi día" en TUI (en el MVP `forge timesheet` abre la web) · `forge branch` (se usa "Create a branch" de GitHub o `gh issue develop`) · pantalla Eficiencia (`/models`) · simulación de coste en otra suscripción · informe en PDF generado en servidor (en el MVP: Excel + vista imprimible) · títulos de sesión opt-in (D80) · VS Code Remote-SSH (D76) · Microsoft Teams · extensión VS Code · alertas de presupuesto · firma de código (plan B de D64).
 
 ## Plantilla de paquete
 
@@ -35,7 +37,7 @@ Cada paquete define:
 - **Aceptación** — comprobaciones verificables con tests o comandos.
 - **Fuera de alcance** — lo que no hay que hacer aunque tiente.
 
-Si al empezar un paquete se ve que no cabe en una sesión: hacer la parte que deja algo verificable, documentar el resto en `progress.md` como `PN.xb` y parar.
+Si al empezar un paquete se ve que no cabe en una sesión: hacer la parte que deja algo verificable, documentar el resto en `progress.md` como `PN.xb` (o `PN.xc` si ya existe `b`) y parar.
 
 ## Reglas de sesión (recordatorio)
 

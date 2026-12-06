@@ -70,3 +70,5 @@ make test       # todos los tests
 make lint
 cd cli && go test ./...
 ```
+
+Skills de diseño para agentes (frontend-design, design-taste-frontend, shadcn, find-skills): no se versionan; se instalan desde `skills-lock.json` con `npx skills install`.

@@ -107,11 +107,11 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 
 ## Catálogo
 
-- Pestañas con el número de pendientes en lápiz rojo: **Clientes**, **Proyectos**, **Repositorios**, **Modelos**. En Modelos también van los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
+- Pestañas con el número de pendientes en lápiz rojo: **Clientes**, **Proyectos**, **Modelos**. En Modelos también van los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
 - **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en un bloque «por completar» (borde en lápiz rojo) con el cliente en línea; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento. El cliente se elige entre los de Forge; si falta, un enlace lleva a Clientes.
 - **Clientes** (D86): son de Forge, Redmine no interviene. Alta por nombre arriba de la tabla (nombre duplicado: error en línea), tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar».
 - Proyectos agrupados por cliente, tabla tipo libro mayor (tareas abiertas, personas, uso del mes).
-- Repositorios con sus ramas de larga vida (D75), que nunca suman uso a una PR. Sin reglas: el destino siempre sale de la tarea (D85).
+- Sin pestaña de repositorios: las ramas de integración se detectan solas (D75) y no hay reglas por repo, el destino siempre sale de la tarea (D85).
 - Modelos por identificar: sugerencia a lápiz; «Confirmar» o «No tiene precio de catálogo» la pasan a tinta.
 
 ## Rentabilidad

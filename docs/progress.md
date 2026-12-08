@@ -43,6 +43,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-08 · pre-P2.1 · Sin pantalla Personas y jornada fija para todos en la primera versión: 8,5 h de lunes a jueves, 7 h los viernes (D84). Se quitan `persons.daily_hours`, `GET/PATCH /persons` y `/settings/people`.
 - 2026-12-08 · pre-P2.1 · Destino único: toda imputación va a una tarea Redmine; la issue GitHub es el camino automático y el desglose (D85). Se quitan reglas de carpeta y de repo, carpetas de trabajo (`~/forge/projects`, `forge folders`, `forge assign`), productos y claves de reparto, tarea por defecto y `attribution_splits`. Lo que no va por rama se asigna en "Mi día" (agrupado solo dentro del día, recientes primero). `forge use` sigue como contexto activo, ahora hacia una tarea o issue.
 - 2026-12-08 · pre-P2.1 · Nuevo paquete P2.3c (GitHub: issues, ramas y campo Redmine), adelantado de P3.1: sin reglas, la cadena rama → issue → tarea es la única imputación automática y debe estar antes del despliegue. P3.1 queda como «Coste por PR». Las issues entran en el selector de "Mi día" y en `forge use` ya en F2.
+- 2026-12-08 · pre-P2.1 · Ramas de integración detectadas solas (D75): rama por defecto, `main`/`master`/`develop`/`release/*` y todo destino de PR que no sea de una issue; sin importar PRs anteriores a la instalación. Se quitan la pestaña Repositorios del catálogo, `PATCH /repositories` y `repositories.long_lived_branches`; `change_requests` gana `base_branch`.
 
 ## Dudas abiertas
 

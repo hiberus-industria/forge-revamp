@@ -51,7 +51,7 @@ td,th{padding:10px 12px;vertical-align:top}
 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
 <div>
 <h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Catálogo</h1>
-<p style="{{s.lead}}">Clientes, proyectos, repositorios y modelos que usa Forge para imputar. Los clientes son de Forge; los proyectos y sus tareas vienen de Redmine.</p>
+<p style="{{s.lead}}">Clientes, proyectos y modelos que usa Forge para imputar. Los clientes son de Forge; los proyectos y sus tareas vienen de Redmine.</p>
 </div>
 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
 <button style="{{s.secondary}}">Sincronizar con Redmine</button>
@@ -152,27 +152,6 @@ td,th{padding:10px 12px;vertical-align:top}
 </sc-for>
 </sc-if>
 
-<sc-if value="{{atRepo}}" hint-placeholder-val="{{ false }}">
-<section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">Repositorios</h2>
-<p style="{{s.small}}">El uso en una rama va a su issue de GitHub y, por el campo «Redmine» de la issue, a su tarea. Las ramas de larga duración no son de ninguna issue: su uso nunca cuenta para una pull request y queda «Sin tarea» en «Mi día».</p>
-<div style="overflow-x:auto;margin-top:8px">
-<div role="table" aria-label="Repositorios" style="min-width:560px">
-<div role="row" style="{{s.repoHead}}"><span role="columnheader">Repositorio</span><span role="columnheader">Ramas de larga duración</span><span role="columnheader" style="text-align:right">Uso en diciembre</span></div>
-<sc-for list="{{repos}}" as="r" hint-placeholder-count="4">
-<div role="row" style="{{s.repoRow}}">
-<span role="cell"><code style="{{s.codeInk}}">{{r.repo}}</code></span>
-<label role="cell" style="display:block"><span style="{{s.vh}}">Ramas de larga duración de {{r.repo}}</span>
-<input value="{{r.branches}}" onChange="{{r.set}}" style="{{s.inputMono}}"></label>
-<span role="cell" style="text-align:right">{{r.use}}</span>
-</div>
-</sc-for>
-</div>
-</div>
-<p style="{{s.small}}">Separa las ramas con comas; <code style="{{s.code}}">release/*</code> vale para todas las que empiezan así. Cambiarlas no toca los días confirmados.</p>
-</section>
-</sc-if>
-
 <sc-if value="{{atModel}}" hint-placeholder-val="{{ false }}">
 <section style="{{s.sheet}}">
 <h2 style="{{s.h2}}">Modelos por identificar</h2>
@@ -217,7 +196,7 @@ td,th{padding:10px 12px;vertical-align:top}
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"tab":{"editor":"enum","options":["cli","proj","repo","model"],"default":"cli"},"$preview":{"width":1280,"height":1700}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"tab":{"editor":"enum","options":["cli","proj","model"],"default":"cli"},"$preview":{"width":1280,"height":1700}}'>
 class Component extends DCLogic {
   constructor(p) {
     super(p);
@@ -235,12 +214,6 @@ class Component extends DCLogic {
         { c: 'int', name: 'I+D', open: 2, people: 2, use: 17.4 },
         { c: 'int', name: 'Preventa', open: 5, people: 3, use: 9.85 },
         { c: 'int', name: 'Forge', open: 11, people: 2, use: 143.6 }
-      ],
-      repos: [
-        { repo: 'hiberus/portal-proveedores', branches: 'main, develop, release/*', use: 655.4 },
-        { repo: 'hiberus/app-mantenimiento', branches: 'master, release/*', use: 372.1 },
-        { repo: 'hiberus/gemelo-digital', branches: 'main, develop', use: 498.75 },
-        { repo: 'hiberus/forge', branches: 'main', use: 131.2 }
       ],
       aliases: [{ raw: 'gpt-5.3-codex-preview', meta: 'Copilot CLI. 41 usos desde el 12 de diciembre.', sug: 'GPT-5.3 Codex (OpenAI)', st: 'open' },
                 { raw: 'raptor-mini', meta: 'Copilot en VS Code. 9 usos.', sug: null, st: 'open' }]
@@ -288,25 +261,23 @@ class Component extends DCLogic {
       return { name: cl.name, summary: ps.length === 1 ? '1 proyecto' : ps.length + ' proyectos', rows: ps.map((p) => ({
       name: p.name, isNew: p.name === st.justAdded, open: p.open, people: p.people || '—', use: eur.format(p.use),
       tr: 'display:grid;grid-template-columns:minmax(0,2fr) 120px 72px 120px;gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';background:' + (p.name === st.justAdded ? c.soft : 'transparent') })) }; });
-    const repos = st.repos.map((r, i) => ({ repo: r.repo, branches: r.branches, use: eur.format(r.use),
-      set: (e) => this.setState({ repos: st.repos.map((x, j) => j === i ? { ...x, branches: e.target.value } : x) }) }));
     const setA = (i, s) => this.setState({ aliases: st.aliases.map((a, j) => j === i ? { ...a, st: s } : a) });
     const aliases = st.aliases.map((a, i) => ({ raw: a.raw, meta: a.meta, openSug: a.st === 'open' && !!a.sug, openBare: a.st === 'open' && !a.sug,
       sug: a.st === 'ok' ? 'Confirmado: ' + a.sug : a.st === 'none' ? 'Sin precio de catálogo (n/d)' : a.sug ? 'Sugerencia: ' + a.sug : 'Ningún modelo del catálogo se parece.',
       sugStyle: 'flex:1 1 220px;' + (a.st === 'open' ? "font-variation-settings:'CASL' 1;color:" + c.graph : "font-variation-settings:'CASL' 0;color:" + c.ink),
       ok: () => setA(i, 'ok'), none: () => setA(i, 'none') }));
     const nPend = st.pending.length, nAlias = st.aliases.filter((a) => a.st === 'open').length;
-    const TABS = [['cli', 'Clientes', 0], ['proj', 'Proyectos', nPend], ['repo', 'Repositorios', 0], ['model', 'Modelos', nAlias]];
+    const TABS = [['cli', 'Clientes', 0], ['proj', 'Proyectos', nPend], ['model', 'Modelos', nAlias]];
     const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
       style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
       badge: "font-size:14px;font-variation-settings:'CASL' 1;color:" + c.red }));
     return {
-      tabs, atCli: tab === 'cli', atProj: tab === 'proj', atRepo: tab === 'repo', atModel: tab === 'model',
+      tabs, atCli: tab === 'cli', atProj: tab === 'proj', atModel: tab === 'model',
       clients, addClient, draftName: this.draft || '', typeName: (e) => { this.draft = e.target.value; }, addError: st.addError,
       goClients: () => this.setState({ tab: 'cli' }),
       pending, hasPending: nPend > 0, pendTitle: nPend === 1 ? '1 proyecto de Redmine por completar' : nPend + ' proyectos de Redmine por completar',
       clientOpts: CL.filter((x) => !x.archived).map((x) => ({ id: x.id, name: x.name })), groups,
-      repos, aliases,
+      aliases,
       s: {
         root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
         navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
@@ -323,16 +294,12 @@ class Component extends DCLogic {
         field: 'flex:1 1 160px;min-width:0;display:flex;flex-direction:column;gap:4px',
         lab: 'font-size:14px;line-height:20px;color:' + c.graph,
         input: 'width:100%;min-width:0;box-sizing:border-box;height:44px;padding:0 10px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
-        inputMono: 'width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper + ';' + mono,
         sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px);border-radius:4px;background:' + c.sheet,
         subHead: 'display:grid;grid-template-columns:minmax(140px,1.2fr) 100px minmax(150px,1fr) minmax(150px,1fr);gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
         subRow: 'display:grid;grid-template-columns:minmax(140px,1.2fr) 100px minmax(150px,1fr) minmax(150px,1fr);gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
         subMuted: 'font-size:14px;color:' + c.graph,
-        code: 'font-size:14px;white-space:nowrap;color:' + c.graph + ';' + mono,
         codeInk: 'font-size:15px;color:' + c.ink + ';' + mono,
         gHead: 'display:grid;grid-template-columns:minmax(0,2fr) 120px 72px 120px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        repoHead: 'display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(200px,1.4fr) 120px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        repoRow: 'display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(200px,1.4fr) 120px;gap:12px;align-items:center;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
         vh: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)',
         primary, primarySm: primary + ';height:40px', secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
         addRow: 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-top:16px;padding-bottom:16px;border-bottom:1px dashed ' + c.rule,

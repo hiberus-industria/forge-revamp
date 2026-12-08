@@ -7,9 +7,10 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Objetivo:** publicar el coste de cada PR y enlazarla con sus issues y su tarea (D38, D46, D47, D75, D83).
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ coste por PR), `07-data-model.md` (§ catalog, § vistas de lectura), ADR-10.
 **Entregables:**
-- Webhook `pull_request` en `integrations/github` (creado en P2.3c) y sync de `ChangeRequest` + issues de cierre.
-- Vista `mv_change_request_costs` (ventana de la rama, sin ramas de larga vida, D75), `GET /v1/change-requests/{repo}/{n}/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`).
-**Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
+- Webhook `pull_request` en `integrations/github` (creado en P2.3c) y sync de `ChangeRequest` (con rama base) + issues de cierre; sin importar PRs anteriores a la instalación (D75).
+- Detección de ramas de integración (`05` § ramas de integración) y recálculo del coste de las PRs afectadas cuando una rama entra o sale.
+- Vista `mv_change_request_costs` (ventana de la rama, sin ramas de integración, D75), `GET /v1/change-requests/{repo}/{n}/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`).
+**Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; tras una PR `develop → pre`, un uso en `pre` no entra en la PR `pre → main`; con la PR `56-login-parte2 → 56-login`, la PR de `56-login` (issue #56) sigue sumando su rama; una rama sin issue que pasa a ser destino recalcula la PR que sale de ella; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
 **Fuera de alcance:** `forge branch` (backlog).
 
 ## P3.2 · Dashboards

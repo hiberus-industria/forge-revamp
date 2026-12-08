@@ -90,7 +90,24 @@ Se resuelve **por consumo**, con la rama de ese momento. Da igual que sea una pr
 
 `ChangeRequest` agrega:
 - los consumos cuyo `workItemId` está en sus issues de cierre, y
-- los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`; si no se conoce, desde la creación de la PR) **hasta el merge o cierre**. Las ramas de larga vida (`main`, `master`, `develop`, `release/*` y la rama por defecto del repo) nunca aportan uso por rama.
+- los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`; si no se conoce, desde la creación de la PR) **hasta el merge o cierre**, salvo que la head sea una **rama de integración**.
+
+Cada uso cuenta una sola vez aunque entre por las dos vías.
+
+### Ramas de integración (D75)
+
+En una rama de integración trabaja todo el equipo (conflictos de una release, hotfixes, pruebas), y Forge no puede saber qué uso es de la PR. Por eso una PR cuya head es de integración (`develop → pre`, `pre → main`) solo suma lo de sus issues: sale corta, nunca inflada ni con uso duplicado de otras PRs. El gasto y su imputación a Redmine no cambian.
+
+Una rama `(repo, branch)` es de integración si:
+1. es la rama por defecto del repo (GitHub), o
+2. se llama `main`, `master`, `develop` o `release/*` (red para repos con push directo), o
+3. es **destino (`base`) de alguna PR** y **no pertenece a ninguna issue** (ni rama vinculada ni número inicial que resuelva a una issue, § algoritmo paso 3).
+
+No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar Forge: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
+
+Cuando una rama pasa a ser de integración (PR hacia un destino nuevo) o deja de serlo (se vincula a una issue), se recalcula el coste de las PRs con esa head y se actualiza su comentario.
+
+Limitaciones aceptadas: el coste de las PRs de integración no incluye el trabajo hecho en su rama (p. ej. resolver sus conflictos) salvo que se impute a una de sus issues; una rama encadenada **sin issue** cuenta como de integración y su PR sale corta; una rama de integración cuyo nombre empiece por un número que coincide con una issue existente se tomaría por feature.
 
 Desglose **por herramienta** (D83): sin nombres de personas.
 

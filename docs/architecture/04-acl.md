@@ -265,7 +265,7 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 | Issue | `WorkItem` (`ExternalRef(github, issue, owner/repo#n)`, título, estado, repo) |
 | Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47) |
 | Número inicial en nombre de rama (`56-…`) | pista de `WorkItem` (fallback) |
-| PR | `ChangeRequest` (rama head y su creación, estado, fechas, issues que cierra `closingIssuesReferences`) |
+| PR | `ChangeRequest` (rama head y su creación, rama base, estado, fechas, issues que cierra `closingIssuesReferences`). Solo PRs creadas tras instalar Forge: sin importar historial (D75) |
 | Campo numérico "Redmine" del Project = id de la tarea Redmine | `WorkItem.chargeCodeId` (D67) |
 | `ChangeRequestCostSummary` (dominio) | comentario PR con marcador `<!-- forge:pr-cost -->` (upsert, no duplicar) |
 

@@ -25,17 +25,16 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updat
 ```sql
 clients(id, name UNIQUE, aliases text[], internal bool, archived_at)   -- D86: solo se crean en Forge; internal no se archiva
 projects(id, client_id → clients, name, aliases text[], archived_at)
-repositories(id, canonical UNIQUE /*github.com/org/repo*/, default_branch,
-        long_lived_branches text[] DEFAULT '{main,master,develop,release/*}')   -- D75; se crea al aparecer en un work item o en un uso
+repositories(id, canonical UNIQUE /*github.com/org/repo*/, default_branch)   -- se crea al aparecer en un work item o en un uso
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
         PRIMARY KEY(project_id, external_user))   -- D52, D68
 charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL)   -- partidas
 work_items(id, repository_id, number, title, state, charge_code_id NULL,
         charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/, updated_at)
 work_item_branches(work_item_id, repository_id, branch, source /*linked|name_hint*/, created_at NULL)
-change_requests(id, repository_id, number, title, head_branch,
+change_requests(id, repository_id, number, title, head_branch, base_branch,
         head_branch_created_at NULL, state, created_at, merged_at NULL, closed_at NULL,
-        cost_comment_id NULL)   -- ventana de coste de la PR (D75)
+        cost_comment_id NULL)   -- ventana de coste de la PR; base_branch detecta ramas de integración (D75)
 change_request_work_items(change_request_id, work_item_id)
 external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
         UNIQUE(system, kind, external_id))
@@ -131,7 +130,7 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 
 - `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
-- `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama, D75, D83).
+- `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
 
 Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 

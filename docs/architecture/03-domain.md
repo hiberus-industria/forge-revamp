@@ -23,6 +23,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. | issue GitHub #56 |
 | `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. | PR #88 |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
+| `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
 | `ManualAssignment` | Asignación manual | Decisión de la persona en "Mi día" sobre un consumo sin tarea: una partida o un work item. | — |
 | `Attribution` | Imputación | Resultado de resolver un consumo: partida (y work item, si lo hay) + origen + versión. | — |
 | `Valuation` | Valoración | Unidades, coste y catálogo de un consumo. | — |

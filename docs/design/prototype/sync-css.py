@@ -18,7 +18,7 @@ NAV = [
     [('Profitability', 'Proyectos', ''), ('PeriodClose', 'Cierre de mes', ''), ('Catalog', 'Catálogo', '4')],
     [('Settings', 'Ajustes', '1')],
 ]
-CURRENT = {'WorkItem': 'Issues', 'Reports': 'Profitability'}  # pantallas de detalle: marcan su sección
+CURRENT = {'WorkItem': 'Issues', 'Reports': 'PeriodClose'}  # pantallas de detalle: marcan su sección
 
 
 def nav_for(page):

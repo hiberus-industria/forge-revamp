@@ -26,7 +26,7 @@
 
 | Contenedor | Tecnología | Responsabilidad |
 |---|---|---|
-| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, statusline, resumen de "Mi día" |
+| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, statusline, resumen de «Horas» |
 | `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
 | `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
@@ -64,7 +64,7 @@ forge/
 │     │  ├─ attribution/              # resolución, asignaciones manuales, congelado
 │     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, suscripciones
 │     │  ├─ valuation/                # valoración por evento, periodos/cierre
-│     │  ├─ timesheets/               # "Mi día": horas sugeridas, confirmación, exportación
+│     │  ├─ timesheets/               # «Horas»: horas sugeridas, confirmación, exportación
 │     │  └─ reporting/                # read models, dashboards, informes
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
 │     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
@@ -98,7 +98,7 @@ forge/
 
 **Ingesta** — daemon lee fuentes → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → encola `attribution.resolve(eventIds)` y `valuation.value(eventIds)`.
 
-**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en "Mi día" como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue, ramas vinculadas o asignaciones manuales → job `attribution.recompute(openPeriod, scope)`.
+**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en «Horas» como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue, ramas vinculadas o asignaciones manuales → job `attribution.recompute(openPeriod, scope)`.
 
 **Valoración** — `valuation` calcula unidades, coste y catálogo por evento con precio, precio por unidad y FX de la fecha (ver 06).
 

@@ -10,8 +10,8 @@ Valores exactos que usa el prototipo (`docs/design/prototype/`), listos para pas
 | `sheet` | `#F8FAF6` | `#1B2335` | Superficies (hojas). Capas por tono, sin sombras |
 | `ink` | `#1C2541` | `#E4E9E0` | Texto, cifras confirmadas o cerradas, botón principal |
 | `on-ink` | `#F8FAF6` | `#141A29` | Texto sobre `ink` (botón principal) |
-| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional y lo secundario: notas, cabeceras de tabla, mes abierto |
-| `red-pencil` | `#B23A2A` | `#F08A72` | Solo pendiente o error. Nunca para «mucho» o «por encima de la media» |
+| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional y lo secundario: notas al margen, cabeceras de tabla, mes abierto |
+| `red-pencil` | `#B23A2A` | `#F08A72` | Pendiente, error o umbral de aviso fijo (lista en `visual-direction.md` § Color). Nunca como color de categoría ni para «mucho» sin umbral |
 | `highlighter` | `#E9DD62` | `rgba(217,204,90,.38)` | Hoy, elemento activo de la navegación, filtro o pestaña seleccionados |
 | `highlighter-soft` | `rgba(233,221,98,.38)` | `rgba(217,204,90,.16)` | Fondo de fila seleccionada o recién cambiada, avisos de éxito |
 | `rule` | `#D3DACD` | `#2C3650` | Pautas, bordes de controles, separadores |
@@ -38,7 +38,7 @@ Una sola familia: **Recursive** (variable, OFL), autoalojada en la app. En el pr
 | Uso | Ajuste |
 |---|---|
 | UI, cifras confirmadas | `font-variation-settings: 'CASL' 0` |
-| Lo que va a lápiz (sugerido, provisional) | `font-variation-settings: 'CASL' 1` + color `graphite` |
+| Lo que va a lápiz (sugerido, provisional, notas al margen) | `font-variation-settings: 'CASL' 1` + color `graphite` |
 | Código, rutas, comandos, nombres de modelo | `font-variation-settings: 'MONO' 1` |
 | Todas las cifras | `font-variant-numeric: tabular-nums`, alineadas a la derecha, formato es-ES |
 
@@ -55,7 +55,7 @@ Escala: cinco pasos, sin tamaños intermedios. Si dos textos tienen que distingu
 
 Pesos: solo 400 y 650.
 
-Excepciones: los números de día de una tira de 31 columnas y de los ejes de días van a 12 / 16, y el informe de cliente (documento A4) mantiene su propia escala de impresión (cliente a 36 / 44, notas a 13 / 20).
+Excepciones: los números de día de una tira de 31 columnas y de los ejes de días van a 12 / 16; el logotipo «forge» de la navegación, a 24 / 32 en 650; y el informe de cliente (documento A4) mantiene su propia escala de impresión (cliente a 36 / 44, notas a 13 / 20).
 
 Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esta opción, los números de 4 cifras no llevan punto de millar. Euros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`, porcentajes `64 %`.
 
@@ -81,7 +81,7 @@ La implementación de referencia de estos valores es `prototype/forge.css`.
 | Qué | Valor |
 |---|---|
 | Lápiz → tinta | `transition: color .5s ease, font-variation-settings .5s ease, background-color .6s ease` |
-| Entintado escalonado («Mi día», Cierre) | `transition-delay` de 6–12 ms por celda |
+| Paso a tinta escalonado (confirmar el día en Horas, cerrar el mes) | `transition-delay` de 6–12 ms por celda |
 | Reducir movimiento | `@media (prefers-reduced-motion: reduce)`: sin transiciones |
 
 ## Móvil

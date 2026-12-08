@@ -65,7 +65,7 @@ usage_events(
   occurred_at timestamptz, period char(7),       -- 'YYYY-MM' Europe/Madrid
   tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning bigint,
   reported_cost_usd NULL, reported_credits NULL,
-  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en "Mi día"*/, ctx_path_kind,
+  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en «Horas»*/, ctx_path_kind,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,
   initiator NULL /*user|agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
@@ -83,7 +83,7 @@ subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
 models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, catalog_provider, fast_mode_multiplier numeric DEFAULT 2,
-        context_window int NULL /*models.dev limit.context; para el % de contexto de Mi semana, D91*/)
+        context_window int NULL /*models.dev limit.context; % de contexto de la statusline, la ficha y las notas de la semana, D91*/)
 model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|no_catalog*/,
         UNIQUE NULLS NOT DISTINCT (raw, tool_kind))
 price_versions(id, provider, model_key, input, output, cache_read, cache_write,
@@ -103,7 +103,7 @@ attributions(usage_event_id PRIMARY KEY, status /*resolved|unresolved*/,
         frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
 -- índices: (charge_code_id), (work_item_id)
 manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
-        by_person_id, at)   -- "Mi día", sin tarea
+        by_person_id, at)   -- «Horas», sin tarea
 confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))   -- lo registra timesheets con confirmDay (D70)
 ```
 
@@ -125,7 +125,7 @@ audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb
 ## timesheets
 
 ```sql
--- "Mi día" (D62): una confirmación por persona-día; una línea por tarea (D71)
+-- «Horas» (D62): una confirmación por persona-día; una línea por tarea (D71)
 daily_timesheets(person_id, day date, status /*open|confirmed*/, confirmed_at NULL,
         PRIMARY KEY(person_id, day))
 timesheet_lines(id, person_id, day date, charge_code_id, minutes_suggested, minutes_final NULL, source_windows jsonb,
@@ -144,9 +144,9 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
 - `mv_session_stats` (D89): por sesión, llamadas, turnos de la persona (`initiator = user`), contexto máximo y % de la ventana del modelo, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
-- `mv_work_units` (D88, D90): por work item, tipo, coste, sesiones, personas, mezcla de modelo y esfuerzo, horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de la ficha, de Eficiencia y de las medianas por tipo.
+- `mv_work_units` (D88, D90): por work item, tipo, coste, sesiones, personas, mezcla de modelo y esfuerzo, horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
 
-Mi semana no se guarda: se calcula al pedirla con las reglas de `09-api-spa.md` sobre estas vistas.
+Las notas de la semana no se guardan: se calculan al pedir Tu trabajo, con las reglas de `09-api-spa.md` sobre estas vistas.
 
 Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 

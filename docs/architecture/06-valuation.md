@@ -56,7 +56,7 @@ Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`
 | Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, catalog_provider)` | = unidades |
 | LiteLLM (`usd`) | `reported.costUsd` si > 0; si no `tokensCost(model, fallback_price_provider)` (D29) | = unidades |
 
-El **coste** de un uso es estable desde que se valora: no depende de lo que la persona gaste en el resto del mes (D81). Es la cifra que se muestra en **todas partes**: statusline, "Mi día", comentario de PR, dashboards e informe cliente (D61). **Coste** de una tarea, proyecto o cliente = Σ coste de los usos imputados a sus tareas (sin repartos, D85).
+El **coste** de un uso es estable desde que se valora: no depende de lo que la persona gaste en el resto del mes (D81). Es la cifra que se muestra en **todas partes**: statusline, «Horas», comentario de PR, dashboards e informe cliente (D61). **Coste** de una tarea, proyecto o cliente = Σ coste de los usos imputados a sus tareas (sin repartos, D85).
 
 **Catálogo** (todas): `tokensCost(model, catalog_provider, date)`. Si la fuente no da tokens (Kiro) → catálogo **estimado** a partir de créditos (fase posterior) y marcado `estimated`.
 
@@ -67,7 +67,7 @@ El **coste** de un uso es estable desde que se valora: no depende de lo que la p
 
 ## Cierre de periodo (D21, D50)
 
-1. Checklist (desde el día 25): por persona, **días con actividad confirmados** en "Mi día" (D62); alias de modelos **sin decidir** = 0 (un alias `no_catalog` cuenta como decidido, D58); consumos sin valorar = 0; aviso de dispositivos sin conexión desde antes de fin de mes (D55).
+1. Checklist (desde el día 25): alias de modelos **sin decidir** = 0 (un alias `no_catalog` cuenta como decidido, D58) y consumos sin valorar = 0, que **bloquean** el cierre; por persona, **días con actividad confirmados** en «Horas» (D62), que **no bloquean**: el manager marca que cierra con ellos como están, imputados por rama o "Sin imputar" y sin horas en Redmine (D50); aviso de dispositivos sin conexión desde antes de fin de mes, que tampoco bloquea (D55).
 2. `closePeriod(YYYY-MM)` (manager): materializa `period_snapshots` (importes finales por persona/proyecto/partida/work item/modelo) y marca el periodo `closed`.
 3. Periodo cerrado (D55): los consumos tardíos de ese mes se **imputan y valoran con normalidad** pero **no alteran** su snapshot. Al cerrar el mes siguiente se añade una línea **"Ajustes de meses anteriores"** por proyecto = (mes cerrado recalculado con los tardíos) − (su snapshot) − (ajustes de ese mes ya publicados en cierres anteriores), para no contar nada dos veces.
 4. Reapertura: solo manager, motivo obligatorio, auditada y **solo del último mes cerrado** (sus ajustes aún no se han publicado en ningún cierre posterior); los meses anteriores se corrigen vía ajustes. Mientras está reabierto, los tardíos entran directamente; al recerrar se regenera el snapshot (versión +1).

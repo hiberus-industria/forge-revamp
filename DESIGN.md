@@ -1,6 +1,6 @@
 ---
 name: Forge
-description: Centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus). Dirección visual «Lápiz y tinta».
+description: Centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus). Dirección visual «Lápiz y tinta», libro de obra.
 locale: es-ES
 colors:
   light:
@@ -25,7 +25,7 @@ colors:
     rule: "#2C3650"
 typography:
   family: "Recursive"
-  axes: { CASL: "0 tinta (UI) | 1 lápiz (provisional)", MONO: "1 solo para código" }
+  axes: { CASL: "0 tinta (UI y títulos) | 1 lápiz (provisional y notas al margen)", MONO: "1 solo para código" }
   numbers: "tabular-nums, alineadas a la derecha, es-ES"
   scale:
     display:      { size: 40px, line: 46px, weight: 650, tracking: -0.015em }
@@ -76,7 +76,8 @@ components:
   empty-state:      { message: "20px/28px ink", why: "16px graphite", action: "botón de 40 px debajo" }
   nav-active:       { weight: 650, mark: "linear-gradient(transparent 58%, highlighter 58% 92%, transparent 92%)" }
   count-badge:      { fg: red-pencil, font: "14px CASL 1", shape: "sin fondo ni píldora" }
-  pending-box:      { border: "inset 0 0 0 1px red-pencil", title: "20px/650 red-pencil" }
+  margin-note:      { font: "14px/20px CASL 1", fg: graphite, place: "tercera columna de la rejilla etiqueta | trazo | nota; en móvil, debajo" }
+  brand:            { font: "24px/32px 650, tracking -0.02em", use: "solo el logotipo «forge» de la navegación" }
   toast:            { bg: highlighter-soft, radius: 2px, font: caption }
 ---
 
@@ -86,11 +87,10 @@ Especificación visual de la SPA (`web/`) para personas y agentes. Los valores d
 
 ## Overview
 
-Forge es un **cuaderno de trabajo**. Cada cifra está **a lápiz** mientras es provisional y pasa **a tinta** cuando alguien la confirma o se cierra el mes. Esa transición es la identidad de la app y su momento memorable: confirmar el día en «Mi día» y cerrar el mes en Cierre de mes.
+Forge es un **cuaderno de trabajo**, un libro de obra. Cada cifra está **a lápiz** mientras es provisional y pasa **a tinta** cuando alguien la confirma o se cierra el mes; las notas que leen un dato van a lápiz en el margen. El elemento que une el producto es **el trazo de la issue**: sus sesiones y sus hitos sobre un calendario, en Tu trabajo, Issues, la ficha y Equipo. El único momento orquestado es confirmar el día en Horas.
 
-- Perfil personal (Mi día, Inicio, Ajustes): aireado, una idea por bloque y en la pauta de 24 px.
-- Perfil manager (Catálogo, Cierre, Informes, Rentabilidad): denso como un libro mayor, con filas en la pauta y cifras alineadas. La jerarquía la da la tipografía, no las tarjetas.
-- Cada pantalla **empieza por su conclusión** en una frase (entradilla de 20 px), antes de cualquier tabla o gráfico.
+- Todas las pantallas comparten la misma anatomía (navegación, cabecera, filtros, hojas). Las personales (Tu trabajo, Issues, Horas, Ajustes) llevan menos filas; las de gestión (Proyectos, Cierre de mes, Catálogo, informe de cliente) son densas como un libro mayor, con filas en la pauta y cifras alineadas. La jerarquía la dan la tipografía y las hojas, no las tarjetas.
+- Cada pantalla **empieza por su conclusión**: el título es el hallazgo, con cifras, y la entradilla de 20 px da el matiz, antes de cualquier tabla o gráfico.
 - Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.
 
 ## Colors
@@ -101,8 +101,8 @@ Forge es un **cuaderno de trabajo**. Cada cifra está **a lápiz** mientras es p
 | `sheet` | Hojas (superficies). Las capas se distinguen por tono | Sombras para separar capas |
 | `ink` | Texto, cifras confirmadas o cerradas, botón principal | — |
 | `on-ink` | Texto sobre `ink` | — |
-| `graphite` | Lo provisional y lo secundario: sugerencias, notas, cabeceras, mes abierto | Texto principal |
-| `red-pencil` | **Solo pendiente o error**: días sin confirmar, consumos sin asignar, equipo sin enviar, campo inválido | «Mucho gasto», «por encima de la media», «paga extra», «al límite» |
+| `graphite` | Lo provisional y lo secundario: sugerencias, notas al margen, cabeceras, mes abierto | Texto principal |
+| `red-pencil` | **Pendiente, error o umbral de aviso fijo**: días sin confirmar, consumos sin tarea, modelo sin decidir, equipo sin enviar, campo inválido; contexto ≥ 70 %, CI en rojo, una issue > 2× lo normal de su tipo y los umbrales de cada pantalla en `visual-direction.md` | Color de categoría, gasto del mes, notas, «mucho» sin umbral |
 | `highlighter` | Hoy, elemento activo de la navegación, pestaña o filtro seleccionados | Decoración, botones |
 | `highlighter-soft` | Fila seleccionada o recién cambiada, confirmaciones | Fondos de sección |
 | `rule` | Pautas, bordes de controles, separadores | — |
@@ -131,14 +131,14 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada. Se instala con `@f
 | Uso | Ajuste |
 |---|---|
 | UI y cifras confirmadas (tinta) | `font-variation-settings: 'CASL' 0` |
-| Lo provisional (lápiz) | `font-variation-settings: 'CASL' 1` + color `graphite` |
+| Lo provisional y las notas al margen (lápiz) | `font-variation-settings: 'CASL' 1` + color `graphite` |
 | Código, rutas, comandos, nombres de modelo y de repo | `font-variation-settings: 'MONO' 1` |
 | Todas las cifras | `font-variant-numeric: tabular-nums`, alineadas a la derecha |
 
 Escala (ver `typography.scale`):
 
 - Cinco pasos: 14 / 16 / 20 / 28 / 40, sin intermedios. `display` es el título de pantalla. `lead` es la entradilla con la conclusión, en `graphite` para que no compita con el título. `title` titula las hojas. `body` es el texto base y las filas, y sus 24 px marcan la pauta. `caption` va en metadatos, notas, cabeceras de tabla, leyendas y ejes.
-- `figure` es para cifras grandes («6 h 30») y para los títulos de sección (`section-title`). `day-number` solo numera días en tiras y ejes. `report-title` y `footnote` solo existen en el informe de cliente (documento A4).
+- `figure` es para cifras grandes («6 h 30») y para los títulos de sección (`section-title`). `day-number` solo numera días en tiras y ejes. `report-title` y `footnote` solo existen en el informe de cliente (documento A4). El logotipo «forge» (`brand`, 24 px) es la única otra excepción.
 - Dos pesos: 400 y 650. Ni 500, ni 600, ni 700.
 - Formato numérico: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin `useGrouping: 'always'`, los números de 4 cifras salen sin punto de millar.
 
@@ -146,13 +146,15 @@ Escala (ver `typography.scale`):
 
 Todas las pantallas tienen la misma anatomía, sin excepciones (Horas incluida):
 
-1. **Navegación**, columna de 240 px a la izquierda. Arriba van las pantallas personales; debajo, el grupo «Gestión» (Proyectos, Cierre de mes, Catálogo), y Ajustes al final. El subrayador marca solo la etiqueta, no el contador. En Primeros pasos, la columna lista los pasos en lugar de las pantallas.
+1. **Navegación**, columna de 240 px a la izquierda, en cuatro grupos: Tu trabajo, Issues y Equipo; Horas; «Gestión» (Proyectos, Cierre de mes, Catálogo); Ajustes. Los contadores de pendientes van en lápiz rojo junto a la etiqueta; el subrayador marca solo la etiqueta, no el contador. En Primeros pasos, la columna lista los pasos en lugar de las pantallas (D95).
 2. **Página**: el contenido mide como mucho 1200 px, con márgenes de 40 / 56 / 64 px (arriba, lados, abajo). Ninguna pantalla define su propio ancho.
 3. **Cabecera** sobre `paper`: una línea de contexto (`caption`, grafito: fecha, periodo o miga de pan), el título (`display`) y la entradilla (`lead`), en 760 px como máximo. La acción principal, si la hay, a la derecha, alineada abajo. 32 px hasta lo siguiente.
 4. **Barra de filtros**, sobre `paper` y solo si la pantalla tiene filtros: chips de periodo o de alcance primero, después los selects. Los filtros de la pantalla nunca van dentro de una hoja ni junto al título.
 5. **Hojas** (`sheet`), separadas 24 px y nunca anidadas. Cada una empieza con su `h2` (`title`) y, en la misma línea, su leyenda, una nota breve o los controles que solo afectan a esa hoja. Si una pantalla agrupa varias hojas bajo un tema, el grupo lleva un título de sección (`figure`) 48 px por encima. Unas pestañas van pegadas a la hoja que cambian.
 
-Ver «Superficies y jerarquía» en `docs/design/visual-direction.md`.
+Ver «Superficies y jerarquía» y «El trazo de la issue» en `docs/design/visual-direction.md`.
+
+- **Rejilla de tres columnas** (`.tl` en el prototipo): etiqueta (220–280 px) | trazo o valor | nota al margen (180–240 px). La usan el trazo de la issue, los días por persona de Cierre de mes y los proyectos de Proyectos. En móvil, una sola columna con la nota debajo.
 
 - Dentro de una hoja, los grupos llevan una fila de cabecera de una sola celda (nombre, subtotal en grafito y, si hace falta, un enlace a la derecha) con regla en tinta; cada fila, regla de lado a lado y una sola cifra principal. **La última fila de una tabla no lleva regla**: el borde de la hoja ya cierra.
 - Las tablas son rejillas (`display:grid` con `role="table"`, filas con `display:contents`), con columnas fijas para las cifras y `nowrap` en importes y carpetas. Las filas secundarias (PR, herramientas de un equipo) llevan borde discontinuo.
@@ -174,7 +176,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 | Componente | Notas |
 |---|---|
 | Botón principal | `ink` con texto `on-ink`; 44 px en la cabecera y en el pie de hoja, 40 px dentro de filas. Uno por pantalla. El texto dice la acción exacta: «Confirmar día», «Cerrar diciembre», «Guardar cambios» |
-| Botón deshabilitado | Explica qué falta en su propio texto: «Asigna 2 consumos para confirmar», «Cerrar con 3 días sin confirmar» |
+| Botón deshabilitado | Mantiene su nombre («Confirmar y enviar a Redmine», «Cerrar diciembre»); el motivo va en una línea junto a él («Primero, el modelo de abajo.») o en la cabecera de lo que falta |
 | Botón secundario | Transparente con borde `rule` |
 | Enlace de acción | Subrayado con offset de 3 px: «Quitar», «Deshacer», «Cancelar» |
 | Acción destructiva | Texto y borde `red-pencil`. Siempre con confirmación en línea que diga la consecuencia |
@@ -182,10 +184,12 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 | Filtros | Chips de 40 px en la barra de filtros; el activo con fondo `highlighter` y 650 |
 | Campos | 40 px, fondo `paper` dentro de una hoja, etiqueta encima en `caption`, validación en línea en `red-pencil` bajo el campo |
 | Estado vacío | Dentro de la hoja que estaría llena: qué pasó (20 px), por qué (16 px grafito) y el siguiente paso (botón de 40 px) |
-| Aviso pendiente | Recuadro con borde `red-pencil`, título en rojo y la acción para resolverlo dentro |
+| Pendiente | Sin cajas de aviso: se marca donde está (contador en la navegación o en una pestaña, día en rojo en el eje, cabecera de grupo en rojo como «Sin tarea», nota en rojo al margen) |
+| Nota al margen | 14 px a lápiz en `graphite`, una o dos líneas, en la tercera columna; solo si hay algo que decir |
 | Confirmación | Línea con `highlighter-soft` que usa el mismo verbo que el botón («Confirmar día» → «Día confirmado») |
 | Tira del mes | 31 celdas: tinta, rayado, hueco o en blanco según los patrones. El día de hoy se marca con el subrayador en su número |
-| Barra con referencia | Barra en tinta sobre pista `rule`, con una raya vertical para la media. Escala común cuando se comparan filas |
+| Barra con referencia | Barra en tinta sobre pista `rule`, con una raya vertical para la media o lo normal (mediana). Escala común cuando se comparan filas |
+| Trazo de la issue | Sesiones como barras (altura según coste; rojo desde el 70 % de contexto), hitos bajo la línea base (PR y revisiones, CI en rojo, merge), banda gris con lo normal de su tipo. Ver `visual-direction.md` |
 | Vista previa imprimible | Hoja A4 (794 px) siempre en claro; `@media print` deja solo la hoja |
 
 ## Motion
@@ -197,7 +201,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 ## Responsive
 
 - El corte está en **760 px del contenedor** (`container-type: inline-size` en la raíz, `@container (max-width: 760px)`), no del viewport.
-- En móvil, la navegación es una barra fija de una línea con desplazamiento horizontal y el borde derecho difuminado (`mask-image: linear-gradient(90deg, #000 82%, transparent)`). Se ocultan la etiqueta «Gestión» y las notas.
+- En móvil, la navegación es una barra fija de una línea con desplazamiento horizontal y el borde derecho difuminado (`mask-image: linear-gradient(90deg, #000 82%, transparent)`). Se oculta la etiqueta «Gestión». Las notas al margen pasan debajo de su fila.
 - Las mismas medidas en todas las pantallas: márgenes de página 24 / 16 / 48 px, hojas con 20 px × 16 px de relleno, título 28 / 36, entradilla 16 / 24.
 - Horas: las pestañas de días se quedan (sin el nombre del día) y cada línea se apila (proyecto, tarea y, debajo, las horas con − / + y el coste).
 - Las tablas se apilan (una celda por línea, regla solo bajo la última) o esconden las columnas secundarias. Solo la vista previa del informe A4 se desplaza en horizontal.
@@ -209,24 +213,24 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 - Empezar cada pantalla por la conclusión en una frase, con cifras.
 - Mostrar lo provisional con el estilo de lápiz y lo confirmado con el de tinta en cifras, barras, tiras y notas. Los títulos (`h1`, títulos de sección y de hoja) van siempre en tinta: su tipografía no cambia con el estado. En los textos se nombra con el vocabulario del dominio (sin confirmar / confirmado para el día, provisional / definitivo para las cifras del mes), nunca con la metáfora: la interfaz no dice «a lápiz», «en tinta» ni «entintar».
 - Explicar cada vacío y cada error con lo que pasó y el siguiente paso. El arreglo va donde aparece el problema.
-- Explicar las sugerencias con el cálculo («con Copilot 19 habría costado 57,00 $ y con Copilot 39, 117,00 $») y no aplicar nada solo.
+- Explicar las sugerencias («Parece GPT-5.3 Codex (OpenAI).») y no aplicar nada solo.
+- Cortar texto: cada frase se gana su sitio; nada de subtítulos que repiten el título ni notas de relleno.
 - Dar escala común a las barras que se comparan.
 - Mostrar el efecto de un cambio antes de aplicarlo («Cuentan desde hoy. Los días confirmados no cambian»).
 
 **No**
-- Rojo para algo que no esté pendiente ni sea un error.
+- Rojo para algo que no esté pendiente, no sea un error ni supere un umbral de aviso fijo; nunca como color de categoría.
+- Cajas de aviso, banners o columnas de «insights».
 - Etiquetas en mayúsculas, «→» en botones, uniones con punto medio, monoespaciada para cifras.
 - Tarjetas idénticas en cuadrícula, sombras, degradados decorativos o píldoras.
 - Crema + serif + terracota, o negro con un acento ácido.
 - Nombres de personas en lo que ven todos o el cliente: el detalle por persona es solo para managers.
-- Gráficos que hay que aprender a leer (se descartó un nomograma en Rentabilidad): mejor una lista ordenada con su definición.
+- Gráficos que hay que aprender a leer (se descartó un nomograma en Proyectos): mejor una lista ordenada con su definición.
 
 ## Known Gaps
 
 - **Ejes de Recursive en Fontsource**: hay que verificar `CASL` y `MONO`.
-- **Estados de foco**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px`. No hay un estilo propio para `:hover` en filas.
-- **Unidad de trabajo** (D91): la ficha de la issue (`WorkItem.dc.html`), Eficiencia (`Efficiency.dc.html`), Tu semana (en `Home.dc.html`) y la statusline y el comentario de la PR (en `EmptyStates.dc.html`) ya están en el prototipo, pero sin versión móvil propia: usan la barra superior y tablas con desplazamiento horizontal.
-- **Dudas abiertas** que afectan a pantallas (en `docs/progress.md`): si los días sin confirmar bloquean el cierre de mes.
+- **Foco y hover**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px` para el foco y, en filas pulsables, un velo de tinta al 3,5 % (`--hov` en `forge.css`), sin token propio en el frontmatter. P2.1 decide si pasa a token.
 
 ## Iteration Guide (shadcn/ui en P2.1)
 

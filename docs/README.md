@@ -6,17 +6,17 @@ Para agentes de IA: empezar siempre por `/AGENTS.md`, que indica qué leer en ca
 
 ```
 docs/
-├─ grilling/decisions.md     requisitos y decisiones de producto (D1…D83)
+├─ grilling/decisions.md     requisitos y decisiones de producto (D1…D95)
 ├─ architecture/
 │  ├─ 01-vision.md            problema, alcance, perfiles, no-objetivos, métricas
 │  ├─ 02-architecture.md      contenedores, stack, repo, hexagonal, flujos
 │  ├─ 03-domain.md           lenguaje ubicuo, módulos, invariantes, contrato UsageEvent v1
 │  ├─ 04-acl.md               capas anticorrupción por harness e integración
-│  ├─ 05-attribution.md        imputación a tareas Redmine, "Mi día", coste por PR
+│  ├─ 05-attribution.md        imputación a tareas Redmine, «Horas», coste por PR
 │  ├─ 06-valuation.md        precios, FX, suscripciones, cierre
 │  ├─ 07-data-model.md             esquema PostgreSQL
 │  ├─ 08-cli.md               CLI/daemon Go, centro ~/forge, servicio por SO, instalador
-│  ├─ 09-api-spa.md           API REST, pantallas, Eficiencia y Mi semana
+│  ├─ 09-api-spa.md           API REST, navegación, pantallas, Equipo y notas de la semana
 │  ├─ 10-cross-cutting.md       seguridad, privacidad, despliegue, testing
 │  └─ adr.md                  decisiones de arquitectura
 ├─ phases/                     plan F1–F3, 20 paquetes de una sesión cada uno

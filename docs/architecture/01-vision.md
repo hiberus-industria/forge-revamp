@@ -14,22 +14,22 @@ Forge responde a tres preguntas (D88):
 
 | | Pregunta | Para quién | Cómo |
 |---|---|---|---|
-| **Saber** | ¿Cuánto cuesta y a qué tarea se imputa? | Manager, cliente | Recogida, valoración, imputación, "Mi día", cierre, informe |
+| **Saber** | ¿Cuánto cuesta y a qué tarea se imputa? | Manager, cliente | Recogida, valoración, imputación, «Horas», Proyectos, cierre, informe |
 | **Entender** | ¿Qué se consiguió con ese gasto y cómo se trabajó? | Todos | La **issue** como unidad de trabajo: coste, forma de trabajar y resultado |
-| **Mejorar** | ¿Qué hacemos distinto el mes que viene? | Cada persona y el equipo | Observaciones donde ya se trabaja y una retro mensual |
+| **Mejorar** | ¿Qué hacemos distinto el mes que viene? | Cada persona y el equipo | Notas de la semana en Tu trabajo, Equipo y una retro mensual |
 
 En concreto, un sistema propio que:
 
 1. **Recoge** telemetría de uso de IA en cada máquina (solo metadatos, con lista blanca de campos, D4), sin permisos de administrador.
 2. **Valora** cada uso de tres formas: unidades (créditos o USD medidos), coste para Hiberus (créditos × precio por crédito, o USD medidos) y precio catálogo del proveedor del modelo. Licencias, asientos y límites de uso quedan fuera: los gestionan las herramientas corporativas (D81).
-3. **Imputa** el gasto a cliente → proyecto → tarea Redmine → issue/PR GitHub con el máximo automatismo y un ritual diario de un minuto ("Mi día", D62) para lo no resuelto y las horas.
+3. **Imputa** el gasto a cliente → proyecto → tarea Redmine → issue/PR GitHub con el máximo automatismo y un ritual diario de un minuto (la pantalla «Horas», D62) para lo no resuelto y las horas.
 4. **Relaciona** en cada issue el coste, la forma de trabajar (turnos, contexto, compactaciones, subagentes, modelo y esfuerzo, D89) y el resultado (tamaño de la PR, etapas, rondas de revisión, CI, reaperturas, D90).
-5. **Devuelve** esa información donde se trabaja: ficha de la issue, Eficiencia, Mi semana, statusline y comentario de la PR (D91).
+5. **Devuelve** esa información donde se trabaja: Tu trabajo con sus notas de la semana, Issues y la ficha de cada issue, Equipo, statusline y comentario de la PR (D91, D95).
 
 ## Decisiones que debe habilitar (D20)
 
-- Rentabilidad de proyecto (coste IA vs horas Redmine).
-- Eficiencia por unidad de trabajo: coste y ciclo por issue según su tipo, modelo y esfuerzo adecuados, salud de las sesiones.
+- IA por hora de cada proyecto (coste de IA frente a horas de Redmine, en Proyectos).
+- Eficiencia por unidad de trabajo (en Equipo y en la ficha de la issue): coste y ciclo por issue según su tipo, modelo y esfuerzo adecuados, salud de las sesiones.
 - Informe mensual por cliente para repercutir/justificar el gasto.
 - Prácticas del equipo: qué patrones repetir o cambiar, con un experimento al mes (D93).
 
@@ -37,19 +37,19 @@ En concreto, un sistema propio que:
 
 | Perfil | Trabaja con | Qué necesita de Forge |
 |---|---|---|
-| PM | Documentos y análisis, normalmente sin repos/ramas; tareas Redmine | "Mi día" para asignar su uso a tareas Redmine y confirmar horas (D62, D85), ver su consumo |
+| PM | Documentos y análisis, normalmente sin repos/ramas; tareas Redmine | «Horas» para asignar su uso a tareas Redmine y confirmar horas (D62, D85), ver su consumo |
 | QA | Ramas/PRs ajenas, repos compartidos | Su coste aparece en la PR que valida (por herramienta, sin nombres) |
-| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama → issue → tarea Redmine, "Mi día" para lo que no va por rama (resumen con `forge timesheet`) |
-| Manager | SPA | Catálogo, cierre mensual, informes cliente, rentabilidad, Eficiencia con comparación entre personas (D92) |
+| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama → issue → tarea Redmine, «Horas» para lo que no va por rama (resumen con `forge timesheet`) |
+| Manager | SPA | Proyectos, cierre mensual, informes cliente, catálogo, Equipo con comparación entre personas (D92) |
 
-Todas las personas: ficha de sus issues, Mi semana y la retro mensual del equipo (D91, D93).
+Todas las personas: Tu trabajo con sus notas de la semana, Issues y su ficha, Equipo y la retro mensual (D91, D93).
 
 ## Alcance del MVP
 
 - Harnesses: **Claude Code, opencode v2 (+ LiteLLM), Copilot CLI, Copilot VS Code** (D19).
 - Integraciones: **Redmine** (lectura + horas sugeridas con clave personal), **GitHub** (App: ramas vinculadas, campo Redmine en Projects, comentario de coste en PR).
 - Dashboards informativos, cierre mensual, informe cliente (Excel + vista imprimible a PDF).
-- Unidad de trabajo: ficha de la issue, Eficiencia, Mi semana, aviso de contexto en la statusline y referencia de mediana en la PR (D88–D93).
+- Unidad de trabajo: Tu trabajo con notas de la semana, Issues y ficha de la issue, Equipo, aviso de contexto en la statusline y referencia de lo normal en la PR (D88–D95).
 
 ## No objetivos (MVP)
 
@@ -72,6 +72,6 @@ De aprendizaje (D88):
 De operación:
 
 - ≥ 95 % del gasto de cada mes imputado a proyecto antes del cierre.
-- Mediana de tiempo de imputación por persona ≈ 1 min/día (confirmar "Mi día").
+- Mediana de tiempo de imputación por persona ≈ 1 min/día (confirmar el día en «Horas»).
 - Instalación en una máquina nueva < 5 min con un solo comando.
 - Diferencia < 5 % entre los **créditos/unidades** que calcula Forge y los que cada persona ve en su cuenta del vendor (validación manual mensual los 3 primeros meses). Si alguien usa Copilot en github.com, esa diferencia es esperada (D73).

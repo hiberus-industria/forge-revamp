@@ -5,8 +5,8 @@
 | Fase | Resultado usable | Paquetes |
 |---|---|---|
 | [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1, P1.2, P1.3a, P1.3b, P1.4 – P1.7 |
-| [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y tarea Redmine (sola por rama → issue de GitHub, o asignada en "Mi día"); "Mi día" envía horas a Redmine; statusline y toast. **Despliegue al equipo** | P2.1, P2.2, P2.3a, P2.3b, P2.3c, P2.4a, P2.4b, P2.5 |
-| [F3 · Integraciones, decisión y cierre](phase-3.md) | Coste y resultado de cada PR, ficha de la issue y Mi semana, dashboards con Eficiencia, cierre mensual e informe cliente | P3.1 – P3.4 |
+| [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y tarea Redmine (sola por rama → issue de GitHub, o asignada en «Horas»); «Horas» envía las horas a Redmine; Tu trabajo con sus issues y su gasto del mes; statusline y toast. **Despliegue al equipo** | P2.1, P2.2, P2.3a, P2.3b, P2.3c, P2.4a, P2.4b, P2.5 |
+| [F3 · Integraciones, decisión y cierre](phase-3.md) | Coste y resultado de cada PR, Issues y ficha de la issue, notas de la semana, Proyectos y Equipo, cierre mensual e informe cliente | P3.1 – P3.4 |
 
 **Despliegue al equipo** (D27, los 7 a la vez): al terminar F2. F1 se usa solo internamente; el backfill del mes en curso hace que no se pierda nada.
 
@@ -23,11 +23,11 @@ P1.1 ─► P1.2 ─┬─► P1.3a ─► P1.3b ─► P1.4 ─► P1.5 ─► 
 
 - Tras P1.2 hay **dos pistas independientes**: recolección (P1.3a → P1.7) y servidor/SPA (P2.1 → P2.2). Se pueden llevar en sesiones paralelas (worktrees distintos).
 - La lectura de GitHub (issues, ramas, campo «Redmine») está en F2 (P2.3c): sin reglas ni carpetas (D85), es lo único que imputa solo, y debe estar antes del despliegue.
-- En F3, **P3.1 va primero** (sus PRs y señales de resultado alimentan todo lo demás); después P3.4 (vistas de la unidad de trabajo, ficha y Mi semana) y P3.2 (dashboards, que usan esas vistas); P3.3 es independiente y puede ir en paralelo.
+- En F3, **P3.1 va primero** (sus PRs y señales de resultado alimentan todo lo demás); después P3.4 (vistas de la unidad de trabajo: Issues, ficha y notas de la semana) y P3.2 (Proyectos y Equipo, que usan esas vistas); P3.3 es independiente y puede ir en paralelo.
 
 ## Fuera del MVP (backlog)
 
-Kiro (CLI + IDE) · "Mi día" en TUI (en el MVP `forge timesheet` abre la web) · `forge branch` (se usa "Create a branch" de GitHub o `gh issue develop`) · simulación de coste en otra suscripción · informe en PDF generado en servidor (en el MVP: Excel + vista imprimible) · títulos de sesión opt-in (D80) · VS Code Remote-SSH (D76) · Microsoft Teams · extensión VS Code · alertas de presupuesto · firma de código (plan B de D64).
+Kiro (CLI + IDE) · «Horas» en TUI (en el MVP `forge timesheet` muestra el resumen y abre la web) · `forge branch` (se usa "Create a branch" de GitHub o `gh issue develop`) · simulación de coste en otra suscripción · informe en PDF generado en servidor (en el MVP: Excel + vista imprimible) · títulos de sesión opt-in (D80) · VS Code Remote-SSH (D76) · Microsoft Teams · extensión VS Code · alertas de presupuesto · firma de código (plan B de D64).
 
 ## Plantilla de paquete
 

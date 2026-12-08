@@ -5,8 +5,8 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 ### ADR-01 · Recolección local en vez de APIs de vendors
 **Contexto:** sin acceso a APIs administrativas. **Decisión:** daemon en cada máquina que lee fuentes locales de cada harness. **Consecuencias:** cobertura depende de formatos (algunos no documentados) → recolectores versionados con fixtures y `doctor`.
 
-### ADR-02 · Ficheros locales como fuente principal, OTEL como mejora
-**Contexto:** managed settings corporativos podrían pisar config OTEL (D30); los JSONL/SQLite permiten backfill. **Decisión:** MVP sin receptor OTLP; solo lectura de ficheros (VS Code usa exportador OTEL *a fichero*). **Consecuencias:** sin puertos abiertos en local; menor dependencia de config del usuario.
+### ADR-02 · Ficheros locales como única fuente, sin receptor OTLP
+**Contexto:** managed settings corporativos podrían pisar config OTEL (D30); los JSONL/SQLite permiten backfill. **Decisión:** sin receptor OTLP; solo lectura de ficheros (VS Code usa su exportador OTEL *a fichero*, que es su único registro de uso). El OpenTelemetry de los demás harnesses queda fuera (D94). **Consecuencias:** sin puertos abiertos en local; menor dependencia de config del usuario.
 
 ### ADR-03 · Contrato canónico `UsageEvent v1` en el borde
 **Decisión:** el CLI traduce cada fuente a un contrato JSON Schema versionado; el servidor nunca ve formatos de harness. **Consecuencias:** añadir harness no toca el servidor; cambios solo aditivos.
@@ -24,7 +24,7 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 **Decisión:** cada sistema externo tiene `client` (I/O) + `translator` (puro, testeado con fixtures) implementando puertos del dominio; IDs externos como `ExternalRef` opaco. **Consecuencias:** el dominio no se corrompe con conceptos de Redmine/GitHub/vendors; cambiar de herramienta = nuevo adaptador.
 
 ### ADR-08 · Atribución como función determinista de vínculos y asignaciones
-**Decisión:** la imputación es una función de entradas: vínculos (rama → issue → tarea Redmine), contexto activo y asignaciones manuales de consumos concretos en "Mi día" (D62). **Sin reglas ni repartos** (D85): el destino es siempre una tarea Redmine. Nunca se edita el resultado; se recalcula en periodos abiertos, salvo los días confirmados, que quedan congelados hasta reabrirlos (D70). **Consecuencias:** consistencia, auditabilidad y resultados predecibles; lo que no va por rama se asigna a mano cada día.
+**Decisión:** la imputación es una función de entradas: vínculos (rama → issue → tarea Redmine), contexto activo y asignaciones manuales de consumos concretos en «Horas» (D62). **Sin reglas ni repartos** (D85): el destino es siempre una tarea Redmine. Nunca se edita el resultado; se recalcula en periodos abiertos, salvo los días confirmados, que quedan congelados hasta reabrirlos (D70). **Consecuencias:** consistencia, auditabilidad y resultados predecibles; lo que no va por rama se asigna a mano cada día.
 
 ### ADR-09 · Go + Bubble Tea para el CLI
 **Decisión:** binario estático sin CGO; Bubble Tea/Lip Gloss/Huh para UX rica (D24). **Consecuencias:** instalación en un comando en todas las plataformas; degradación a texto plano en entornos sin TTY.
@@ -32,8 +32,8 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 ### ADR-10 · GitHub Projects como origen del vínculo issue → partida
 **Decisión:** campo numérico "Redmine" en cada GitHub Project con el id de la tarea; Forge solo lo lee y lo valida (D67). **Consecuencias:** práctica nueva del equipo al triagear issues (escribir un número); sin sincronizar opciones ni límites de opciones; errores de tecleo detectados y avisados.
 
-### ADR-12 · Aprendizaje con datos ya leídos, reglas fijas y medianas por tipo
-**Contexto:** el objetivo es que el equipo aprenda (D88) sin convertir Forge en una plataforma de analítica. **Decisión:** dos campos más en el contrato (`initiator`, `effort`) de las fuentes que ya se leen; señales de resultado de GitHub y Redmine; read models en Postgres (`mv_session_stats`, `mv_work_units`); comparaciones solo por tipo de issue, con medianas y muestra mínima de 10; observaciones de cinco reglas fijas, sin IA. Fuera: OTel, ficheros de conversación, inventarios y lo listado en D94. **Consecuencias:** sin infraestructura nueva ni contenido en riesgo; las observaciones son explicables y sus umbrales ajustables; con pocas issues por tipo, las comparaciones tardan en aparecer.
-
 ### ADR-11 · Sin integración directa con LiteLLM
 **Decisión:** solo el coste/tokens que expone opencode; si viene 0, tokens × precio `tensorx` de models.dev (D29). **Consecuencias:** cero dependencia de la config del proxy corporativo; mapeo de alias confirmable.
+
+### ADR-12 · Aprendizaje con datos ya leídos, reglas fijas y medianas por tipo
+**Contexto:** el objetivo es que el equipo aprenda (D88) sin convertir Forge en una plataforma de analítica. **Decisión:** dos campos más en el contrato (`initiator`, `effort`) de las fuentes que ya se leen; señales de resultado de GitHub y Redmine; read models en Postgres (`mv_session_stats`, `mv_work_units`); comparaciones solo por tipo de issue, con medianas y muestra mínima de 10; observaciones de cinco reglas fijas, sin IA. Fuera: OTel, ficheros de conversación, inventarios y lo listado en D94. **Consecuencias:** sin infraestructura nueva ni contenido en riesgo; las observaciones son explicables y sus umbrales ajustables; con pocas issues por tipo, las comparaciones tardan en aparecer.

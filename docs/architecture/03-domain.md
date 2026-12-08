@@ -25,14 +25,14 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `ReviewRound` | Ronda de revisión | Commit distinto de un cambio revisado por al menos una persona (los bots no cuentan). | 2 rondas en PR #88 |
 | `Initiator` | Origen de la llamada | VO del consumo: `user` (primera llamada tras un mensaje de la persona), `agent`, `subagent` o `compaction` (D89). | `initiator = 'sub-agent'` |
 | `WorkUnitView` | Ficha de la issue | Read model: coste, sesiones, forma de trabajar y resultado de un work item, con la mediana de su tipo (D91). | — |
-| `Observation` | Observación | Resultado de una de las cinco reglas fijas de Mi semana sobre los usos de una persona (D91). | "3 sesiones con el contexto por encima del 70 %" |
+| `Observation` | Nota de la semana | Resultado de una de las cinco reglas fijas sobre los usos de una persona en una semana, ligado a la issue (o la sesión) que lo produce; se anota al margen de esa issue en Tu trabajo (D91). | "Dos días seguidos por encima del 80 % de contexto" |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
 | `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
-| `ManualAssignment` | Asignación manual | Decisión de la persona en "Mi día" sobre un consumo sin tarea: una partida o un work item. | — |
+| `ManualAssignment` | Asignación manual | Decisión de la persona en «Horas» sobre un consumo sin tarea: una partida o un work item. | — |
 | `Attribution` | Imputación | Resultado de resolver un consumo: partida (y work item, si lo hay) + origen + versión. | — |
 | `Valuation` | Valoración | Unidades, coste y catálogo de un consumo. | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
-| `DailyTimesheet` | Mi día | Revisión diaria de una persona: una línea por partida con horas sugeridas y coste, más lo "sin tarea"; al confirmar fija horas y congela la imputación del día (D62, D70, D71). | — |
+| `DailyTimesheet` | Día (pantalla «Horas») | Revisión diaria de una persona: una línea por partida con horas sugeridas y coste, más lo "sin tarea"; al confirmar fija horas y congela la imputación del día (D62, D70, D71). | — |
 | `TimeEntry` | Imputación de horas | Horas de una partida en un día confirmado, exportadas (D71). | `time_entry` Redmine |
 | `ExternalRef` | Referencia externa | `(system, kind, externalId)` que vincula una entidad del dominio a un sistema externo. Opaca para el dominio. | `("redmine","issue","4521")` |
 
@@ -59,15 +59,15 @@ reporting    → todos (solo lectura)
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `unitPriceAt(subscription, date)` |
 | `attribution` | `Attribution`, `ManualAssignment` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)` |
 | `valuation` | `Valuation`, `Period` | Valorar consumos, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
-| `timesheets` | `DailyTimesheet`, `TimeEntry` | "Mi día": ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
-| `reporting` | (read models) | Dashboards, informes, coste por PR, ficha de la issue (`WorkUnitView`), Eficiencia y Mi semana (reglas fijas, D91) | consultas |
+| `timesheets` | `DailyTimesheet`, `TimeEntry` | «Horas»: ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
+| `reporting` | (read models) | Dashboards (Tu trabajo, Proyectos, Equipo), lista de issues, ficha de la issue (`WorkUnitView`), notas de la semana (reglas fijas, D91), informes y coste por PR | consultas |
 
 ## Invariantes clave
 
 1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor en periodo abierto sustituye las medidas (auditado, D56).
 2. **Un Project pertenece a exactamente un Client**. Los proyectos internos de Redmine (Interno, Formación, I+D, Preventa…) pertenecen al cliente "Hiberus Industria 5.0" (D78).
    Los clientes los crea un manager en Forge, sin origen externo (D86): nombre único, y solo se archiva un cliente sin proyectos; el interno no se archiva.
-3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en "Mi día" como "Sin tarea".
+3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en «Horas» como "Sin tarea".
 4. **Partida obligatoria, work item opcional** (D35): `chargeCodeId` siempre en una imputación resuelta; `workItemId` si llegó por una issue.
 5. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, la imputación va a ese ChargeCode. Un WorkItem sin ChargeCode no resuelve el consumo.
 6. **Sin reglas**: la imputación solo depende de asignaciones manuales, contexto activo y vínculos rama → work item → partida (D85).
@@ -99,7 +99,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "context": {
     "repo": "github.com/hiberus-i50/vw-picking",   // null si no es repo git
     "branch": "56-cambiar-color-boton",
-    "path": "~/dev/vw-picking/web",                     // relativa al home (~), separador '/', sin usuario; agrupa lo pendiente en "Mi día"
+    "path": "~/dev/vw-picking/web",                     // relativa al home (~), separador '/', sin usuario; agrupa lo pendiente en «Horas»
     "pathKind": "posix"                             // posix | windows | wsl
   },
   "durationMs": 4210,

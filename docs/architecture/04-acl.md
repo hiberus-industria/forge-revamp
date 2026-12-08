@@ -42,7 +42,7 @@ type Collector interface {
 - `since` = inicio del mes en curso en el primer run (backfill D25); después, cursor incremental.
 - Cada recolector resuelve `context.repo` y `branch` con `gitctx` (cacheado por ruta; si la ruta ya no existe, `repo=null` y se conserva `path`).
 - **Repo canónico** desde `origin`: `host/owner/name`. Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
-- **Rama en el momento de la llamada** (D66): si la fuente no guarda la rama por llamada, `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o `t` anterior a la entrada más antigua → `branch = null` (el uso queda "Sin tarea" en "Mi día", D85).
+- **Rama en el momento de la llamada** (D66): si la fuente no guarda la rama por llamada, `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o `t` anterior a la entrada más antigua → `branch = null` (el uso queda "Sin tarea" en «Horas», D85).
 - Normalización de ruta: sustituir home por `~`, separador `/`, eliminar nombre de usuario; `pathKind` indica el origen.
 
 ### Claude Code
@@ -79,7 +79,7 @@ Traducción (líneas `type: "assistant"`):
 | Campo D89 | Regla |
 |---|---|
 | `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"`; `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304), salvo los subagentes |
-| `initiator = compaction` | ⚠️ Verificar en P1.4, con los `compact_boundary` locales, si la llamada de compactación aparece como línea `assistant`. Si no aparece, Claude Code no marca compactaciones y el servidor las deduce por la caída del contexto (`09-api-spa.md`, Mi semana) |
+| `initiator = compaction` | ⚠️ Verificar en P1.4, con los `compact_boundary` locales, si la llamada de compactación aparece como línea `assistant`. Si no aparece, Claude Code no marca compactaciones y el servidor las deduce por la caída del contexto (`09-api-spa.md` § Notas de la semana) |
 | `effort` | `assistant.effort` (`low`…`max`); ausente → nulo |
 
 En 2.1.30x–2.1.339 un transcript tiene más de 30 tipos de línea (2026-12-08, 64.220 líneas locales). Varios llevan contenido aunque no lo parezca y se ignoran enteros:
@@ -177,7 +177,7 @@ El recolector solo lee los atributos de la tabla siguiente.
 | `chat`: `copilot_chat.request.options` → **solo** las claves `reasoning_effort` / `reasoning.effort` | `effort` (D89). El resto del atributo puede llevar código (`prediction`): no se lee |
 | — | `provider.raw = "github-copilot"` |
 
-**Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en "Mi día" como "Sin proyecto". Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
+**Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en «Horas» como "Sin proyecto". Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
 
 ### Doble conteo entre harnesses (verificado, D60)
 
@@ -292,7 +292,7 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 |---|---|---|
 | `GET /users/current.json` | `persons.redmine_user_id` | Al guardar la clave: la valida y fija el usuario Redmine de la persona |
 | `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager les asigna uno de los clientes de Forge y los da de alta. Redmine no aporta el cliente (D86). No se usan subproyectos (D80): cada proyecto Redmine es independiente |
-| `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en "Mi día" |
+| `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en «Horas» |
 | `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado, asignado y **horas estimadas** (`estimated_hours`, D90) | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (aviso de jornada) | Solo lectura |
 | `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
@@ -322,7 +322,7 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 **Campo "Redmine"** (D67): campo de tipo **número** llamado `Redmine` en cada GitHub Project (convención; no se configura por proyecto). Quien crea o triagea la issue escribe el id de la tarea Redmine (`4521`). Forge no escribe en Projects:
 1. Webhook `projects_v2_item` **y** sync periódico → leer el valor del campo `Redmine` del item. El webhook está en *public preview*, la doc solo indica disponibilidad `organization` y su payload de `edited` trae el id del campo, no el valor: se relee por GraphQL (`fieldValueByName`) y el sync periódico es imprescindible.
 2. Buscar `ChargeCode` con `ExternalRef(redmine, issue, 4521)`. Existe, abierta y de un proyecto del catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`.
-3. No existe, cerrada o de un proyecto sin dar de alta → no se enlaza (`work_items.charge_code_error`); aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
+3. No existe, cerrada o de un proyecto sin dar de alta → no se enlaza (`work_items.charge_code_error`); aviso en «Horas» de quien trabajó en la issue y en `/admin/health`.
 4. Issue en varios Projects con valores distintos → no se enlaza y aviso (resultado determinista).
 
 ## ACL de precios y tipos de cambio

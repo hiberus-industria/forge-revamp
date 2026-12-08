@@ -1,23 +1,26 @@
 # Dirección visual de la SPA: «Lápiz y tinta»
 
-> Fuente de verdad del aspecto de `web/`. Decidida el 2026-12-06. Se aplica en P2.1 (tokens de Tailwind/shadcn) y en cada pantalla.
+> Fuente de verdad del aspecto de `web/` y del porqué de cada pantalla. Los valores exactos están en `DESIGN.md` y `tokens.md`; la referencia visual, en `prototype/`. Se aplica en P2.1 (tokens de Tailwind/shadcn) y en cada pantalla.
 
 ## Decisiones de partida
 
 | Eje | Decisión |
 |---|---|
-| Territorio | **Cuaderno de trabajo**: Forge es el cuaderno del equipo, no un dashboard. |
+| Territorio | **Libro de obra**: Forge es el cuaderno de ingeniería del equipo, no un dashboard. Fechas al margen, el dibujo como protagonista y anotaciones junto a lo que comentan. |
+| Relato | La app cuenta las tres preguntas de D88 (saber, entender, mejorar) a través de la **issue**, la unidad de trabajo. La navegación sigue ese relato (D95). |
 | Marca | Identidad propia (sin la guía corporativa de Hiberus). |
-| Elemento memorable | El ritual de **«Mi día»**. El resto de la app, en silencio. |
-| Densidad | Mixta por perfil: aireada en lo personal (Inicio, Mi día, Ajustes), densa tipo libro mayor en lo de manager (Rentabilidad, Cierre, Catálogo). |
+| Elemento común | **El trazo de la issue**: cada issue dibujada sobre un calendario, con sus sesiones y sus hitos. Se repite en Tu trabajo, Issues, la ficha y Equipo. |
+| Momento orquestado | Confirmar el día en Horas: las cifras pasan de provisionales a confirmadas. Es la única animación orquestada. |
+| Densidad | Una sola anatomía para todas las pantallas (cabecera, filtros, hojas). Las personales llevan menos filas; las de gestión son densas como un libro mayor. |
 | Modo de color | Claro y oscuro al mismo nivel; sigue al sistema. |
-| Cierre del día | Progreso acumulado: el mes se va «entintando» día a día. |
 
 ## Idea central
 
-Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en tinta**. Confirmar el día es pasar el lápiz a tinta. La metáfora codifica la naturaleza de cada cifra (provisional, estimado, cerrado) sin llenar la pantalla de badges.
+Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en tinta**. Confirmar el día es pasar el lápiz a tinta; cerrar el mes, pasar a tinta todo el mes. La metáfora codifica la naturaleza de cada cifra (provisional, estimada, cerrada) sin llenar la pantalla de badges. Las notas que leen un dato también van a lápiz: son lo que se anota a mano en el margen de un cuaderno.
 
-La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en «Mi día») y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el jueves 17», «Cerrar con 3 días sin confirmar», «Periodo cerrado: cifras definitivas».
+La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en Horas) y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el 17», «Cerrar con esos tres días como están», «Cerrado y listo para enviar».
+
+Cada pantalla **empieza por su conclusión**: el `h1` es el hallazgo, con cifras («Entregaste tres issues por 68,30 €.»), y la entradilla da el matiz. Las pruebas van debajo. El nombre de la pantalla ya está en la navegación; la línea de contexto encima del `h1` dice el periodo o la miga.
 
 ## Color
 
@@ -26,24 +29,32 @@ El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo osc
 | Token | Claro | Oscuro | Uso |
 |---|---|---|---|
 | `paper` | `#ECF0E8` | `#141A29` | Fondo |
-| `sheet` | `#F8FAF6` | `#1B2335` | Superficies; capas por tono, sin sombras |
+| `sheet` | `#F8FAF6` | `#1B2335` | Hojas; capas por tono, sin sombras |
 | `ink` | `#1C2541` | `#E4E9E0` | Texto y cifras confirmadas o cerradas |
-| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional: sugerencias, mes abierto |
-| `red-pencil` | `#B23A2A` | `#F08A72` | Solo lo pendiente o erróneo |
-| `highlighter` | `#E9DD62` | `#D9CC5A` (texto oscuro encima; en superficies, al 16 %) | «Hoy», selección, elemento activo |
+| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional y lo secundario: sugerencias, notas, mes abierto |
+| `red-pencil` | `#B23A2A` | `#F08A72` | Lo pendiente, lo erróneo y los umbrales de aviso (abajo) |
+| `highlighter` | `#E9DD62` | `rgba(217,204,90,.38)` | «Hoy», selección, elemento activo |
 | `rule` | `#D3DACD` | `#2C3650` | Pautas y bordes |
 
 - Contraste validado: todo el texto ≥ 5:1 (AA) en ambos modos.
-- Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tintas (escala azul-tinta → grafito), no con un arcoíris de categorías.
+- Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tintas (escala azul-tinta → grafito), nunca con un color por categoría (tampoco el rojo).
+- **El rojo marca solo lo que pide acción o se sale de lo normal**, y siempre con un umbral fijo:
+  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, equipos sin envíos, campos inválidos;
+  - sesiones con el contexto desde el 70 % y el CI en rojo en el trazo;
+  - una issue por encima de 2× lo normal de su tipo («3,2 veces lo normal») y, en la ficha, cada medida por encima del doble de lo normal;
+  - en Proyectos, la IA por hora más de un 30 % sobre la media del área;
+  - en Equipo, subidas ≥ 25 % frente al periodo anterior, reaperturas o CI en rojo ≥ 10 %, y en «Feature por persona» un coste mediano > 1,25× el del equipo o 5 o más sesiones con contexto alto.
+- Las notas que leen un dato van en grafito, aunque hablen de algo marcado en rojo: si todo es alarma, nada lo es. Gastar no es un error: el gasto del mes nunca va en rojo.
 
 ## Tipografía
 
 Una sola familia: **Recursive** (OFL, variable, autoalojada).
 
 - **Linear** (`CASL 0`) para toda la UI; cifras tabulares, alineadas a la derecha, formato es-ES (`1.234,56 €`, `3 h 20`).
-- **Casual** (`CASL 1`, trazo de mano) solo para lo que está «a lápiz»: horas y tareas sugeridas, importes provisionales.
+- **Casual** (`CASL 1`, trazo de mano) para lo que está «a lápiz»: horas y tareas sugeridas, importes provisionales, sugerencias por confirmar, y para las **notas al margen**.
+- Los títulos (`h1`, títulos de sección y de hoja) van siempre en Linear y en tinta: su tipografía no cambia con el estado.
 - Al confirmar, `font-variation-settings` y color transicionan de Casual + grafito a Linear + tinta.
-- Escala: 14 / 16 / 20 / 28 / 40 px, sin tamaños intermedios, y dos pesos, 400 y 650. Interlínea base 24 px = **pauta del cuaderno**. La entradilla bajo el `h1` va a 20 px en grafito: no compite con el título.
+- Escala: 14 / 16 / 20 / 28 / 40 px, sin tamaños intermedios, y dos pesos, 400 y 650. Interlínea base 24 px = **pauta del cuaderno**. La entradilla bajo el `h1` va a 20 px en grafito: no compite con el título. Excepciones: 12 px solo para números de día en tiras y ejes; el logotipo «forge» a 24 px; el informe de cliente (documento A4) con su propia escala de impresión.
 - Prohibido: etiquetas en mayúsculas, monoespaciada para datos, «→» en botones, uniones con punto medio.
 
 ## Superficies y jerarquía
@@ -56,182 +67,225 @@ Sin superficies, todo queda en el mismo plano y la pantalla se lee como una masa
 
 Todas las pantallas comparten el mismo ancho (1200 px), los mismos márgenes y las mismas separaciones. Ninguna, tampoco Horas, define su propia maqueta: las medidas viven en `prototype/forge.css` y el visor las comprueba (`a=audit`).
 
-No es una cuadrícula de tarjetas: las hojas son pocas, grandes y distintas entre sí, sin sombra, separadas solo por tono. Entre bloques hay más aire que dentro de ellos.
+No es una cuadrícula de tarjetas: las hojas son pocas, grandes y distintas entre sí, sin sombra, separadas solo por tono. Entre bloques hay más aire que dentro de ellos. No hay cajas de aviso: lo pendiente se marca donde está (el día en el eje, la fila, el contador del menú).
 
-El rojo marca solo lo que pide acción o está mal (pendiente, error, contexto desde el 70 % y los umbrales de cada pantalla). Las notas que leen un dato van en grafito: si todo es alarma, nada lo es.
+## El trazo de la issue
 
-## «Mi día», el momento memorable
+El elemento que une el producto. Una rejilla de tres columnas, la misma en todas las pantallas que lo usan: **etiqueta | trazo | nota**.
 
 ```
- ┌──┬────────────────────────────────────────────────────┐
- │L │  Viernes, 4 de diciembre                    6 h 30 │
- │M │ ─────────────────────────────────────────────────── │  ← pauta visible solo aquí
- │X │  Proyecto X   #4821 Migrar a OIDC      3 h 20 12,40 € │  ← a lápiz
- │J │  Proyecto Y   #4790 Revisión QA        1 h 10  4,05 € │
- │▌V│  Sin tarea     2 grupos              asignar  1,20 € │  ← lápiz rojo
- │  │                        Confirmar día y enviar horas │
- └──┴────────────────────────────────────────────────────┘
- Diciembre  ■■□□··················   ← el mes se entinta
+            30 nov        lun 7         lun 14   17  hoy
+Entregadas 68,30 €
+Migrar autenticación a OIDC   ▮▮ █▮ █▮   ▮  ▮▮●      Dos días seguidos por encima
+portal-proveedores #142,        ░░░░░░░░             del 80 % de contexto. Ahí se
+Feature  31,40 €, 3,2 veces lo normal               fue casi la mitad.
 ```
 
-- Pestañas horizontales para los días de la semana sobre la hoja del día, con el estado de cada día debajo del número; la activa se une a la hoja. Debajo, la hoja del mes.
-- La pauta (líneas de renglón) solo es visible aquí: es donde se escribe.
-- **Confirmar** (`⌘↵`): las cifras se entintan fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellena en la tira del mes. Es la **única animación orquestada** de la app; con `prefers-reduced-motion` el cambio es instantáneo.
-- Una línea por tarea de Redmine; debajo, en grafito, de dónde viene (rama o issues). Lo que no llegó por rama va a **«Sin tarea»**, agrupado solo dentro del día por repositorio y rama o por carpeta. Se asigna a una tarea de Redmine o a una issue de GitHub, con las usadas en los últimos días primero. No se recuerda nada para otros días (D85).
-- No se puede confirmar con consumos «sin tarea»; el botón dice cuántos faltan.
-- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 30 para tu jornada de 8 h 30»). La jornada es fija (D84): 8 h 30 de lunes a jueves, 7 h los viernes.
-- Teclado: `j`/`k` moverse, `+`/`−` 15 min, `⌘↵` confirmar; leyenda visible al pie.
+- **Etiqueta**: título de la issue; debajo, repo, número y tipo; el coste como cifra principal y, si pasa de 2× lo normal de su tipo, «N veces lo normal» en rojo.
+- **Trazo**, sobre un calendario común a todas las filas:
+  - cada **sesión** es una barra más alta cuanto más costó; en tinta si la issue está entregada, en grafito si sigue en curso; en rojo si el contexto pasó del 70 %;
+  - bajo la línea base, los **hitos**: PR lista y revisiones (rayas), CI en rojo (cuadrado rojo) y merge (punto);
+  - una **banda gris** con lo que dura una issue normal de su tipo (mediana; solo con referencia, invariante 11).
+- **Nota al margen** (a lápiz, grafito, una línea o dos): la nota de la semana de esa issue (D91), con una línea discontinua hasta la marca que comenta cuando cabe. Solo si hay algo que decir.
+- La leyenda va en la cabecera de la hoja, antes del dibujo: «sesión, alta si costó más», «contexto por encima del 70 %», «merge», «lo normal de su tipo».
+- En el eje, «hoy» lleva el subrayador y un día pendiente de confirmar va en rojo.
+- En la ficha, el trazo es grande (un día por columna, con los hitos rotulados) y cada sesión se puede seleccionar. En Equipo, los trazos típicos usan un eje relativo («día 1 … día 8»).
+- En móvil, la nota pasa debajo del trazo y se ocultan las etiquetas que no caben.
 
-## Inicio
+## Navegación (D95)
 
-- **El mes es lo principal**: la tira de «Mi día» crece hasta ser un gráfico de gasto diario (columna por día; tinta = confirmado, rayado a lápiz = sin confirmar; laborables futuros como línea punteada; fines de semana y festivos vacíos). Al pulsar un día, su detalle debajo.
-- **Cabecera**: `h1` con el mes, una frase de resumen («228,77 € en IA en 13 días de trabajo. Falta confirmar el jueves 17.») y una sola acción principal (confirmar el día pendiente más antiguo), con los días que faltan para el cierre. Sin saludo ni KPIs sueltos.
-- **Tu gasto del mes** (D82): una barra por suscripción (Copilot, Claude Enterprise, LiteLLM) en una **escala común de euros**, con el gasto en tinta y la previsión rayada hasta fin de mes. Copilot añade sus créditos en grafito como dato secundario. Sin rojo: gastar no es un error.
-- **Tu gasto por proyecto**: selector Coste / Catálogo. En Coste la parte rayada viene de días sin confirmar; en Catálogo las barras son solo contorno (referencia) y se da la comparación con el coste.
-- **Proyectos del área** (solo `forge-manager`): tabla densa tipo libro mayor (gasto IA, horas Redmine, IA por hora, frente al mes anterior), a lápiz mientras el mes está abierto; subidas > 25 % en lápiz rojo.
-- Por defecto adoptados, revisables: previsión lineal por días laborables (sin vacaciones); Proyectos del área dentro de Inicio para managers.
+```
+forge
+Tu trabajo
+Issues
+Equipo
 
-## Primeros pasos (onboarding)
+Horas  1 día
 
-- **Ruta propia `/onboarding`**, sin las pantallas de la app en la navegación: la instalación no vive en Inicio. Se abre en el primer acceso de una persona sin equipos conectados; «Terminar más tarde» lleva a Inicio, que solo recuerda cuántos pasos faltan.
-- Disposición: la columna de navegación lista los pasos (pasos hechos en tinta con ✓, el actual subrayado, los futuros a lápiz y bloqueados) y la página del paso usa la misma anatomía que el resto: cabecera con «paso N de 4», una hoja y la acción en su pie.
+Gestión
+Proyectos
+Cierre de mes
+Catálogo  4
+
+Ajustes  1
+```
+
+- Cuatro grupos por propósito: lo que se aprende (Tu trabajo, Issues, Equipo), la tarea diaria (Horas), la gestión del área y los ajustes. La etiqueta «Gestión» en grafito, sin mayúsculas. Sin rol de manager, Gestión solo tiene Proyectos.
+- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, equipos sin envíos o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
+- La pantalla activa lleva el subrayador en su etiqueta (no en el contador). Las de detalle marcan su sección: la ficha marca Issues y el informe de cliente marca Cierre de mes, como su miga.
+- El informe de cliente no está en el menú: es lo que sale de cerrar un mes. Se abre desde «Meses cerrados» en Cierre de mes y desde cada cliente en Proyectos.
+- No hay pantalla Personas (D84).
+
+**En móvil** (contenedor de menos de 760 px, con *container queries* para que funcione igual en una ventana estrecha que en un panel):
+- La navegación pasa a ser **una sola barra fija arriba**: «forge» y los enlaces en fila, con desplazamiento horizontal y el borde derecho difuminado para indicar que hay más. Se oculta la etiqueta «Gestión».
+- En Horas, las pestañas de días pierden el nombre del día. Cada línea se apila: proyecto, tarea y, debajo, las horas con − / + y el coste.
+- Las tablas se apilan (una celda por línea) o esconden sus columnas secundarias; solo la vista previa del informe A4 se desplaza en horizontal.
+
+## Tu trabajo (`/`, todos)
+
+La semana de la persona contada por sus issues (D36).
+
+- **Cabecera**: «Semana del 14 al 18 de diciembre», el `h1` con lo que dice la semana («Entregaste tres issues por 68,30 €.») y la entradilla con el matiz («Dos costaron más del triple de lo normal para una Feature, y en las dos el contexto se llenó.»). Si hay un día sin confirmar, la acción principal es «Confirmar el jueves 17», con lo que queda sin enviar («7 h 30 y 12,70 € sin enviar a Redmine.»).
+- **Hoja «Tus issues, del 30 de noviembre a hoy»**: grupos «Entregadas» (con su total) y «En curso» (con su total «hasta hoy»), cada issue con su trazo y su nota de la semana al margen. Cada fila abre la ficha.
+- **Hoja «Tu gasto en diciembre, 175,94 €»** (D82): una columna por día (confirmado en tinta, sin confirmar rayado, futuro vacío), la previsión en la cabecera («A este ritmo, diciembre acabará en 284,21 €.») y el coste de cada suscripción en una línea.
+- Un manager ve el Tu trabajo de cualquier persona desde Equipo (D92).
+
+## Issues (`/work-items`, todos)
+
+- Cabecera con el recuento del periodo («Llevas 9 issues en diciembre: 3 en curso y 6 entregadas.») y la entradilla con lo que destaca.
+- Barra de filtros: Mías / Todo el equipo, tipo y proyecto.
+- Una hoja con la misma fila y el mismo trazo que Tu trabajo, en grupos «En curso» y «Entregadas en diciembre»; las notas, abreviadas.
+- En «Todo el equipo», la persona de cada issue va en la línea de metadatos: el nombre para managers y «Tú» u «Otra persona» para el resto (D92).
+
+## Ficha de la issue (`/work-items/:id`, todos)
+
+- Miga: cliente › proyecto › tarea Redmine. `h1` con el título de la issue; la entradilla compara con su tipo («31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4.»). Debajo, repo y número, tipo, etiquetas, estado y «Ver en GitHub».
+- **«Sesiones e hitos, del 9 al 16 de diciembre»**: el trazo grande, un día por columna, con la banda de lo normal, los hitos rotulados (PR lista, 1.ª revisión, CI en rojo, 2.ª revisión, merge) y la nota al margen. Al pulsar una sesión, se selecciona también en la tabla de abajo.
+- **«Frente a una Feature normal»**: cuatro cifras grandes (coste de IA, de la rama al merge, rondas de revisión, horas en Redmine frente a las estimadas), cada una con lo normal debajo; en rojo solo lo que pasa del doble. Después, en dos grupos, **Cómo se trabajó** (contexto máximo, turnos, modelo y esfuerzo en una barra de tintas, caché, subagentes) y **Qué salió** (la PR con su tamaño, de lista a merge, reabierta), cada medida con su barra y una raya en lo normal, y una nota solo donde hay algo que decir.
+- **«Sesiones»**: tabla por día (persona solo para managers, herramienta y llamadas, modelo y esfuerzo, turnos, contexto, coste), sincronizada con el trazo. El contexto desde el 70 % en rojo.
+- Comparar sirve para preguntarse por qué, no para juzgar. Sin referencia (menos de 10 issues entregadas del tipo) o sin tipo, la ficha lo dice y no compara (en Estados vacíos).
+
+## Equipo (`/team`, todos; D91, D93)
+
+Pensada para la retro mensual: tres patrones y un experimento.
+
+- Contexto «De septiembre a noviembre, 82 issues entregadas». El `h1` es el hallazgo del periodo («Las sesiones con el contexto lleno cuestan el doble.») y la entradilla, su consecuencia.
+- Barra de filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo managers, persona.
+- **«Dos Feature típicas, día a día»**: los trazos medianos que prueban el hallazgo, uno al lado del otro sobre un eje relativo, con su resumen («9,80 €, 4 días y una ronda de revisión»).
+- Dos hallazgos más, cada uno en su hoja con su gráfico pequeño (p. ej. el coste de las Feature por mes; esfuerzo máximo frente a medio en los Bug) y una línea que lo lee o propone el experimento.
+- **«Cómo es una issue normal de cada tipo»**: el trazo típico de cada tipo con referencia.
+- **Las cifras**: las cinco vistas de `09-api-spa.md`, una hoja cada una, sin pestañas, para recorrerlas en la retro. Filas por tipo de issue con el número de entregadas debajo del nombre; cada vista acaba con una nota que la lee o define la métrica. Los tipos sin referencia no aparecen como filas: la nota lo dice.
+- El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría.
+- **«Feature por persona»** (solo managers, D92): coste mediano, días, rondas, sesiones con contexto alto y coste en esfuerzo máximo; con menos de 10 issues, «sin referencia». Cada nombre abre su Tu trabajo.
+
+## Horas (`/timesheet`, todos)
+
+La revisión diaria (D62): el único sitio donde se confirma.
+
+```
+Horas, semana del 14 al 18 de diciembre
+Jueves, 17 de diciembre
+Sin confirmar.
+ [lun 14 ✓] [mar 15 ✓] [mié 16 ✓] [jue 17 sin confirmar] [vie 18 sin confirmar]
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 7 h 30 en 4 tareas                                            12,70 € en IA │
+│ Forge            #4902 Diseño de la SPA            − 4 h 00 +      6,20 €  │  ← a lápiz
+│ Interno          por la issue #56                                          │
+│ Sin tarea  Asígnalos a una tarea o issue para poder confirmar el día.      │  ← lápiz rojo
+│   ~/Descargas    opencode, 14 llamadas  [Asignar a una tarea o issue…] 0,85 € │
+│ Te faltan 1 h 00 para tu jornada de 8 h 30.  [Confirmar y enviar a Redmine]│
+└────────────────────────────────────────────────────────────────────────────┘
+ Diciembre  12 días confirmados. Falta confirmar el 17.   ■■■□··········
+```
+
+- Pestañas horizontales con los días de la semana y su estado (✓ o «sin confirmar» en rojo), unidas a la hoja del día. Debajo, la hoja del mes con sus 31 días.
+- Una línea por tarea de Redmine (proyecto y cliente, tarea y, debajo, de dónde viene: la issue, la rama o la revisión de una PR). Las horas sugeridas se ajustan con − / + de 15 min. La pauta (líneas de renglón) es visible aquí: es donde se escribe.
+- Lo que no llegó por rama va a **«Sin tarea»**, agrupado solo dentro del día por repositorio y rama o por carpeta. Se asigna a una tarea de Redmine o a una issue de GitHub, con las usadas en los últimos días primero. No se recuerda nada para otros días (D85).
+- El botón «Confirmar y enviar a Redmine» mantiene siempre su nombre: está desactivado mientras quede algo «sin tarea», y el motivo lo da la cabecera del grupo.
+- **Confirmar** (`⌘↵`): las cifras pasan de lápiz a tinta fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellena en la tira del mes. Con `prefers-reduced-motion`, el cambio es instantáneo. El estado confirmado cambia también el texto («Reabrir día»).
+- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 00 para tu jornada de 8 h 30»). La jornada es fija (D84): 8 h 30 de lunes a jueves, 7 h los viernes.
+- Teclado: `j`/`k` moverse, `+`/`−` 15 min, `⌘↵` confirmar. Sin fila de leyenda en pantalla.
+
+## Proyectos (`/projects`, todos; Gestión)
+
+- Contexto «Proyectos del área, diciembre (abierto)». El `h1` es el hallazgo, calculado («Gemelo digital de planta usa un 56 % más de IA por hora que la media.»); la entradilla da el total del área.
+- Barra de filtros: periodo (mes, mes anterior, últimos 3 meses) y Coste / Catálogo.
+- **«Proyectos por cliente, de más a menos IA por hora»**: grupos por cliente con su total y el enlace a su último informe; cada proyecto con su gasto y horas, su IA por hora (gasto en IA ÷ horas de Redmine) como cifra principal, el gasto diario del periodo sobre el mismo eje que Tu trabajo («hoy» marcado, el futuro en blanco) y una nota al margen solo si hay algo que explicar. Al pie, la fila total del área y la definición de la métrica en una línea.
+- No es un gráfico que haya que aprender a leer (se descartó un nomograma): una lista ordenada con su definición.
+- Mes abierto: cifras y barras en grafito y a lápiz; periodo cerrado: tinta. En rojo, solo la IA por hora más de un 30 % sobre la media.
+- Al pulsar un proyecto, su hoja de detalle: una frase con cifras y una lectura, **Por tarea de Redmine**, **Issues con más gasto** con el reparto por herramienta (sin nombres, D59; cada una abre su ficha) y, solo para managers, **Por persona** (D10).
+
+## Cierre de mes (`/period-close`, manager; Gestión)
+
+El momento en que **todo el mes pasa de lápiz a tinta**.
+
+- Contexto «Cierre de diciembre, sábado 2 de enero». El `h1` dice qué falta para cerrar («Diciembre se puede cerrar en cuanto decidas un modelo.») y la entradilla, quién tiene días sin confirmar.
+- **«Cerrar diciembre»** es la acción principal, en la cabecera: desactivada mientras haya bloqueos, con el motivo debajo («Primero, el modelo de abajo.»).
+- **Modelos sin decidir** («1 modelo sin decidir»): se resuelven en línea igual que en Catálogo. Bloquean el cierre («Sin precio no se puede cerrar.»). Los usos sin valorar, igual.
+- **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un equipo sin envíos en grafito. El manager no confirma por nadie.
+- **Los días sin confirmar no bloquean** (D50): para cerrar con ellos hay que marcar «Cerrar con esos tres días como están, sin horas en Redmine». Al cerrar, esos días quedan como cuadro hueco en tinta, distintos de los confirmados.
+- **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y coste de cada suscripción en euros y en dólares (cada uso al cambio del BCE de su día) y, como una fila más, los ajustes de meses anteriores que se publican con este cierre (D55).
+- **«Meses cerrados»**: cada mes con su versión, quién lo cerró y, si se reabrió, el motivo; y el enlace a sus informes de cliente.
+- Al cerrar, las tiras pasan a tinta persona a persona y aparece la hoja «Informes de diciembre», lista para preparar cada informe. **Reabrir** pide un motivo y solo vale para el último mes cerrado.
+
+## Informe de cliente (`/reports`, manager)
+
+- Se abre desde Cierre de mes o desde Proyectos; la miga lo dice («Cierre de mes › Informe de cliente»). El `h1` nombra el informe («Informe de Ferroluz, noviembre.») y la entradilla, su estado («Cerrado y listo para enviar, sin nombres de personas.»).
+- La pantalla es **una vista previa del documento tal y como se imprime**: una hoja de papel (ancho A4). Acciones en la cabecera: «Descargar PDF», que abre el diálogo de impresión del navegador con estilos que dejan solo la hoja (D69), y «Excel». Barra de filtros: cliente, mes y nivel de detalle (Proyectos, Tareas, o Tareas, PR y modelos; D49).
+- **La hoja siempre va en claro**, también con la app en oscuro: es papel.
+- **El documento**: arriba, el emisor y la fecha; luego el cliente en grande, el mes y una frase con el total (coste de IA, horas, IA por hora, número de proyectos y la cifra a precio de catálogo); una tabla por proyecto con su total; después, por proyecto, sus tareas de Redmine, con las PR y los modelos debajo según el nivel; al pie, «Cómo leer este informe» y la fecha de cierre.
+- **Sin nombres de personas** (D10, D59).
+- **Mes abierto = borrador**: «Borrador para Ferroluz, diciembre.», el documento a lápiz con «Borrador: las cifras pueden cambiar hasta el cierre.» y la acción «Imprimir borrador».
+
+## Catálogo (`/catalog`, manager; Gestión)
+
+- Contexto «Catálogo, viernes 18 de diciembre». El `h1` cuenta lo que espera una decisión («Cuatro cosas esperan a que decidas para imputar bien diciembre.»).
+- **«Por decidir»**, primero: proyectos nuevos de Redmine sin cliente (el cliente se elige en línea entre los de Forge y «Dar de alta») y modelos que Forge no reconoce (sugerencia a lápiz con «Es ese modelo» o «No tiene precio»; sin sugerencia, «Elegir modelo…»). Cada uno con su efecto al margen («96,40 € sin cliente», en rojo «Impide cerrar diciembre»). Al resolverse, pasa a tinta en su sitio, subrayado un momento.
+- **«El catálogo»**, como título de sección, con la hora de la última sincronización con Redmine y «Sincronizar» a la derecha, y tres pestañas unidas a su hoja:
+  - **Clientes** (D86): son de Forge, Redmine no interviene. Tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar». Alta por nombre al pie (nombre duplicado: error en línea).
+  - **Proyectos**: agrupados por cliente, tipo libro mayor (tareas abiertas, personas, uso del mes).
+  - **Suscripciones**: unidad, precio y su origen (el precio por crédito se cambia como versión nueva desde una fecha, D81; «Cambiar un precio revalora los meses abiertos, no los cerrados.») y los **canales** (herramienta + proveedor → suscripción, D58), con los descartados que llegan de los equipos y su número de usos.
+- Sin pestaña de repositorios: las ramas de integración se detectan solas (D75) y no hay reglas por repo; el destino siempre sale de la tarea (D85).
+
+## Ajustes (`/settings`, todos)
+
+- El `h1` abre con lo que no funciona, si lo hay («Tu portátil Windows no envía desde el martes 15.», «Forge no puede enviar tus horas a Redmine.»), y la entradilla dice qué pasa con los datos («Lo que uses en él llegará cuando vuelva.»). Sin problemas: «Todo al día.».
+- Tres pestañas, como en Catálogo: **Cuenta**, **Equipos** y **Privacidad**. Un número en lápiz rojo en la pestaña avisa de algo por resolver. Abre en la pestaña del problema.
+- **Cuenta**:
+  - Redmine: con qué usuario estás conectado, la clave enmascarada y el último envío; «Cambiar clave», con validación en línea, o «Quitar». Sin clave, los días se confirman igual y las horas quedan pendientes.
+  - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
+- **Equipos** («Tus equipos», con «Añadir un equipo», que muestra el comando de instalación):
+  - Una fila por equipo con su estado; se despliega para ver sus herramientas, qué lee de cada una y su estado, y cuántos usos se descartaron por ser de canales que no paga Hiberus.
+  - El equipo sin envíos sale en rojo y desplegado, con la última señal y el diagnóstico («Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta `forge doctor` en una terminal de Windows.»).
+  - «Quitar equipo» pide confirmar en línea y dice qué consecuencias tiene.
+- **Privacidad** (D59):
+  - «Qué recoge Forge»: lo que recoge y lo que nunca lee ni envía.
+  - «Un uso de IA, tal cual sale de tu equipo»: cada campo en una línea con su valor en monoespaciada y, al lado, una nota a lápiz que explica para qué sirve. «Ver el JSON» muestra el evento completo. Cierra con «No hay ningún campo para el texto de la conversación».
+  - «Quién ve qué» (tú, todo el área, managers, quien vea la PR) y la advertencia del equipo pequeño (D79).
+
+## Primeros pasos (`/onboarding`)
+
+- **Ruta propia**, sin las pantallas de la app en la navegación: la instalación no vive en Tu trabajo. Se abre en el primer acceso de una persona sin equipos conectados; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos pasos faltan.
+- La columna de navegación lista los pasos (hechos en tinta con ✓, el actual subrayado, los futuros a lápiz y bloqueados) y la página del paso usa la misma anatomía que el resto: contexto «Primeros pasos, paso N de 4», `h1`, una hoja y la acción en su pie.
 - Pasos (secuencia real, por eso numerados):
   1. **Antes de empezar**: qué recoge, qué no lee nunca y quién ve qué. La confianza se gana antes de instalar.
   2. **Instala Forge**: comando por SO con Copiar; la página avanza sola al llegar el primer heartbeat y lista las herramientas detectadas. «Continuar» bloqueado mientras se espera.
-  3. **Conecta Redmine**: aparece hecho si la clave se dio en `forge setup`; se puede posponer («Mi día» la pedirá al enviar horas).
-  4. **Tu mes**: la recuperación llena la tira día a día, rayada a lápiz; al acabar, «Revisar el primer día» (Mi día) o «Ir a Inicio».
+  3. **Conecta Redmine**: aparece hecho si la clave se dio en `forge setup`; se puede posponer (Horas la pedirá al enviar horas).
+  4. **Tu mes**: la recuperación llena la tira día a día, rayada; al acabar, «Revisar el primer día» (Horas) o «Ir a Tu trabajo».
 - La SPA **refleja** lo que hace el CLI; no lo repite. Cada paso se completa desde donde se haga.
 - Comandos y código en Recursive con el eje `MONO`: misma familia, sin monoespaciada ajena.
 
 ## Estados vacíos y avisos
 
-- Patrón: una frase de 20 px con lo que ha pasado, una línea en grafito con el siguiente paso y, si hay arreglo, el control **en el mismo sitio** (p. ej. la clave de Redmine se pega en «Mi día», no en Ajustes).
-- Errores sin disculpas ni vaguedad: qué falla y qué pasa con los datos («Tus equipos siguen guardando el uso y lo enviarán cuando vuelva»).
-- Equipo sin envíos: en lápiz rojo con la fecha del último envío y `forge doctor` como remedio.
-- Catálogo vacío (manager): la acción es importar de Redmine; se avisa de que el uso no se pierde mientras tanto.
-- Inicio con primeros pasos sin terminar: cuántos faltan, qué implica cada uno y «Seguir con los primeros pasos».
-
-## Navegación de manager
-
-Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas de todos (Inicio, Mi día, Rentabilidad y Eficiencia): Cierre de mes, Informes, Catálogo. Ajustes al final. No hay pantalla Personas (D84).
-
-**En móvil** (contenedor de menos de 760 px, con *container queries* para que funcione igual en una ventana estrecha que en un panel):
-- La navegación pasa a ser **una sola barra fija arriba**: «forge» y los enlaces en fila, con desplazamiento horizontal y el borde derecho difuminado para indicar que hay más.
-- Se ocultan la etiqueta «Gestión» y la nota de equipos. El contenido empieza en la primera pantalla.
-- En Horas, las pestañas de días pierden el nombre del día. Cada línea se apila: proyecto, tarea y, debajo, las horas con − / + y el coste.
-- Las tablas se apilan (una celda por línea) o esconden sus columnas secundarias; solo la vista previa del informe A4 se desplaza en horizontal.
-
-## Catálogo
-
-- Arriba, la hoja «Por decidir» (proyectos sin cliente y modelos sin identificar). Debajo, el título de sección «El catálogo» con «Sincronizar» a la derecha y las pestañas **Clientes**, **Proyectos**, **Suscripciones**, con el número de pendientes en lápiz rojo. En Suscripciones van también los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
-- **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en la hoja «Por decidir», con el cliente en línea y la nota en lápiz rojo si bloquea el cierre; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento. El cliente se elige entre los de Forge; si falta, un enlace lleva a Clientes.
-- **Clientes** (D86): son de Forge, Redmine no interviene. Alta por nombre al pie de la tabla (nombre duplicado: error en línea), tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar».
-- Proyectos agrupados por cliente, tabla tipo libro mayor (tareas abiertas, personas, uso del mes).
-- Sin pestaña de repositorios: las ramas de integración se detectan solas (D75) y no hay reglas por repo, el destino siempre sale de la tarea (D85).
-- Modelos por identificar: sugerencia a lápiz; «Confirmar» o «No tiene precio de catálogo» la pasan a tinta.
-
-## Rentabilidad
-
-- **Lista de proyectos ordenada** por IA por hora de trabajo (gasto en IA ÷ horas de Redmine), no un gráfico que haya que interpretar (un nomograma de rectas de €/h constante no se entiende).
-- Cada fila responde a tres preguntas: cuánto (gasto y horas), cuánto por hora frente a la media (barra con una raya vertical = media del área) y hacia dónde va (6 meses en minicolumnas con **escala común**, y la variación frente al mes anterior).
-- Fila total del área al pie. Debajo, la definición de la métrica en una línea y que «no es buena ni mala por sí misma».
-- Solo se marca en lápiz rojo lo que supera la media en más de un 30 %. Mes abierto: cifras y barras en grafito (sin rayado: con todo abierto, rayar solo añade ruido); periodo cerrado: tinta.
-- El `lead` es el hallazgo, calculado. Controles: periodo (mes, mes anterior, últimos 3 meses), cliente y Coste/Catálogo.
-- Al pulsar una fila, su detalle debajo: frase con cifras y una lectura, tabla por tarea de Redmine, pull requests con más gasto con reparto por herramienta (sin nombres, D59; cada una abre la ficha de su issue) y, solo para managers, reparto por persona (D10).
-
-## Tu semana (bloque de Inicio, D91)
-
-- Va justo debajo del gráfico del mes, antes de los gastos: es la parte de aprender, no de contar. En pantalla se llama «Tu semana», como «Tu gasto del mes»; en los documentos, Mi semana.
-- Registro personal y aireado: hasta tres observaciones, una por bloque, sin líneas ni tarjetas. Cada una tiene una frase con el hecho y la cifra (20 px), una línea en grafito con el detalle y una sugerencia concreta, y un enlace a la ficha de la issue o a «Mi día».
-- Ordenadas por el coste al que afectan. Sin rojo: no son errores, son cosas para probar. Sin observaciones: «Nada destacable esta semana» (en Estados vacíos).
-
-## Ficha de la issue (`/work-items/:id`)
-
-- Registro denso de manager. Ruta de miga (cliente › proyecto › tarea Redmine), `h1` con el título de la issue y una línea con número, tipo, etiquetas, estado y enlace a GitHub.
-- El `lead` es la lectura de la issue, calculada: cuánto costó frente a su tipo y dónde se fue el coste.
-- **Frente a las issues del mismo tipo**: tabla con esta issue, la mediana y una barra con la mediana como raya vertical (el mismo recurso que Rentabilidad). Solo se marca en rojo lo que pasa del doble de la mediana. Debajo, que comparar sirve para preguntarse por qué, no para juzgar.
-- Dos columnas: **Cómo se trabajó** (turnos, llamadas, contexto máximo, compactaciones, subagentes, caché y el reparto del coste por modelo y esfuerzo en una barra de tintas) y **Qué salió** (tamaño de la PR, rondas, CI en rojo, tiempo en revisión, reaperturas y las tres horas: confirmadas en Forge, registradas y estimadas en Redmine).
-- **Cronología** por días: los hitos de GitHub en negrita (rama, PR lista, revisiones, CI en rojo, merge) entre las sesiones, cada una con herramienta, modelo y esfuerzo, turnos, contexto máximo (rojo desde el 70 %) y coste. La columna Persona solo para managers.
-- Sin referencia (menos de 10 issues del tipo) o sin tipo: la ficha lo dice en una frase y no compara (en Estados vacíos).
-
-## Eficiencia (`/efficiency`, todos)
-
-- El `lead` es el hallazgo del periodo; debajo, una línea para la retro mensual (tres patrones y un experimento, D93). Filtros, en la barra de filtros: periodo, cliente, herramienta y, solo managers, persona.
-- Las cinco vistas, bajo el título de sección «Las cifras» y una debajo de otra en hojas, para recorrerlas en la retro sin pestañas: coste y ciclo, resultado de los cambios, salud de las sesiones, modelo y esfuerzo, y herramientas IA. Filas por tipo de issue con el número de entregadas debajo del nombre.
-- Un tipo con menos de 10 entregadas muestra «sin referencia» en grafito y casual en lugar de medianas (invariante 11).
-- El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría.
-- Cada vista acaba con una nota que la lee o explica la métrica. Rojo solo en lo que destaca (subidas ≥ 25 %, reaperturas ≥ 10 %).
-- **Por persona** (solo managers, D92): tabla de las Feature con coste mediano, días, rondas, sesiones con contexto alto y coste en esfuerzo máximo; cada nombre abre su semana. La nota recuerda que las personas ven el equipo sin nombres.
+- Patrón: dentro de la hoja que estaría llena, una frase de 20 px con lo que ha pasado, una línea en grafito con el siguiente paso y, si hay arreglo, el control **en el mismo sitio** (p. ej. la clave de Redmine se pega en Horas, no en Ajustes).
+- Errores sin disculpas ni vaguedad: qué falla y qué pasa con los datos («El servidor no responde. Tus equipos guardan el uso y lo enviarán cuando vuelva.»).
+- Casos del prototipo: Tu trabajo con los primeros pasos sin terminar; Horas sin nada pendiente, en un día sin uso y sin clave de Redmine; Ajustes con un equipo que dejó de enviar; Tu trabajo el primer día del mes; Catálogo vacío (la acción es importar de Redmine); error al cargar; Proyectos sin uso; Tu trabajo en una semana sin nada que anotar («Nada que anotar al margen.»); la ficha sin referencia de su tipo y sin tipo.
 
 ## Statusline y comentario de la PR
 
-- Statusline: el segmento de Forge al final de la del usuario. El aviso `▲ contexto 78 %` va en lápiz rojo desde el 70 %.
-- Comentario de la PR: total, desglose por herramienta, modelos, sesiones, tarea y, con referencia, la línea de la mediana de su tipo con enlace a la ficha. Sin nombres.
-
-## Informe de cliente (`/reports`, manager)
-
-- La pantalla es **una vista previa del documento tal y como se imprime**: una hoja de papel (ancho A4) con controles encima. Se eligen el cliente, el mes y el nivel de detalle: Proyectos, Tareas, o Tareas, PR y modelos (D49).
-- Dos acciones: «Imprimir o guardar en PDF», que usa el diálogo del navegador con estilos de impresión que dejan solo la hoja (D69), y «Descargar Excel».
-- **La hoja siempre va en claro**, también con la app en oscuro: es papel.
-- **El documento**:
-  - Arriba, el emisor y la fecha. Luego el cliente en grande, el mes y una frase con el total: coste de IA, horas, IA por hora, número de proyectos y la cifra a precio de catálogo.
-  - Una tabla por proyecto con su total. Después, por proyecto, sus tareas de Redmine; las PR van debajo de cada tarea y los modelos, en una línea.
-  - Al pie, «Cómo leer este informe» (coste frente a catálogo, horas de Redmine y qué cuenta como coste de una PR) y la fecha de cierre.
-- **Sin nombres de personas** (D10, D59).
-- **Mes abierto = borrador**: el documento va a lápiz, con un recuadro «Borrador. Diciembre sigue abierto…», y el botón dice «Imprimir borrador».
-
-## Cierre de mes (`/period-close`, manager)
-
-- Es el momento en que **todo el mes pasa de lápiz a tinta**. El título va en tinta como en todas las pantallas; mientras el mes está abierto, el lápiz se ve en las cifras y la entradilla dice en una frase qué falta para cerrar.
-- **Días confirmados por persona**:
-  - Una fila por persona con la tira de los 31 días: tinta si está confirmado, rayado a lápiz si tiene uso sin confirmar, raya baja si es laborable sin uso, y en blanco los fines de semana y festivos.
-  - A la derecha, «19 de 19» o «Faltan el 22 y el 23» en rojo.
-  - El manager no confirma por nadie; Forge les recuerda los días pendientes en Inicio y en la statusline.
-- **Valoración**: modelos sin decidir, que se resuelven en línea igual que en Catálogo; usos sin precio; y aviso de equipos sin conexión desde antes de fin de mes. Este aviso no impide cerrar: lo que llegue tarde va a ajustes (D55).
-- **Total por suscripción**: unidades y coste de los usos en dólares y en euros (cada uso al cambio del BCE de su día). Debajo, los **Ajustes de meses anteriores** que se publican con este cierre.
-- **Una acción principal**:
-  - «Cerrar diciembre». Un modelo sin decidir la bloquea.
-  - Con días sin confirmar se puede cerrar, pero hay que marcar que se entiende qué pasa con ellos. El botón dice «Cerrar con 3 días sin confirmar».
-  - Al cerrar, las tiras se entintan de golpe, persona a persona, y las cifras de suscripciones pasan a tinta. Los días cerrados sin confirmar quedan como cuadro hueco en tinta, distintos de los confirmados.
-- **Reabrir** pide un motivo, solo vale para el último mes cerrado y queda en el **Historial** con la versión de las cifras.
-
-## Ajustes (`/settings`, todos)
-
-- Tres pestañas, como en Catálogo: **Cuenta**, **Equipos** y **Privacidad**. Un número a lápiz rojo en la pestaña avisa de algo por resolver: un equipo sin envíos o la falta de clave de Redmine.
-- **Cuenta**:
-  - Redmine muestra con qué usuario estás conectado, la clave enmascarada y el último envío. Puedes cambiar la clave, con validación en línea, o quitarla. Si la quitas, se explica qué pasa: los días se confirman igual y las horas quedan pendientes.
-  - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
-- **Equipos**:
-  - Una fila por equipo que se despliega para ver sus herramientas, qué lee de cada una y su estado.
-  - El equipo sin envíos sale en rojo y desplegado, con el arreglo («ejecuta `forge doctor`») y la tranquilidad de que no se pierde nada.
-  - Se dice cuántos usos se descartaron en el equipo por ser de canales que no paga Hiberus.
-  - Quitar un equipo pide confirmar en línea y dice qué consecuencias tiene. «Añadir un equipo» muestra el comando de instalación.
-- **Privacidad**:
-  - Es la parte más cuidada de la pantalla: un uso de IA **tal cual sale del equipo**. Cada campo va en una línea con su valor en monoespaciada y, al lado, una nota a lápiz que explica para qué sirve. Al pulsar una línea, se resalta y su nota pasa a tinta.
-  - «Ver el JSON» muestra el evento completo.
-  - Cierra con «No hay ningún campo para el texto de la conversación», una tabla de «Quién ve qué» y la advertencia del equipo pequeño (D79).
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91).
+- **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, lo normal de su tipo con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle
 
-- Números en es-ES con `useGrouping: 'always'`: por defecto `Intl` no agrupa los de 4 cifras («1877,15 €»).
+- Números en es-ES con `useGrouping: 'always'`: por defecto `Intl` no agrupa los de 4 cifras («1877,15 €»). Espacio de no separación entre cifra y unidad («2 €», «88 %»).
 - En oscuro, el control activo con subrayador translúcido lleva texto en `ink` (claro), no oscuro.
 - El rayado a lápiz es para «una parte sin confirmar dentro de algo en tinta», no para todo un periodo abierto.
-- Barras que se comparan entre sí comparten escala: en «Tu gasto del mes», todas las suscripciones se miden en la misma escala de euros.
+- Barras que se comparan entre sí comparten escala.
 - La selección de un día en una tira se marca en la etiqueta con el subrayador, no con un fondo detrás de la barra.
 - Tablas como rejilla (`display:grid` con `role="table"`), con columnas fijas para números y `nowrap` en importes y carpetas. Así no se rompen «portal-proveedores» ni «684,20 €».
-- Formularios en línea: campos con `min-width:0`. Las etiquetas de un `select` se mantienen cortas («Puerto de Bilbao (nuevo)»).
+- Formularios en línea: campos con `min-width:0`. Las etiquetas de un `select` se mantienen cortas.
 - Un pie de acción (nota y botón) no debe partirse: la nota es flexible y el botón `flex:none`.
+- Un botón desactivado mantiene su nombre; el motivo va en una línea junto a él o en la cabecera de lo que falta.
 - Un estado confirmado cambia también el texto, no solo el color: «6 h 30 enviadas a Redmine en 3 proyectos».
 - Si no hay sugerencia, no se ofrece «Confirmar». Se dice que no hay parecido y la acción principal pasa a ser la otra.
-- Una barra sin etiquetas no explica nada: los 5 días confirmados llevan día y ✓.
-- La navegación es la misma en todas las pantallas de manager. Las cuatro secciones de gestión van bajo «Gestión», en el mismo orden en todas, y Ajustes queda aparte.
+- Una barra sin etiquetas no explica nada: los días confirmados llevan día y ✓.
+- **Menos texto**: cada frase se gana su sitio. Sin subtítulos que repiten el título, sin notas de relleno ni pies que explican lo evidente.
 
 ## Resto de la app
 
-- **Personal**: aireado, una idea por bloque, la pauta de 24 px sin líneas visibles. La tira del mes aparece también en Inicio.
-- **Manager**: denso tipo libro mayor; filas a la pauta, cifras alineadas, lápiz/tinta indica provisional/cerrado. Las tablas van en hojas; dentro, jerarquía tipográfica en vez de tarjetas.
 - **Formas**: radio 4 px en controles y hojas; sin sombras, sin degradados, sin cuadrícula de tarjetas idénticas.
-- **Movimiento**: solo como respuesta a una acción (abrir, asignar, confirmar), salvo el entintado.
+- **Movimiento**: solo como respuesta a una acción (abrir, asignar, confirmar), salvo el paso a tinta al confirmar el día y al cerrar el mes.
 - **Texto**: voz activa, tono de cuaderno, el mismo verbo en botón y confirmación («Confirmar día» → «Día confirmado»).
 
 ## Lo que evitamos a propósito
@@ -239,9 +293,10 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas d
 - Crema + serif + terracota (cliché del «cuaderno»): papel de ingeniería, Recursive, tinta azul-negra.
 - Líneas finas por todas partes (estilo periódico): la pauta solo donde tiene función.
 - Negro + un acento ácido en oscuro: plano azul con tintas claras.
+- La plantilla genérica de panel: titular, párrafo gris, caja de aviso con borde rojo, columna de «insights» y tarjetas al pie.
 
 ## Prototipo
 
-- Fuentes en el repo: `docs/design/prototype/`, con un visor local (ver su `README.md`). Son la referencia de cada pantalla, sus estados y sus textos.
-- Valores exactos para implementar: `docs/design/tokens.md`.
-- Lienzo publicado con todas las pantallas en claro, oscuro y móvil: https://claude.ai/artifact/WS3dKJa7VGfkctMxP3C5ZB
+- Fuentes en el repo: `docs/design/prototype/`, con un visor local y una comprobación automática de la anatomía (ver su `README.md`). Son la referencia de cada pantalla, sus estados y sus textos.
+- Valores exactos para implementar: `docs/design/tokens.md` y `DESIGN.md`.
+- Lienzo publicado con todas las pantallas en claro, oscuro y móvil: https://claude.ai/artifact/WS3dKJa7VGfkctMxP3C5ZB (no se actualiza solo: hay que volver a publicarlo tras cambiar el prototipo).

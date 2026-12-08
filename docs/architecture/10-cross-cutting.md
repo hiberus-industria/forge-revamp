@@ -35,7 +35,7 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 - Títulos de sesión: opt-in previsto (D4) pero **fuera del MVP** (D80): el daemon nunca los envía.
 - Equipo pequeño: un proyecto de una sola persona, o una herramienta que en una PR solo ha usado una persona, puede delatarla; se acepta y se explica en Ajustes › Privacidad (D79).
 - Rutas: sin nombre de usuario ni home absoluto.
-- Visibilidad (D10, D92): cada persona ve su detalle, su Mi semana y los agregados del equipo sin nombres; los managers ven todo, incluidas las comparaciones entre personas y Mi semana de cualquiera. Ajustes › Privacidad lo explica tal cual.
+- Visibilidad (D10, D92): cada persona ve su detalle, sus notas de la semana y los agregados del equipo sin nombres; los managers ven todo, incluidas las comparaciones entre personas y el Tu trabajo de cualquiera. Ajustes › Privacidad lo explica tal cual.
 - Documentar en la SPA (Ajustes › Privacidad) qué se recoge, exactamente, con ejemplo de evento.
 
 ## Observabilidad propia
@@ -69,7 +69,7 @@ forge-worker  imagen server, entrypoint worker
 | API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
 | Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta; eventId determinista; dedupe |
 | CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, assign y use |
-| SPA | Vitest + Testing Library; 1-2 Playwright (login + Mi día) | Componentes críticos |
+| SPA | Vitest + Testing Library; 1-2 Playwright (login + «Horas») | Componentes críticos |
 | Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
 
 Regla: **ningún paquete de trabajo se cierra sin tests** que cubran sus criterios de aceptación.

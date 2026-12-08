@@ -1,6 +1,6 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con su ficha y Mi semana; dashboards de decisión con Eficiencia; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4 → P3.2, y P3.3 en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4 → P3.2, y P3.3 en paralelo.
 
 ## P3.1 · PR: coste y resultado
 
@@ -13,16 +13,16 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; tras una PR `develop → pre`, un uso en `pre` no entra en la PR `pre → main`; con la PR `56-login-parte2 → 56-login`, la PR de `56-login` (issue #56) sigue sumando su rama; una rama sin issue que pasa a ser destino recalcula la PR que sale de ella; un uso en la rama antes de crearse la rama (o la PR) no cuenta; dos revisiones humanas sobre el mismo commit = 1 ronda y una revisión de bot no cuenta; un check en rojo en una head anterior cuenta como CI en rojo antes del merge; el check de Copilot y `action_required` no cuentan; ningún cuerpo de revisión ni mensaje de commit se guarda.
 **Fuera de alcance:** `forge branch` (backlog).
 
-## P3.2 · Dashboards
+## P3.2 · Dashboards: Proyectos y Equipo
 
-**Objetivo:** convertir datos en decisiones (D20), incluida Eficiencia (D91, D92).
-**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Inicio, Rentabilidad y Eficiencia, principios UX), `06-valuation.md` (§ las tres cifras), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`.
+**Objetivo:** convertir datos en decisiones (D20): rentabilidad por proyecto y prácticas del equipo (D91, D92, D93).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Proyectos y Equipo, Equipo: las cinco vistas, principios UX), `06-valuation.md` (§ las tres cifras), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`, `docs/design/visual-direction.md` (§ Proyectos, Equipo).
 **Entregables:**
 - Vista `mv_daily_person_project` (refresco 5 min).
-- API `/v1/dashboards/{home,projects}` con autorización por ámbito (D10, D63).
-- SPA: Inicio completo (incl. "Proyectos" para managers), `/projects` (coste vs catálogo vs horas, €/h IA, top PRs), `/efficiency` (las cinco vistas de `09-api-spa.md`, sobre las vistas de P3.4; filtro y tabla por persona solo para managers).
-- Badges provisional/estimado/calculado; paleta validada en claro/oscuro.
-**Aceptación:** tests de autorización (no-manager no ve detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra "sin referencia"; la suma de Rentabilidad de un mes cuadra con Σ coste de los usos imputados (más "Sin imputar").
+- API `/v1/dashboards/{projects,team}` con autorización por ámbito (D10, D63, D92).
+- SPA `/projects` (por cliente y proyecto: IA por hora frente a la media, gasto diario, Coste / Catálogo, detalle por tarea, issues con más gasto y, solo managers, por persona; enlace al informe de cada cliente) y `/team` (hallazgo del periodo, trazos típicos, lo normal de cada tipo y las cinco vistas de `09-api-spa.md`, sobre las vistas de P3.4; filtro y tabla por persona solo para managers, con enlace al Tu trabajo de cada persona).
+- Naturaleza de cada cifra (provisional con estilo lápiz; estimado y calculado con nota); paleta validada en claro/oscuro.
+**Aceptación:** tests de autorización (no-manager no ve detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra "sin referencia"; la suma de Proyectos de un mes cuadra con Σ coste de los usos imputados (más "Sin imputar").
 **Fuera de alcance:** alertas, lo descartado en D94.
 
 ## P3.3 · Cierre mensual e informe cliente
@@ -31,19 +31,19 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes, pantallas Cierre e Informe), `07-data-model.md` (§ valuation).
 **Entregables:**
 - `closePeriod`/`reopenPeriod` (auditados; reabrir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión), `period_snapshots` versionados, ingesta tardía como línea "Ajustes de meses anteriores" (D55), descontando los ajustes ya publicados.
-- Recordatorios desde el día 25: banner en SPA y aviso en statusline/`forge status`.
-- SPA `/period-close` y `/reports`: vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA.
-**Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots.
+- Recordatorios desde el día 25 en la statusline y en `forge status` (D50). Cierre con días sin confirmar: el manager marca que cierra con ellos como están (no bloquean, D50).
+- SPA `/period-close` (`docs/design/visual-direction.md` § Cierre de mes) y `/reports` (fuera del menú: se abre desde los meses cerrados de Cierre y desde cada cliente en Proyectos): vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA.
+**Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; con días sin confirmar se puede cerrar solo marcando que se entiende, y un modelo sin decidir lo impide; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots.
 **Fuera de alcance:** PDF generado en servidor, envío por email.
 
-## P3.4 · Unidad de trabajo: ficha de la issue y Mi semana
+## P3.4 · Unidad de trabajo: Issues, ficha y notas de la semana
 
-**Objetivo:** que cada issue cuente cuánto costó, cómo se trabajó y qué salió, y que cada persona reciba sus observaciones de la semana (D88, D89, D91, D92).
-**Lee:** `AGENTS.md`, `01-vision.md` (§ objetivo), `03-domain.md` (§ contrato, invariante 11), `07-data-model.md` (§ vistas de lectura), `09-api-spa.md` (§ unidad de trabajo, pantallas Ficha de la issue, Mi semana), `DESIGN.md`.
+**Objetivo:** que cada issue cuente cuánto costó, cómo se trabajó y qué salió, y que cada persona reciba sus notas de la semana en Tu trabajo (D88, D89, D91, D92).
+**Lee:** `AGENTS.md`, `01-vision.md` (§ objetivo), `03-domain.md` (§ contrato, invariante 11), `07-data-model.md` (§ vistas de lectura), `09-api-spa.md` (§ unidad de trabajo, dashboards; pantallas Tu trabajo, Issues y Ficha de la issue; notas de la semana), `DESIGN.md`, `docs/design/visual-direction.md` (§ el trazo de la issue, Tu trabajo, Issues, Ficha de la issue).
 **Entregables:**
 - Vistas `mv_session_stats` y `mv_work_units` (refresco en `reporting.refresh`); mediana por tipo de issue con muestra mínima de 10 (invariante 11).
-- API `GET /v1/work-items/{id}/unit`, `GET /v1/me/weekly`, `GET /v1/persons/{id}/weekly` (manager); las cinco reglas de Mi semana con umbrales en configuración.
-- SPA `/work-items/:id` (enlazada desde "Mi día", Rentabilidad y el comentario de la PR) y bloque Mi semana en Inicio.
+- API `GET /v1/dashboards/work-items`, `GET /v1/work-items/{id}/unit` y, en `GET /v1/dashboards/home`, los hitos de la PR, lo normal de cada tipo y las notas de la semana (`personId` solo manager); las cinco reglas con umbrales en configuración.
+- SPA `/work-items` (Issues), `/work-items/:id` (ficha; enlazada desde Tu trabajo, Issues, Horas, Proyectos y el comentario de la PR) y Tu trabajo completo (trazo con hitos y banda de lo normal, «N veces lo normal», notas al margen).
 - Línea de referencia del comentario de la PR (D37, D91).
-**Aceptación:** tests: una sesión con turnos `user`, subagentes y una compactación da los recuentos correctos en `mv_session_stats`; la ficha de una issue suma el coste de sus usos y muestra rondas, CI y etapas de su PR; con 9 issues del tipo no hay mediana y con 10 sí; cada regla de Mi semana con un caso que la dispara y otro que no; una persona no ve Mi semana de otra y un manager sí; la ficha no muestra nombres a quien no es manager.
+**Aceptación:** tests: una sesión con turnos `user`, subagentes y una compactación da los recuentos correctos en `mv_session_stats`; la ficha de una issue suma el coste de sus usos y muestra rondas, CI y etapas de su PR; con 9 issues del tipo no hay mediana y con 10 sí; cada regla con un caso que la dispara y otro que no; una persona no ve el Tu trabajo de otra y un manager sí; ni la ficha ni Issues muestran nombres a quien no es manager («Otra persona»).
 **Fuera de alcance:** lo descartado en D94.

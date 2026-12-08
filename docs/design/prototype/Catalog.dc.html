@@ -244,6 +244,7 @@ a.tr { text-decoration: none; color: inherit }
 .cli{grid-template-columns:minmax(0,2fr) 104px 152px 200px;min-width:600px}
 .proj{grid-template-columns:minmax(0,2fr) 136px 96px 152px;min-width:560px}
 .subs{grid-template-columns:minmax(140px,1.2fr) 120px minmax(160px,1fr) minmax(160px,1fr);min-width:600px}
+.chan{grid-template-columns:minmax(160px,1.2fr) minmax(140px,1fr) minmax(160px,1fr) minmax(120px,.8fr);min-width:600px}
 .acts{flex-direction:row!important;justify-content:flex-end!important;align-items:center;gap:16px}
 .dec-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .dec-form .select{flex:1 1 200px}
@@ -254,6 +255,7 @@ a.tr { text-decoration: none; color: inherit }
 .cli .acts{grid-column:1/-1;justify-content:flex-start!important;padding-top:0}
 .proj{grid-template-columns:minmax(0,1fr) auto}
 .subs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.chan{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);min-width:0}
 .cli .tr>:nth-child(3),.proj .tr>:last-child{padding-right:0}
 }
 </style>
@@ -405,6 +407,22 @@ a.tr { text-decoration: none; color: inherit }
 </div>
 <p class="note sheet-note">Cambiar un precio revalora los meses abiertos, no los cerrados.</p>
 </section>
+<section class="sheet" aria-labelledby="h-chan">
+<div class="sheet-head"><h2 id="h-chan">Canales</h2><span class="aside">Herramienta y proveedor de cada uso, y quién lo paga</span></div>
+<div class="scroll-x">
+<div class="table chan" role="table" aria-labelledby="h-chan">
+<div class="tr th" role="row"><span role="columnheader">Herramienta</span><span role="columnheader">Proveedor</span><span role="columnheader">Suscripción</span><span role="columnheader" class="num hide-m">En diciembre</span></div>
+<div class="tr" role="row"><span role="cell" class="t">Claude Code</span><span role="cell" class="mono">anthropic</span><span role="cell">Claude Enterprise</span><span role="cell" class="num graph hide-m">3.912 usos</span></div>
+<div class="tr" role="row"><span role="cell" class="t">Claude Code en VS Code</span><span role="cell" class="graph">vía el proxy de Copilot</span><span role="cell">Copilot</span><span role="cell" class="num graph hide-m">214 usos</span></div>
+<div class="tr" role="row"><span role="cell" class="t">Copilot CLI</span><span role="cell" class="mono">github</span><span role="cell">Copilot</span><span role="cell" class="num graph hide-m">1.388 usos</span></div>
+<div class="tr" role="row"><span role="cell" class="t">Copilot VS Code</span><span role="cell" class="mono">github</span><span role="cell">Copilot</span><span role="cell" class="num graph hide-m">905 usos</span></div>
+<div class="tr" role="row"><span role="cell" class="t">opencode</span><span role="cell" class="mono">litellm</span><span role="cell">LiteLLM (TensorX)</span><span role="cell" class="num graph hide-m">1.120 usos</span></div>
+<div class="tr" role="row"><span role="cell" class="t">opencode</span><span role="cell" class="mono">github-copilot</span><span role="cell">Copilot</span><span role="cell" class="num graph hide-m">342 usos</span></div>
+<div class="tr" role="row"><span role="cell" class="t">opencode</span><span role="cell" class="mono">opencode-go</span><span role="cell"><select class="select" aria-label="Suscripción de opencode con opencode-go"><option>No lo paga Hiberus</option><option>Copilot</option><option>Claude Enterprise</option><option>LiteLLM (TensorX)</option></select></span><span role="cell" class="num graph hide-m">12 descartados</span></div>
+</div>
+</div>
+<p class="note sheet-note">Los usos de un canal sin suscripción no salen del equipo: solo llega cuántos se descartan.</p>
+</section>
 </sc-if>
 
 </main>
@@ -417,7 +435,7 @@ class Component extends DCLogic {
     this.state = { tab: null, justAdded: '', editing: null, addError: '',
       clients: [{ id: 'ebro', name: 'Talleres Ebro' }, { id: 'ferro', name: 'Ferroluz' }, { id: 'int', name: 'Hiberus Industria 5.0', internal: true }, { id: 'pb', name: 'Puerto de Bilbao' },
                 { id: 'acer', name: 'Aceros del Norte', archived: true }],
-      pending: [{ id: 'sap', name: 'Mantenimiento predictivo', rid: 412, members: '3 miembros', client: 'ferro', use: 96.4 },
+      pending: [{ id: 'sap', name: 'Mantenimiento predictivo', rid: 412, members: '3 miembros', client: '', use: 96.4 },
                 { id: 'gru', name: 'Telemetría de grúas', rid: 431, members: '2 miembros', client: '', use: 31.8 }],
       projects: [
         { c: 'ebro', name: 'Portal de proveedores', open: 14, people: 4, use: 684.2 },
@@ -486,7 +504,7 @@ class Component extends DCLogic {
     const decide = [
       ...pending.map((p) => ({ name: p.name, meta: 'Redmine #' + p.rid + ', ' + p.members, isProj: true, isSug: false, isBare: false,
         client: p.client, setClient: p.setClient, save: p.save, blocked: p.blocked, fid: 'p-' + p.id,
-        note: eur.format(p.use) + ' sin cliente.' + (p.client ? ' Ferroluz es el cliente de su proyecto padre.' : '') })),
+        note: eur.format(p.use) + ' sin cliente.' })),
       ...st.aliases.map((a, i) => ({ raw: a, i })).filter((x) => x.raw.st === 'open').map(({ raw: a, i }) => ({ name: a.raw, meta: a.meta, isProj: false, isSug: !!a.sug, isBare: !a.sug,
         sug: a.sug, ok: () => setA(i, 'ok'), none: () => setA(i, 'none'),
         note: a.sug ? 'Impide cerrar diciembre.' : '' }))

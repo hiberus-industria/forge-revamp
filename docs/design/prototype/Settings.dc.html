@@ -8,193 +8,431 @@
 <body>
 <x-dc>
 <helmet>
+<style data-forge>
+/* forge.css: fuente única de estilos comunes del prototipo.
+   No se edita dentro de los .dc.html: se edita aquí y se ejecuta `python3 sync-css.py`,
+   que copia este fichero en el <helmet> de cada pantalla.
+   En línea solo queda lo que dibuja un gráfico (posiciones, alturas, colores de marcas).
+
+   Escala tipográfica (tamaño / interlínea, pesos 400 y 650):
+     12/16 números de día en tiras de 31 columnas (única excepción)
+     14/20 metadatos, notas, leyendas, cabeceras de tabla, ejes, cabecera de grupo
+     16/24 texto base, filas, botones, títulos de subsección
+     20/28 título de hoja (h2), entradilla bajo el h1
+     28/36 cifras grandes
+     40/46 título de pantalla (h1)
+   Espaciado vertical (múltiplos de 8): cabecera → contenido 32, filtros → hoja 24,
+   hoja → hoja 24, cabecera de hoja → contenido 16, subsección 32 por encima. */
+
+.fx {
+  --paper: #ECF0E8; --sheet: #F8FAF6; --ink: #1C2541; --on-ink: #F8FAF6; --graph: #5E6672;
+  --red: #B23A2A; --mark: #E9DD62; --mark-soft: rgba(233,221,98,.38); --rule: #D3DACD;
+  --hov: rgba(28,37,65,.035); --band: rgba(94,102,114,.15);
+  container-type: inline-size;
+  min-height: 100vh; display: flex; flex-wrap: wrap; align-content: flex-start;
+  font-family: 'Recursive', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  font-size: 16px; line-height: 24px; font-weight: 400;
+  background: var(--paper); color: var(--ink);
+}
+.fx[data-theme="dark"] {
+  --paper: #141A29; --sheet: #1B2335; --ink: #E4E9E0; --on-ink: #141A29; --graph: #9AA3B2;
+  --red: #F08A72; --mark: rgba(217,204,90,.38); --mark-soft: rgba(217,204,90,.16); --rule: #2C3650;
+  --hov: rgba(255,255,255,.03); --band: rgba(154,163,178,.20);
+}
+body { margin: 0 }
+/* Reinicio con especificidad cero (:where) para que cualquier clase lo sobrescriba. */
+:where(.fx) *, :where(.fx) *::before, :where(.fx) *::after { box-sizing: border-box }
+:where(.fx) :is(button, input, select) { font: inherit; color: inherit; font-variant-numeric: tabular-nums }
+:where(.fx) a { color: inherit }
+:where(.fx) :focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+:where(.fx) :is(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { margin: 0 }
+:where(.fx) :is(ul, ol) { padding: 0; list-style: none }
+
+/* Tipografía: utilidades. Nada fuera de esta lista. */
+.t14 { font-size: 14px; line-height: 20px }
+.t16 { font-size: 16px; line-height: 24px }
+.t20 { font-size: 20px; line-height: 28px }
+.t28 { font-size: 28px; line-height: 36px; font-weight: 650 }
+.b { font-weight: 650 }
+.n { font-weight: 400 }
+.graph { color: var(--graph) }
+.red { color: var(--red) }
+.ink { color: var(--ink) }
+.pencil { font-variation-settings: 'CASL' 1 }
+.mono { font-variation-settings: 'MONO' 1 }
+.num { text-align: right; white-space: nowrap }
+.nowrap { white-space: nowrap }
+.show-m { display: none }
+.mark { background: var(--mark); color: var(--ink); border-radius: 2px; padding: 0 4px }
+
+/* Estructura: navegación + contenido. Mismo ancho en todas las pantallas. */
+.appnav { flex: 0 0 240px; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px }
+.appnav .brand { font-size: 24px; line-height: 32px; font-weight: 650; letter-spacing: -0.02em }
+.appnav .navg { display: flex; flex-direction: column; gap: 2px }
+.appnav a { text-decoration: none; padding: 6px 0; align-self: flex-start }
+.appnav a[aria-current="page"] { font-weight: 650 }
+.appnav a[aria-current="page"] .lab { background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%) }
+.appnav .navlab { font-size: 14px; line-height: 20px; padding: 4px 0; color: var(--graph) }
+.appnav .count { margin-left: 8px; font-size: 14px; color: var(--red) }
+.page { flex: 1 1 560px; min-width: 0; max-width: 1200px; padding: 40px 56px 64px }
+
+/* Cabecera de pantalla: contexto, h1, entradilla y, a la derecha, la acción principal. */
+.ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 40px; margin-bottom: 32px }
+.ph-text { flex: 1 1 520px; max-width: 760px }
+.ph-when { font-size: 14px; line-height: 20px; color: var(--graph); margin-bottom: 8px }
+.ph h1 { font-size: 40px; line-height: 46px; font-weight: 650; letter-spacing: -0.015em; text-wrap: balance }
+.ph-lead { font-size: 20px; line-height: 28px; color: var(--graph); margin-top: 12px; text-wrap: balance }
+.ph-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.ph-meta a { color: var(--ink) }
+.ph-act { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 280px }
+.ph-act .t14 { color: var(--graph) }
+
+/* Filtros de la pantalla: siempre sobre el papel, entre la cabecera y la primera hoja. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: -8px 0 24px }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px }
+
+/* Hojas */
+.sheet { background: var(--sheet); border-radius: 4px; padding: 24px 28px; min-width: 0 }
+.sheet + .sheet, .sheet + .stack, .stack + .sheet { margin-top: 24px }
+.stack { display: flex; flex-direction: column; gap: 24px }
+.stack > .sheet, .stack > .sheet + .sheet { margin: 0 }
+.sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 32px; margin-bottom: 16px }
+.sheet-head h2 { font-size: 20px; line-height: 28px; font-weight: 650 }
+.sheet-head .aside { font-size: 14px; line-height: 20px; color: var(--graph) }
+.sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; margin-top: 24px }
+.sheet-foot > .t14, .sheet-foot > p { flex: 1 1 280px }
+.sheet-foot > .btn { flex: none }
+.sheet-foot.form { justify-content: flex-start; align-items: flex-end; gap: 8px 12px }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 240px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--graph) }
+.field > .input, .field > .select { width: 100%; color: var(--ink) }
+.err { flex: 1 1 100%; font-size: 14px; line-height: 20px; color: var(--red) }
+.sub { font-size: 16px; line-height: 24px; font-weight: 650; margin: 32px 0 8px }
+.sheet-head + .sub, .sub:first-child { margin-top: 0 }
+.sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px }
+.sheets > .sheet { margin: 0 }
+.sheet + .sheets, .sheets + .sheet { margin-top: 24px }
+.sheet-note { margin-top: 16px; max-width: 760px }
+.scroll-x { overflow-x: auto }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 32px 48px }
+.cols > * { min-width: 0 }
+.cols .sub { margin-top: 0 }
+.section-title { font-size: 28px; line-height: 36px; font-weight: 650; margin: 48px 0 16px }
+.section-title + .sheet, .sheet + .sheet[data-after-title] { margin-top: 0 }
+.section-title + .stack { margin-top: 0 }
+/* Título de bloque con acción a la derecha (El catálogo · Sincronizar) */
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin: 48px 0 16px }
+.section-head > .section-title { margin: 0 }
+.section-head > .aside { display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.section-head + .sheet, .section-head + .tabs { margin-top: 0 }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+
+/* Leyenda */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.legend > span { display: inline-flex; align-items: center; gap: 6px }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ink) }
+.key.bar { width: 6px; height: 14px; border-radius: 1px }
+.key.dot { border-radius: 50% }
+.key.red { background: var(--red) }
+.key.band { width: 22px; background: var(--band) }
+.key.hatch { background: repeating-linear-gradient(135deg, var(--graph) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--graph) }
+.key.open { background: transparent; box-shadow: inset 0 0 0 1px var(--rule) }
+.key.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink) }
+.key.line { background: transparent; box-shadow: inset 0 -2px 0 var(--rule) }
+
+/* Rejilla de tres columnas: etiqueta | gráfico o valor | nota.
+   Cronologías de issues, días por persona, suscripciones. */
+.tl { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(180px, 240px) }
+.tl-axis { position: relative; height: 20px }
+.tl-lane { position: relative; display: block; height: 56px }
+
+/* Tablas: rejilla. Cada fila es .tr (display:contents) y sus celdas llevan la regla.
+   La última fila de una tabla no lleva regla. */
+.table { display: grid; align-items: stretch }
+.table > * { min-width: 0 }
+.tr { display: contents }
+.tr > * { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; justify-content: center }
+.tr > *:last-child { padding-right: 0 }
+.tr > .num { align-items: flex-end }
+.tr:last-child > * { border-bottom-color: transparent }
+.tr.th > * { padding-top: 0; padding-bottom: 8px; font-size: 14px; line-height: 20px; color: var(--graph); justify-content: flex-end }
+.tr.th > .num { white-space: normal; text-align: right }
+.tr.group > :only-child { grid-column: 1 / -1 }
+.tr.group > * { padding: 24px 16px 8px 0; border-bottom-color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 650; display: block }
+.tr.group > *:last-child { padding-right: 0 }
+.tr.group:first-child > *, .tr.th + .tr.group > * { padding-top: 16px }
+.tr.group .sum { font-weight: 400; color: var(--graph); margin-left: 10px }
+.tr.group .end { float: right; font-weight: 400 }
+.tr.total > * { border-top: 1px solid var(--ink); border-bottom-color: transparent }
+.tr.minor > * { padding-top: 10px; padding-bottom: 10px; border-bottom-style: dashed }
+.tr.sel > * { background: var(--mark-soft) }
+a.tr:hover > *, .tr.click:hover > * { background: var(--hov) }
+a.tr { text-decoration: none; color: inherit }
+.tr .t { font-weight: 650 }
+.tr .m { font-size: 14px; line-height: 20px; color: var(--graph) }
+.tr .note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+.tr .fig { font-weight: 650; white-space: nowrap }
+.tr > .row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px }
+.tr > .row.num { justify-content: flex-end }
+
+/* Nota suelta (lectura de un dato), siempre a lápiz y en grafito */
+.note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+
+/* Controles: dos alturas, 44 (acción de pantalla) y 40 (todo lo demás). */
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule) }
+.btn.primary { background: var(--ink); color: var(--on-ink); box-shadow: none }
+.btn.lg { height: 44px; padding: 0 20px }
+.btn[disabled], .btn.off { background: transparent; color: var(--graph); box-shadow: inset 0 0 0 1px var(--rule); cursor: not-allowed }
+.btn.danger { color: var(--red); box-shadow: inset 0 0 0 1px var(--red) }
+.chip { height: 40px; padding: 0 14px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 400; cursor: pointer; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); white-space: nowrap }
+.chip[aria-pressed="true"], .chip.on { background: var(--mark); box-shadow: none; font-weight: 650 }
+.select { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); max-width: 100% }
+.input { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); min-width: 0 }
+/* Estado vacío o aviso dentro de una hoja: qué ha pasado, por qué, y el siguiente paso. */
+.empty .msg { font-size: 20px; line-height: 28px }
+.empty .why { margin-top: 4px; color: var(--graph) }
+.empty .act { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+/* Fila entera pulsable (desplegable, campo seleccionable): no es un botón de acción, no sigue la altura 40/44 */
+.rowbtn { font: inherit; color: inherit }
+.link { font-size: inherit; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink) }
+.iconbtn { width: 40px; height: 40px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 20px; line-height: 28px }
+
+/* Pestañas: la activa se une a la hoja de debajo. */
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none }
+.tabs::-webkit-scrollbar { display: none }
+.tab { height: 44px; padding: 0 18px; border: 0; border-radius: 4px 4px 0 0; background: transparent; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--graph); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; text-decoration: none }
+.tab[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 650; box-shadow: inset 0 3px 0 var(--mark) }
+.tab .count, .tab .st { font-size: 14px; line-height: 20px }
+.tab .count { color: var(--red) }
+.tabs + .sheet { margin-top: 0; border-top-left-radius: 0 }
+
+/* Móvil */
+@container (max-width: 760px) {
+  .appnav { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 20px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg,#000 82%,transparent); mask-image: linear-gradient(90deg,#000 82%,transparent); position: sticky; top: 0; z-index: 5; background: var(--paper) }
+  .appnav::-webkit-scrollbar { display: none }
+  .appnav .brand { font-size: 20px; margin-right: 4px }
+  .appnav .navg { flex-direction: row; align-items: center; gap: 16px }
+  .appnav a { padding: 10px 0 }
+  .appnav .navlab { display: none }
+  .page { padding: 24px 16px 48px }
+  .ph h1 { font-size: 28px; line-height: 36px }
+  .ph-lead { font-size: 16px; line-height: 24px }
+  .ph-act { max-width: none }
+  .sheet { padding: 20px 16px }
+  .table.stackable { grid-template-columns: minmax(0,1fr) !important }
+  .table.stackable .tr > * { border-bottom-color: transparent; padding: 0 }
+  .table.stackable .tr > *:first-child { padding-top: 14px }
+  .table.stackable .tr > *:last-child { padding-bottom: 14px; border-bottom-color: var(--rule) }
+  .table.stackable .tr:last-child > *:last-child { border-bottom-color: transparent }
+  .table.stackable .tr > .num { align-items: flex-start }
+  .table.stackable .tr > :empty { padding: 0 !important }
+  .table.stackable .tr.th { display: none }
+  .table.stackable .tr.group > * { padding: 24px 0 8px; border-bottom-color: transparent }
+  .table.stackable .tr.group > *:first-child { border-bottom-color: var(--ink) }
+  .table.stackable .tr.group > *:not(:first-child) { display: none }
+  .hide-m { display: none !important }
+  .toolbar { gap: 12px }
+  .toolbar > .select { flex: 1 1 160px }
+  .show-m { display: inline }
+  .tab { padding: 0 12px }
+}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
 <style>
-body{margin:0}
-.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .pen{transition:color .5s ease,font-variation-settings .5s ease,background-color .6s ease}
-button,input,select{font:inherit;color:inherit}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-a{color:inherit}
 @media (prefers-reduced-motion:reduce){.pen{transition:none}}
+.kv{display:flex;flex-wrap:wrap;gap:16px 48px}
+.kv>div{display:flex;flex-direction:column}
+.kv .k{font-size:14px;line-height:20px;color:var(--graph)}
+.list>*+*{border-top:1px solid var(--rule)}
+.dev-btn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;width:100%;padding:14px 0;border:0;background:transparent;cursor:pointer;text-align:left;color:inherit}
+.chev{flex:none;width:16px;font-size:20px;line-height:28px;color:var(--graph);transition:transform .2s ease}
+[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.dev-body{padding:0 0 16px}
+.tools{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto}
+.who{grid-template-columns:minmax(140px,220px) minmax(0,1fr)}
+.cmd{display:block;margin:8px 0;padding:12px 14px;border-radius:4px;font-size:14px;line-height:20px;overflow-x:auto;white-space:nowrap;background:var(--sheet);box-shadow:inset 0 0 0 1px var(--rule)}
+.addbox{margin:0 0 16px;padding:16px;border-radius:4px;background:var(--paper)}
+.frow{display:grid;grid-template-columns:minmax(120px,180px) minmax(0,1.5fr) minmax(0,1.3fr);gap:4px 20px;width:100%;align-items:baseline;text-align:left;padding:12px 0;border:0;background:transparent;cursor:pointer;color:inherit;font-size:14px;line-height:20px}
+.list>.frow+.frow{border-top:1px solid var(--rule)}
+.frow[aria-pressed="true"]{background:var(--mark-soft)}
+.frow .fkey{color:var(--graph);overflow-wrap:anywhere}
+.frow .fval{overflow-wrap:anywhere}
+.ok-line{display:inline-block;margin-top:12px;padding:2px 6px;border-radius:2px;font-size:14px;line-height:20px;background:var(--mark-soft)}
+.priv ul{margin:0;padding-left:20px;list-style:disc}
+.priv li+li{margin-top:4px}
+pre.raw{margin:0;padding:16px;border-radius:4px;font-size:14px;line-height:20px;overflow-x:auto;background:var(--paper)}
 @container (max-width:760px){
-.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
-.appnav::-webkit-scrollbar{display:none}
-.appnav>div:first-child{font-size:20px!important;margin-right:4px}
-.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
-.appnav .navg a{padding:10px 0!important}
-.appnav .navlab,.appnav .navnote{display:none!important}
+.hsrc{display:none!important}
+.tools{grid-template-columns:minmax(0,1fr) auto}
+.who{grid-template-columns:minmax(0,1fr)}
+.who .tr>:first-child{border-bottom-color:transparent;padding-bottom:0}
+.frow{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 </helmet>
-<div class="fx" style="{{s.root}}">
+<div class="fx" data-theme="{{theme}}">
 
-<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
-<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
-<div class="navg" style="display:flex;flex-direction:column;gap:2px">
-<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
-<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
-<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
-<a href="Efficiency.dc.html" style="text-decoration:none;padding:6px 0">Eficiencia</a>
+<nav class="appnav" aria-label="Principal">
+<div class="brand">forge</div>
+<div class="navg">
+<a href="Home.dc.html"><span class="lab">Tu trabajo</span></a>
+<a href="Issues.dc.html"><span class="lab">Issues</span></a>
+<a href="Efficiency.dc.html"><span class="lab">Equipo</span></a>
 </div>
-<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
-<div class="navg" style="display:flex;flex-direction:column;gap:2px">
-<span class="navlab" style="{{s.navGroup}}">Gestión</span>
-<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
-<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<div class="navg">
+<a href="Main.dc.html"><span class="lab">Horas</span> <span class="count">1 día</span></a>
 </div>
-</sc-if>
-<a href="#" aria-current="page" style="{{s.navActive}}">Ajustes</a>
+<div class="navg">
+<span class="navlab">Gestión</span>
+<a href="Profitability.dc.html"><span class="lab">Proyectos</span></a>
+<a href="PeriodClose.dc.html"><span class="lab">Cierre de mes</span></a>
+<a href="Catalog.dc.html"><span class="lab">Catálogo</span> <span class="count">4</span></a>
+</div>
+<div class="navg">
+<a href="#" aria-current="page"><span class="lab">Ajustes</span> <span class="count">1</span></a>
+</div>
 </nav>
 
-<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
-<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Ajustes</h1>
-<p style="{{s.lead}}">Tus conexiones, tus equipos y lo que Forge sabe de tu trabajo.</p>
+<main class="page">
 
-<div role="tablist" aria-label="Secciones de ajustes" style="{{s.tabs}}">
+<header class="ph">
+<div class="ph-text">
+<p class="ph-when">Ajustes</p>
+<h1>{{h1}}</h1>
+<p class="ph-lead">{{h1b}}</p>
+</div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="Secciones de ajustes">
 <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
-<button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span style="{{t.badge}}">{{t.count}}</span></sc-if></button>
+<button class="tab" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span class="count">{{t.count}}</span></sc-if></button>
 </sc-for>
 </div>
 
 <!-- ============ Cuenta ============ -->
 <sc-if value="{{atAccount}}" hint-placeholder-val="{{ true }}">
-<section style="{{s.sheet}}">
-<div style="{{s.headRow}}">
-<div style="{{s.headText}}"><h2 style="{{s.h2}}">Redmine</h2><p style="{{s.small}}">Con tu clave, Forge envía las horas que confirmas en «Mi día» como si lo hicieras tú, con tus permisos.</p></div>
-</div>
+<section class="sheet" aria-labelledby="h-rm">
+<div class="sheet-head"><h2 id="h-rm">Redmine</h2><span class="aside">Con tu clave, Forge envía las horas que confirmas.</span></div>
 <sc-if value="{{rm.connected}}" hint-placeholder-val="{{ true }}">
-<div style="{{s.kv}}">
-<div><div style="{{s.lab}}">Conectado como</div><div style="font-weight:600">aruiz (Ana Ruiz)</div></div>
-<div><div style="{{s.lab}}">Clave</div><code style="{{s.codeInk}}">{{rm.masked}}</code></div>
-<div><div style="{{s.lab}}">Último envío</div><div>{{rm.last}}</div></div>
-<div style="display:flex;gap:8px;align-self:center;flex-wrap:wrap">
-<button onClick="{{rm.edit}}" style="{{s.secondarySm}}">Cambiar clave</button>
-<button onClick="{{rm.drop}}" style="{{s.ghostSm}}">Quitar</button>
+<div class="kv">
+<div><span class="k">Conectado como</span><span class="b">aruiz (Ana Ruiz)</span></div>
+<div><span class="k">Clave</span><code class="mono">{{rm.masked}}</code></div>
+<div><span class="k">Último envío</span><span>{{rm.last}}</span></div>
 </div>
+<div class="sheet-foot" style="justify-content:flex-start">
+<button class="btn" onClick="{{rm.edit}}">Cambiar clave</button>
+<button class="link" onClick="{{rm.drop}}">Quitar</button>
 </div>
-<sc-if value="{{rm.saved}}" hint-placeholder-val="{{ false }}"><p class="pen" style="{{s.okLine}}">Clave nueva guardada. Comprobada contra Redmine: funciona.</p></sc-if>
+<sc-if value="{{rm.saved}}" hint-placeholder-val="{{ false }}"><p class="ok-line pen">Clave nueva guardada. Comprobada contra Redmine: funciona.</p></sc-if>
 </sc-if>
 <sc-if value="{{rm.form}}" hint-placeholder-val="{{ false }}">
-<form onSubmit="{{rm.submit}}" style="margin-top:16px">
-<label for="rmkey" style="{{s.labInk}}">Clave de acceso a la API</label>
-<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px">
-<input id="rmkey" autocomplete="off" spellcheck="false" placeholder="40 caracteres" onChange="{{rm.type}}" value="{{rm.draft}}" style="{{s.input}}">
-<button type="submit" style="{{rm.btn}}">Guardar clave</button>
-<sc-if value="{{rm.canCancel}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{rm.cancel}}" style="{{s.ghostSm}}">Cancelar</button></sc-if>
-</div>
-<p style="{{rm.hintStyle}}">{{rm.hint}}</p>
+<form class="sheet-foot form" onSubmit="{{rm.submit}}" style="margin-top:0">
+<label class="field" style="max-width:480px">Clave de acceso a la API
+<input class="input mono" id="rmkey" autocomplete="off" spellcheck="false" placeholder="40 caracteres" onChange="{{rm.type}}" value="{{rm.draft}}"></label>
+<button class="btn primary" type="submit" disabled="{{rm.cannotSave}}">Guardar clave</button>
+<sc-if value="{{rm.canCancel}}" hint-placeholder-val="{{ true }}"><button class="btn" type="button" onClick="{{rm.cancel}}">Cancelar</button></sc-if>
+<p class="{{rm.hintClass}}">{{rm.hint}}</p>
 </form>
 </sc-if>
-<sc-if value="{{rm.none}}" hint-placeholder-val="{{ false }}"><p style="{{s.redLine}}">Sin clave, los días se siguen confirmando, pero las horas quedan pendientes de envío hasta que la pongas.</p></sc-if>
+<sc-if value="{{rm.none}}" hint-placeholder-val="{{ false }}"><p class="t14 red" style="margin-top:16px">Sin clave, los días se siguen confirmando, pero las horas quedan pendientes de envío hasta que la pongas.</p></sc-if>
 </section>
 
-<section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">Tu ficha</h2>
-<p style="{{s.small}}">La jornada es la misma para todo el equipo. Si algo no cuadra, díselo a un manager.</p>
-<div style="{{s.kv}}">
-<div><div style="{{s.lab}}">Jornada</div><div>8 h 30 de lunes a jueves, 7 h los viernes</div><div style="{{s.tiny}}">«Mi día» te avisa si faltan horas.</div></div>
-<div><div style="{{s.lab}}">Acceso</div><div>{{accessText}}</div><div style="{{s.tiny}}">Viene del inicio de sesión de Hiberus.</div></div>
+<section class="sheet" aria-labelledby="h-ficha">
+<div class="sheet-head"><h2 id="h-ficha">Tu ficha</h2><span class="aside">Si algo no cuadra, díselo a un manager.</span></div>
+<div class="kv">
+<div><span class="k">Jornada</span><span>8 h 30 de lunes a jueves, 7 h los viernes</span><span class="t14 graph">Horas te avisa si faltan horas.</span></div>
+<div><span class="k">Acceso</span><span>{{accessText}}</span><span class="t14 graph">Viene del inicio de sesión de Hiberus.</span></div>
 </div>
 </section>
 </sc-if>
 
 <!-- ============ Equipos ============ -->
 <sc-if value="{{atDevices}}" hint-placeholder-val="{{ false }}">
-<section style="{{s.sheet}}">
-<div style="{{s.headRow}}">
-<div style="{{s.headText}}"><h2 style="{{s.h2}}">Tus equipos</h2><p style="{{s.small}}">Cada equipo guarda tu uso aunque no haya conexión y lo envía cuando puede. Cada distribución de WSL cuenta como un equipo.</p></div>
-<button onClick="{{toggleAdd}}" style="{{s.secondarySm}}">{{addCta}}</button>
-</div>
+<section class="sheet" aria-labelledby="h-dev">
+<div class="sheet-head"><h2 id="h-dev">Tus equipos</h2><button class="btn" onClick="{{toggleAdd}}">{{addCta}}</button></div>
 <sc-if value="{{adding}}" hint-placeholder-val="{{ false }}">
-<div style="{{s.addBox}}">
-<div style="{{s.lab}}">En el equipo nuevo, pega esto en una terminal:</div>
-<code style="{{s.cmd}}">curl -fsSL https://forge.devhi.com.es/install.sh | bash</code>
-<div style="{{s.tiny}}">En Windows: <code style="{{s.codeInk}}">irm https://forge.devhi.com.es/install.ps1 | iex</code>. Aparecerá aquí en cuanto envíe su primera señal.</div>
+<div class="addbox">
+<span class="t14 graph">En el equipo nuevo, pega esto en una terminal:</span>
+<code class="cmd mono">curl -fsSL https://forge.devhi.com.es/install.sh | bash</code>
+<span class="t14 graph">En Windows: <code class="mono ink">irm https://forge.devhi.com.es/install.ps1 | iex</code>. Aparecerá aquí en cuanto envíe su primera señal.</span>
 </div>
 </sc-if>
+<div class="list">
 <sc-for list="{{devices}}" as="d" hint-placeholder-count="3">
-<div style="{{d.row}}">
-<button onClick="{{d.toggle}}" aria-expanded="{{d.openAttr}}" style="{{s.devBtn}}">
-<span style="flex:1 1 220px;min-width:0;text-align:left"><span style="font-weight:600">{{d.name}}</span><span style="{{s.tinyBlock}}">{{d.meta}}</span></span>
-<span style="{{d.stateStyle}}">{{d.state}}</span>
-<span aria-hidden="true" style="{{d.chev}}">›</span>
+<div>
+<button class="dev-btn rowbtn" onClick="{{d.toggle}}" aria-expanded="{{d.openAttr}}">
+<span style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column"><span class="b">{{d.name}}</span><span class="t14 graph">{{d.meta}}</span></span>
+<span class="{{d.stateClass}}">{{d.state}}</span>
+<span class="chev" aria-hidden="true">›</span>
 </button>
 <sc-if value="{{d.open}}" hint-placeholder-val="{{ false }}">
-<div style="padding:4px 0 16px">
-<div role="table" aria-label="{{d.toolsLabel}}">
+<div class="dev-body">
+<div class="table tools" role="table" aria-label="{{d.toolsLabel}}">
 <sc-for list="{{d.tools}}" as="t" hint-placeholder-count="3">
-<div role="row" style="{{s.toolRow}}"><span role="cell">{{t.name}}</span><span role="cell" style="{{s.tinyG}}">{{t.src}}</span><span role="cell" style="{{t.stStyle}}">{{t.st}}</span></div>
+<div class="tr minor" role="row"><span role="cell">{{t.name}}</span><span role="cell" class="hsrc t14 graph">{{t.src}}</span><span role="cell" class="{{t.stClass}}">{{t.st}}</span></div>
 </sc-for>
 </div>
-<p style="{{s.small}}">{{d.dropped}}</p>
-<sc-if value="{{d.fix}}" hint-placeholder-val="{{ false }}"><p style="{{s.fixLine}}">{{d.fix}} <code style="{{s.codeInk}}">forge doctor</code>{{d.fix2}}</p></sc-if>
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px">
+<p class="t14 graph" style="margin-top:12px">{{d.dropped}}</p>
+<sc-if value="{{d.fix}}" hint-placeholder-val="{{ false }}"><p style="margin-top:12px;max-width:640px">{{d.fix}} <code class="mono">forge doctor</code>{{d.fix2}}</p></sc-if>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:16px">
 <sc-if value="{{d.askRemove}}" hint-placeholder-val="{{ false }}">
-<span style="{{s.small}}">Dejará de enviar y su uso pendiente se perderá. Lo ya recibido se queda.</span>
-<button onClick="{{d.remove}}" style="{{s.dangerSm}}">{{d.removeCta}}</button>
-<button onClick="{{d.keep}}" style="{{s.ghostSm}}">Mantener</button>
+<span class="t14 graph" style="flex:1 1 100%">Dejará de enviar y su uso pendiente se perderá. Lo ya recibido se queda.</span>
+<button class="btn danger" onClick="{{d.remove}}">{{d.removeCta}}</button>
+<button class="link" onClick="{{d.keep}}">Mantener</button>
 </sc-if>
-<sc-if value="{{d.canAsk}}" hint-placeholder-val="{{ true }}"><button onClick="{{d.ask}}" style="{{s.ghostSm}}">Quitar equipo</button></sc-if>
+<sc-if value="{{d.canAsk}}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{d.ask}}">Quitar equipo</button></sc-if>
 </div>
 </div>
 </sc-if>
 </div>
 </sc-for>
-<sc-if value="{{removedName}}" hint-placeholder-val="{{ false }}"><p class="pen" style="{{s.okLine}}">{{removedName}} quitado. Si lo vuelves a instalar, aparecerá como equipo nuevo.</p></sc-if>
+</div>
+<sc-if value="{{removedName}}" hint-placeholder-val="{{ false }}"><p class="ok-line pen">{{removedName}} quitado. Si lo vuelves a instalar, aparecerá como equipo nuevo.</p></sc-if>
 </section>
 </sc-if>
 
 <!-- ============ Privacidad ============ -->
 <sc-if value="{{atPrivacy}}" hint-placeholder-val="{{ false }}">
-<section style="margin-top:32px">
-<div style="display:flex;flex-wrap:wrap;gap:24px 48px">
-<div style="flex:1 1 260px">
-<h2 style="{{s.h2}}">Lo que recoge</h2>
-<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li><li>Si cada llamada la pediste tú o la lanzó el agente, y el nivel de razonamiento</li><li>De GitHub y Redmine, solo recuentos, estados y fechas de issues, PR y tareas</li></ul>
-</div>
-<div style="flex:1 1 260px">
-<h2 style="{{s.h2}}">Lo que nunca lee ni envía</h2>
-<ul style="{{s.ul}}"><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código, tus diffs y tus documentos</li><li>Los títulos de tus sesiones</li><li>Los textos de PR, revisiones, commits y notas de Redmine</li></ul>
-</div>
+<section class="sheet priv" aria-label="Qué recoge Forge">
+<div class="sheet-head"><h2>Qué recoge Forge</h2></div>
+<div class="cols">
+<div><h3 class="sub" style="margin-top:0">Lo que recoge</h3>
+<ul><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li><li>Si cada llamada la pediste tú o la lanzó el agente, y el nivel de razonamiento</li><li>De GitHub y Redmine, solo recuentos, estados y fechas de issues, PR y tareas</li></ul></div>
+<div><h3 class="sub" style="margin-top:0">Lo que nunca lee ni envía</h3>
+<ul><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código, tus diffs y tus documentos</li><li>Los títulos de tus sesiones</li><li>Los textos de PR, revisiones, commits y notas de Redmine</li></ul></div>
 </div>
 </section>
 
-<section style="{{s.sheet}}">
-<div style="{{s.headRow}}">
-<div style="{{s.headText}}"><h2 style="{{s.h2}}">Un uso de IA, tal cual sale de tu equipo</h2>
-<p style="{{s.small}}">Esto es todo lo que Forge recibe cuando le pides algo a Claude Code en el Portal de proveedores. Pulsa una línea para ver para qué sirve.</p></div>
-<button onClick="{{toggleRaw}}" style="{{s.secondarySm}}">{{rawCta}}</button>
-</div>
-<sc-if value="{{showRaw}}" hint-placeholder-val="{{ false }}"><pre style="{{s.pre}}">{{raw}}</pre></sc-if>
+<section class="sheet" aria-labelledby="h-raw">
+<div class="sheet-head"><h2 id="h-raw">Un uso de IA, tal cual sale de tu equipo</h2><button class="btn" onClick="{{toggleRaw}}">{{rawCta}}</button></div>
+<p class="t14 graph" style="margin:-8px 0 12px">Todo lo que Forge recibe de un uso de Claude Code.</p>
+<sc-if value="{{showRaw}}" hint-placeholder-val="{{ false }}"><pre class="raw mono">{{raw}}</pre></sc-if>
 <sc-if value="{{showFields}}" hint-placeholder-val="{{ true }}">
-<div role="list" style="margin-top:12px">
+<div class="list" role="list">
 <sc-for list="{{fields}}" as="f" hint-placeholder-count="10">
-<button role="listitem" onClick="{{f.pick}}" aria-pressed="{{f.onAttr}}" style="{{f.row}}">
-<span style="{{s.fKey}}">{{f.key}}</span>
-<span style="{{s.fVal}}">{{f.val}}</span>
-<span class="pen" style="{{f.noteStyle}}">{{f.note}}</span>
+<button class="frow rowbtn" role="listitem" onClick="{{f.pick}}" aria-pressed="{{f.onAttr}}">
+<span class="fkey mono">{{f.key}}</span>
+<span class="fval mono">{{f.val}}</span>
+<span class="{{f.noteClass}}">{{f.note}}</span>
 </button>
 </sc-for>
 </div>
 </sc-if>
-<p style="{{s.after}}">No hay ningún campo para el texto de la conversación: no se omite al enviar, es que Forge no lo lee.</p>
+<p class="note sheet-note">No hay ningún campo para el texto de la conversación: no se omite al enviar, es que Forge no lo lee.</p>
 </section>
 
-<section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">Quién ve qué</h2>
-<div role="table" aria-label="Quién ve qué" style="margin-top:8px">
+<section class="sheet" aria-labelledby="h-who">
+<div class="sheet-head"><h2 id="h-who">Quién ve qué</h2></div>
+<div class="table who" role="table" aria-label="Quién ve qué">
 <sc-for list="{{who}}" as="w" hint-placeholder-count="4">
-<div role="row" style="{{s.whoRow}}"><span role="cell" style="font-weight:600">{{w.who}}</span><span role="cell">{{w.what}}</span></div>
+<div class="tr" role="row"><span role="cell" class="t">{{w.who}}</span><span role="cell">{{w.what}}</span></div>
 </sc-for>
 </div>
-<p style="{{s.after}}">En un equipo pequeño, un proyecto en el que trabaja una sola persona, o una herramienta que en una PR solo ha usado una persona, pueden dejar adivinar quién es. Lo sabemos y lo aceptamos: preferimos contarlo a esconderlo.</p>
+<p class="note sheet-note">En un proyecto o una herramienta que solo usa una persona, se puede adivinar quién es.</p>
 </section>
 </sc-if>
 
-<p style="{{s.sample}}">Datos de ejemplo a viernes 18 de diciembre de 2026.</p>
 </main>
 </div>
 </x-dc>
@@ -213,10 +451,10 @@ class Component extends DCLogic {
     const c = dark
       ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
       : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
-    const st = this.state, tab = st.tab || this.props.tab || 'account';
+    const st = this.state;
     const pencil = "font-variation-settings:'CASL' 1;", ink = "font-variation-settings:'CASL' 0;";
     const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
-    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
+    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:16px;cursor:pointer;';
     const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
     const off = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ';cursor:not-allowed';
     const small = 'margin:4px 0 0;font-size:14px;line-height:20px;color:' + c.graph;
@@ -226,10 +464,10 @@ class Component extends DCLogic {
     const rm = {
       connected: st.rm === 'ok', form: st.rm === 'edit' || st.rm === 'none', none: st.rm === 'none', canCancel: st.rm === 'edit',
       saved: st.rmSaved && st.rm === 'ok', masked: '••••••••••••' + (st.rmSaved ? st.rmDraft.trim().slice(-4) : '3f9a'),
-      last: 'Viernes 4 de diciembre, 3 entradas',
-      draft: st.rmDraft, btn: draftOk ? primary : off,
+      last: 'Miércoles 16 de diciembre, 3 entradas',
+      draft: st.rmDraft, cannotSave: !draftOk,
       hint: st.rmDraft && !draftOk ? 'Tiene 40 caracteres, solo números y letras de la a a la f. Revisa que la has copiado entera.' : 'La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada.',
-      hintStyle: small + ';margin-top:8px;' + (st.rmDraft && !draftOk ? 'color:' + c.red : ''),
+      hintClass: 't14 ' + (st.rmDraft && !draftOk ? 'red' : 'graph'),
       edit: () => this.setState({ rm: 'edit', rmDraft: '', rmSaved: false }), drop: () => this.setState({ rm: 'none', rmDraft: '', rmSaved: false }),
       cancel: () => this.setState({ rm: 'ok' }), type: (e) => this.setState({ rmDraft: e.target.value }),
       submit: (e) => { e.preventDefault(); if (draftOk) this.setState({ rm: 'ok', rmSaved: true }); }
@@ -241,8 +479,8 @@ class Component extends DCLogic {
         dropped: 'Este mes ha descartado 12 usos de opencode con tu cuenta personal: no los paga Hiberus y no han salido del equipo.' },
       { id: 'win', name: 'Portátil Windows', short: 'el portátil Windows', meta: 'Windows 11. Forge 0.4.1.', ok: false, state: 'Sin envíos desde el martes 15', last: '',
         tools: [['Copilot en VS Code', 'Telemetría a fichero', 'Sin datos desde el 15'], ['Claude Code', 'Ficheros de sesión', 'Sin datos desde el 15']],
-        dropped: 'Última señal: martes 15 de diciembre a las 18:02.',
-        fix: 'Puede estar apagado o sin el servicio de Forge. Abre una terminal en él y ejecuta', fix2: ': te dirá qué falla y cómo arreglarlo. Lo que use mientras tanto se guarda y llegará cuando vuelva.' },
+        dropped: 'Última señal: martes 15 a las 18:02.',
+        fix: 'Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta', fix2: ' en una terminal de Windows.' },
       { id: 'wsl', name: 'Ubuntu en WSL', short: 'Ubuntu en WSL', meta: 'En el portátil Windows. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 2 h',
         tools: [['Claude Code', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI', 'Ficheros de sesión', 'Leyendo']],
         dropped: 'No ha descartado nada este mes.' }
@@ -251,14 +489,15 @@ class Component extends DCLogic {
       const open = st.openDev === d.id, ask = st.askDev === d.id;
       return { name: d.name, toolsLabel: 'Herramientas de ' + d.name, removeCta: 'Quitar ' + d.short, meta: d.meta + (d.last ? ' Último envío ' + d.last + '.' : ''), state: d.state, open, openAttr: open ? 'true' : 'false',
         dropped: d.dropped, fix: d.fix || '', fix2: d.fix2 || '', askRemove: ask, canAsk: !ask,
-        tools: d.tools.map(([name, src, s]) => ({ name, src, st: s, stStyle: 'text-align:right;white-space:nowrap;font-size:14px;color:' + (s === 'Leyendo' ? c.graph : c.red) })),
-        row: 'border-bottom:1px solid ' + c.rule + (i === 0 ? ';border-top:1px solid ' + c.rule : ''),
-        stateStyle: 'flex:none;font-size:14px;line-height:20px;' + (d.ok ? 'color:' + c.graph : 'color:' + c.red + ';' + pencil),
-        chev: 'flex:none;width:16px;font-size:20px;color:' + c.graph + ';transition:transform .2s ease;transform:rotate(' + (open ? 90 : 0) + 'deg)',
+        tools: d.tools.map(([name, src, s]) => ({ name, src, st: s, stClass: 'num t14 ' + (s === 'Leyendo' ? 'graph' : 'red') })),
+        stateClass: 't14 nowrap ' + (d.ok ? 'graph' : 'red pencil'),
         toggle: () => this.setState({ openDev: open ? '' : d.id, askDev: '' }), ask: () => this.setState({ askDev: d.id }), keep: () => this.setState({ askDev: '' }),
         remove: () => this.setState({ removed: [...st.removed, d.id], askDev: '', openDev: '', removedName: d.name }) };
     });
     const nBad = DEV.filter((d) => !d.ok).length;
+    const tab = st.tab || this.props.tab || (nBad && st.rm !== 'none' ? 'devices' : 'account');
+    const h1 = st.rm === 'none' ? 'Forge no puede enviar tus horas a Redmine.' : nBad ? 'Tu portátil Windows no envía desde el martes 15.' : 'Todo al día.';
+    const h1b = st.rm === 'none' ? 'Falta tu clave de Redmine. Sin ella, confirmar un día en Horas no lo registra.' : nBad ? 'Lo que uses en él llegará cuando vuelva.' : 'Tus equipos envían y Redmine recibe tus horas.';
 
     // ---- Privacidad
     const F = [
@@ -272,14 +511,13 @@ class Component extends DCLogic {
       ['reported.costUsd', '0,0311', 'El coste que da la propia herramienta, cuando lo da.'],
       ['context.repo', 'github.com/hiberus/portal-proveedores', 'En qué repositorio estabas. Con él se encuentra la rama.'],
       ['context.branch', '4821-migrar-oidc', 'La rama. Lleva a su issue de GitHub y, por su campo «Redmine», a la tarea.'],
-      ['context.path', '~/dev/portal-proveedores/web', 'La carpeta, contada desde tu carpeta personal. Sirve para agrupar en «Mi día» los usos sin tarea. Nunca lleva tu usuario.'],
+      ['context.path', '~/dev/portal-proveedores/web', 'La carpeta, contada desde tu carpeta personal. Sirve para agrupar en Horas los usos sin tarea. Nunca lleva tu usuario.'],
       ['session.title', 'null', 'Siempre vacío: el título de la sesión no se envía.']
     ];
     const fields = F.map(([key, val, note]) => {
       const on = st.field === key;
       return { key, val, note, onAttr: on ? 'true' : 'false', pick: () => this.setState({ field: on ? '' : key }),
-        row: 'display:grid;grid-template-columns:minmax(120px,160px) minmax(0,1.5fr) minmax(0,1.3fr);gap:4px 20px;width:100%;align-items:baseline;text-align:left;padding:10px 12px;margin:0 -12px;border:0;border-bottom:1px solid ' + c.rule + ';cursor:pointer;border-radius:2px;background:' + (on ? c.soft : 'transparent'),
-        noteStyle: 'font-size:14px;line-height:20px;' + (on ? ink + 'color:' + c.ink : pencil + 'color:' + c.graph) };
+        noteClass: 'note' + (on ? ' ink' : '') };
     });
     const raw = JSON.stringify({ schema: 'forge.usage.v1', eventId: 'sha256:9c41…', occurredAt: '2026-12-18T10:31:22.120Z', deviceId: 'dev_01JF8M…',
       tool: { kind: 'claude_code', version: '2.1.336' }, parserRev: 1, session: { externalId: '8f1c…', title: null }, provider: { raw: 'anthropic' },
@@ -288,58 +526,23 @@ class Component extends DCLogic {
       context: { repo: 'github.com/hiberus/portal-proveedores', branch: '4821-migrar-oidc', path: '~/dev/portal-proveedores/web', pathKind: 'posix' },
       durationMs: 4210, estimated: false }, null, 2);
     const who = [
-      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día, a qué tarea fue y tu semana.' },
-      { who: 'Todo el área', what: 'Totales por cliente y proyecto, y las medianas de Eficiencia. Sin nombres.' },
-      { who: 'Managers', what: 'Todo, también por persona: tu detalle, tu semana y la comparación con el resto del equipo. Lo usan para revisar el gasto, cerrar el mes y decidir cómo trabajamos.' },
+      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día, a qué tarea fue y tus issues.' },
+      { who: 'Todo el área', what: 'Totales por cliente y proyecto, y lo normal de cada tipo de issue en Equipo. Sin nombres.' },
+      { who: 'Managers', what: 'Todo, también por persona: tu detalle, tus issues y la comparación con el resto del equipo. Lo usan para revisar el gasto, cerrar el mes y decidir cómo trabajamos.' },
       { who: 'Quien vea la PR en GitHub', what: 'El coste total, por herramienta, y la mediana de su tipo de issue. Sin nombres.' }
     ];
 
     const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['privacy', 'Privacidad', 0]];
-    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
-      style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
-      badge: 'font-size:14px;' + pencil + 'color:' + c.red }));
+    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }) }));
 
     return {
-      manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atPrivacy: tab === 'privacy',
+      h1, h1b, manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atPrivacy: tab === 'privacy',
       rm, accessText: manager ? 'Manager' : 'Usuario',
       devices, adding: st.adding, addCta: st.adding ? 'Cerrar' : 'Añadir un equipo', toggleAdd: () => this.setState({ adding: !st.adding }),
       removedName: st.removedName || '',
       fields, raw, showRaw: st.raw, showFields: !st.raw, rawCta: st.raw ? 'Ver explicado' : 'Ver el JSON',
       toggleRaw: () => this.setState({ raw: !st.raw }), who,
-      s: {
-        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
-        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
-        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
-        lead: 'margin:8px 0 0;max-width:600px;font-size:18px;line-height:26px;text-wrap:balance',
-        small, tiny: 'margin-top:2px;font-size:13px;line-height:18px;color:' + c.graph, tinyBlock: 'display:block;font-size:13px;line-height:18px;color:' + c.graph,
-        tinyG: 'font-size:14px;color:' + c.graph,
-        tabs: 'display:flex;flex-wrap:wrap;margin-top:32px;border-bottom:1px solid ' + c.rule,
-        sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px) 24px;border-radius:4px;background:' + c.sheet,
-        headRow: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px 24px',
-        headText: 'flex:1 1 420px;min-width:0', after: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
-        h2: 'margin:0;font-size:18px;line-height:24px;font-weight:650',
-        h3: 'margin:24px 0 4px;font-size:15px;line-height:20px;font-weight:650;color:' + c.graph,
-        kv: 'display:flex;flex-wrap:wrap;gap:16px 40px;margin-top:16px',
-        lab: 'font-size:14px;line-height:20px;color:' + c.graph, labInk: 'font-size:14px;line-height:20px;font-weight:600',
-        input: 'flex:1 1 260px;min-width:0;max-width:440px;box-sizing:border-box;height:44px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper + ';' + mono,
-        codeInk: 'font-size:15px;color:' + c.ink + ';' + mono,
-        cmd: 'display:block;margin:8px 0;padding:12px 14px;border-radius:4px;font-size:15px;overflow-x:auto;white-space:nowrap;box-shadow:inset 0 0 0 1px ' + c.rule + ';' + mono,
-        addBox: 'margin:16px 0 8px;padding:16px;border-radius:4px;background:' + c.paper,
-        devBtn: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;width:100%;padding:14px 0;border:0;background:transparent;cursor:pointer;text-align:left',
-        toolRow: 'display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:12px;padding:6px 0;font-size:15px;line-height:20px;border-bottom:1px dashed ' + c.rule,
-        fixLine: 'margin:12px 0 0;max-width:640px;font-size:15px;line-height:22px',
-        okLine: 'margin:12px 0 0;font-size:14px;line-height:20px;padding:2px 6px;align-self:flex-start;display:inline-block;border-radius:2px;background:' + c.soft,
-        redLine: 'margin:12px 0 0;font-size:14px;line-height:20px;color:' + c.red,
-        ul: 'margin:8px 0 0;padding-left:20px;font-size:16px;line-height:26px',
-        fKey: 'font-size:14px;line-height:20px;color:' + c.graph + ';overflow-wrap:anywhere;' + mono,
-        fVal: 'font-size:14px;line-height:20px;color:' + c.ink + ';overflow-wrap:anywhere;' + mono,
-        pre: 'margin:16px 0 0;padding:16px;border-radius:4px;font-size:13px;line-height:20px;overflow-x:auto;background:' + c.paper + ';' + mono,
-        whoRow: 'display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:4px 24px;padding:10px 0;border-bottom:1px solid ' + c.rule,
-        secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
-        ghostSm: btn + 'height:40px;padding:0 4px;background:transparent;color:' + c.ink + ';text-decoration:underline;text-underline-offset:3px;font-weight:500',
-        dangerSm: btn + 'height:40px;background:transparent;color:' + c.red + ';box-shadow:inset 0 0 0 1px ' + c.red,
-        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
-      }
+      theme: dark ? 'dark' : 'light'
     };
   }
 }

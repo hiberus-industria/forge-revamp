@@ -8,192 +8,405 @@
 <body>
 <x-dc>
 <helmet>
+<style data-forge>
+/* forge.css: fuente única de estilos comunes del prototipo.
+   No se edita dentro de los .dc.html: se edita aquí y se ejecuta `python3 sync-css.py`,
+   que copia este fichero en el <helmet> de cada pantalla.
+   En línea solo queda lo que dibuja un gráfico (posiciones, alturas, colores de marcas).
+
+   Escala tipográfica (tamaño / interlínea, pesos 400 y 650):
+     12/16 números de día en tiras de 31 columnas (única excepción)
+     14/20 metadatos, notas, leyendas, cabeceras de tabla, ejes, cabecera de grupo
+     16/24 texto base, filas, botones, títulos de subsección
+     20/28 título de hoja (h2), entradilla bajo el h1
+     28/36 cifras grandes
+     40/46 título de pantalla (h1)
+   Espaciado vertical (múltiplos de 8): cabecera → contenido 32, filtros → hoja 24,
+   hoja → hoja 24, cabecera de hoja → contenido 16, subsección 32 por encima. */
+
+.fx {
+  --paper: #ECF0E8; --sheet: #F8FAF6; --ink: #1C2541; --on-ink: #F8FAF6; --graph: #5E6672;
+  --red: #B23A2A; --mark: #E9DD62; --mark-soft: rgba(233,221,98,.38); --rule: #D3DACD;
+  --hov: rgba(28,37,65,.035); --band: rgba(94,102,114,.15);
+  container-type: inline-size;
+  min-height: 100vh; display: flex; flex-wrap: wrap; align-content: flex-start;
+  font-family: 'Recursive', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  font-size: 16px; line-height: 24px; font-weight: 400;
+  background: var(--paper); color: var(--ink);
+}
+.fx[data-theme="dark"] {
+  --paper: #141A29; --sheet: #1B2335; --ink: #E4E9E0; --on-ink: #141A29; --graph: #9AA3B2;
+  --red: #F08A72; --mark: rgba(217,204,90,.38); --mark-soft: rgba(217,204,90,.16); --rule: #2C3650;
+  --hov: rgba(255,255,255,.03); --band: rgba(154,163,178,.20);
+}
+body { margin: 0 }
+/* Reinicio con especificidad cero (:where) para que cualquier clase lo sobrescriba. */
+:where(.fx) *, :where(.fx) *::before, :where(.fx) *::after { box-sizing: border-box }
+:where(.fx) :is(button, input, select) { font: inherit; color: inherit; font-variant-numeric: tabular-nums }
+:where(.fx) a { color: inherit }
+:where(.fx) :focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+:where(.fx) :is(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { margin: 0 }
+:where(.fx) :is(ul, ol) { padding: 0; list-style: none }
+
+/* Tipografía: utilidades. Nada fuera de esta lista. */
+.t14 { font-size: 14px; line-height: 20px }
+.t16 { font-size: 16px; line-height: 24px }
+.t20 { font-size: 20px; line-height: 28px }
+.t28 { font-size: 28px; line-height: 36px; font-weight: 650 }
+.b { font-weight: 650 }
+.n { font-weight: 400 }
+.graph { color: var(--graph) }
+.red { color: var(--red) }
+.ink { color: var(--ink) }
+.pencil { font-variation-settings: 'CASL' 1 }
+.mono { font-variation-settings: 'MONO' 1 }
+.num { text-align: right; white-space: nowrap }
+.nowrap { white-space: nowrap }
+.show-m { display: none }
+.mark { background: var(--mark); color: var(--ink); border-radius: 2px; padding: 0 4px }
+
+/* Estructura: navegación + contenido. Mismo ancho en todas las pantallas. */
+.appnav { flex: 0 0 240px; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px }
+.appnav .brand { font-size: 24px; line-height: 32px; font-weight: 650; letter-spacing: -0.02em }
+.appnav .navg { display: flex; flex-direction: column; gap: 2px }
+.appnav a { text-decoration: none; padding: 6px 0; align-self: flex-start }
+.appnav a[aria-current="page"] { font-weight: 650 }
+.appnav a[aria-current="page"] .lab { background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%) }
+.appnav .navlab { font-size: 14px; line-height: 20px; padding: 4px 0; color: var(--graph) }
+.appnav .count { margin-left: 8px; font-size: 14px; color: var(--red) }
+.page { flex: 1 1 560px; min-width: 0; max-width: 1200px; padding: 40px 56px 64px }
+
+/* Cabecera de pantalla: contexto, h1, entradilla y, a la derecha, la acción principal. */
+.ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 40px; margin-bottom: 32px }
+.ph-text { flex: 1 1 520px; max-width: 760px }
+.ph-when { font-size: 14px; line-height: 20px; color: var(--graph); margin-bottom: 8px }
+.ph h1 { font-size: 40px; line-height: 46px; font-weight: 650; letter-spacing: -0.015em; text-wrap: balance }
+.ph-lead { font-size: 20px; line-height: 28px; color: var(--graph); margin-top: 12px; text-wrap: balance }
+.ph-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.ph-meta a { color: var(--ink) }
+.ph-act { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 280px }
+.ph-act .t14 { color: var(--graph) }
+
+/* Filtros de la pantalla: siempre sobre el papel, entre la cabecera y la primera hoja. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: -8px 0 24px }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px }
+
+/* Hojas */
+.sheet { background: var(--sheet); border-radius: 4px; padding: 24px 28px; min-width: 0 }
+.sheet + .sheet, .sheet + .stack, .stack + .sheet { margin-top: 24px }
+.stack { display: flex; flex-direction: column; gap: 24px }
+.stack > .sheet, .stack > .sheet + .sheet { margin: 0 }
+.sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 32px; margin-bottom: 16px }
+.sheet-head h2 { font-size: 20px; line-height: 28px; font-weight: 650 }
+.sheet-head .aside { font-size: 14px; line-height: 20px; color: var(--graph) }
+.sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; margin-top: 24px }
+.sheet-foot > .t14, .sheet-foot > p { flex: 1 1 280px }
+.sheet-foot > .btn { flex: none }
+.sheet-foot.form { justify-content: flex-start; align-items: flex-end; gap: 8px 12px }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 240px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--graph) }
+.field > .input, .field > .select { width: 100%; color: var(--ink) }
+.err { flex: 1 1 100%; font-size: 14px; line-height: 20px; color: var(--red) }
+.sub { font-size: 16px; line-height: 24px; font-weight: 650; margin: 32px 0 8px }
+.sheet-head + .sub, .sub:first-child { margin-top: 0 }
+.sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px }
+.sheets > .sheet { margin: 0 }
+.sheet + .sheets, .sheets + .sheet { margin-top: 24px }
+.sheet-note { margin-top: 16px; max-width: 760px }
+.scroll-x { overflow-x: auto }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 32px 48px }
+.cols > * { min-width: 0 }
+.cols .sub { margin-top: 0 }
+.section-title { font-size: 28px; line-height: 36px; font-weight: 650; margin: 48px 0 16px }
+.section-title + .sheet, .sheet + .sheet[data-after-title] { margin-top: 0 }
+.section-title + .stack { margin-top: 0 }
+/* Título de bloque con acción a la derecha (El catálogo · Sincronizar) */
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin: 48px 0 16px }
+.section-head > .section-title { margin: 0 }
+.section-head > .aside { display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.section-head + .sheet, .section-head + .tabs { margin-top: 0 }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+
+/* Leyenda */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.legend > span { display: inline-flex; align-items: center; gap: 6px }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ink) }
+.key.bar { width: 6px; height: 14px; border-radius: 1px }
+.key.dot { border-radius: 50% }
+.key.red { background: var(--red) }
+.key.band { width: 22px; background: var(--band) }
+.key.hatch { background: repeating-linear-gradient(135deg, var(--graph) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--graph) }
+.key.open { background: transparent; box-shadow: inset 0 0 0 1px var(--rule) }
+.key.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink) }
+.key.line { background: transparent; box-shadow: inset 0 -2px 0 var(--rule) }
+
+/* Rejilla de tres columnas: etiqueta | gráfico o valor | nota.
+   Cronologías de issues, días por persona, suscripciones. */
+.tl { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(180px, 240px) }
+.tl-axis { position: relative; height: 20px }
+.tl-lane { position: relative; display: block; height: 56px }
+
+/* Tablas: rejilla. Cada fila es .tr (display:contents) y sus celdas llevan la regla.
+   La última fila de una tabla no lleva regla. */
+.table { display: grid; align-items: stretch }
+.table > * { min-width: 0 }
+.tr { display: contents }
+.tr > * { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; justify-content: center }
+.tr > *:last-child { padding-right: 0 }
+.tr > .num { align-items: flex-end }
+.tr:last-child > * { border-bottom-color: transparent }
+.tr.th > * { padding-top: 0; padding-bottom: 8px; font-size: 14px; line-height: 20px; color: var(--graph); justify-content: flex-end }
+.tr.th > .num { white-space: normal; text-align: right }
+.tr.group > :only-child { grid-column: 1 / -1 }
+.tr.group > * { padding: 24px 16px 8px 0; border-bottom-color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 650; display: block }
+.tr.group > *:last-child { padding-right: 0 }
+.tr.group:first-child > *, .tr.th + .tr.group > * { padding-top: 16px }
+.tr.group .sum { font-weight: 400; color: var(--graph); margin-left: 10px }
+.tr.group .end { float: right; font-weight: 400 }
+.tr.total > * { border-top: 1px solid var(--ink); border-bottom-color: transparent }
+.tr.minor > * { padding-top: 10px; padding-bottom: 10px; border-bottom-style: dashed }
+.tr.sel > * { background: var(--mark-soft) }
+a.tr:hover > *, .tr.click:hover > * { background: var(--hov) }
+a.tr { text-decoration: none; color: inherit }
+.tr .t { font-weight: 650 }
+.tr .m { font-size: 14px; line-height: 20px; color: var(--graph) }
+.tr .note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+.tr .fig { font-weight: 650; white-space: nowrap }
+.tr > .row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px }
+.tr > .row.num { justify-content: flex-end }
+
+/* Nota suelta (lectura de un dato), siempre a lápiz y en grafito */
+.note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+
+/* Controles: dos alturas, 44 (acción de pantalla) y 40 (todo lo demás). */
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule) }
+.btn.primary { background: var(--ink); color: var(--on-ink); box-shadow: none }
+.btn.lg { height: 44px; padding: 0 20px }
+.btn[disabled], .btn.off { background: transparent; color: var(--graph); box-shadow: inset 0 0 0 1px var(--rule); cursor: not-allowed }
+.btn.danger { color: var(--red); box-shadow: inset 0 0 0 1px var(--red) }
+.chip { height: 40px; padding: 0 14px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 400; cursor: pointer; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); white-space: nowrap }
+.chip[aria-pressed="true"], .chip.on { background: var(--mark); box-shadow: none; font-weight: 650 }
+.select { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); max-width: 100% }
+.input { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); min-width: 0 }
+/* Estado vacío o aviso dentro de una hoja: qué ha pasado, por qué, y el siguiente paso. */
+.empty .msg { font-size: 20px; line-height: 28px }
+.empty .why { margin-top: 4px; color: var(--graph) }
+.empty .act { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+/* Fila entera pulsable (desplegable, campo seleccionable): no es un botón de acción, no sigue la altura 40/44 */
+.rowbtn { font: inherit; color: inherit }
+.link { font-size: inherit; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink) }
+.iconbtn { width: 40px; height: 40px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 20px; line-height: 28px }
+
+/* Pestañas: la activa se une a la hoja de debajo. */
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none }
+.tabs::-webkit-scrollbar { display: none }
+.tab { height: 44px; padding: 0 18px; border: 0; border-radius: 4px 4px 0 0; background: transparent; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--graph); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; text-decoration: none }
+.tab[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 650; box-shadow: inset 0 3px 0 var(--mark) }
+.tab .count, .tab .st { font-size: 14px; line-height: 20px }
+.tab .count { color: var(--red) }
+.tabs + .sheet { margin-top: 0; border-top-left-radius: 0 }
+
+/* Móvil */
+@container (max-width: 760px) {
+  .appnav { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 20px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg,#000 82%,transparent); mask-image: linear-gradient(90deg,#000 82%,transparent); position: sticky; top: 0; z-index: 5; background: var(--paper) }
+  .appnav::-webkit-scrollbar { display: none }
+  .appnav .brand { font-size: 20px; margin-right: 4px }
+  .appnav .navg { flex-direction: row; align-items: center; gap: 16px }
+  .appnav a { padding: 10px 0 }
+  .appnav .navlab { display: none }
+  .page { padding: 24px 16px 48px }
+  .ph h1 { font-size: 28px; line-height: 36px }
+  .ph-lead { font-size: 16px; line-height: 24px }
+  .ph-act { max-width: none }
+  .sheet { padding: 20px 16px }
+  .table.stackable { grid-template-columns: minmax(0,1fr) !important }
+  .table.stackable .tr > * { border-bottom-color: transparent; padding: 0 }
+  .table.stackable .tr > *:first-child { padding-top: 14px }
+  .table.stackable .tr > *:last-child { padding-bottom: 14px; border-bottom-color: var(--rule) }
+  .table.stackable .tr:last-child > *:last-child { border-bottom-color: transparent }
+  .table.stackable .tr > .num { align-items: flex-start }
+  .table.stackable .tr > :empty { padding: 0 !important }
+  .table.stackable .tr.th { display: none }
+  .table.stackable .tr.group > * { padding: 24px 0 8px; border-bottom-color: transparent }
+  .table.stackable .tr.group > *:first-child { border-bottom-color: var(--ink) }
+  .table.stackable .tr.group > *:not(:first-child) { display: none }
+  .hide-m { display: none !important }
+  .toolbar { gap: 12px }
+  .toolbar > .select { flex: 1 1 160px }
+  .show-m { display: inline }
+  .tab { padding: 0 12px }
+}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
 <style>
-body{margin:0}
-.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .pen{transition:color .5s ease,font-variation-settings .5s ease,background-color .6s ease}
-button,input,select{font:inherit;color:inherit}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-a{color:inherit}
-td,th{padding:10px 12px;vertical-align:top}
 @media (prefers-reduced-motion:reduce){.pen{transition:none}}
+.cli{grid-template-columns:minmax(0,2fr) 104px 152px 200px;min-width:600px}
+.proj{grid-template-columns:minmax(0,2fr) 136px 96px 152px;min-width:560px}
+.subs{grid-template-columns:minmax(140px,1.2fr) 120px minmax(160px,1fr) minmax(160px,1fr);min-width:600px}
+.acts{flex-direction:row!important;justify-content:flex-end!important;align-items:center;gap:16px}
+.dec-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.dec-form .select{flex:1 1 200px}
 @container (max-width:760px){
-.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
-.appnav::-webkit-scrollbar{display:none}
-.appnav>div:first-child{font-size:20px!important;margin-right:4px}
-.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
-.appnav .navg a{padding:10px 0!important}
-.appnav .navlab,.appnav .navnote{display:none!important}
+.cli,.proj,.subs{min-width:0}
+.cli{grid-template-columns:minmax(0,1fr) auto}
+.cli .tr:not(.th)>:not(.acts){border-bottom-color:transparent;padding-bottom:4px}
+.cli .acts{grid-column:1/-1;justify-content:flex-start!important;padding-top:0}
+.proj{grid-template-columns:minmax(0,1fr) auto}
+.subs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cli .tr>:nth-child(3),.proj .tr>:last-child{padding-right:0}
 }
 </style>
 </helmet>
-<div class="fx" style="{{s.root}}">
+<div class="fx" data-theme="{{theme}}">
 
-<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
-<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
-<div class="navg" style="display:flex;flex-direction:column;gap:2px">
-<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
-<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
-<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
-<a href="Efficiency.dc.html" style="text-decoration:none;padding:6px 0">Eficiencia</a>
+<nav class="appnav" aria-label="Principal">
+<div class="brand">forge</div>
+<div class="navg">
+<a href="Home.dc.html"><span class="lab">Tu trabajo</span></a>
+<a href="Issues.dc.html"><span class="lab">Issues</span></a>
+<a href="Efficiency.dc.html"><span class="lab">Equipo</span></a>
 </div>
-<div class="navg" style="display:flex;flex-direction:column;gap:2px">
-<span class="navlab" style="{{s.navGroup}}">Gestión</span>
-<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
-<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="#" aria-current="page" style="{{s.navActive}}">Catálogo</a>
+<div class="navg">
+<a href="Main.dc.html"><span class="lab">Horas</span> <span class="count">1 día</span></a>
 </div>
-<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+<div class="navg">
+<span class="navlab">Gestión</span>
+<a href="Profitability.dc.html"><span class="lab">Proyectos</span></a>
+<a href="PeriodClose.dc.html"><span class="lab">Cierre de mes</span></a>
+<a href="#" aria-current="page"><span class="lab">Catálogo</span> <span class="count">4</span></a>
+</div>
+<div class="navg">
+<a href="Settings.dc.html"><span class="lab">Ajustes</span> <span class="count">1</span></a>
+</div>
 </nav>
 
-<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
-<div>
-<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Catálogo</h1>
-<p style="{{s.lead}}">Clientes, proyectos y modelos que usa Forge para imputar. Los clientes son de Forge; los proyectos y sus tareas vienen de Redmine.</p>
-</div>
-<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-<button style="{{s.secondary}}">Sincronizar con Redmine</button>
-<span style="{{s.small}}">Última sincronización hace 2 h.</span>
-</div>
-</div>
+<main class="page">
 
-<div role="tablist" aria-label="Secciones del catálogo" style="{{s.tabs}}">
-<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
-<button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span style="{{t.badge}}">{{t.count}}</span></sc-if></button>
+<header class="ph">
+<div class="ph-text">
+<p class="ph-when">Catálogo, viernes 18 de diciembre</p>
+<h1>{{h1}}</h1>
+<p class="ph-lead">{{h1b}}</p>
+</div>
+</header>
+
+<sc-if value="{{anyDecide}}" hint-placeholder-val="{{ true }}">
+<section class="sheet" aria-labelledby="h-dec">
+<div class="sheet-head"><h2 id="h-dec">Por decidir</h2><span class="aside">{{decCount}}</span></div>
+<div class="table tl stackable" role="table">
+<sc-for list="{{decide}}" as="d" hint-placeholder-count="4">
+<div class="tr" role="row">
+<span><span class="{{d.nameClass}}">{{d.name}}</span><span class="m">{{d.meta}}</span></span>
+<span>
+<sc-if value="{{d.isProj}}" hint-placeholder-val="{{ true }}">
+<form class="dec-form" onSubmit="{{d.save}}">
+<label class="vh" for="{{d.fid}}">Cliente de {{d.name}}</label>
+<select class="select" id="{{d.fid}}" value="{{d.client}}" onChange="{{d.setClient}}">
+<option value="">Elige cliente…</option>
+<sc-for list="{{clientOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.name}}</option></sc-for>
+</select>
+<button class="btn primary" type="submit" disabled="{{d.blocked}}">Dar de alta</button>
+</form>
+</sc-if>
+<sc-if value="{{d.isSug}}" hint-placeholder-val="{{ false }}">
+<span>Parece <strong class="b">{{d.sug}}</strong>.</span>
+<span class="dec-form" style="margin-top:8px"><button class="btn primary" onClick="{{d.ok}}">Es ese modelo</button><button class="btn" onClick="{{d.none}}">No tiene precio</button></span>
+</sc-if>
+<sc-if value="{{d.isBare}}" hint-placeholder-val="{{ false }}">
+<span>No se parece a ningún modelo del catálogo.</span>
+<span class="dec-form" style="margin-top:8px"><button class="btn primary" onClick="{{d.none}}">No tiene precio</button><button class="btn">Elegir modelo…</button></span>
+</sc-if>
+</span>
+<span class="{{d.noteClass}}">{{d.note}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<div class="section-head">
+<h2 class="section-title">El catálogo</h2>
+<span class="aside">Redmine, hace 2 h <button class="btn">Sincronizar</button></span>
+</div>
+<div class="tabs" role="tablist" aria-label="Secciones del catálogo">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+<button class="tab" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span class="count">{{t.count}}</span></sc-if></button>
 </sc-for>
 </div>
 
 <sc-if value="{{atCli}}" hint-placeholder-val="{{ true }}">
-<section aria-labelledby="h-cli" style="{{s.sheet}}">
-<h2 id="h-cli" style="{{s.h2}}">Clientes</h2>
-<p style="{{s.small}}">A quién va el gasto de cada proyecto. Los das de alta aquí; Redmine no los conoce. «Hiberus Industria 5.0» es el cliente de los proyectos internos.</p>
-<form onSubmit="{{addClient}}" style="{{s.addRow}}">
-<label style="{{s.field}}"><span style="{{s.lab}}">Cliente nuevo</span>
-<input value="{{draftName}}" onChange="{{typeName}}" placeholder="Nombre del cliente" autocomplete="off" style="{{s.input}}"></label>
-<button type="submit" style="{{s.primary}}">Añadir cliente</button>
-<sc-if value="{{addError}}" hint-placeholder-val="{{ false }}"><p role="alert" style="{{s.err}}">{{addError}}</p></sc-if>
-</form>
-<div style="overflow-x:auto;margin-top:8px">
-<div role="table" aria-label="Clientes" style="min-width:560px">
-<div role="row" style="{{s.cliHead}}"><span role="columnheader">Cliente</span><span role="columnheader" style="text-align:right">Proyectos</span><span role="columnheader" style="text-align:right">Uso en diciembre</span><span role="columnheader"><span style="{{s.vh}}">Acciones</span></span></div>
+<section class="sheet" aria-label="Clientes">
+<div class="scroll-x">
+<div class="table cli" role="table" aria-label="Clientes">
+<div class="tr th" role="row"><span role="columnheader">Cliente</span><span role="columnheader" class="num hide-m">Proyectos</span><span role="columnheader" class="num">Uso en diciembre</span><span role="columnheader" class="hide-m"><span class="vh">Acciones</span></span></div>
 <sc-for list="{{clients}}" as="k" hint-placeholder-count="4">
-<div role="row" class="pen" style="{{k.tr}}">
+<div class="{{k.cls}}" role="row">
 <span role="cell">
 <sc-if value="{{k.editing}}" hint-placeholder-val="{{ false }}">
-<form onSubmit="{{k.saveName}}" style="display:flex;gap:8px;align-items:center">
-<label style="flex:1 1 auto;min-width:0"><span style="{{s.vh}}">Nombre de {{k.name}}</span>
-<input value="{{k.name}}" onChange="{{k.typeName}}" autocomplete="off" style="{{s.inputSm}}"></label>
-<button type="submit" style="{{s.primarySm}}">Guardar</button>
+<form class="dec-form" onSubmit="{{k.saveName}}">
+<label class="vh" for="{{k.fid}}">Nombre de {{k.name}}</label>
+<input class="input" id="{{k.fid}}" value="{{k.name}}" onChange="{{k.typeName}}" autocomplete="off" style="flex:1 1 auto">
+<button class="btn primary" type="submit">Guardar</button>
 </form>
 </sc-if>
-<sc-if value="{{k.showName}}" hint-placeholder-val="{{ true }}"><span style="font-weight:600">{{k.name}}</span><sc-if value="{{k.note}}" hint-placeholder-val="{{ false }}"> <span style="{{s.small}}">{{k.note}}</span></sc-if></sc-if>
+<sc-if value="{{k.showName}}" hint-placeholder-val="{{ true }}"><span><span class="t">{{k.name}}</span><sc-if value="{{k.note}}" hint-placeholder-val="{{ false }}"> <span class="t14 graph">{{k.note}}</span></sc-if></span></sc-if>
 </span>
-<span role="cell" style="text-align:right">{{k.projects}}</span>
-<span role="cell" style="text-align:right">{{k.use}}</span>
-<span role="cell" style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px">
-<sc-if value="{{k.canEdit}}" hint-placeholder-val="{{ true }}"><button onClick="{{k.edit}}" style="{{s.link}}">Renombrar</button></sc-if>
-<sc-if value="{{k.canArchive}}" hint-placeholder-val="{{ false }}"><button onClick="{{k.archive}}" style="{{s.link}}">Archivar</button></sc-if>
-<sc-if value="{{k.archived}}" hint-placeholder-val="{{ false }}"><button onClick="{{k.restore}}" style="{{s.link}}">Recuperar</button></sc-if>
+<span role="cell" class="num hide-m">{{k.projects}}</span>
+<span role="cell" class="num">{{k.use}}</span>
+<span role="cell" class="acts">
+<sc-if value="{{k.canEdit}}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{k.edit}}">Renombrar</button></sc-if>
+<sc-if value="{{k.canArchive}}" hint-placeholder-val="{{ false }}"><button class="link" onClick="{{k.archive}}">Archivar</button></sc-if>
+<sc-if value="{{k.archived}}" hint-placeholder-val="{{ false }}"><button class="link" onClick="{{k.restore}}">Recuperar</button></sc-if>
 </span>
 </div>
 </sc-for>
 </div>
 </div>
-<p style="{{s.small}}">Solo se archiva un cliente sin proyectos. Un cliente archivado no se puede elegir para un proyecto, pero sigue en los informes y meses ya cerrados.</p>
+<form class="sheet-foot form" onSubmit="{{addClient}}">
+<label class="field">Cliente nuevo
+<input class="input" value="{{draftName}}" onChange="{{typeName}}" placeholder="Nombre del cliente" autocomplete="off"></label>
+<button class="btn primary" type="submit">Añadir cliente</button>
+<sc-if value="{{addError}}" hint-placeholder-val="{{ false }}"><p class="err" role="alert">{{addError}}</p></sc-if>
+</form>
 </section>
 </sc-if>
 
 <sc-if value="{{atProj}}" hint-placeholder-val="{{ false }}">
-<sc-if value="{{hasPending}}" hint-placeholder-val="{{ true }}">
-<section aria-labelledby="h-pend" style="{{s.pendBox}}">
-<h2 id="h-pend" style="{{s.h2red}}">{{pendTitle}}</h2>
-<p style="{{s.small}}">Llegan de Redmine sin cliente. Asígnales uno para que Forge pueda imputar uso a sus tareas. Si su cliente no está en la lista, añádelo antes en <button onClick="{{goClients}}" style="{{s.linkInline}}">Clientes</button>.</p>
-<sc-for list="{{pending}}" as="p" hint-placeholder-count="2">
-<form onSubmit="{{p.save}}" style="{{s.pendRow}}">
-<div style="flex:1 1 220px;min-width:0">
-<div class="pen" style="{{s.penName}}">{{p.name}}</div>
-<div style="{{s.small}}">Redmine #{{p.rid}}. {{p.members}}</div>
-</div>
-<label style="{{s.field}}"><span style="{{s.lab}}">Cliente</span>
-<select value="{{p.client}}" onChange="{{p.setClient}}" style="{{s.input}}">
-<option value="">Elige cliente…</option>
-<sc-for list="{{clientOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.name}}</option></sc-for>
-</select>
-</label>
-<button type="submit" disabled="{{p.blocked}}" style="{{p.btn}}">Dar de alta</button>
-<p style="{{p.hintStyle}}">{{p.hint}}</p>
-</form>
-</sc-for>
-</section>
-</sc-if>
-
+<section class="sheet" aria-label="Proyectos">
+<div class="scroll-x">
+<div class="table proj" role="table" aria-label="Proyectos">
+<div class="tr th" role="row"><span role="columnheader">Proyecto</span><span role="columnheader" class="num hide-m">Tareas abiertas</span><span role="columnheader" class="num hide-m">Personas</span><span role="columnheader" class="num">Uso en diciembre</span></div>
 <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
-<section aria-label="{{g.name}}" style="{{s.sheet}}">
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px">
-<h2 style="{{s.h2}}">{{g.name}}</h2>
-<span style="{{s.small}}">{{g.summary}}</span>
-</div>
-<div style="overflow-x:auto;margin-top:8px">
-<div role="table" aria-label="{{g.name}}" style="min-width:520px">
-<div role="row" style="{{s.gHead}}"><span role="columnheader">Proyecto</span><span role="columnheader" style="text-align:right">Tareas abiertas</span><span role="columnheader" style="text-align:right">Personas</span><span role="columnheader" style="text-align:right">Uso en diciembre</span></div>
+<div class="tr group" role="row"><span role="cell">{{g.name}}<span class="sum">{{g.summary}}</span></span></div>
 <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
-<div role="row" class="pen" style="{{r.tr}}">
-<span role="cell"><span style="font-weight:600">{{r.name}}</span><sc-if value="{{r.isNew}}" hint-placeholder-val="{{ false }}"> <span style="{{s.small}}">recién dado de alta</span></sc-if></span>
-<span role="cell" style="text-align:right">{{r.open}}</span>
-<span role="cell" style="text-align:right">{{r.people}}</span>
-<span role="cell" style="text-align:right">{{r.use}}</span>
+<div class="{{r.cls}}" role="row">
+<span role="cell"><span><span class="t">{{r.name}}</span><sc-if value="{{r.isNew}}" hint-placeholder-val="{{ false }}"> <span class="t14 graph">recién dado de alta</span></sc-if></span></span>
+<span role="cell" class="num hide-m">{{r.open}}</span>
+<span role="cell" class="num hide-m">{{r.people}}</span>
+<span role="cell" class="num">{{r.use}}</span>
 </div>
+</sc-for>
 </sc-for>
 </div>
 </div>
 </section>
-</sc-for>
 </sc-if>
 
 <sc-if value="{{atModel}}" hint-placeholder-val="{{ false }}">
-<section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">Modelos por identificar</h2>
-<p style="{{s.small}}">Nombres que han enviado las herramientas y Forge no ha reconocido solo. Hasta que los confirmes, su precio de catálogo es una suposición.</p>
-<sc-for list="{{aliases}}" as="a" hint-placeholder-count="2">
-<div style="{{s.aliasRow}}">
-<div style="flex:1 1 260px;min-width:0"><code style="{{s.codeInk}}">{{a.raw}}</code><div style="{{s.small}}">{{a.meta}}</div></div>
-<div class="pen" style="{{a.sugStyle}}">{{a.sug}}</div>
-<sc-if value="{{a.openSug}}" hint-placeholder-val="{{ true }}">
-<div style="display:flex;flex-wrap:wrap;gap:8px">
-<button onClick="{{a.ok}}" style="{{s.primarySm}}">Confirmar sugerencia</button>
-<button onClick="{{a.none}}" style="{{s.secondarySm}}">No tiene precio de catálogo</button>
-</div>
-</sc-if>
-<sc-if value="{{a.openBare}}" hint-placeholder-val="{{ false }}">
-<div style="display:flex;flex-wrap:wrap;gap:8px">
-<button onClick="{{a.none}}" style="{{s.primarySm}}">No tiene precio de catálogo</button>
-<button style="{{s.secondarySm}}">Elegir modelo…</button>
-</div>
-</sc-if>
-</div>
-</sc-for>
-<p style="{{s.small}}">Un modelo sin precio de catálogo (por ejemplo, exclusivo de Copilot) no bloquea el cierre: su catálogo aparece como n/d.</p>
-</section>
-
-<section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">Suscripciones</h2>
-<p style="{{s.small}}">Cómo paga Hiberus el uso de modelos y a qué precio se valora. Asientos, cuotas y límites los lleva la herramienta corporativa, no Forge.</p>
-<div style="overflow-x:auto;margin-top:12px">
-<div role="table" aria-label="Suscripciones" style="min-width:560px">
-<div role="row" style="{{s.subHead}}"><span role="columnheader">Suscripción</span><span role="columnheader">Unidad</span><span role="columnheader">Precio</span><span role="columnheader">Origen</span></div>
-<div role="row" style="{{s.subRow}}"><span role="cell" style="font-weight:600">Copilot</span><span role="cell">Créditos</span><span role="cell" style="white-space:nowrap">0,01 $ por crédito</span><span role="cell" style="{{s.subMuted}}">desde el 1 de junio de 2026</span></div>
-<div role="row" style="{{s.subRow}}"><span role="cell" style="font-weight:600">Claude Enterprise</span><span role="cell">Dólares</span><span role="cell" style="white-space:nowrap">Tarifa API del modelo</span><span role="cell" style="{{s.subMuted}}">models.dev, diario</span></div>
-<div role="row" style="{{s.subRow}}"><span role="cell" style="font-weight:600">LiteLLM (TensorX)</span><span role="cell">Dólares</span><span role="cell" style="white-space:nowrap">Tarifa de TensorX</span><span role="cell" style="{{s.subMuted}}">models.dev, diario</span></div>
+<section class="sheet" aria-label="Suscripciones">
+<div class="scroll-x">
+<div class="table subs" role="table" aria-label="Suscripciones">
+<div class="tr th" role="row"><span role="columnheader">Suscripción</span><span role="columnheader" class="hide-m">Unidad</span><span role="columnheader">Precio</span><span role="columnheader" class="hide-m">Origen</span></div>
+<div class="tr" role="row"><span role="cell" class="t">Copilot</span><span role="cell" class="hide-m">Créditos</span><span role="cell" class="nowrap">0,01 $ por crédito</span><span role="cell" class="graph hide-m">manual, desde junio</span></div>
+<div class="tr" role="row"><span role="cell" class="t">Claude Enterprise</span><span role="cell" class="hide-m">Dólares</span><span role="cell" class="nowrap">Tarifa API del modelo</span><span role="cell" class="graph hide-m">models.dev, diario</span></div>
+<div class="tr" role="row"><span role="cell" class="t">LiteLLM (TensorX)</span><span role="cell" class="hide-m">Dólares</span><span role="cell" class="nowrap">Tarifa de TensorX</span><span role="cell" class="graph hide-m">models.dev, diario</span></div>
 </div>
 </div>
-<p style="{{s.small}}">Cambiar el precio del crédito crea una versión desde una fecha: revalora los meses abiertos y no toca los cerrados.</p>
+<p class="note sheet-note">Cambiar un precio revalora los meses abiertos, no los cerrados.</p>
 </section>
 </sc-if>
 
-<p style="{{s.sample}}">Datos de ejemplo.</p>
 </main>
 </div>
 </x-dc>
@@ -204,20 +417,21 @@ class Component extends DCLogic {
     this.state = { tab: null, justAdded: '', editing: null, addError: '',
       clients: [{ id: 'ebro', name: 'Talleres Ebro' }, { id: 'ferro', name: 'Ferroluz' }, { id: 'int', name: 'Hiberus Industria 5.0', internal: true }, { id: 'pb', name: 'Puerto de Bilbao' },
                 { id: 'acer', name: 'Aceros del Norte', archived: true }],
-      pending: [{ id: 'sap', name: 'Integración SAP', rid: 412, members: '3 miembros.', client: 'ebro' },
-                { id: 'gru', name: 'Telemetría de grúas', rid: 431, members: '2 miembros.', client: '' }],
+      pending: [{ id: 'sap', name: 'Mantenimiento predictivo', rid: 412, members: '3 miembros', client: 'ferro', use: 96.4 },
+                { id: 'gru', name: 'Telemetría de grúas', rid: 431, members: '2 miembros', client: '', use: 31.8 }],
       projects: [
         { c: 'ebro', name: 'Portal de proveedores', open: 14, people: 4, use: 684.2 },
+        { c: 'ebro', name: 'Integración SAP', open: 6, people: 2, use: 96.4 },
         { c: 'ferro', name: 'App de mantenimiento', open: 9, people: 3, use: 391.75 },
         { c: 'ferro', name: 'Gemelo digital de planta', open: 6, people: 2, use: 512.3 },
-        { c: 'int', name: 'Interno', open: 4, people: 7, use: 22.1 },
+        { c: 'int', name: 'Interno', open: 4, people: 7, use: 0 },
         { c: 'int', name: 'Formación', open: 3, people: 5, use: 48.9 },
-        { c: 'int', name: 'I+D', open: 2, people: 2, use: 17.4 },
-        { c: 'int', name: 'Preventa', open: 5, people: 3, use: 9.85 },
+        { c: 'int', name: 'I+D', open: 2, people: 2, use: 0 },
+        { c: 'int', name: 'Preventa', open: 5, people: 3, use: 0 },
         { c: 'int', name: 'Forge', open: 11, people: 2, use: 143.6 }
       ],
-      aliases: [{ raw: 'gpt-5.3-codex-preview', meta: 'Copilot CLI. 41 usos desde el 12 de diciembre.', sug: 'GPT-5.3 Codex (OpenAI)', st: 'open' },
-                { raw: 'raptor-mini', meta: 'Copilot en VS Code. 9 usos.', sug: null, st: 'open' }]
+      aliases: [{ raw: 'gpt-5.3-codex-preview', meta: 'Copilot CLI, 41 usos', sug: 'GPT-5.3 Codex (OpenAI)', st: 'open' },
+                { raw: 'raptor-mini', meta: 'Copilot VS Code, 9 usos', sug: null, st: 'open' }]
     };
   }
   renderVals() {
@@ -227,9 +441,9 @@ class Component extends DCLogic {
       : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
     const st = this.state, eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
     const mono = "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;";
-    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
+    const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:16px;cursor:pointer;';
     const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
-    const off = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ';cursor:not-allowed';
+    const off = btn + 'background:' + c.ink + ';color:' + c.onInk + ';opacity:.35;cursor:not-allowed';
     const CL = st.clients, tab = st.tab || this.props.tab || 'cli';
     const norm = (x) => x.trim().toLocaleLowerCase('es-ES');
     const taken = (name, id) => CL.some((k) => k.id !== id && norm(k.name) === norm(name));
@@ -243,7 +457,7 @@ class Component extends DCLogic {
       return { name: k.name, projects: ps.length, use: eur.format(ps.reduce((a, p) => a + p.use, 0)), archived: !!k.archived,
         editing, showName: !editing, canEdit: !k.archived && !editing, canArchive: !k.archived && !k.internal && ps.length === 0 && !editing,
         note: k.internal ? 'interno' : k.archived ? 'archivado' : k.name === st.justAdded ? 'recién añadido' : '',
-        tr: 'display:grid;grid-template-columns:minmax(0,2fr) 96px 120px 180px;gap:12px;align-items:center;min-height:44px;padding:6px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';background:' + (k.name === st.justAdded ? c.soft : 'transparent') + (k.archived ? ';color:' + c.graph : ''),
+        fid: 'k-' + k.id, cls: 'tr pen' + (k.name === st.justAdded ? ' sel' : ''),
         edit: () => { this.rename = k.name; this.setState({ editing: k.id }); },
         typeName: (e) => { this.rename = e.target.value; },
         saveName: (e) => { e.preventDefault(); const name = (this.rename || '').trim(); if (!name || taken(name, k.id)) return; this.setState({ editing: null, clients: CL.map((x) => x.id === k.id ? { ...x, name } : x) }); },
@@ -252,7 +466,7 @@ class Component extends DCLogic {
     const setP = (id, patch) => this.setState({ pending: st.pending.map((p) => p.id === id ? { ...p, ...patch } : p) });
     const pending = st.pending.map((p) => {
       const cl = CL.find((x) => x.id === p.client), blocked = !cl;
-      const hint = !cl ? 'Elige su cliente.' : 'Sus tareas de Redmine quedarán disponibles para imputar en «Mi día».';
+      const hint = !cl ? 'Elige su cliente.' : 'Sus tareas de Redmine quedarán disponibles para imputar en Horas.';
       return { ...p, blocked, hint, btn: blocked ? off : primary,
         hintStyle: 'flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:' + c.graph,
         setClient: (e) => setP(p.id, { client: e.target.value }),
@@ -261,57 +475,39 @@ class Component extends DCLogic {
     const groups = CL.filter((cl) => st.projects.some((p) => p.c === cl.id)).map((cl) => { const ps = st.projects.filter((p) => p.c === cl.id);
       return { name: cl.name, summary: ps.length === 1 ? '1 proyecto' : ps.length + ' proyectos', rows: ps.map((p) => ({
       name: p.name, isNew: p.name === st.justAdded, open: p.open, people: p.people || '—', use: eur.format(p.use),
-      tr: 'display:grid;grid-template-columns:minmax(0,2fr) 120px 72px 120px;gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';background:' + (p.name === st.justAdded ? c.soft : 'transparent') })) }; });
+      cls: 'tr pen' + (p.name === st.justAdded ? ' sel' : '') })) }; });
     const setA = (i, s) => this.setState({ aliases: st.aliases.map((a, j) => j === i ? { ...a, st: s } : a) });
     const aliases = st.aliases.map((a, i) => ({ raw: a.raw, meta: a.meta, openSug: a.st === 'open' && !!a.sug, openBare: a.st === 'open' && !a.sug,
       sug: a.st === 'ok' ? 'Confirmado: ' + a.sug : a.st === 'none' ? 'Sin precio de catálogo (n/d)' : a.sug ? 'Sugerencia: ' + a.sug : 'Ningún modelo del catálogo se parece.',
       sugStyle: 'flex:1 1 220px;' + (a.st === 'open' ? "font-variation-settings:'CASL' 1;color:" + c.graph : "font-variation-settings:'CASL' 0;color:" + c.ink),
       ok: () => setA(i, 'ok'), none: () => setA(i, 'none') }));
     const nPend = st.pending.length, nAlias = st.aliases.filter((a) => a.st === 'open').length;
-    const TABS = [['cli', 'Clientes', 0], ['proj', 'Proyectos', nPend], ['model', 'Modelos', nAlias]];
-    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
-      style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
-      badge: "font-size:14px;font-variation-settings:'CASL' 1;color:" + c.red }));
+    const pencilN = "font-variation-settings:'CASL' 1;";
+    const decide = [
+      ...pending.map((p) => ({ name: p.name, meta: 'Redmine #' + p.rid + ', ' + p.members, isProj: true, isSug: false, isBare: false,
+        client: p.client, setClient: p.setClient, save: p.save, blocked: p.blocked, fid: 'p-' + p.id,
+        note: eur.format(p.use) + ' sin cliente.' + (p.client ? ' Ferroluz es el cliente de su proyecto padre.' : '') })),
+      ...st.aliases.map((a, i) => ({ raw: a, i })).filter((x) => x.raw.st === 'open').map(({ raw: a, i }) => ({ name: a.raw, meta: a.meta, isProj: false, isSug: !!a.sug, isBare: !a.sug,
+        sug: a.sug, ok: () => setA(i, 'ok'), none: () => setA(i, 'none'),
+        note: a.sug ? 'Impide cerrar diciembre.' : '' }))
+    ].map((d) => ({ ...d, nameClass: 'b pencil' + (d.isProj ? '' : ' mono'),
+      noteClass: 'note' + (d.isSug ? ' red' : '') }));
+    const nDec = decide.length, W = ['Nada', 'Una cosa', 'Dos cosas', 'Tres cosas', 'Cuatro cosas'];
+    const h1 = nDec ? W[nDec] + (nDec === 1 ? ' espera' : ' esperan') + ' a que decidas para imputar bien diciembre.' : 'Todo lo de diciembre tiene cliente y precio.';
+    const sinCli = st.pending.reduce((a, p) => a + p.use, 0);
+    const h1b = nDec ? [nPend ? (nPend === 1 ? 'Un proyecto nuevo de Redmine sin cliente' : nPend + ' proyectos nuevos de Redmine sin cliente') + ' (' + eur.format(sinCli) + ')' : '', nAlias ? (nAlias === 1 ? 'un modelo' : nAlias + ' modelos') + ' que Forge no reconoce' : ''].filter(Boolean).join(' y ') + '.'
+      : 'Los proyectos de Redmine y los modelos nuevos aparecerán aquí cuando lleguen.';
+    const TABS = [['cli', 'Clientes', 0], ['proj', 'Proyectos', 0], ['model', 'Suscripciones', 0]];
+    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }), }));
     return {
+      decide, anyDecide: nDec > 0, decCount: nDec === 1 ? '1 cosa' : nDec + ' cosas', h1, h1b: h1b.charAt(0).toUpperCase() + h1b.slice(1),
       tabs, atCli: tab === 'cli', atProj: tab === 'proj', atModel: tab === 'model',
       clients, addClient, draftName: this.draft || '', typeName: (e) => { this.draft = e.target.value; }, addError: st.addError,
       goClients: () => this.setState({ tab: 'cli' }),
       pending, hasPending: nPend > 0, pendTitle: nPend === 1 ? '1 proyecto de Redmine por completar' : nPend + ' proyectos de Redmine por completar',
       clientOpts: CL.filter((x) => !x.archived).map((x) => ({ id: x.id, name: x.name })), groups,
       aliases,
-      s: {
-        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
-        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
-        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
-        lead: 'margin:8px 0 0;max-width:600px;font-size:18px;line-height:26px',
-        small: 'margin:4px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
-        secondary: btn + 'background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
-        tabs: 'display:flex;flex-wrap:wrap;margin-top:32px;border-bottom:1px solid ' + c.rule,
-        pendBox: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px);border-radius:4px;box-shadow:inset 0 0 0 1px ' + c.red,
-        h2red: 'margin:0;font-size:18px;line-height:24px;font-weight:650;color:' + c.red,
-        h2: 'margin:0;font-size:18px;line-height:24px;font-weight:650',
-        pendRow: 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;padding:16px 0;border-bottom:1px dashed ' + c.rule,
-        penName: "font-weight:600;font-variation-settings:'CASL' 1;color:" + c.ink,
-        field: 'flex:1 1 160px;min-width:0;display:flex;flex-direction:column;gap:4px',
-        lab: 'font-size:14px;line-height:20px;color:' + c.graph,
-        input: 'width:100%;min-width:0;box-sizing:border-box;height:44px;padding:0 10px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
-        sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px);border-radius:4px;background:' + c.sheet,
-        subHead: 'display:grid;grid-template-columns:minmax(140px,1.2fr) 100px minmax(150px,1fr) minmax(150px,1fr);gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        subRow: 'display:grid;grid-template-columns:minmax(140px,1.2fr) 100px minmax(150px,1fr) minmax(150px,1fr);gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
-        subMuted: 'font-size:14px;color:' + c.graph,
-        codeInk: 'font-size:15px;color:' + c.ink + ';' + mono,
-        gHead: 'display:grid;grid-template-columns:minmax(0,2fr) 120px 72px 120px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        vh: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)',
-        primary, primarySm: primary + ';height:40px', secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
-        addRow: 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-top:16px;padding-bottom:16px;border-bottom:1px dashed ' + c.rule,
-        err: 'flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:' + c.red,
-        cliHead: 'display:grid;grid-template-columns:minmax(0,2fr) 96px 120px 180px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        inputSm: 'width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper,
-        link: 'min-height:44px;padding:0 2px;border:0;background:transparent;cursor:pointer;font-size:15px;text-decoration:underline;text-underline-offset:3px;color:' + c.ink,
-        linkInline: 'padding:0;border:0;background:transparent;cursor:pointer;font-size:inherit;text-decoration:underline;text-underline-offset:3px;color:' + c.ink,
-        aliasRow: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 0;border-bottom:1px solid ' + c.rule,
-        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
-      }
+      theme: dark ? 'dark' : 'light'
     };
   }
 }

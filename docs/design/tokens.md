@@ -27,8 +27,8 @@ Reglas:
 | Patrón | Valor | Uso |
 |---|---|---|
 | Rayado a lápiz | `repeating-linear-gradient(135deg, graphite 0 1.2px, transparent 1.2px 5px)` con borde interior de 1 px en `graphite` | Parte sin confirmar dentro de algo en tinta (días, barras, previsión de fin de mes) |
-| Subrayador de texto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | Elemento activo de la navegación |
-| Pestaña activa | `box-shadow: inset 0 -3px 0 highlighter` | Pestañas de sección |
+| Subrayador de texto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | Etiqueta del elemento activo de la navegación (no el contador) |
+| Pestaña activa | fondo `sheet`, 650 y `box-shadow: inset 0 3px 0 highlighter`, unida a la hoja de debajo | Pestañas de días (Horas) y de sección (Catálogo, Ajustes) |
 | Cerrado sin confirmar | Cuadro hueco: `box-shadow: inset 0 0 0 1.5px ink` | Días que se cerraron a lápiz (Cierre de mes) |
 
 ## Tipografía
@@ -42,21 +42,20 @@ Una sola familia: **Recursive** (variable, OFL), autoalojada en la app. En el pr
 | Código, rutas, comandos, nombres de modelo | `font-variation-settings: 'MONO' 1` |
 | Todas las cifras | `font-variant-numeric: tabular-nums`, alineadas a la derecha, formato es-ES |
 
-Escala usada en el prototipo:
+Escala: cinco pasos, sin tamaños intermedios. Si dos textos tienen que distinguirse, se separan por un paso entero o por peso y color, no por un píxel.
 
 | Tamaño / interlínea | Peso | Uso |
 |---|---|---|
-| 40 / 48 | 650, tracking −0,015em | Título de pantalla |
-| 36 / 44 | 650 | Cliente en el informe |
-| 28 | 650 | Cifras grandes («6 h 30») |
-| 20 / 28 | 400 | Entradilla con la conclusión de la pantalla |
-| 18 / 24–26 | 650 / 400 | Título de hoja / entradilla secundaria |
-| 16 / 24 | 400 | Texto base (24 px = pauta del cuaderno) |
-| 15 / 20 | 400–600 | Filas de tablas densas, botones |
-| 14 / 20 | 400 | Notas, cabeceras de tabla, leyendas |
-| 13 / 18–20 | 400 | Pies de pantalla, notas del informe, ejes |
+| 40 / 46 | 650, tracking −0,015em | Título de pantalla (`h1`) |
+| 28 / 36 | 650 | Cifras grandes («6 h 30») |
+| 20 / 28 | 650 / 400 | Título de hoja (`h2`) / entradilla bajo el `h1`, en `graphite` |
+| 28 / 36 | 650 | Título de sección que agrupa hojas («Las cifras», «El catálogo») |
+| 16 / 24 | 650 / 400 | Título de fila, subtítulo dentro de una hoja y cifra principal de la fila / texto base (24 px = pauta del cuaderno) |
+| 14 / 20 | 650 / 400 | Cabecera de grupo / metadatos, notas, cabeceras de tabla, leyendas, ejes |
 
-La escala de `visual-direction.md` es 14 / 16 / 20 / 28 / 40. El prototipo añade 13, 15, 18 y 36 en tablas densas, entradillas e informe. En P2.1, decidir si se consolidan.
+Pesos: solo 400 y 650.
+
+Excepciones: los números de día de una tira de 31 columnas y de los ejes de días van a 12 / 16, y el informe de cliente (documento A4) mantiene su propia escala de impresión (cliente a 36 / 44, notas a 13 / 20).
 
 Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esta opción, los números de 4 cifras no llevan punto de millar. Euros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`, porcentajes `64 %`.
 
@@ -66,11 +65,16 @@ Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esta opci�
 |---|---|
 | Radio | 4 px en controles y hojas; 2 px en barras, celdas y filas resaltadas |
 | Sombras | Ninguna. Los bordes de controles son `inset 0 0 0 1px rule` |
-| Altura de control | 44 px (40 px en compactos, 36 px en filtros) |
-| Padding de hoja | `20px clamp(16px, 2.5vw, 28px) 24px` |
-| Ancho máximo del contenido | 1040–1120 px; navegación de 200–240 px |
-| Medida de texto | 600–680 px en entradillas |
-| Separación entre filas | Borde inferior de 1 px `rule`; discontinuo para filas secundarias (PR, herramientas) |
+| Altura de control | 40 px (botones, chips de filtro, selects, campos); 44 px solo para la acción principal de la cabecera o del pie de una hoja, y para las pestañas |
+| Márgenes de página | 40 / 56 / 64 px (arriba, lados, abajo); en móvil, 24 / 16 / 48 px |
+| Padding de hoja | 24 px × 28 px; en móvil, 20 px × 16 px |
+| Separaciones | 32 px tras la cabecera de la pantalla; 24 px tras la barra de filtros y entre hojas; 48 px antes de un título de sección |
+| Ancho máximo del contenido | 1200 px; navegación de 240 px |
+| Medida de texto | 760 px en la cabecera |
+| Separación entre filas | Borde inferior de 1 px `rule` que cruza la fila entera (todas las columnas); la última fila de la tabla, sin borde; discontinuo para filas secundarias (PR, herramientas) |
+| Cabecera de grupo | Una fila de una sola celda: 14 / 20 en 650, subtotal en `graphite` 400, enlace opcional a la derecha y regla inferior de 1 px en `ink` |
+
+La implementación de referencia de estos valores es `prototype/forge.css`.
 
 ## Movimiento
 

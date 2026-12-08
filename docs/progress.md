@@ -77,6 +77,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] Antes de P3.2/P3.4 · Diseñar Ficha de la issue, Eficiencia y Mi semana en el prototipo. Hecho el 2026-12-08: `WorkItem.dc.html`, `Efficiency.dc.html`, bloque «Tu semana» en Inicio y statusline y comentario de la PR en Estados vacíos y avisos. Ver `visual-direction.md`.
 - [ ] P1.4 · opencode: gasto de títulos y `generate` sin fila de mensaje (suma a `session_v2.cost`). ¿Evento de ajuste por sesión (total de sesión − Σ mensajes) con clave determinista por incremento? Opción simple: emitir un evento por cada aumento del delta.
 - [ ] D30 · Los logs de Copilot CLI muestran OTel configurado por managed settings de la organización (`exporter=otlp-http`, sin captura de contenido, exportación fallando). Confirmar con IT si hay configuración gestionada de Copilot CLI (D30 solo comprobó VS Code) y si afecta a la lectura local.
+- [ ] Prototipo · La pantalla Issues (`Issues.dc.html`, lista de issues propias y del equipo) no tiene ruta ni endpoint en `09-api-spa.md`. Decidir la ruta (¿`/work-items`?) y su API antes de P3.x. Igual con los nombres de navegación nuevos del prototipo (Tu trabajo, Horas, Proyectos, Equipo) frente a los de `09` (Inicio, Mi día, Rentabilidad, Eficiencia).
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)
 

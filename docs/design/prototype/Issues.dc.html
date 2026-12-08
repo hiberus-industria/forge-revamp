@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Issues</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style data-forge>
+/* forge.css: fuente única de estilos comunes del prototipo.
+   No se edita dentro de los .dc.html: se edita aquí y se ejecuta `python3 sync-css.py`,
+   que copia este fichero en el <helmet> de cada pantalla.
+   En línea solo queda lo que dibuja un gráfico (posiciones, alturas, colores de marcas).
+
+   Escala tipográfica (tamaño / interlínea, pesos 400 y 650):
+     12/16 números de día en tiras de 31 columnas (única excepción)
+     14/20 metadatos, notas, leyendas, cabeceras de tabla, ejes, cabecera de grupo
+     16/24 texto base, filas, botones, títulos de subsección
+     20/28 título de hoja (h2), entradilla bajo el h1
+     28/36 cifras grandes
+     40/46 título de pantalla (h1)
+   Espaciado vertical (múltiplos de 8): cabecera → contenido 32, filtros → hoja 24,
+   hoja → hoja 24, cabecera de hoja → contenido 16, subsección 32 por encima. */
+
+.fx {
+  --paper: #ECF0E8; --sheet: #F8FAF6; --ink: #1C2541; --on-ink: #F8FAF6; --graph: #5E6672;
+  --red: #B23A2A; --mark: #E9DD62; --mark-soft: rgba(233,221,98,.38); --rule: #D3DACD;
+  --hov: rgba(28,37,65,.035); --band: rgba(94,102,114,.15);
+  container-type: inline-size;
+  min-height: 100vh; display: flex; flex-wrap: wrap; align-content: flex-start;
+  font-family: 'Recursive', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  font-size: 16px; line-height: 24px; font-weight: 400;
+  background: var(--paper); color: var(--ink);
+}
+.fx[data-theme="dark"] {
+  --paper: #141A29; --sheet: #1B2335; --ink: #E4E9E0; --on-ink: #141A29; --graph: #9AA3B2;
+  --red: #F08A72; --mark: rgba(217,204,90,.38); --mark-soft: rgba(217,204,90,.16); --rule: #2C3650;
+  --hov: rgba(255,255,255,.03); --band: rgba(154,163,178,.20);
+}
+body { margin: 0 }
+/* Reinicio con especificidad cero (:where) para que cualquier clase lo sobrescriba. */
+:where(.fx) *, :where(.fx) *::before, :where(.fx) *::after { box-sizing: border-box }
+:where(.fx) :is(button, input, select) { font: inherit; color: inherit; font-variant-numeric: tabular-nums }
+:where(.fx) a { color: inherit }
+:where(.fx) :focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+:where(.fx) :is(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { margin: 0 }
+:where(.fx) :is(ul, ol) { padding: 0; list-style: none }
+
+/* Tipografía: utilidades. Nada fuera de esta lista. */
+.t14 { font-size: 14px; line-height: 20px }
+.t16 { font-size: 16px; line-height: 24px }
+.t20 { font-size: 20px; line-height: 28px }
+.t28 { font-size: 28px; line-height: 36px; font-weight: 650 }
+.b { font-weight: 650 }
+.n { font-weight: 400 }
+.graph { color: var(--graph) }
+.red { color: var(--red) }
+.ink { color: var(--ink) }
+.pencil { font-variation-settings: 'CASL' 1 }
+.mono { font-variation-settings: 'MONO' 1 }
+.num { text-align: right; white-space: nowrap }
+.nowrap { white-space: nowrap }
+.show-m { display: none }
+.mark { background: var(--mark); color: var(--ink); border-radius: 2px; padding: 0 4px }
+
+/* Estructura: navegación + contenido. Mismo ancho en todas las pantallas. */
+.appnav { flex: 0 0 240px; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px }
+.appnav .brand { font-size: 24px; line-height: 32px; font-weight: 650; letter-spacing: -0.02em }
+.appnav .navg { display: flex; flex-direction: column; gap: 2px }
+.appnav a { text-decoration: none; padding: 6px 0; align-self: flex-start }
+.appnav a[aria-current="page"] { font-weight: 650 }
+.appnav a[aria-current="page"] .lab { background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%) }
+.appnav .navlab { font-size: 14px; line-height: 20px; padding: 4px 0; color: var(--graph) }
+.appnav .count { margin-left: 8px; font-size: 14px; color: var(--red) }
+.page { flex: 1 1 560px; min-width: 0; max-width: 1200px; padding: 40px 56px 64px }
+
+/* Cabecera de pantalla: contexto, h1, entradilla y, a la derecha, la acción principal. */
+.ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 40px; margin-bottom: 32px }
+.ph-text { flex: 1 1 520px; max-width: 760px }
+.ph-when { font-size: 14px; line-height: 20px; color: var(--graph); margin-bottom: 8px }
+.ph h1 { font-size: 40px; line-height: 46px; font-weight: 650; letter-spacing: -0.015em; text-wrap: balance }
+.ph-lead { font-size: 20px; line-height: 28px; color: var(--graph); margin-top: 12px; text-wrap: balance }
+.ph-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.ph-meta a { color: var(--ink) }
+.ph-act { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 280px }
+.ph-act .t14 { color: var(--graph) }
+
+/* Filtros de la pantalla: siempre sobre el papel, entre la cabecera y la primera hoja. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: -8px 0 24px }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px }
+
+/* Hojas */
+.sheet { background: var(--sheet); border-radius: 4px; padding: 24px 28px; min-width: 0 }
+.sheet + .sheet, .sheet + .stack, .stack + .sheet { margin-top: 24px }
+.stack { display: flex; flex-direction: column; gap: 24px }
+.stack > .sheet, .stack > .sheet + .sheet { margin: 0 }
+.sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 32px; margin-bottom: 16px }
+.sheet-head h2 { font-size: 20px; line-height: 28px; font-weight: 650 }
+.sheet-head .aside { font-size: 14px; line-height: 20px; color: var(--graph) }
+.sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; margin-top: 24px }
+.sheet-foot > .t14, .sheet-foot > p { flex: 1 1 280px }
+.sheet-foot > .btn { flex: none }
+.sheet-foot.form { justify-content: flex-start; align-items: flex-end; gap: 8px 12px }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 240px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--graph) }
+.field > .input, .field > .select { width: 100%; color: var(--ink) }
+.err { flex: 1 1 100%; font-size: 14px; line-height: 20px; color: var(--red) }
+.sub { font-size: 16px; line-height: 24px; font-weight: 650; margin: 32px 0 8px }
+.sheet-head + .sub, .sub:first-child { margin-top: 0 }
+.sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px }
+.sheets > .sheet { margin: 0 }
+.sheet + .sheets, .sheets + .sheet { margin-top: 24px }
+.sheet-note { margin-top: 16px; max-width: 760px }
+.scroll-x { overflow-x: auto }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 32px 48px }
+.cols > * { min-width: 0 }
+.cols .sub { margin-top: 0 }
+.section-title { font-size: 28px; line-height: 36px; font-weight: 650; margin: 48px 0 16px }
+.section-title + .sheet, .sheet + .sheet[data-after-title] { margin-top: 0 }
+.section-title + .stack { margin-top: 0 }
+/* Título de bloque con acción a la derecha (El catálogo · Sincronizar) */
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin: 48px 0 16px }
+.section-head > .section-title { margin: 0 }
+.section-head > .aside { display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.section-head + .sheet, .section-head + .tabs { margin-top: 0 }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+
+/* Leyenda */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.legend > span { display: inline-flex; align-items: center; gap: 6px }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ink) }
+.key.bar { width: 6px; height: 14px; border-radius: 1px }
+.key.dot { border-radius: 50% }
+.key.red { background: var(--red) }
+.key.band { width: 22px; background: var(--band) }
+.key.hatch { background: repeating-linear-gradient(135deg, var(--graph) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--graph) }
+.key.open { background: transparent; box-shadow: inset 0 0 0 1px var(--rule) }
+.key.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink) }
+.key.line { background: transparent; box-shadow: inset 0 -2px 0 var(--rule) }
+
+/* Rejilla de tres columnas: etiqueta | gráfico o valor | nota.
+   Cronologías de issues, días por persona, suscripciones. */
+.tl { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(180px, 240px) }
+.tl-axis { position: relative; height: 20px }
+.tl-lane { position: relative; display: block; height: 56px }
+
+/* Tablas: rejilla. Cada fila es .tr (display:contents) y sus celdas llevan la regla.
+   La última fila de una tabla no lleva regla. */
+.table { display: grid; align-items: stretch }
+.table > * { min-width: 0 }
+.tr { display: contents }
+.tr > * { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; justify-content: center }
+.tr > *:last-child { padding-right: 0 }
+.tr > .num { align-items: flex-end }
+.tr:last-child > * { border-bottom-color: transparent }
+.tr.th > * { padding-top: 0; padding-bottom: 8px; font-size: 14px; line-height: 20px; color: var(--graph); justify-content: flex-end }
+.tr.th > .num { white-space: normal; text-align: right }
+.tr.group > :only-child { grid-column: 1 / -1 }
+.tr.group > * { padding: 24px 16px 8px 0; border-bottom-color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 650; display: block }
+.tr.group > *:last-child { padding-right: 0 }
+.tr.group:first-child > *, .tr.th + .tr.group > * { padding-top: 16px }
+.tr.group .sum { font-weight: 400; color: var(--graph); margin-left: 10px }
+.tr.group .end { float: right; font-weight: 400 }
+.tr.total > * { border-top: 1px solid var(--ink); border-bottom-color: transparent }
+.tr.minor > * { padding-top: 10px; padding-bottom: 10px; border-bottom-style: dashed }
+.tr.sel > * { background: var(--mark-soft) }
+a.tr:hover > *, .tr.click:hover > * { background: var(--hov) }
+a.tr { text-decoration: none; color: inherit }
+.tr .t { font-weight: 650 }
+.tr .m { font-size: 14px; line-height: 20px; color: var(--graph) }
+.tr .note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+.tr .fig { font-weight: 650; white-space: nowrap }
+.tr > .row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px }
+.tr > .row.num { justify-content: flex-end }
+
+/* Nota suelta (lectura de un dato), siempre a lápiz y en grafito */
+.note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+
+/* Controles: dos alturas, 44 (acción de pantalla) y 40 (todo lo demás). */
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule) }
+.btn.primary { background: var(--ink); color: var(--on-ink); box-shadow: none }
+.btn.lg { height: 44px; padding: 0 20px }
+.btn[disabled], .btn.off { background: transparent; color: var(--graph); box-shadow: inset 0 0 0 1px var(--rule); cursor: not-allowed }
+.btn.danger { color: var(--red); box-shadow: inset 0 0 0 1px var(--red) }
+.chip { height: 40px; padding: 0 14px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 400; cursor: pointer; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); white-space: nowrap }
+.chip[aria-pressed="true"], .chip.on { background: var(--mark); box-shadow: none; font-weight: 650 }
+.select { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); max-width: 100% }
+.input { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); min-width: 0 }
+/* Estado vacío o aviso dentro de una hoja: qué ha pasado, por qué, y el siguiente paso. */
+.empty .msg { font-size: 20px; line-height: 28px }
+.empty .why { margin-top: 4px; color: var(--graph) }
+.empty .act { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+/* Fila entera pulsable (desplegable, campo seleccionable): no es un botón de acción, no sigue la altura 40/44 */
+.rowbtn { font: inherit; color: inherit }
+.link { font-size: inherit; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink) }
+.iconbtn { width: 40px; height: 40px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 20px; line-height: 28px }
+
+/* Pestañas: la activa se une a la hoja de debajo. */
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none }
+.tabs::-webkit-scrollbar { display: none }
+.tab { height: 44px; padding: 0 18px; border: 0; border-radius: 4px 4px 0 0; background: transparent; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--graph); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; text-decoration: none }
+.tab[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 650; box-shadow: inset 0 3px 0 var(--mark) }
+.tab .count, .tab .st { font-size: 14px; line-height: 20px }
+.tab .count { color: var(--red) }
+.tabs + .sheet { margin-top: 0; border-top-left-radius: 0 }
+
+/* Móvil */
+@container (max-width: 760px) {
+  .appnav { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 20px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg,#000 82%,transparent); mask-image: linear-gradient(90deg,#000 82%,transparent); position: sticky; top: 0; z-index: 5; background: var(--paper) }
+  .appnav::-webkit-scrollbar { display: none }
+  .appnav .brand { font-size: 20px; margin-right: 4px }
+  .appnav .navg { flex-direction: row; align-items: center; gap: 16px }
+  .appnav a { padding: 10px 0 }
+  .appnav .navlab { display: none }
+  .page { padding: 24px 16px 48px }
+  .ph h1 { font-size: 28px; line-height: 36px }
+  .ph-lead { font-size: 16px; line-height: 24px }
+  .ph-act { max-width: none }
+  .sheet { padding: 20px 16px }
+  .table.stackable { grid-template-columns: minmax(0,1fr) !important }
+  .table.stackable .tr > * { border-bottom-color: transparent; padding: 0 }
+  .table.stackable .tr > *:first-child { padding-top: 14px }
+  .table.stackable .tr > *:last-child { padding-bottom: 14px; border-bottom-color: var(--rule) }
+  .table.stackable .tr:last-child > *:last-child { border-bottom-color: transparent }
+  .table.stackable .tr > .num { align-items: flex-start }
+  .table.stackable .tr > :empty { padding: 0 !important }
+  .table.stackable .tr.th { display: none }
+  .table.stackable .tr.group > * { padding: 24px 0 8px; border-bottom-color: transparent }
+  .table.stackable .tr.group > *:first-child { border-bottom-color: var(--ink) }
+  .table.stackable .tr.group > *:not(:first-child) { display: none }
+  .hide-m { display: none !important }
+  .toolbar { gap: 12px }
+  .toolbar > .select { flex: 1 1 160px }
+  .show-m { display: inline }
+  .tab { padding: 0 12px }
+}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+</helmet>
+<div class="fx" data-theme="{{theme}}">
+
+<nav class="appnav" aria-label="Principal">
+<div class="brand">forge</div>
+<div class="navg">
+<a href="Home.dc.html"><span class="lab">Tu trabajo</span></a>
+<a href="#" aria-current="page"><span class="lab">Issues</span></a>
+<a href="Efficiency.dc.html"><span class="lab">Equipo</span></a>
+</div>
+<div class="navg">
+<a href="Main.dc.html"><span class="lab">Horas</span> <span class="count">1 día</span></a>
+</div>
+<div class="navg">
+<span class="navlab">Gestión</span>
+<a href="Profitability.dc.html"><span class="lab">Proyectos</span></a>
+<a href="PeriodClose.dc.html"><span class="lab">Cierre de mes</span></a>
+<a href="Catalog.dc.html"><span class="lab">Catálogo</span> <span class="count">4</span></a>
+</div>
+<div class="navg">
+<a href="Settings.dc.html"><span class="lab">Ajustes</span> <span class="count">1</span></a>
+</div>
+</nav>
+
+<main class="page">
+
+<header class="ph">
+<div class="ph-text">
+<p class="ph-when">Diciembre, hasta el viernes 18</p>
+<h1>{{h1}}</h1>
+<p class="ph-lead">{{h1b}}</p>
+</div>
+</header>
+
+<div class="toolbar">
+<div class="seg" role="group" aria-label="De quién">
+<sc-for list="{{whoSeg}}" as="p" hint-placeholder-count="2"><button class="chip" aria-pressed="{{p.on}}" onClick="{{p.pick}}">{{p.label}}</button></sc-for>
+</div>
+<select class="select" aria-label="Tipo"><option>Todos los tipos</option><option>Feature</option><option>Bug</option><option>Task</option><option>Sin tipo</option></select>
+<select class="select" aria-label="Proyecto"><option>Todos los proyectos</option><option>Portal de proveedores</option><option>App de mantenimiento</option><option>Gemelo digital de planta</option><option>Forge</option></select>
+</div>
+
+<section class="sheet" aria-labelledby="h-issues">
+<div class="sheet-head">
+<h2 id="h-issues">Issues, del 30 de noviembre a hoy</h2>
+<span class="legend">
+<span><span class="key bar"></span>sesión, alta si costó más</span>
+<span><span class="key bar red"></span>contexto por encima del 70&nbsp;%</span>
+<span><span class="key dot"></span>merge</span>
+<span><span class="key band"></span>lo normal de su tipo</span>
+</span>
+</div>
+<div class="table tl stackable" role="table">
+<div class="tr th" role="row"><span></span><span><span class="tl-axis"><sc-for list="{{axis}}" as="a" hint-placeholder-count="5"><span style="{{a.style}}">{{a.t}}</span></sc-for></span></span><span></span></div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<div class="tr group" role="row"><span>{{g.label}}<span class="sum">{{g.sum}}</span></span></div>
+<sc-for list="{{g.rows}}" as="i" hint-placeholder-count="6">
+<a href="WorkItem.dc.html" class="tr" role="row">
+<span><span class="t">{{i.title}}</span><span class="m">{{i.meta}}</span><span><span class="{{i.costClass}}">{{i.cost}}</span><span class="t14 red">{{i.ratio}}</span></span></span>
+<span><span class="tl-lane"><span style="{{i.tz.med}}"></span><span style="{{i.tz.base}}"></span><sc-for list="{{i.tz.marks}}" as="m" hint-placeholder-count="6"><span style="{{m}}"></span></sc-for><sc-for list="{{i.tz.events}}" as="m" hint-placeholder-count="3"><span style="{{m}}"></span></sc-for><span style="{{i.tz.lead}}"></span></span></span>
+<span class="note">{{i.note}}</span>
+</a>
+</sc-for>
+</sc-for>
+</div>
+</section>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"manager":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { who: 'me' }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const manager = this.props.manager ?? true;
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29', band: 'rgba(154,163,178,.20)' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6', band: 'rgba(94,102,114,.15)' };
+    const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const dec = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const pencil = "font-variation-settings:'CASL' 1;";
+    const TODAY = 18, MED = { Feature: [9.80, 4], Bug: [3.40, 2], Task: [2.10, 1] };
+    const team = this.state.who === 'team';
+
+    const SPAN = TODAY + 1, x = (d) => d / SPAN * 100, w1 = 100 / SPAN, mid = (d) => x(d) + w1 / 2;
+    const dow = (d) => new Date(2026, 10, 30 + d).getDay();
+    const wk = [];
+    for (let d = 0; d <= TODAY; d++) if (dow(d) === 0 || dow(d) === 6) wk.push('position:absolute;top:0;bottom:0;left:' + x(d).toFixed(2) + '%;width:' + w1.toFixed(2) + '%;background:' + c.band + ';opacity:.22');
+
+    const trazo = (it) => {
+      const H = 48, B = 12, maxH = 32, end = it.end ?? TODAY, done = it.end != null, seen = {};
+      let lead = 'display:none';
+      const marks = it.s.map(([d, cost, ctx], i) => {
+        const k = seen[d] = (seen[d] ?? -1) + 1;
+        const h = Math.min(maxH, Math.max(5, Math.round(Math.sqrt(cost / 16) * maxH)));
+        if (it.noteAt === i) lead = 'position:absolute;left:calc(' + mid(d).toFixed(2) + '% + ' + (k * 8 + 4) + 'px);right:-8px;bottom:' + (B + h - 1) + 'px;border-top:1px dashed ' + c.graph;
+        return 'position:absolute;bottom:' + (B + 1) + 'px;left:calc(' + mid(d).toFixed(2) + '% + ' + (k * 8 - 4) + 'px);width:6px;border-radius:1px;height:' + h + 'px;background:' + (ctx >= 70 ? c.red : done ? c.ink : c.graph);
+      });
+      const events = (it.e || []).map(([d, k]) => {
+        const l = 'position:absolute;left:calc(' + mid(d).toFixed(2) + '% ';
+        if (k === 'merge') return l + '+ 10px);bottom:' + (B - 4) + 'px;width:10px;height:10px;border-radius:50%;background:' + c.ink;
+        if (k === 'ci') return l + '- 10px);bottom:' + (B - 11) + 'px;width:6px;height:6px;background:' + c.red;
+        return l + '- 1px);bottom:' + (B - 10) + 'px;width:2px;height:8px;background:' + (k === 'pr' ? c.ink : c.graph);
+      });
+      return { base: 'position:absolute;bottom:' + B + 'px;height:2px;left:' + x(it.start).toFixed(2) + '%;width:' + (x(end + 1) - x(it.start)).toFixed(2) + '%;background:' + (done ? c.ink : 'repeating-linear-gradient(90deg,' + c.graph + ' 0 4px,transparent 4px 7px)'),
+        med: 'position:absolute;bottom:' + (B - 6) + 'px;height:14px;border-radius:2px;left:' + x(it.start).toFixed(2) + '%;width:' + Math.min(100 - x(it.start), MED[it.type][1] * w1).toFixed(2) + '%;background:' + c.band,
+        marks, events, lead };
+    };
+
+    const ME = 'Ana Ruiz';
+    const ALL = [
+      { who: ME, title: 'Diseño de la SPA', repo: 'forge #56', type: 'Feature', start: 1,
+        s: [[1, 2.1], [2, 3.4], [3, 2.8], [4, 1.9], [7, 3.6], [9, 2.2], [10, 4.1], [14, 2.6], [15, 3.3], [16, 2.9], [17, 6.2, 84], [18, 3.02]],
+        noteAt: 10, note: 'Ya cuesta casi cuatro veces lo normal y sigue abierta.' },
+      { who: 'Lucía Ortega', title: 'Órdenes de trabajo offline', repo: 'app-mantenimiento #150', type: 'Feature', start: 10,
+        s: [[10, 2.0], [11, 2.6], [14, 3.1], [15, 2.4], [16, 2.9], [17, 1.8], [18, 2.2]] },
+      { who: ME, title: 'Exportar órdenes a CSV', repo: 'app-mantenimiento #152', type: 'Feature', start: 17, s: [[17, 3.2], [18, 2.1]] },
+      { who: ME, title: 'Documentar la API de pedidos', repo: 'portal-proveedores #147', type: 'Task', start: 16, s: [[16, 0.9], [17, 1.1], [18, 0.4]] },
+      { who: 'Diego Romero', title: 'Corregir fechas en pedidos', repo: 'portal-proveedores #144', type: 'Bug', start: 16, s: [[16, 0.7], [18, 0.5]] },
+      { who: ME, title: 'Migrar autenticación a OIDC', repo: 'portal-proveedores #142', type: 'Feature', start: 9, end: 16,
+        s: [[9, 2.6], [9, 1.6], [10, 7.6, 88], [10, 2.0], [11, 6.2, 84], [11, 3.1], [14, 2.4], [15, 2.2], [15, 3.7]],
+        e: [[14, 'pr'], [15, 'rev'], [15, 'ci'], [16, 'rev'], [16, 'merge']], noteAt: 4, note: 'Dos días por encima del 80 % de contexto.' },
+      { who: ME, title: 'Endpoint de pedidos', repo: 'portal-proveedores #138', type: 'Feature', start: 0, end: 15,
+        s: [[0, 15.2, 76], [1, 11.9], [7, 3.1], [14, 2.0], [15, 1.6]], e: [[14, 'pr'], [15, 'rev'], [15, 'merge']], noteAt: 0, note: 'Una sesión de dos días sin reiniciar.' },
+      { who: ME, title: 'Alertas de órdenes vencidas', repo: 'app-mantenimiento #151', type: 'Bug', start: 14, end: 15,
+        s: [[14, 1.8], [15, 1.3]], e: [[15, 'pr'], [15, 'rev'], [15, 'merge']] },
+      { who: 'Elena Navarro', title: 'Modelo térmico del horno', repo: 'gemelo-planta #212', type: 'Feature', start: 1, end: 11,
+        s: [[1, 9.9], [2, 12.0, 78], [3, 14.8, 82], [4, 9.0], [7, 17.4, 86], [9, 12.3], [10, 11.6], [11, 10.34]],
+        e: [[10, 'pr'], [10, 'rev'], [11, 'rev'], [11, 'merge']], noteAt: 2, note: 'Tres sesiones largas con el contexto lleno.' },
+      { who: ME, title: 'Firma del técnico', repo: 'app-mantenimiento #146', type: 'Bug', start: 9, end: 10,
+        s: [[9, 2.1], [10, 2.1]], e: [[10, 'pr'], [10, 'rev'], [10, 'merge']] },
+      { who: 'Diego Romero', title: 'Ingesta MQTT de sensores', repo: 'gemelo-planta #207', type: 'Feature', start: 7, end: 10,
+        s: [[7, 2.1], [9, 3.4], [10, 3.4]], e: [[9, 'pr'], [10, 'rev'], [10, 'merge']] },
+      { who: ME, title: 'Recolector de Claude Code', repo: 'forge #48', type: 'Feature', start: 2, end: 7,
+        s: [[2, 2.4], [3, 3.1], [4, 2.7], [7, 4.2]], e: [[7, 'pr'], [7, 'rev'], [7, 'merge']] },
+      { who: ME, title: 'Paginación del listado de proveedores', repo: 'portal-proveedores #135', type: 'Task', start: 3, end: 4,
+        s: [[3, 1.1], [4, 0.8]], e: [[4, 'pr'], [4, 'rev'], [4, 'merge']] }
+    ];
+    const list = ALL.filter((it) => team || it.who === ME);
+    const row = (it) => {
+      const cost = it.s.reduce((a, x) => a + x[1], 0), r = cost / MED[it.type][0], done = it.end != null;
+      const person = team ? (manager ? it.who : (it.who === ME ? 'Tú' : 'Otra persona')) + ', ' : '';
+      return { title: it.title, meta: person + it.repo + ', ' + it.type, cost: eur.format(cost),
+        ratio: r > 2 ? ', ' + dec.format(r) + ' veces lo normal' : '',
+        costClass: 'b nowrap' + (done ? '' : ' pencil graph'),
+        note: it.note || '', tz: trazo(it) };
+    };
+    const open = list.filter((it) => it.end == null), done = list.filter((it) => it.end != null);
+    const sum = (L) => eur.format(L.reduce((a, it) => a + it.s.reduce((b, x) => b + x[1], 0), 0));
+    const groups = [{ label: 'En curso', sum: sum(open) + ' hasta hoy', rows: open.map(row) }, { label: 'Entregadas en diciembre', sum: sum(done), rows: done.map(row) }];
+    const _f = list.filter((it) => it.end != null && it.type === 'Feature').map((it) => it.s.reduce((a, x) => a + x[1], 0)).sort((a, b) => a - b);
+
+    const axis = [[0, 'lun 30 nov'], [7, 'lun 7'], [14, 'lun 14'], [TODAY, 'hoy']].map(([d, t]) => ({ t,
+      style: 'position:absolute;bottom:0;white-space:nowrap;left:' + x(d).toFixed(2) + '%;' + (d === TODAY ? 'padding:0 4px;border-radius:2px;background:' + c.mark + ';color:' + c.ink : 'color:' + c.graph) }));
+    const whoSeg = [['me', 'Mías'], ['team', 'Todo el equipo']].map(([id, label]) => ({ label, on: this.state.who === id ? 'true' : 'false', pick: () => this.setState({ who: id }) }));
+
+    return {
+      h1: team ? 'El equipo lleva ' + list.length + ' issues en diciembre.' : 'Llevas ' + list.length + ' issues en diciembre: ' + open.length + ' en curso y ' + done.length + ' entregadas.',
+      h1b: team ? 'Las que más cuestan comparten un patrón: sesiones largas con el contexto lleno.' : 'Dos de tus tres Feature entregadas costaron más del triple de lo normal (9,80 €).',
+      groups, axis, wk, whoSeg,
+      theme: dark ? 'dark' : 'light'
+    };
+  }
+}
+</script>
+</body>
+</html>

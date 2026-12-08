@@ -43,8 +43,22 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 - **Linear** (`CASL 0`) para toda la UI; cifras tabulares, alineadas a la derecha, formato es-ES (`1.234,56 €`, `3 h 20`).
 - **Casual** (`CASL 1`, trazo de mano) solo para lo que está «a lápiz»: horas y tareas sugeridas, importes provisionales.
 - Al confirmar, `font-variation-settings` y color transicionan de Casual + grafito a Linear + tinta.
-- Escala: 14 / 16 / 20 / 28 / 40 px. Interlínea base 24 px = **pauta del cuaderno**.
+- Escala: 14 / 16 / 20 / 28 / 40 px, sin tamaños intermedios, y dos pesos, 400 y 650. Interlínea base 24 px = **pauta del cuaderno**. La entradilla bajo el `h1` va a 20 px en grafito: no compite con el título.
 - Prohibido: etiquetas en mayúsculas, monoespaciada para datos, «→» en botones, uniones con punto medio.
+
+## Superficies y jerarquía
+
+Sin superficies, todo queda en el mismo plano y la pantalla se lee como una masa: el ojo no sabe dónde empieza y acaba cada cosa. Por eso cada pantalla tiene tres planos y nada más:
+
+1. **Papel** (`paper`): navegación, cabecera de la pantalla (contexto, `h1`, entradilla y la acción principal) y, si la pantalla tiene filtros, la barra de filtros. Los filtros de la pantalla van siempre ahí, nunca dentro de una hoja ni junto al título.
+2. **Hojas** (`sheet`): cada objeto de datos principal va en su hoja, con un `h2` que dice qué contiene y su leyenda, una nota breve o los controles que solo le afectan a ella en la misma línea, antes del gráfico. Separadas 24 px; varias hojas sobre un mismo tema van bajo un título de sección. Nunca una hoja dentro de otra.
+3. **Filas y grupos** dentro de la hoja: la cabecera de grupo es una fila de una sola celda con su subtotal y una regla en tinta; cada fila tiene la regla de lado a lado y una sola cifra principal. La última fila no lleva regla: el borde de la hoja ya cierra.
+
+Todas las pantallas comparten el mismo ancho (1200 px), los mismos márgenes y las mismas separaciones. Ninguna, tampoco Horas, define su propia maqueta: las medidas viven en `prototype/forge.css` y el visor las comprueba (`a=audit`).
+
+No es una cuadrícula de tarjetas: las hojas son pocas, grandes y distintas entre sí, sin sombra, separadas solo por tono. Entre bloques hay más aire que dentro de ellos.
+
+El rojo marca solo lo que pide acción o está mal (pendiente, error, contexto desde el 70 % y los umbrales de cada pantalla). Las notas que leen un dato van en grafito: si todo es alarma, nada lo es.
 
 ## «Mi día», el momento memorable
 
@@ -60,7 +74,7 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
  Diciembre  ■■□□··················   ← el mes se entinta
 ```
 
-- Pestañas de índice a la izquierda para los días de la semana; el activo se une a la hoja.
+- Pestañas horizontales para los días de la semana sobre la hoja del día, con el estado de cada día debajo del número; la activa se une a la hoja. Debajo, la hoja del mes.
 - La pauta (líneas de renglón) solo es visible aquí: es donde se escribe.
 - **Confirmar** (`⌘↵`): las cifras se entintan fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellena en la tira del mes. Es la **única animación orquestada** de la app; con `prefers-reduced-motion` el cambio es instantáneo.
 - Una línea por tarea de Redmine; debajo, en grafito, de dónde viene (rama o issues). Lo que no llegó por rama va a **«Sin tarea»**, agrupado solo dentro del día por repositorio y rama o por carpeta. Se asigna a una tarea de Redmine o a una issue de GitHub, con las usadas en los últimos días primero. No se recuerda nada para otros días (D85).
@@ -79,8 +93,8 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 
 ## Primeros pasos (onboarding)
 
-- **Ruta propia `/onboarding`**, sin la navegación de la app: la instalación no vive en Inicio. Se abre en el primer acceso de una persona sin equipos conectados; «Terminar más tarde» lleva a Inicio, que solo recuerda cuántos pasos faltan.
-- Disposición: índice de pasos a la izquierda (como el índice de un cuaderno; pasos hechos en tinta con ✓, el actual subrayado, los futuros a lápiz y bloqueados) y la página del paso a la derecha, con una sola acción.
+- **Ruta propia `/onboarding`**, sin las pantallas de la app en la navegación: la instalación no vive en Inicio. Se abre en el primer acceso de una persona sin equipos conectados; «Terminar más tarde» lleva a Inicio, que solo recuerda cuántos pasos faltan.
+- Disposición: la columna de navegación lista los pasos (pasos hechos en tinta con ✓, el actual subrayado, los futuros a lápiz y bloqueados) y la página del paso usa la misma anatomía que el resto: cabecera con «paso N de 4», una hoja y la acción en su pie.
 - Pasos (secuencia real, por eso numerados):
   1. **Antes de empezar**: qué recoge, qué no lee nunca y quién ve qué. La confianza se gana antes de instalar.
   2. **Instala Forge**: comando por SO con Copiar; la página avanza sola al llegar el primer heartbeat y lista las herramientas detectadas. «Continuar» bloqueado mientras se espera.
@@ -104,14 +118,14 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas d
 **En móvil** (contenedor de menos de 760 px, con *container queries* para que funcione igual en una ventana estrecha que en un panel):
 - La navegación pasa a ser **una sola barra fija arriba**: «forge» y los enlaces en fila, con desplazamiento horizontal y el borde derecho difuminado para indicar que hay más.
 - Se ocultan la etiqueta «Gestión» y la nota de equipos. El contenido empieza en la primera pantalla.
-- En «Mi día», los días de la semana pasan a ser pestañas en horizontal sobre la hoja. Cada línea se apila: proyecto, tarea y, debajo, las horas con − / + y el coste.
-- Las tablas anchas (cierre, rentabilidad) se desplazan en horizontal dentro de su hoja.
+- En Horas, las pestañas de días pierden el nombre del día. Cada línea se apila: proyecto, tarea y, debajo, las horas con − / + y el coste.
+- Las tablas se apilan (una celda por línea) o esconden sus columnas secundarias; solo la vista previa del informe A4 se desplaza en horizontal.
 
 ## Catálogo
 
-- Pestañas con el número de pendientes en lápiz rojo: **Clientes**, **Proyectos**, **Modelos**. En Modelos también van los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
-- **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en un bloque «por completar» (borde en lápiz rojo) con el cliente en línea; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento. El cliente se elige entre los de Forge; si falta, un enlace lleva a Clientes.
-- **Clientes** (D86): son de Forge, Redmine no interviene. Alta por nombre arriba de la tabla (nombre duplicado: error en línea), tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar».
+- Arriba, la hoja «Por decidir» (proyectos sin cliente y modelos sin identificar). Debajo, el título de sección «El catálogo» con «Sincronizar» a la derecha y las pestañas **Clientes**, **Proyectos**, **Suscripciones**, con el número de pendientes en lápiz rojo. En Suscripciones van también los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
+- **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en la hoja «Por decidir», con el cliente en línea y la nota en lápiz rojo si bloquea el cierre; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento. El cliente se elige entre los de Forge; si falta, un enlace lleva a Clientes.
+- **Clientes** (D86): son de Forge, Redmine no interviene. Alta por nombre al pie de la tabla (nombre duplicado: error en línea), tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar».
 - Proyectos agrupados por cliente, tabla tipo libro mayor (tareas abiertas, personas, uso del mes).
 - Sin pestaña de repositorios: las ramas de integración se detectan solas (D75) y no hay reglas por repo, el destino siempre sale de la tarea (D85).
 - Modelos por identificar: sugerencia a lápiz; «Confirmar» o «No tiene precio de catálogo» la pasan a tinta.
@@ -142,8 +156,8 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas d
 
 ## Eficiencia (`/efficiency`, todos)
 
-- El `lead` es el hallazgo del periodo; debajo, una línea para la retro mensual (tres patrones y un experimento, D93). Controles: periodo, cliente, herramienta y, solo managers, persona.
-- Las cinco vistas, numeradas y una debajo de otra en hojas, para recorrerlas en la retro sin pestañas: coste y ciclo, resultado de los cambios, salud de las sesiones, modelo y esfuerzo, y herramientas IA. Filas por tipo de issue con el número de entregadas debajo del nombre.
+- El `lead` es el hallazgo del periodo; debajo, una línea para la retro mensual (tres patrones y un experimento, D93). Filtros, en la barra de filtros: periodo, cliente, herramienta y, solo managers, persona.
+- Las cinco vistas, bajo el título de sección «Las cifras» y una debajo de otra en hojas, para recorrerlas en la retro sin pestañas: coste y ciclo, resultado de los cambios, salud de las sesiones, modelo y esfuerzo, y herramientas IA. Filas por tipo de issue con el número de entregadas debajo del nombre.
 - Un tipo con menos de 10 entregadas muestra «sin referencia» en grafito y casual en lugar de medianas (invariante 11).
 - El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría.
 - Cada vista acaba con una nota que la lee o explica la métrica. Rojo solo en lo que destaca (subidas ≥ 25 %, reaperturas ≥ 10 %).
@@ -168,7 +182,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas d
 
 ## Cierre de mes (`/period-close`, manager)
 
-- Es el momento en que **todo el mes pasa de lápiz a tinta**. Mientras está abierto, el título va a lápiz («Cierre de diciembre») y la entradilla dice en una frase qué falta para cerrar.
+- Es el momento en que **todo el mes pasa de lápiz a tinta**. El título va en tinta como en todas las pantallas; mientras el mes está abierto, el lápiz se ve en las cifras y la entradilla dice en una frase qué falta para cerrar.
 - **Días confirmados por persona**:
   - Una fila por persona con la tira de los 31 días: tinta si está confirmado, rayado a lápiz si tiene uso sin confirmar, raya baja si es laborable sin uso, y en blanco los fines de semana y festivos.
   - A la derecha, «19 de 19» o «Faltan el 22 y el 23» en rojo.
@@ -178,7 +192,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas d
 - **Una acción principal**:
   - «Cerrar diciembre». Un modelo sin decidir la bloquea.
   - Con días sin confirmar se puede cerrar, pero hay que marcar que se entiende qué pasa con ellos. El botón dice «Cerrar con 3 días sin confirmar».
-  - Al cerrar, las tiras se entintan de golpe, persona a persona, y el título pasa a tinta. Los días cerrados sin confirmar quedan como cuadro hueco en tinta, distintos de los confirmados.
+  - Al cerrar, las tiras se entintan de golpe, persona a persona, y las cifras de suscripciones pasan a tinta. Los días cerrados sin confirmar quedan como cuadro hueco en tinta, distintos de los confirmados.
 - **Reabrir** pide un motivo, solo vale para el último mes cerrado y queda en el **Historial** con la versión de las cifras.
 
 ## Ajustes (`/settings`, todos)
@@ -215,8 +229,8 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas d
 ## Resto de la app
 
 - **Personal**: aireado, una idea por bloque, la pauta de 24 px sin líneas visibles. La tira del mes aparece también en Inicio.
-- **Manager**: denso tipo libro mayor; filas a la pauta, cifras alineadas, lápiz/tinta indica provisional/cerrado. Jerarquía tipográfica en vez de tarjetas.
-- **Formas**: radio 4 px solo en controles; sin sombras, sin degradados, sin cuadrícula de tarjetas idénticas.
+- **Manager**: denso tipo libro mayor; filas a la pauta, cifras alineadas, lápiz/tinta indica provisional/cerrado. Las tablas van en hojas; dentro, jerarquía tipográfica en vez de tarjetas.
+- **Formas**: radio 4 px en controles y hojas; sin sombras, sin degradados, sin cuadrícula de tarjetas idénticas.
 - **Movimiento**: solo como respuesta a una acción (abrir, asignar, confirmar), salvo el entintado.
 - **Texto**: voz activa, tono de cuaderno, el mismo verbo en botón y confirmación («Confirmar día» → «Día confirmado»).
 

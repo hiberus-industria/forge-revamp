@@ -10,7 +10,7 @@
 (async () => {
   const q0 = new URLSearchParams(location.search);
   if (!q0.get('f')) {
-    const S = [['Main', 'Mi día'], ['Home', 'Inicio'], ['Onboarding', 'Primeros pasos'], ['EmptyStates', 'Estados vacíos y avisos'], ['Profitability', 'Rentabilidad'], ['WorkItem', 'Ficha de la issue'], ['Efficiency', 'Eficiencia'], ['Settings', 'Ajustes'], ['PeriodClose', 'Cierre de mes'], ['Reports', 'Informe de cliente'], ['Catalog', 'Catálogo']];
+    const S = [['Home', 'Tu trabajo'], ['Issues', 'Issues'], ['WorkItem', 'Ficha de la issue'], ['Efficiency', 'Equipo'], ['Main', 'Horas'], ['Profitability', 'Proyectos'], ['PeriodClose', 'Cierre de mes'], ['Reports', 'Informe de cliente'], ['Catalog', 'Catálogo'], ['Settings', 'Ajustes'], ['Onboarding', 'Primeros pasos'], ['EmptyStates', 'Estados vacíos y avisos']];
     const dark = encodeURIComponent(JSON.stringify({ theme: 'dark' }));
     document.body.style.cssText = 'font:16px/1.6 system-ui;margin:40px';
     document.body.innerHTML = '<h1>Forge: prototipo de la SPA</h1><ul>' + S.map(([f, t]) => '<li>' + t + ': <a href="?f=' + f + '.dc.html">claro</a> · <a href="?f=' + f + '.dc.html&props=' + dark + '">oscuro</a></li>').join('') + '</ul><p>Para móvil, estrecha la ventana por debajo de 760 px.</p>';
@@ -85,6 +85,33 @@
     else if (k === 'select') { const [i, v] = arg.split('='); const s = document.querySelectorAll('select')[+i]; s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }
     else if (k === 'type') { const [i, v] = arg.split('='); const s = document.querySelectorAll('input')[+i]; s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); }
     else if (k === 'submit') { const f = document.querySelectorAll('form')[+arg]; f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+    else if (k === 'audit') { await new Promise((r) => setTimeout(r, 1200)); const V = []; const main = document.querySelector('main');
+      // Reglas del sistema (forge.css). Ignora maquetas ajenas [data-mock] y el documento impreso [data-doc].
+      const OK = new Set(['12/16', '14/20', '16/24', '20/28', '28/36', '40/46']); const W = new Set(['400', '650']);
+      const skip = (el) => el.closest('[data-mock],[data-doc],svg,.appnav');
+      const tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT); let n; const seen = new Set();
+      while ((n = tw.nextNode())) { const s = n.nodeValue.trim(); if (!s) continue; const el = n.parentElement; if (skip(el)) continue; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || !el.getClientRects().length) continue;
+        const fz = parseFloat(cs.fontSize), lh = cs.lineHeight === 'normal' ? 'normal' : parseFloat(cs.lineHeight); const key = fz + '/' + lh;
+        if (!OK.has(key) && !(['BUTTON', 'SELECT', 'INPUT', 'OPTION'].includes(el.tagName) && fz === 16)) { const m = 'tipo ' + key + ' «' + s.slice(0, 30) + '»'; if (!seen.has(m)) { seen.add(m); V.push(m); } }
+        if (!W.has(cs.fontWeight)) { const m = 'peso ' + cs.fontWeight + ' «' + s.slice(0, 30) + '»'; if (!seen.has(m)) { seen.add(m); V.push(m); } } }
+      const page = main.getBoundingClientRect(); const R = { page: Math.round(page.x) + '+' + Math.round(page.width), pad: getComputedStyle(main).padding };
+      if (!main.classList.contains('page')) V.push('main sin clase .page');
+      const sheets = [...main.querySelectorAll('.sheet')].filter((s) => !skip(s) && s.getClientRects().length);
+      const bg = getComputedStyle(document.querySelector('.fx')).getPropertyValue('--sheet').trim();
+      [...main.querySelectorAll('*')].forEach((e) => { if (skip(e) || e.classList.contains('sheet') || e.closest('.tabs')) return; const c = getComputedStyle(e).backgroundColor; if (e.getBoundingClientRect().width > 300 && c !== 'rgba(0, 0, 0, 0)' && e.parentElement.closest('.sheet') == null && !e.closest('.tr')) { const tmp = document.createElement('i'); tmp.style.color = bg; document.body.appendChild(tmp); const sc = getComputedStyle(tmp).color; tmp.remove(); if (c === sc) V.push('superficie sin .sheet: ' + e.tagName + ' «' + e.textContent.trim().slice(0, 30) + '»'); } });
+      sheets.forEach((s, i) => { const cs = getComputedStyle(s); const pad = cs.padding; const mob = innerWidth <= 760; if (pad !== (mob ? '20px 16px' : '24px 28px')) V.push('hoja ' + i + ' padding ' + pad);
+        if (s.parentElement.closest('.sheet')) V.push('hoja anidada ' + i);
+        const r = s.getBoundingClientRect(); if (Math.abs(r.x - page.x - parseFloat(getComputedStyle(main).paddingLeft)) > 1 && !s.closest('.cols, .sheets')) V.push('hoja ' + i + ' no empieza en el borde del contenido (x ' + Math.round(r.x) + ')');
+        const h = s.querySelector(':scope > .sheet-head > h2'); if (!h && !s.matches('.tabs + .sheet')) V.push('hoja ' + i + ' sin .sheet-head > h2');
+        const bottom = r.bottom - parseFloat(cs.paddingBottom); [...s.querySelectorAll('*')].forEach((e) => { const ec = getComputedStyle(e); if (ec.borderBottomStyle !== 'none' && parseFloat(ec.borderBottomWidth) > 0 && ec.borderBottomColor !== 'rgba(0, 0, 0, 0)' && e.getClientRects().length) { const eb = e.getBoundingClientRect().bottom; if (Math.abs(eb - bottom) < 2) V.push('regla al final de la hoja ' + i + ' («' + e.textContent.trim().slice(0, 20) + '»)'); } });
+        const nx = sheets[i + 1]; if (nx && nx.parentElement === s.parentElement && !s.parentElement.matches('.sheets')) { const g = Math.round(nx.getBoundingClientRect().top - r.bottom); if (g !== 24 && !(nx.previousElementSibling && !nx.previousElementSibling.classList.contains('sheet'))) V.push('separación entre hojas ' + i + '→' + (i + 1) + ': ' + g + 'px'); } });
+      const ph = main.querySelector(':scope > .ph'); if (!ph) V.push('sin cabecera .ph'); else { if (!ph.querySelector('.ph-when')) V.push('cabecera sin .ph-when'); if (!ph.querySelector('h1')) V.push('cabecera sin h1'); }
+      // Títulos de pantalla, sección y hoja: siempre en tinta (CASL 0, color ink). El lápiz es para cifras y notas.
+      { const fx = main.closest('.fx') || main; const probe = document.createElement('span'); probe.style.color = 'var(--ink)'; fx.appendChild(probe); const inkRgb = getComputedStyle(probe).color; probe.remove();
+        main.querySelectorAll('h1, .section-title, .sheet-head > h2').forEach((h) => { if (skip(h)) return; const cs = getComputedStyle(h); if (/CASL"?\s*1/.test(cs.fontVariationSettings) || cs.color !== inkRgb) V.push('título fuera de tinta «' + h.textContent.trim().slice(0, 24) + '»'); }); }
+      main.querySelectorAll('select, .chip').forEach((e) => { if (skip(e)) return; if (!e.closest('.toolbar, .sheet-head, form, .tr, .sheet-foot, [data-inline-control]')) V.push('control fuera de .toolbar/.sheet-head: «' + (e.textContent || '').trim().slice(0, 20) + '»'); });
+      main.querySelectorAll('button, a.btn').forEach((e) => { if (skip(e) || e.closest('.tabs') || e.classList.contains('link') || e.classList.contains('iconbtn') || e.classList.contains('rowbtn') || e.closest('[data-chart]')) return; const h = Math.round(e.getBoundingClientRect().height); if (h && h !== 40 && h !== 44) V.push('botón de ' + h + 'px «' + e.textContent.trim().slice(0, 20) + '»'); });
+      const pre = document.createElement('pre'); pre.id = 'audit'; pre.textContent = JSON.stringify({ R, V }, null, 1); document.body.appendChild(pre); }
     else if (k === 'meta-enter') document.querySelector('[tabindex]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
   }
 })().catch((e) => { document.body.innerHTML = '<pre style="color:red">' + e.stack + '</pre>'; });

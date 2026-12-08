@@ -8,132 +8,350 @@
 <body>
 <x-dc>
 <helmet>
+<style data-forge>
+/* forge.css: fuente única de estilos comunes del prototipo.
+   No se edita dentro de los .dc.html: se edita aquí y se ejecuta `python3 sync-css.py`,
+   que copia este fichero en el <helmet> de cada pantalla.
+   En línea solo queda lo que dibuja un gráfico (posiciones, alturas, colores de marcas).
+
+   Escala tipográfica (tamaño / interlínea, pesos 400 y 650):
+     12/16 números de día en tiras de 31 columnas (única excepción)
+     14/20 metadatos, notas, leyendas, cabeceras de tabla, ejes, cabecera de grupo
+     16/24 texto base, filas, botones, títulos de subsección
+     20/28 título de hoja (h2), entradilla bajo el h1
+     28/36 cifras grandes
+     40/46 título de pantalla (h1)
+   Espaciado vertical (múltiplos de 8): cabecera → contenido 32, filtros → hoja 24,
+   hoja → hoja 24, cabecera de hoja → contenido 16, subsección 32 por encima. */
+
+.fx {
+  --paper: #ECF0E8; --sheet: #F8FAF6; --ink: #1C2541; --on-ink: #F8FAF6; --graph: #5E6672;
+  --red: #B23A2A; --mark: #E9DD62; --mark-soft: rgba(233,221,98,.38); --rule: #D3DACD;
+  --hov: rgba(28,37,65,.035); --band: rgba(94,102,114,.15);
+  container-type: inline-size;
+  min-height: 100vh; display: flex; flex-wrap: wrap; align-content: flex-start;
+  font-family: 'Recursive', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  font-size: 16px; line-height: 24px; font-weight: 400;
+  background: var(--paper); color: var(--ink);
+}
+.fx[data-theme="dark"] {
+  --paper: #141A29; --sheet: #1B2335; --ink: #E4E9E0; --on-ink: #141A29; --graph: #9AA3B2;
+  --red: #F08A72; --mark: rgba(217,204,90,.38); --mark-soft: rgba(217,204,90,.16); --rule: #2C3650;
+  --hov: rgba(255,255,255,.03); --band: rgba(154,163,178,.20);
+}
+body { margin: 0 }
+/* Reinicio con especificidad cero (:where) para que cualquier clase lo sobrescriba. */
+:where(.fx) *, :where(.fx) *::before, :where(.fx) *::after { box-sizing: border-box }
+:where(.fx) :is(button, input, select) { font: inherit; color: inherit; font-variant-numeric: tabular-nums }
+:where(.fx) a { color: inherit }
+:where(.fx) :focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+:where(.fx) :is(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { margin: 0 }
+:where(.fx) :is(ul, ol) { padding: 0; list-style: none }
+
+/* Tipografía: utilidades. Nada fuera de esta lista. */
+.t14 { font-size: 14px; line-height: 20px }
+.t16 { font-size: 16px; line-height: 24px }
+.t20 { font-size: 20px; line-height: 28px }
+.t28 { font-size: 28px; line-height: 36px; font-weight: 650 }
+.b { font-weight: 650 }
+.n { font-weight: 400 }
+.graph { color: var(--graph) }
+.red { color: var(--red) }
+.ink { color: var(--ink) }
+.pencil { font-variation-settings: 'CASL' 1 }
+.mono { font-variation-settings: 'MONO' 1 }
+.num { text-align: right; white-space: nowrap }
+.nowrap { white-space: nowrap }
+.show-m { display: none }
+.mark { background: var(--mark); color: var(--ink); border-radius: 2px; padding: 0 4px }
+
+/* Estructura: navegación + contenido. Mismo ancho en todas las pantallas. */
+.appnav { flex: 0 0 240px; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px }
+.appnav .brand { font-size: 24px; line-height: 32px; font-weight: 650; letter-spacing: -0.02em }
+.appnav .navg { display: flex; flex-direction: column; gap: 2px }
+.appnav a { text-decoration: none; padding: 6px 0; align-self: flex-start }
+.appnav a[aria-current="page"] { font-weight: 650 }
+.appnav a[aria-current="page"] .lab { background: linear-gradient(transparent 58%, var(--mark) 58%, var(--mark) 92%, transparent 92%) }
+.appnav .navlab { font-size: 14px; line-height: 20px; padding: 4px 0; color: var(--graph) }
+.appnav .count { margin-left: 8px; font-size: 14px; color: var(--red) }
+.page { flex: 1 1 560px; min-width: 0; max-width: 1200px; padding: 40px 56px 64px }
+
+/* Cabecera de pantalla: contexto, h1, entradilla y, a la derecha, la acción principal. */
+.ph { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 40px; margin-bottom: 32px }
+.ph-text { flex: 1 1 520px; max-width: 760px }
+.ph-when { font-size: 14px; line-height: 20px; color: var(--graph); margin-bottom: 8px }
+.ph h1 { font-size: 40px; line-height: 46px; font-weight: 650; letter-spacing: -0.015em; text-wrap: balance }
+.ph-lead { font-size: 20px; line-height: 28px; color: var(--graph); margin-top: 12px; text-wrap: balance }
+.ph-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.ph-meta a { color: var(--ink) }
+.ph-act { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 280px }
+.ph-act .t14 { color: var(--graph) }
+
+/* Filtros de la pantalla: siempre sobre el papel, entre la cabecera y la primera hoja. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: -8px 0 24px }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px }
+
+/* Hojas */
+.sheet { background: var(--sheet); border-radius: 4px; padding: 24px 28px; min-width: 0 }
+.sheet + .sheet, .sheet + .stack, .stack + .sheet { margin-top: 24px }
+.stack { display: flex; flex-direction: column; gap: 24px }
+.stack > .sheet, .stack > .sheet + .sheet { margin: 0 }
+.sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 32px; margin-bottom: 16px }
+.sheet-head h2 { font-size: 20px; line-height: 28px; font-weight: 650 }
+.sheet-head .aside { font-size: 14px; line-height: 20px; color: var(--graph) }
+.sheet-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 32px; margin-top: 24px }
+.sheet-foot > .t14, .sheet-foot > p { flex: 1 1 280px }
+.sheet-foot > .btn { flex: none }
+.sheet-foot.form { justify-content: flex-start; align-items: flex-end; gap: 8px 12px }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 240px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--graph) }
+.field > .input, .field > .select { width: 100%; color: var(--ink) }
+.err { flex: 1 1 100%; font-size: 14px; line-height: 20px; color: var(--red) }
+.sub { font-size: 16px; line-height: 24px; font-weight: 650; margin: 32px 0 8px }
+.sheet-head + .sub, .sub:first-child { margin-top: 0 }
+.sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px }
+.sheets > .sheet { margin: 0 }
+.sheet + .sheets, .sheets + .sheet { margin-top: 24px }
+.sheet-note { margin-top: 16px; max-width: 760px }
+.scroll-x { overflow-x: auto }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 32px 48px }
+.cols > * { min-width: 0 }
+.cols .sub { margin-top: 0 }
+.section-title { font-size: 28px; line-height: 36px; font-weight: 650; margin: 48px 0 16px }
+.section-title + .sheet, .sheet + .sheet[data-after-title] { margin-top: 0 }
+.section-title + .stack { margin-top: 0 }
+/* Título de bloque con acción a la derecha (El catálogo · Sincronizar) */
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; margin: 48px 0 16px }
+.section-head > .section-title { margin: 0 }
+.section-head > .aside { display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.section-head + .sheet, .section-head + .tabs { margin-top: 0 }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+
+/* Leyenda */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; line-height: 20px; color: var(--graph) }
+.legend > span { display: inline-flex; align-items: center; gap: 6px }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ink) }
+.key.bar { width: 6px; height: 14px; border-radius: 1px }
+.key.dot { border-radius: 50% }
+.key.red { background: var(--red) }
+.key.band { width: 22px; background: var(--band) }
+.key.hatch { background: repeating-linear-gradient(135deg, var(--graph) 0 1.5px, transparent 1.5px 5px); box-shadow: inset 0 0 0 1px var(--graph) }
+.key.open { background: transparent; box-shadow: inset 0 0 0 1px var(--rule) }
+.key.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink) }
+.key.line { background: transparent; box-shadow: inset 0 -2px 0 var(--rule) }
+
+/* Rejilla de tres columnas: etiqueta | gráfico o valor | nota.
+   Cronologías de issues, días por persona, suscripciones. */
+.tl { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(180px, 240px) }
+.tl-axis { position: relative; height: 20px }
+.tl-lane { position: relative; display: block; height: 56px }
+
+/* Tablas: rejilla. Cada fila es .tr (display:contents) y sus celdas llevan la regla.
+   La última fila de una tabla no lleva regla. */
+.table { display: grid; align-items: stretch }
+.table > * { min-width: 0 }
+.tr { display: contents }
+.tr > * { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; justify-content: center }
+.tr > *:last-child { padding-right: 0 }
+.tr > .num { align-items: flex-end }
+.tr:last-child > * { border-bottom-color: transparent }
+.tr.th > * { padding-top: 0; padding-bottom: 8px; font-size: 14px; line-height: 20px; color: var(--graph); justify-content: flex-end }
+.tr.th > .num { white-space: normal; text-align: right }
+.tr.group > :only-child { grid-column: 1 / -1 }
+.tr.group > * { padding: 24px 16px 8px 0; border-bottom-color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 650; display: block }
+.tr.group > *:last-child { padding-right: 0 }
+.tr.group:first-child > *, .tr.th + .tr.group > * { padding-top: 16px }
+.tr.group .sum { font-weight: 400; color: var(--graph); margin-left: 10px }
+.tr.group .end { float: right; font-weight: 400 }
+.tr.total > * { border-top: 1px solid var(--ink); border-bottom-color: transparent }
+.tr.minor > * { padding-top: 10px; padding-bottom: 10px; border-bottom-style: dashed }
+.tr.sel > * { background: var(--mark-soft) }
+a.tr:hover > *, .tr.click:hover > * { background: var(--hov) }
+a.tr { text-decoration: none; color: inherit }
+.tr .t { font-weight: 650 }
+.tr .m { font-size: 14px; line-height: 20px; color: var(--graph) }
+.tr .note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+.tr .fig { font-weight: 650; white-space: nowrap }
+.tr > .row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px }
+.tr > .row.num { justify-content: flex-end }
+
+/* Nota suelta (lectura de un dato), siempre a lápiz y en grafito */
+.note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
+
+/* Controles: dos alturas, 44 (acción de pantalla) y 40 (todo lo demás). */
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule) }
+.btn.primary { background: var(--ink); color: var(--on-ink); box-shadow: none }
+.btn.lg { height: 44px; padding: 0 20px }
+.btn[disabled], .btn.off { background: transparent; color: var(--graph); box-shadow: inset 0 0 0 1px var(--rule); cursor: not-allowed }
+.btn.danger { color: var(--red); box-shadow: inset 0 0 0 1px var(--red) }
+.chip { height: 40px; padding: 0 14px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; font-weight: 400; cursor: pointer; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); white-space: nowrap }
+.chip[aria-pressed="true"], .chip.on { background: var(--mark); box-shadow: none; font-weight: 650 }
+.select { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); max-width: 100% }
+.input { height: 40px; padding: 0 12px; border: 0; border-radius: 4px; font-size: 16px; line-height: 24px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); min-width: 0 }
+/* Estado vacío o aviso dentro de una hoja: qué ha pasado, por qué, y el siguiente paso. */
+.empty .msg { font-size: 20px; line-height: 28px }
+.empty .why { margin-top: 4px; color: var(--graph) }
+.empty .act { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+/* Fila entera pulsable (desplegable, campo seleccionable): no es un botón de acción, no sigue la altura 40/44 */
+.rowbtn { font: inherit; color: inherit }
+.link { font-size: inherit; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink) }
+.iconbtn { width: 40px; height: 40px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; font-size: 20px; line-height: 28px }
+
+/* Pestañas: la activa se une a la hoja de debajo. */
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none }
+.tabs::-webkit-scrollbar { display: none }
+.tab { height: 44px; padding: 0 18px; border: 0; border-radius: 4px 4px 0 0; background: transparent; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--graph); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; text-decoration: none }
+.tab[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 650; box-shadow: inset 0 3px 0 var(--mark) }
+.tab .count, .tab .st { font-size: 14px; line-height: 20px }
+.tab .count { color: var(--red) }
+.tabs + .sheet { margin-top: 0; border-top-left-radius: 0 }
+
+/* Móvil */
+@container (max-width: 760px) {
+  .appnav { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 20px; padding: 12px 16px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg,#000 82%,transparent); mask-image: linear-gradient(90deg,#000 82%,transparent); position: sticky; top: 0; z-index: 5; background: var(--paper) }
+  .appnav::-webkit-scrollbar { display: none }
+  .appnav .brand { font-size: 20px; margin-right: 4px }
+  .appnav .navg { flex-direction: row; align-items: center; gap: 16px }
+  .appnav a { padding: 10px 0 }
+  .appnav .navlab { display: none }
+  .page { padding: 24px 16px 48px }
+  .ph h1 { font-size: 28px; line-height: 36px }
+  .ph-lead { font-size: 16px; line-height: 24px }
+  .ph-act { max-width: none }
+  .sheet { padding: 20px 16px }
+  .table.stackable { grid-template-columns: minmax(0,1fr) !important }
+  .table.stackable .tr > * { border-bottom-color: transparent; padding: 0 }
+  .table.stackable .tr > *:first-child { padding-top: 14px }
+  .table.stackable .tr > *:last-child { padding-bottom: 14px; border-bottom-color: var(--rule) }
+  .table.stackable .tr:last-child > *:last-child { border-bottom-color: transparent }
+  .table.stackable .tr > .num { align-items: flex-start }
+  .table.stackable .tr > :empty { padding: 0 !important }
+  .table.stackable .tr.th { display: none }
+  .table.stackable .tr.group > * { padding: 24px 0 8px; border-bottom-color: transparent }
+  .table.stackable .tr.group > *:first-child { border-bottom-color: var(--ink) }
+  .table.stackable .tr.group > *:not(:first-child) { display: none }
+  .hide-m { display: none !important }
+  .toolbar { gap: 12px }
+  .toolbar > .select { flex: 1 1 160px }
+  .show-m { display: inline }
+  .tab { padding: 0 12px }
+}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
 <style>
-body{margin:0}
-.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .bar{transition:width .4s ease}
-button,select{font:inherit;color:inherit}
-button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-a{color:inherit}
-.g{display:grid;grid-template-columns:minmax(0,1.5fr) 110px 80px minmax(0,1.6fr) 140px;gap:0 20px;align-items:center}
-@container (max-width:760px){.g{grid-template-columns:minmax(0,1fr) 96px}.hide{display:none!important}}
 @media (prefers-reduced-motion:reduce){.bar{transition:none}}
-@container (max-width:760px){
-.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
-.appnav::-webkit-scrollbar{display:none}
-.appnav>div:first-child{font-size:20px!important;margin-right:4px}
-.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
-.appnav .navg a{padding:10px 0!important}
-.appnav .navlab,.appnav .navnote{display:none!important}
-}
+.strip{display:grid;gap:2px;align-items:end;height:48px}
+.tasks{grid-template-columns:minmax(0,2fr) repeat(3,minmax(72px,1fr))}
+.prs{grid-template-columns:minmax(0,1fr)}
+.people{grid-template-columns:minmax(0,1fr) 120px;max-width:360px}
+.track{display:flex;height:8px;margin:8px 0 6px;border-radius:2px;background:var(--rule)}
 </style>
 </helmet>
-<div class="fx" style="{{s.root}}">
+<div class="fx" data-theme="{{theme}}">
 
-<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
-<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
-<div class="navg" style="display:flex;flex-direction:column;gap:2px">
-<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
-<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
-<a href="#" aria-current="page" style="{{s.navActive}}">Rentabilidad</a>
-<a href="Efficiency.dc.html" style="text-decoration:none;padding:6px 0">Eficiencia</a>
+<nav class="appnav" aria-label="Principal">
+<div class="brand">forge</div>
+<div class="navg">
+<a href="Home.dc.html"><span class="lab">Tu trabajo</span></a>
+<a href="Issues.dc.html"><span class="lab">Issues</span></a>
+<a href="Efficiency.dc.html"><span class="lab">Equipo</span></a>
 </div>
-<div class="navg" style="display:flex;flex-direction:column;gap:2px">
-<span class="navlab" style="{{s.navGroup}}">Gestión</span>
-<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
-<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+<div class="navg">
+<a href="Main.dc.html"><span class="lab">Horas</span> <span class="count">1 día</span></a>
 </div>
-<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+<div class="navg">
+<span class="navlab">Gestión</span>
+<a href="#" aria-current="page"><span class="lab">Proyectos</span></a>
+<a href="PeriodClose.dc.html"><span class="lab">Cierre de mes</span></a>
+<a href="Catalog.dc.html"><span class="lab">Catálogo</span> <span class="count">4</span></a>
+</div>
+<div class="navg">
+<a href="Settings.dc.html"><span class="lab">Ajustes</span> <span class="count">1</span></a>
+</div>
 </nav>
 
-<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
-<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Rentabilidad</h1>
-<p style="{{s.lead}}">{{lead}}</p>
+<main class="page">
 
-<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin-top:24px">
-<div role="group" aria-label="Periodo" style="display:flex;flex-wrap:wrap;gap:4px">
-<sc-for list="{{periods}}" as="p" hint-placeholder-count="2"><button aria-pressed="{{p.on}}" onClick="{{p.pick}}" style="{{p.style}}">{{p.label}}</button></sc-for>
+<header class="ph">
+<div class="ph-text">
+<p class="ph-when">{{whenLine}}</p>
+<h1>{{h1}}</h1>
+<p class="ph-lead">{{lead}}</p>
 </div>
-<label style="display:flex;align-items:center;gap:8px"><span style="{{s.lab}}">Cliente</span>
-<select value="{{client}}" onChange="{{setClient}}" style="{{s.select}}">
-<option value="">Todos</option><option value="Talleres Ebro">Talleres Ebro</option><option value="Ferroluz">Ferroluz</option><option value="Hiberus Industria 5.0">Hiberus Industria 5.0</option>
-</select></label>
-<div role="group" aria-label="Valoración" style="display:flex;gap:4px">
-<button aria-pressed="{{costOn}}" onClick="{{showCost}}" style="{{s.segCost}}">Coste</button>
-<button aria-pressed="{{catOn}}" onClick="{{showCat}}" style="{{s.segCat}}">Catálogo</button>
+</header>
+
+<div class="toolbar">
+<div class="seg" role="group" aria-label="Periodo">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="3"><button class="chip" aria-pressed="{{p.on}}" onClick="{{p.pick}}">{{p.label}}</button></sc-for>
+</div>
+<div class="seg" role="group" aria-label="Valoración">
+<button class="chip" aria-pressed="{{costOn}}" onClick="{{showCost}}">Coste</button>
+<button class="chip" aria-pressed="{{catOn}}" onClick="{{showCat}}">Catálogo</button>
 </div>
 </div>
 
-<section aria-label="Proyectos" style="{{s.sheet}}">
-<div class="g" style="{{s.head}}"><span>Proyecto</span><span style="text-align:right">{{costHead}}</span><span class="hide" style="text-align:right">Horas</span><span>IA por hora de trabajo</span><span class="hide" style="text-align:right">Últimos 6 meses</span></div>
-<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
-<button class="g" aria-pressed="{{r.on}}" onClick="{{r.pick}}" style="{{r.style}}">
-<span><span style="font-weight:600">{{r.name}}</span><br><span style="{{s.small}}">{{r.client}}</span></span>
-<span style="{{r.num}}">{{r.cost}}</span>
-<span class="hide" style="{{r.num}}">{{r.hours}}</span>
-<span style="display:flex;flex-direction:column;gap:6px">
-<span style="{{r.rateStyle}}">{{r.rate}}</span>
-<span style="{{s.track}}"><span class="bar" style="{{r.fill}}"></span><span style="{{r.avg}}"></span></span>
-</span>
-<span class="hide" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-<span style="display:flex;align-items:flex-end;gap:5px;height:28px">
-<sc-for list="{{r.spark}}" as="b" hint-placeholder-count="6"><span style="{{b}}"></span></sc-for>
-</span>
-<span style="{{s.small}}">{{r.chg}}</span>
-</span>
-</button>
+<section class="sheet" aria-labelledby="h-proj">
+<div class="sheet-head"><h2 id="h-proj">Proyectos por cliente, de más a menos IA por hora</h2></div>
+<div class="table tl stackable" role="table">
+<div class="tr th" role="row"><span></span><span><span class="tl-axis"><sc-for list="{{axis}}" as="a" hint-placeholder-count="5"><span style="{{a.style}}">{{a.t}}</span></sc-for></span></span><span></span></div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div class="tr group" role="row"><span>{{g.name}}<span class="{{g.sumClass}}">{{g.total}}</span><a class="end" href="Reports.dc.html">{{g.report}}</a></span></div>
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
+<div class="{{r.cls}}" role="row" tabindex="0" aria-pressed="{{r.on}}" onClick="{{r.pick}}">
+<span><span class="t">{{r.name}}</span><span class="{{r.costClass}}">{{r.cost}}</span><span class="{{r.rateClass}}">{{r.rate}}</span></span>
+<span><span class="strip" style="{{stripCols}}"><sc-for list="{{r.bars}}" as="b" hint-placeholder-count="31"><span style="{{b}}"></span></sc-for></span></span>
+<span class="note">{{r.note}}</span>
+</div>
 </sc-for>
-<div class="g" style="{{s.total}}"><span>{{totalLabel}}</span><span style="{{s.numT}}">{{total}}</span><span class="hide" style="{{s.numT}}">{{totalHours}}</span><span style="{{s.numT0}}">{{avgText}} <span style="{{s.smallInline}}">(la raya vertical)</span></span><span class="hide"></span></div>
-<p style="{{s.note}}">Pulsa un proyecto para ver su detalle. {{periodNote}}</p>
-<p style="{{s.note0}}">IA por hora = gasto en IA entre horas registradas en Redmine. No es bueno ni malo por sí mismo: sirve para comparar proyectos y ver cómo cambia.</p>
+</sc-for>
+<div class="tr total" role="row">
+<span><span class="t">{{totalLabel}}</span><span class="{{penM}}">{{total}} en {{totalHours}}</span></span>
+<span><span class="{{penFig}}">{{avgText}}</span></span>
+<span class="note">IA por hora: el gasto en IA entre las horas de Redmine.</span>
+</div>
+</div>
 </section>
 
-<section aria-labelledby="h-det" style="margin-top:40px">
-<h2 id="h-det" style="margin:0;font-size:24px;line-height:32px;font-weight:650">{{d.name}} <span style="{{s.clientInline}}">{{d.client}}</span></h2>
-<p style="{{s.sentence}}">{{d.sentence}}</p>
-<div style="display:flex;flex-wrap:wrap;gap:32px 48px;margin-top:24px">
-<div style="flex:1 1 320px;min-width:0">
-<h3 style="{{s.h3}}">Por tarea de Redmine</h3>
-<div style="overflow-x:auto">
-<div role="table" aria-label="Por tarea de Redmine" style="min-width:380px">
-<div role="row" style="{{s.tHead}}"><span role="columnheader">Tarea</span><span role="columnheader" style="text-align:right">{{costHead}}</span><span role="columnheader" style="text-align:right">Horas</span><span role="columnheader" style="text-align:right">Por hora</span></div>
+<section class="sheet" aria-labelledby="h-det">
+<div class="sheet-head"><h2 id="h-det">{{d.name}}</h2><span class="aside">{{d.client}}</span></div>
+<p style="max-width:700px">{{d.sentence}}</p>
+<div class="cols" style="margin-top:32px">
+<div>
+<h3 class="sub">Por tarea de Redmine</h3>
+<div class="table tasks" role="table" aria-label="Por tarea de Redmine">
+<div class="tr th" role="row"><span>Tarea</span><span class="num">{{costHead}}</span><span class="num">Horas</span><span class="num">Por hora</span></div>
 <sc-for list="{{d.tasks}}" as="t" hint-placeholder-count="4">
-<div role="row" style="{{s.tRow}}"><span role="cell">{{t.name}}</span><span role="cell" style="{{t.num}}">{{t.cost}}</span><span role="cell" style="{{t.num}}">{{t.hours}}</span><span role="cell" style="{{t.rateStyle}}">{{t.rate}}</span></div>
+<div class="tr" role="row"><span>{{t.name}}</span><span class="{{t.numClass}}">{{t.cost}}</span><span class="{{t.numClass}}">{{t.hours}}</span><span class="{{t.rateClass}}">{{t.rate}}</span></div>
 </sc-for>
 </div>
 </div>
-</div>
-<div style="flex:1 1 320px;min-width:0">
-<h3 style="{{s.h3}}">Pull requests con más gasto</h3>
+<div>
+<h3 class="sub">Issues con más gasto</h3>
 <sc-if value="{{d.hasPrs}}" hint-placeholder-val="{{ true }}">
+<div class="table prs" role="table">
 <sc-for list="{{d.prs}}" as="r" hint-placeholder-count="3">
-<div style="{{s.prRow}}">
-<div style="display:flex;justify-content:space-between;gap:16px;align-items:baseline">
-<span style="min-width:0"><a href="WorkItem.dc.html" style="text-decoration:none"><span style="{{s.code}}">{{r.ref}}</span> {{r.title}}</a></span>
-<span style="{{d.numInline}}">{{r.cost}}</span>
-</div>
-<span style="{{s.trackPr}}"><span class="bar" style="{{r.bar}}"></span></span>
-<span style="{{s.small}}">{{r.tools}}</span>
-</div>
+<a class="tr" role="row" href="WorkItem.dc.html"><span>
+<span style="display:flex;justify-content:space-between;gap:16px;align-items:baseline"><span><span class="m">{{r.ref}}</span> {{r.title}}</span><span class="{{d.numClass}}">{{r.cost}}</span></span>
+<span class="track"><span class="bar" style="{{r.bar}}"></span></span>
+<span class="m">{{r.tools}}</span>
+</span></a>
 </sc-for>
+</div>
 </sc-if>
-<sc-if value="{{d.noPrs}}" hint-placeholder-val="{{ false }}"><p style="{{s.note}}">Sin pull requests: es trabajo imputado directamente a tareas de Redmine.</p></sc-if>
+<sc-if value="{{d.noPrs}}" hint-placeholder-val="{{ false }}"><p class="note">Sin pull requests: es trabajo imputado directamente a tareas de Redmine.</p></sc-if>
 </div>
 </div>
 <sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
-<div style="max-width:360px;margin-top:32px">
-<h3 style="{{s.h3}}">Por persona <span style="{{s.smallInline}}">solo managers</span></h3>
+<h3 class="sub">Por persona</h3>
+<div class="table people" role="table">
 <sc-for list="{{d.people}}" as="p" hint-placeholder-count="3">
-<div style="{{s.personRow}}"><span>{{p.name}}</span><span style="{{d.numInline}}">{{p.cost}}</span></div>
+<div class="tr" role="row"><span>{{p.name}}</span><span class="{{d.numClass}}">{{p.cost}}</span></div>
 </sc-for>
 </div>
 </sc-if>
 </section>
 
-<p style="{{s.sample}}">Datos de ejemplo.</p>
 </main>
 </div>
 </x-dc>
@@ -150,26 +368,26 @@ class Component extends DCLogic {
     const int = new Intl.NumberFormat('es-ES', { useGrouping: 'always' });
     const n2 = (v) => v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const P = [
-      { id: 'gem', name: 'Gemelo digital de planta', client: 'Ferroluz', dic: [512.30, 205, 1140.20], nov: [391.20, 198, 880.30], q: [1243.10, 589, 2768.40], trend: [1.10, 1.25, 1.42, 1.71, 1.98, 2.50],
+      { id: 'gem', note: { dic: 'Sube un 26 % desde noviembre. La mitad es el modelo de simulación.', nov: 'Sube cada mes desde junio.', q: 'Por encima de la media los tres meses.' }, name: 'Gemelo digital de planta', client: 'Ferroluz', dic: [512.30, 205, 1140.20], nov: [391.20, 198, 880.30], q: [1243.10, 589, 2768.40], trend: [1.10, 1.25, 1.42, 1.71, 1.98, 2.50],
         tasks: [['#5120 Modelo de simulación', .5077, .3122], ['#5121 Ingesta de sensores', .2889, .3951], ['#5122 Panel de operación', .1413, .2537], ['Sin tarea', .0621, .039]],
-        prs: [['gemelo-planta #212', 'Modelo térmico del horno', .19, 'Claude Code 91 %, Copilot CLI 9 %'], ['gemelo-planta #207', 'Ingesta MQTT de sensores', .14, 'Claude Code 80 %, opencode 20 %'], ['gemelo-planta #215', 'Calibración del modelo', .11, 'Claude Code 100 %']], people: [['Javier Prieto', .62], ['Lucía Ortega', .38]],
+        prs: [['gemelo-planta #212', 'Modelo térmico del horno', .19, 'Claude Code 91 %, Copilot CLI 9 %'], ['gemelo-planta #209', 'Alarmas de temperatura del horno', .14, 'Claude Code 80 %, opencode 20 %'], ['gemelo-planta #215', 'Calibración del modelo', .11, 'Claude Code 100 %']], people: [['Javier Prieto', .62], ['Lucía Ortega', .38]],
         insight: 'Lo que más pesa es el modelo de simulación: la mitad del gasto en un tercio de las horas.' },
-      { id: 'portal', name: 'Portal de proveedores', client: 'Talleres Ebro', dic: [684.20, 412, 1503.10], nov: [702.10, 436, 1540.00], q: [2017.40, 1281, 4430.70], trend: [1.48, 1.52, 1.57, 1.55, 1.61, 1.66],
+      { id: 'portal', note: '', name: 'Portal de proveedores', client: 'Talleres Ebro', dic: [684.20, 412, 1503.10], nov: [702.10, 436, 1540.00], q: [2017.40, 1281, 4430.70], trend: [1.48, 1.52, 1.57, 1.55, 1.61, 1.66],
         tasks: [['#4815 Endpoint de pedidos', .38, .34], ['#4821 Migrar autenticación a OIDC', .29, .22], ['#4800 Desarrollo general', .24, .36], ['Sin tarea', .09, .08]],
-        prs: [['portal-proveedores #318', 'Autenticación con OIDC', .21, 'Claude Code 78 %, opencode 22 %'], ['portal-proveedores #305', 'Endpoint de pedidos', .17, 'opencode 85 %, Copilot CLI 15 %'], ['portal-proveedores #312', 'Revisión de órdenes de trabajo', .06, 'opencode 100 %']], people: [['Pablo Sanz', .41], ['Lucía Ortega', .33], ['Marta Gil', .14], ['Ana Ruiz', .12]],
+        prs: [['portal-proveedores #142', 'Migrar autenticación a OIDC', .21, 'Claude Code 78 %, opencode 22 %'], ['portal-proveedores #138', 'Endpoint de pedidos', .17, 'opencode 85 %, Copilot CLI 15 %'], ['portal-proveedores #312', 'Revisión de órdenes de trabajo', .06, 'opencode 100 %']], people: [['Pablo Sanz', .41], ['Lucía Ortega', .33], ['Marta Gil', .14], ['Ana Ruiz', .12]],
         insight: 'Estable: sube despacio desde el verano, al ritmo de la migración a OIDC.' },
-      { id: 'forge', name: 'Forge', client: 'Hiberus Industria 5.0', dic: [143.60, 96, 315.90], nov: [120.40, 88, 266.00], q: [370.50, 273, 815.10], trend: [0, 0, 0, 1.21, 1.37, 1.50],
+      { id: 'forge', note: '', name: 'Forge', client: 'Hiberus Industria 5.0', dic: [143.60, 96, 315.90], nov: [120.40, 88, 266.00], q: [370.50, 273, 815.10], trend: [0, 0, 0, 1.21, 1.37, 1.50],
         tasks: [['#4902 Diseño de la SPA', .58, .52], ['#4903 Recolectores', .42, .48]],
-        prs: [['forge #12', 'Recolector de opencode', .22, 'Claude Code 100 %']], people: [['Elena Navarro', .55], ['Diego Romero', .45]], insight: 'Proyecto nuevo desde octubre.' },
-      { id: 'app', name: 'App de mantenimiento', client: 'Ferroluz', dic: [391.75, 298, 862.40], nov: [409.30, 301, 900.10], q: [1212.60, 896, 2667.70], trend: [1.41, 1.39, 1.35, 1.38, 1.36, 1.31],
+        prs: [['forge #12', 'Recolector de opencode', .22, 'Claude Code 100 %']], people: [['Elena Navarro', .55], ['Diego Romero', .45]], insight: 'Proyecto nuevo desde octubre.' },
+      { id: 'app', note: '', name: 'App de mantenimiento', client: 'Ferroluz', dic: [391.75, 298, 862.40], nov: [409.30, 301, 900.10], q: [1212.60, 896, 2667.70], trend: [1.41, 1.39, 1.35, 1.38, 1.36, 1.31],
         tasks: [['#4790 Revisión QA de órdenes', .44, .41], ['#4785 Soporte y QA', .35, .40], ['Sin tarea', .21, .19]],
-        prs: [['app-mantenimiento #144', 'Órdenes de trabajo offline', .16, 'Copilot VS Code 70 %, opencode 30 %'], ['app-mantenimiento #139', 'Firma del técnico', .09, 'opencode 100 %']], people: [['Marta Gil', .52], ['Pablo Sanz', .30], ['Ana Ruiz', .18]],
+        prs: [['app-mantenimiento #144', 'Órdenes de trabajo offline', .16, 'Copilot VS Code 70 %, opencode 30 %'], ['app-mantenimiento #139', 'Firma del técnico', .09, 'opencode 100 %']], people: [['Marta Gil', .52], ['Pablo Sanz', .30], ['Ana Ruiz', .18]],
         insight: 'Baja poco a poco: casi todo es QA de órdenes de trabajo.' },
-      { id: 'form', name: 'Formación', client: 'Hiberus Industria 5.0', dic: [48.90, 40, 99.10], nov: [59.60, 42, 121.40], q: [162.40, 121, 330.80], trend: [1.05, 1.30, 1.12, 1.44, 1.42, 1.22],
+      { id: 'form', note: '', name: 'Formación', client: 'Hiberus Industria 5.0', dic: [48.90, 40, 99.10], nov: [59.60, 42, 121.40], q: [162.40, 121, 330.80], trend: [1.05, 1.30, 1.12, 1.44, 1.42, 1.22],
         tasks: [['#101 Formación', 1, 1]], prs: [], people: [['Diego Romero', .5], ['Ana Ruiz', .3], ['Marta Gil', .2]], insight: 'Varía según los cursos del mes.' },
-      { id: 'sap', name: 'Integración SAP', client: 'Talleres Ebro', dic: [96.40, 120, 233.80], nov: [64.10, 96, 150.20], q: [202.30, 290, 491.50], trend: [0, 0, .58, .61, .67, .80],
+      { id: 'sap', note: '', name: 'Integración SAP', client: 'Talleres Ebro', dic: [96.40, 120, 233.80], nov: [64.10, 96, 150.20], q: [202.30, 290, 491.50], trend: [0, 0, .58, .61, .67, .80],
         tasks: [['#5301 Conector de pedidos', .7, .65], ['Sin tarea', .3, .35]],
-        prs: [['sap-connector #8', 'Mapeo de pedidos', .31, 'Claude Code 100 %']], people: [['Pablo Sanz', .7], ['Javier Prieto', .3]], insight: 'El que menos IA usa por hora: mucho trabajo de análisis con el cliente.' }
+        prs: [['sap-connector #8', 'Mapeo de pedidos', .31, 'Claude Code 100 %']], people: [['Pablo Sanz', .7], ['Javier Prieto', .3]], insight: 'El que menos IA usa por hora: mucho trabajo de análisis con el cliente.' }
     ];
     const open = per === 'dic', pencil = "font-variation-settings:'CASL' 1;color:" + c.graph, inkNum = 'color:' + c.ink;
     const val = (p) => p[per][cat ? 2 : 0], hrs = (p) => p[per][1], rate = (p) => val(p) / hrs(p);
@@ -178,10 +396,19 @@ class Component extends DCLogic {
     const max = Math.max(...P.map(rate)) * 1.1, smax = 2.6;
     const selP = vis.find((p) => p.id === st.sel) || vis[0];
     const numS = 'text-align:right;white-space:nowrap;' + (open ? pencil : inkNum);
+    const NB = per === 'dic' ? 31 : per === 'nov' ? 30 : 13, upto = per === 'dic' ? 18 : NB;
+    const dowOf = (d) => new Date(per === 'dic' ? 2026 : 2026, per === 'dic' ? 11 : 10, d).getDay();
+    const offBin = (i) => per === 'q' ? false : [0, 6].includes(dowOf(i + 1)) || (per === 'dic' && (i === 7 || i === 24));
+    const binsOf = (p, pi) => { const w = Array.from({ length: NB }, (_, i) => i >= upto || offBin(i) ? 0 : 0.55 + ((Math.sin((i + 1) * 12.9898 + pi * 78.233) * 43758.5453) % 1 + 1) % 1);
+      const sw = w.reduce((a, b) => a + b, 0) || 1; return w.map((x) => x / sw * val(p)); };
+    const allBins = P.map((p, i) => binsOf(p, i)), bmax = Math.max(...allBins.flat());
     const rows = vis.map((p) => {
       const r = rate(p), hi = r > avg * 1.3, on = p.id === selP.id, chg = p.trend[4] ? Math.round((p.trend[5] / p.trend[4] - 1) * 100) : null;
-      return { name: p.name, client: p.client, cost: eur.format(val(p)), hours: int.format(hrs(p)) + ' h', rate: n2(r) + ' € por hora', on: on ? 'true' : 'false', num: numS,
-        rateStyle: 'font-size:17px;font-weight:650;' + (hi ? "font-variation-settings:'CASL' " + (open ? 1 : 0) + ';color:' + c.red : open ? pencil : inkNum),
+      const bins = allBins[P.indexOf(p)];
+      return { name: p.name, client: p.client, cost: eur.format(val(p)) + ' en ' + int.format(hrs(p)) + ' h', hours: int.format(hrs(p)) + ' h', rate: n2(r) + ' € por hora', on: on ? 'true' : 'false', num: numS,
+        bars: bins.map((v, i) => 'display:block;align-self:end;border-radius:1px 1px 0 0;height:' + (v ? Math.max(2, Math.round(v / bmax * 40)) : 0) + 'px;background:' + (hi ? c.red : open ? c.graph : c.ink) + (i >= upto ? '' : '')),
+        note: typeof p.note === 'string' ? p.note : p.note[per], cls: 'tr click' + (on ? ' sel' : ''),
+        costClass: 'm' + (open ? ' pencil' : ''), rateClass: 'fig' + (hi ? ' red' : '') + (open ? ' pencil' + (hi ? '' : ' graph') : ''),
         fill: 'position:absolute;left:0;top:0;bottom:0;border-radius:2px;width:' + (r / max * 100).toFixed(1) + '%;background:' + (hi ? c.red : open ? c.graph : c.ink),
         avg: 'position:absolute;top:-5px;bottom:-5px;width:2px;background:' + c.ink + ';left:' + (avg / max * 100).toFixed(1) + '%',
         spark: p.trend.map((v, i) => 'display:block;width:6px;border-radius:1px 1px 0 0;height:' + (v ? Math.max(3, Math.round(v / smax * 28)) : 2) + 'px;background:' + (!v ? c.rule : i === 5 ? c.graph : c.ink)),
@@ -189,59 +416,38 @@ class Component extends DCLogic {
         pick: () => this.setState({ sel: p.id }),
         style: 'width:100%;padding:14px 12px;margin:0;border:0;border-bottom:1px solid ' + c.rule + ';text-align:left;cursor:pointer;background:' + (on ? c.soft : 'transparent') };
     });
+    const groups = ['Ferroluz', 'Talleres Ebro', 'Hiberus Industria 5.0'].map((cl) => { const rs = rows.filter((r) => r.client === cl), ps = vis.filter((p) => p.client === cl);
+      return { name: cl, rows: rs, total: eur.format(ps.reduce((a, p) => a + val(p), 0)), sumClass: 'sum' + (open ? ' pencil' : ''),
+        report: per === 'q' ? 'Informes' : 'Informe de noviembre' }; }).filter((g) => g.rows.length);
+    const L = per === 'dic' ? [[1, '1 dic'], [7, 'lun 7'], [14, 'lun 14'], [18, 'hoy'], [21, 'lun 21'], [28, 'lun 28']] : per === 'nov' ? [[1, '1 nov'], [2, 'lun 2'], [9, 'lun 9'], [16, 'lun 16'], [23, 'lun 23'], [30, 'lun 30']] : [[1, 'sep'], [5, 'oct'], [10, 'nov']];
+    const axis = L.map(([d, t]) => ({ t, style: 'position:absolute;bottom:0;white-space:nowrap;left:' + ((d - 1) / NB * 100).toFixed(2) + '%;' + (t === 'hoy' ? 'padding:0 4px;margin-left:-4px;border-radius:2px;color:' + c.ink + ';background:' + c.mark : 'color:' + c.graph) }));
     const top = vis[0], topDiff = Math.round((rate(top) / avg - 1) * 100);
     const scope = st.client ? st.client : 'el área';
     const when = per === 'dic' ? 'En diciembre' : per === 'nov' ? 'En noviembre' : 'De septiembre a noviembre';
     const lead = vis.length < 2
       ? when + ', ' + top.name + ' lleva ' + eur.format(val(top)) + ' de IA en ' + int.format(hrs(top)) + ' horas: ' + n2(rate(top)) + ' € por hora.'
-      : when + ', ' + scope + (open ? ' lleva ' : ' gastó ') + eur.format(tot) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(th) + ' horas de trabajo: ' + n2(avg) + ' € por hora. ' + top.name + ' es el que más IA usa por hora de trabajo: ' + n2(rate(top)) + ' €, un ' + topDiff + ' % más que la media.';
+      : when + ', ' + scope + (open ? ' lleva ' : ' gastó ') + eur.format(tot) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(th) + ' horas de trabajo: ' + n2(avg) + ' € por hora.';
+    const h1 = vis.length < 2 ? top.name + ' usa ' + n2(rate(top)) + ' € de IA por hora de trabajo.' : top.name + ' usa un ' + topDiff + '\u00a0% más de IA por hora que la media.';
+    const whenLine = 'Proyectos del área, ' + (per === 'dic' ? 'diciembre (abierto)' : per === 'nov' ? 'noviembre' : 'de septiembre a noviembre');
     const sv = val(selP), sh = hrs(selP), sr = rate(selP), diff = Math.round((sr / avg - 1) * 100);
     const tasks = selP.tasks.map(([name, fc, fh]) => { const tc = sv * fc, tt = Math.max(1, Math.round(sh * fh)), r = tc / tt;
-      return { name, cost: eur.format(tc), hours: int.format(tt) + ' h', rate: n2(r) + ' €', num: numS,
-        rateStyle: 'text-align:right;white-space:nowrap;' + (r > avg * 1.3 ? "font-variation-settings:'CASL' " + (open ? 1 : 0) + ';color:' + c.red : open ? pencil : inkNum) }; });
+      return { name, cost: eur.format(tc), hours: int.format(tt) + ' h', rate: n2(r) + ' €', numClass: 'num' + (open ? ' pencil graph' : ''),
+        rateClass: 'num' + (r > avg * 1.3 ? ' red' + (open ? ' pencil' : '') : open ? ' pencil graph' : '') }; });
     const pmax = Math.max(0.0001, ...selP.prs.map((x) => x[2]));
     const prs = selP.prs.map(([ref, title, f, tools]) => ({ ref, title, tools, cost: eur.format(sv * f), bar: 'display:block;height:100%;border-radius:2px;width:' + (f / pmax * 100) + '%;background:' + (open ? c.graph : c.ink) }));
-    const seg = (on) => 'height:40px;padding:0 14px;border:0;border-radius:4px;cursor:pointer;font-size:15px;white-space:nowrap;background:' + (on ? c.mark : 'transparent') + ';color:' + c.ink + ';box-shadow:' + (on ? 'none' : 'inset 0 0 0 1px ' + c.rule);
     return {
-      lead, rows, client: st.client, manager: this.props.manager ?? true,
+      lead, h1, whenLine, rows, groups, axis, client: st.client, manager: this.props.manager ?? true,
       costHead: cat ? 'Catálogo' : 'Gasto IA',
       total: eur.format(tot), totalHours: int.format(th) + ' h', avgText: n2(avg) + ' € por hora', totalLabel: st.client ? 'Total ' + st.client : 'Área',
       periodNote: open ? 'Diciembre sigue abierto: sus cifras son provisionales y pueden cambiar hasta el cierre.' : 'Periodo cerrado: cifras definitivas.',
-      periods: [['dic', 'Diciembre'], ['nov', 'Noviembre'], ['q', 'Sep–nov']].map(([id, label]) => ({ label, on: per === id ? 'true' : 'false', style: seg(per === id), pick: () => this.setState({ period: id }) })),
+      periods: [['dic', 'Diciembre'], ['nov', 'Noviembre'], ['q', 'Sep–nov']].map(([id, label]) => ({ label, on: per === id ? 'true' : 'false', pick: () => this.setState({ period: id }) })),
       setClient: (e) => this.setState({ client: e.target.value, sel: '' }),
       costOn: cat ? 'false' : 'true', catOn: cat ? 'true' : 'false', showCost: () => this.setState({ mode: 'cost' }), showCat: () => this.setState({ mode: 'cat' }),
       d: { name: selP.name, client: selP.client, tasks, prs, hasPrs: prs.length > 0, noPrs: prs.length === 0,
-        sentence: eur.format(sv) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(sh) + ' horas: ' + n2(sr) + ' € por hora, ' + (diff >= 0 ? 'un ' + diff + ' % más' : 'un ' + Math.abs(diff) + ' % menos') + ' que la media. ' + selP.insight + (cat ? '' : ' A precio de catálogo serían ' + eur.format(selP[per][2]) + '.'),
-        people: selP.people.map(([name, f]) => ({ name, cost: eur.format(sv * f) })), numInline: 'white-space:nowrap;' + (open ? pencil : inkNum) },
-      s: {
-        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
-        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
-        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
-        lead: 'margin:8px 0 0;max-width:700px;font-size:20px;line-height:28px',
-        lab: 'font-size:15px;color:' + c.graph,
-        select: 'height:40px;padding:0 8px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
-        segCost: seg(!cat), segCat: seg(cat),
-        sheet: 'margin-top:24px;padding:8px clamp(12px,2vw,16px) 20px;border-radius:4px;background:' + c.sheet,
-        head: 'padding:12px;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        track: 'position:relative;display:block;height:8px;border-radius:2px;background:' + c.rule,
-        total: 'padding:14px 12px;font-weight:650',
-        numT: 'text-align:right;white-space:nowrap;' + (open ? pencil : inkNum),
-        numT0: 'white-space:nowrap;' + (open ? pencil : inkNum),
-        small: 'font-size:14px;line-height:20px;color:' + c.graph,
-        smallInline: 'font-size:14px;line-height:20px;font-weight:400;color:' + c.graph,
-        note: 'margin:12px 12px 0;font-size:14px;line-height:20px;color:' + c.graph,
-        note0: 'margin:4px 12px 0;font-size:14px;line-height:20px;color:' + c.graph,
-        clientInline: 'font-size:16px;font-weight:400;color:' + c.graph,
-        sentence: 'margin:8px 0 0;max-width:700px;font-size:18px;line-height:26px',
-        h3: 'margin:0 0 4px;font-size:16px;line-height:24px;font-weight:650',
-        tHead: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
-        tRow: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
-        code: "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;font-size:14px;color:" + c.graph,
-        prRow: 'padding:12px 0;border-bottom:1px solid ' + c.rule,
-        trackPr: 'display:flex;height:8px;margin:8px 0 6px;border-radius:2px;background:' + c.rule,
-        personRow: 'display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid ' + c.rule,
-        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
-      }
+        sentence: eur.format(sv) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(sh) + ' horas: ' + n2(sr) + ' € por hora, ' + (diff >= 0 ? 'un ' + diff + ' % más' : 'un ' + Math.abs(diff) + ' % menos') + ' que la media. ' + selP.insight,
+        people: selP.people.map(([name, f]) => ({ name, cost: eur.format(sv * f) })), numClass: 'num' + (open ? ' pencil graph' : '') },
+      stripCols: 'grid-template-columns:repeat(' + NB + ',minmax(0,1fr))', penM: 'm' + (open ? ' pencil' : ''), penFig: 'fig' + (open ? ' pencil graph' : ''),
+      theme: dark ? 'dark' : 'light'
     };
   }
 }

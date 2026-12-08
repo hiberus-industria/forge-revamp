@@ -28,15 +28,18 @@ typography:
   axes: { CASL: "0 tinta (UI) | 1 lápiz (provisional)", MONO: "1 solo para código" }
   numbers: "tabular-nums, alineadas a la derecha, es-ES"
   scale:
-    display:      { size: 40px, line: 48px, weight: 650, tracking: -0.015em }
-    report-title: { size: 36px, line: 44px, weight: 650, tracking: -0.015em }
-    figure:       { size: 28px, line: 32px, weight: 650 }
-    lead:         { size: 20px, line: 28px, weight: 400 }
-    title:        { size: 18px, line: 24px, weight: 650 }
+    display:      { size: 40px, line: 46px, weight: 650, tracking: -0.015em }
+    figure:       { size: 28px, line: 36px, weight: 650 }
+    title:        { size: 20px, line: 28px, weight: 650 }
+    lead:         { size: 20px, line: 28px, weight: 400, color: graphite }
     body:         { size: 16px, line: 24px, weight: 400 }
-    dense:        { size: 15px, line: 20px, weight: 400 }
     caption:      { size: 14px, line: 20px, weight: 400 }
-    footnote:     { size: 13px, line: 18px, weight: 400 }
+    # Solo números de día en tiras del mes y ejes de días.
+    day-number:   { size: 12px, line: 16px, weight: 400 }
+    # Solo en el informe de cliente (documento A4): report-title 36/44 650, footnote 13/20.
+    report-title: { size: 36px, line: 44px, weight: 650, tracking: -0.015em }
+    footnote:     { size: 13px, line: 20px, weight: 400 }
+  weights: "400 y 650; ningún otro"
 rounded:
   control: 4px
   sheet: 4px
@@ -44,27 +47,36 @@ rounded:
   none: 0
 spacing:
   baseline: 24px
-  sheet-padding: "20px clamp(16px,2.5vw,28px) 24px"
-  row-padding: "10px 0"
-  content-max: 1120px
-  nav-width: "200-240px"
-  measure: "600-680px"
+  page-padding: "40px 56px 64px (móvil: 24px 16px 48px)"
+  header-gap: 32px
+  sheet-padding: "24px 28px (móvil: 20px 16px)"
+  sheet-gap: 24px
+  section-gap: 48px
+  row-padding: "14px 16px 14px 0 (la última celda sin padding derecho)"
+  content-max: 1200px
+  nav-width: 240px
+  measure: "760px (cabecera)"
 elevation:
   all: none
 components:
-  button-primary:   { height: 44px, padding: "0 18px", radius: 4px, bg: ink, fg: on-ink, font: "15px/650" }
-  button-secondary: { height: 44px, padding: "0 18px", radius: 4px, bg: transparent, fg: ink, border: "inset 0 0 0 1px rule" }
-  button-link:      { height: 40px, padding: "0 4px", fg: ink, decoration: "underline, offset 3px", weight: 500 }
-  button-danger:    { height: 40px, bg: transparent, fg: red-pencil, border: "inset 0 0 0 1px red-pencil" }
-  button-disabled:  { bg: transparent, fg: graphite, border: "inset 0 0 0 1px rule", cursor: not-allowed }
-  input:            { height: 44px, padding: "0 12px", radius: 4px, bg: paper, border: "1px solid rule", font: "16px" }
-  tab:              { height: 44px, active: "650 + inset 0 -3px 0 highlighter", inactive: "fg graphite" }
-  filter-chip:      { height: 36px, radius: 4px, active: "bg highlighter, 600", inactive: "inset 0 0 0 1px rule" }
-  sheet:            { bg: sheet, radius: 4px, padding: sheet-padding }
-  table-row:        { padding: "10px 0", border-bottom: "1px solid rule", font: dense }
+  button:           { height: "40px; 44px (lg) solo para la acción principal de la cabecera o del pie de una hoja", padding: "0 18px", radius: 4px, font: "16px/650" }
+  button-primary:   { bg: ink, fg: on-ink }
+  button-secondary: { bg: transparent, fg: ink, border: "inset 0 0 0 1px rule" }
+  button-link:      { fg: ink, decoration: "underline, offset 3px", weight: 400 }
+  button-danger:    { bg: transparent, fg: red-pencil, border: "inset 0 0 0 1px red-pencil" }
+  button-disabled:  { opacity: .4, cursor: not-allowed }
+  input:            { height: 40px, padding: "0 12px", radius: 4px, bg: paper, border: "inset 0 0 0 1px rule", font: "16px" }
+  tab:              { height: 44px, active: "650, fondo sheet, inset 0 3px 0 highlighter; unida a la hoja de debajo", inactive: "fg graphite" }
+  filter-chip:      { height: 40px, radius: 4px, active: "bg highlighter, 650", inactive: "inset 0 0 0 1px rule" }
+  toolbar:          { place: "sobre paper, entre la cabecera y la primera hoja", content: "filtros de la pantalla: chips y selects, siempre aquí" }
+  sheet:            { bg: sheet, radius: 4px, padding: sheet-padding, head: "h2 title + leyenda, nota o controles propios de la hoja en la misma línea" }
+  section-title:    { font: figure, use: "agrupa varias hojas («Las cifras», «El catálogo»); acción opcional a la derecha" }
+  group-head:       { font: "14px/650", sum: "graphite 400", border-bottom: "1px solid ink", shape: "una sola celda que ocupa toda la fila" }
+  table-row:        { padding: row-padding, border-bottom: "1px solid rule de lado a lado; la última fila de la tabla, sin regla", font: body, primary: "16px/650" }
+  empty-state:      { message: "20px/28px ink", why: "16px graphite", action: "botón de 40 px debajo" }
   nav-active:       { weight: 650, mark: "linear-gradient(transparent 58%, highlighter 58% 92%, transparent 92%)" }
   count-badge:      { fg: red-pencil, font: "14px CASL 1", shape: "sin fondo ni píldora" }
-  pending-box:      { border: "inset 0 0 0 1px red-pencil", title: "18px/650 red-pencil" }
+  pending-box:      { border: "inset 0 0 0 1px red-pencil", title: "20px/650 red-pencil" }
   toast:            { bg: highlighter-soft, radius: 2px, font: caption }
 ---
 
@@ -125,18 +137,28 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada. Se instala con `@f
 
 Escala (ver `typography.scale`):
 
-- `display` es el título de pantalla. `lead` es la entradilla con la conclusión. `title` titula las hojas. `body` es el texto base, y sus 24 px marcan la pauta. `dense` se usa en filas de tablas y botones, `caption` en notas, cabeceras de tabla y leyendas, y `footnote` en pies y ejes.
-- `figure` es para cifras grandes («6 h 30»). `report-title` es el cliente en el informe.
+- Cinco pasos: 14 / 16 / 20 / 28 / 40, sin intermedios. `display` es el título de pantalla. `lead` es la entradilla con la conclusión, en `graphite` para que no compita con el título. `title` titula las hojas. `body` es el texto base y las filas, y sus 24 px marcan la pauta. `caption` va en metadatos, notas, cabeceras de tabla, leyendas y ejes.
+- `figure` es para cifras grandes («6 h 30») y para los títulos de sección (`section-title`). `day-number` solo numera días en tiras y ejes. `report-title` y `footnote` solo existen en el informe de cliente (documento A4).
+- Dos pesos: 400 y 650. Ni 500, ni 600, ni 700.
 - Formato numérico: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin `useGrouping: 'always'`, los números de 4 cifras salen sin punto de millar.
 
 ## Layout
 
-- La navegación es una columna de 200–240 px a la izquierda. Arriba van las pantallas personales; debajo, el grupo «Gestión» (Cierre de mes, Informes, Catálogo), y Ajustes al final.
-- El contenido mide como mucho 1040–1120 px. Las entradillas, 600–680 px.
-- Cabecera de pantalla: título (`display`) y entradilla (`lead`); la acción principal, si la hay, a la derecha.
-- Debajo vienen las **hojas** (`sheet`) con título `title` y una nota `caption` en `graphite` que explica para qué sirven.
-- Las tablas son rejillas (`display:grid` con `role="table"`), con columnas fijas para las cifras, `nowrap` en importes y carpetas, y un borde inferior de 1 px `rule` por fila. Las filas secundarias (PR, herramientas de un equipo) llevan borde discontinuo y sangría.
-- **Una acción principal por pantalla.** Va en un pie de acción: nota flexible a la izquierda y botón `flex:none` a la derecha, para que no se parta.
+Todas las pantallas tienen la misma anatomía, sin excepciones (Horas incluida):
+
+1. **Navegación**, columna de 240 px a la izquierda. Arriba van las pantallas personales; debajo, el grupo «Gestión» (Proyectos, Cierre de mes, Catálogo), y Ajustes al final. El subrayador marca solo la etiqueta, no el contador. En Primeros pasos, la columna lista los pasos en lugar de las pantallas.
+2. **Página**: el contenido mide como mucho 1200 px, con márgenes de 40 / 56 / 64 px (arriba, lados, abajo). Ninguna pantalla define su propio ancho.
+3. **Cabecera** sobre `paper`: una línea de contexto (`caption`, grafito: fecha, periodo o miga de pan), el título (`display`) y la entradilla (`lead`), en 760 px como máximo. La acción principal, si la hay, a la derecha, alineada abajo. 32 px hasta lo siguiente.
+4. **Barra de filtros**, sobre `paper` y solo si la pantalla tiene filtros: chips de periodo o de alcance primero, después los selects. Los filtros de la pantalla nunca van dentro de una hoja ni junto al título.
+5. **Hojas** (`sheet`), separadas 24 px y nunca anidadas. Cada una empieza con su `h2` (`title`) y, en la misma línea, su leyenda, una nota breve o los controles que solo afectan a esa hoja. Si una pantalla agrupa varias hojas bajo un tema, el grupo lleva un título de sección (`figure`) 48 px por encima. Unas pestañas van pegadas a la hoja que cambian.
+
+Ver «Superficies y jerarquía» en `docs/design/visual-direction.md`.
+
+- Dentro de una hoja, los grupos llevan una fila de cabecera de una sola celda (nombre, subtotal en grafito y, si hace falta, un enlace a la derecha) con regla en tinta; cada fila, regla de lado a lado y una sola cifra principal. **La última fila de una tabla no lleva regla**: el borde de la hoja ya cierra.
+- Las tablas son rejillas (`display:grid` con `role="table"`, filas con `display:contents`), con columnas fijas para las cifras y `nowrap` en importes y carpetas. Las filas secundarias (PR, herramientas de un equipo) llevan borde discontinuo.
+- Las listas que no son tablas (equipos, campos de un evento) separan sus elementos con una regla entre ellos, nunca después del último.
+- **Una acción principal por pantalla.** Va en la cabecera o en el pie de la hoja a la que afecta: nota flexible a la izquierda y botón `flex:none` a la derecha, para que no se parta.
+- Implementación de referencia: `docs/design/prototype/forge.css`. Las reglas de esta sección las comprueba el visor del prototipo (`viewer.html?…&a=audit`).
 
 ## Elevation
 
@@ -151,14 +173,15 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 
 | Componente | Notas |
 |---|---|
-| Botón principal | `ink` con texto `on-ink`, 44 px. Uno por pantalla. El texto dice la acción exacta: «Confirmar día», «Cerrar diciembre», «Guardar cambios» |
+| Botón principal | `ink` con texto `on-ink`; 44 px en la cabecera y en el pie de hoja, 40 px dentro de filas. Uno por pantalla. El texto dice la acción exacta: «Confirmar día», «Cerrar diciembre», «Guardar cambios» |
 | Botón deshabilitado | Explica qué falta en su propio texto: «Asigna 2 consumos para confirmar», «Cerrar con 3 días sin confirmar» |
 | Botón secundario | Transparente con borde `rule` |
 | Enlace de acción | Subrayado con offset de 3 px: «Quitar», «Deshacer», «Cancelar» |
 | Acción destructiva | Texto y borde `red-pencil`. Siempre con confirmación en línea que diga la consecuencia |
-| Pestañas | Inferior de 3 px en `highlighter` para la activa; las demás en `graphite`. Contador a lápiz rojo si hay algo pendiente |
-| Filtros | 36 px; el activo con fondo `highlighter` |
-| Campos | 44 px, fondo `paper` dentro de una hoja, validación en línea en `red-pencil` bajo el campo |
+| Pestañas | La activa con fondo `sheet`, 650 y una raya superior de 3 px en `highlighter`, unida a la hoja que cambia; las demás en `graphite`. Contador a lápiz rojo si hay algo pendiente |
+| Filtros | Chips de 40 px en la barra de filtros; el activo con fondo `highlighter` y 650 |
+| Campos | 40 px, fondo `paper` dentro de una hoja, etiqueta encima en `caption`, validación en línea en `red-pencil` bajo el campo |
+| Estado vacío | Dentro de la hoja que estaría llena: qué pasó (20 px), por qué (16 px grafito) y el siguiente paso (botón de 40 px) |
 | Aviso pendiente | Recuadro con borde `red-pencil`, título en rojo y la acción para resolverlo dentro |
 | Confirmación | Línea con `highlighter-soft` que usa el mismo verbo que el botón («Confirmar día» → «Día confirmado») |
 | Tira del mes | 31 celdas: tinta, rayado, hueco o en blanco según los patrones. El día de hoy se marca con el subrayador en su número |
@@ -175,14 +198,16 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 
 - El corte está en **760 px del contenedor** (`container-type: inline-size` en la raíz, `@container (max-width: 760px)`), no del viewport.
 - En móvil, la navegación es una barra fija de una línea con desplazamiento horizontal y el borde derecho difuminado (`mask-image: linear-gradient(90deg, #000 82%, transparent)`). Se ocultan la etiqueta «Gestión» y las notas.
-- «Mi día»: los días de la semana pasan a pestañas horizontales y cada línea se apila (proyecto, tarea y, debajo, las horas con − / + y el coste).
-- Las tablas anchas se desplazan en horizontal dentro de su hoja.
+- Las mismas medidas en todas las pantallas: márgenes de página 24 / 16 / 48 px, hojas con 20 px × 16 px de relleno, título 28 / 36, entradilla 16 / 24.
+- Horas: las pestañas de días se quedan (sin el nombre del día) y cada línea se apila (proyecto, tarea y, debajo, las horas con − / + y el coste).
+- Las tablas se apilan (una celda por línea, regla solo bajo la última) o esconden las columnas secundarias. Solo la vista previa del informe A4 se desplaza en horizontal.
+- La barra de filtros reparte los selects a lo ancho.
 
 ## Do's and Don'ts
 
 **Sí**
 - Empezar cada pantalla por la conclusión en una frase, con cifras.
-- Mostrar lo provisional con el estilo de lápiz y lo confirmado con el de tinta en cifras, barras y títulos. En los textos se nombra con el vocabulario del dominio (sin confirmar / confirmado para el día, provisional / definitivo para las cifras del mes), nunca con la metáfora: la interfaz no dice «a lápiz», «en tinta» ni «entintar».
+- Mostrar lo provisional con el estilo de lápiz y lo confirmado con el de tinta en cifras, barras, tiras y notas. Los títulos (`h1`, títulos de sección y de hoja) van siempre en tinta: su tipografía no cambia con el estado. En los textos se nombra con el vocabulario del dominio (sin confirmar / confirmado para el día, provisional / definitivo para las cifras del mes), nunca con la metáfora: la interfaz no dice «a lápiz», «en tinta» ni «entintar».
 - Explicar cada vacío y cada error con lo que pasó y el siguiente paso. El arreglo va donde aparece el problema.
 - Explicar las sugerencias con el cálculo («con Copilot 19 habría costado 57,00 $ y con Copilot 39, 117,00 $») y no aplicar nada solo.
 - Dar escala común a las barras que se comparan.
@@ -198,7 +223,6 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 
 ## Known Gaps
 
-- **Escala tipográfica**: `visual-direction.md` define 14 / 16 / 20 / 28 / 40 y el prototipo añade 13, 15, 18 y 36. Hay que decidir en P2.1 si se consolida.
 - **Ejes de Recursive en Fontsource**: hay que verificar `CASL` y `MONO`.
 - **Estados de foco**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px`. No hay un estilo propio para `:hover` en filas.
 - **Unidad de trabajo** (D91): la ficha de la issue (`WorkItem.dc.html`), Eficiencia (`Efficiency.dc.html`), Tu semana (en `Home.dc.html`) y la statusline y el comentario de la PR (en `EmptyStates.dc.html`) ya están en el prototipo, pero sin versión móvil propia: usan la barra superior y tablas con desplazamiento horizontal.

@@ -62,7 +62,7 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 - La pauta (líneas de renglón) solo es visible aquí: es donde se escribe.
 - **Confirmar** (`⌘↵`): las cifras se entintan fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellena en la tira del mes. Es la **única animación orquestada** de la app; con `prefers-reduced-motion` el cambio es instantáneo.
 - No se puede confirmar con consumos «sin proyecto»; el botón dice cuántos faltan.
-- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 30 para tu jornada de 8 h»).
+- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 30 para tu jornada de 8 h 30»). La jornada es fija (D84): 8 h 30 de lunes a jueves, 7 h los viernes.
 - Teclado: `j`/`k` moverse, `+`/`−` 15 min, `⌘↵` confirmar; leyenda visible al pie.
 
 ## Inicio
@@ -97,13 +97,13 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 
 ## Navegación de manager
 
-Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas personales: Cierre de mes, Informes, Catálogo, Personas. Ajustes al final.
+Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas personales: Cierre de mes, Informes, Catálogo. Ajustes al final. No hay pantalla Personas (D84).
 
 **En móvil** (contenedor de menos de 760 px, con *container queries* para que funcione igual en una ventana estrecha que en un panel):
 - La navegación pasa a ser **una sola barra fija arriba**: «forge» y los enlaces en fila, con desplazamiento horizontal y el borde derecho difuminado para indicar que hay más.
 - Se ocultan la etiqueta «Gestión» y la nota de equipos. El contenido empieza en la primera pantalla.
 - En «Mi día», los días de la semana pasan a ser pestañas en horizontal sobre la hoja. Cada línea se apila: proyecto, tarea y, debajo, las horas con − / + y el coste.
-- Las tablas anchas (cierre, rentabilidad, personas) se desplazan en horizontal dentro de su hoja.
+- Las tablas anchas (cierre, rentabilidad) se desplazan en horizontal dentro de su hoja.
 
 ## Catálogo
 
@@ -136,13 +136,6 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 - **Sin nombres de personas** (D10, D59).
 - **Mes abierto = borrador**: el documento va a lápiz, con un recuadro «Borrador. Diciembre sigue abierto…», y el botón dice «Imprimir borrador».
 
-## Personas (`/settings/people`, manager)
-
-- Una tabla editable en línea: persona y acceso (que viene de Keycloak, solo lectura), jornada, usuario de Redmine (de su clave, solo lectura) y estado de sus equipos.
-- Quien entra por primera vez se da de alta solo (D63) con la jornada por defecto (8 h) y aparece marcado como «nueva» a lápiz. No le falta nada para empezar; el manager solo ajusta la jornada si no es de 8 h.
-- **Los cambios no se guardan sueltos**: las filas cambiadas se resaltan y abajo aparece «N cambios sin guardar», con la lista en lenguaje claro («Diego Romero: jornada de 8 h a 6 h») y que cuentan desde hoy, sin tocar días confirmados ni meses cerrados.
-- La clave de Redmine no se edita aquí: la pone cada persona en sus Ajustes.
-
 ## Cierre de mes (`/period-close`, manager)
 
 - Es el momento en que **todo el mes pasa de lápiz a tinta**. Mientras está abierto, el título va a lápiz («Cierre de diciembre») y la entradilla dice en una frase qué falta para cerrar.
@@ -163,7 +156,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 - Cuatro pestañas, como en Catálogo: **Cuenta**, **Equipos**, **Mis carpetas** y **Privacidad**. Un número a lápiz rojo en la pestaña avisa de algo por resolver: un equipo sin envíos o la falta de clave de Redmine.
 - **Cuenta**:
   - Redmine muestra con qué usuario estás conectado, la clave enmascarada y el último envío. Puedes cambiar la clave, con validación en línea, o quitarla. Si la quitas, se explica qué pasa: los días se confirman igual y las horas quedan pendientes.
-  - «Tu ficha»: jornada y acceso, solo lectura porque los mantiene un manager en Personas.
+  - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
 - **Equipos**:
   - Una fila por equipo que se despliega para ver sus herramientas, qué lee de cada una y su estado.
   - El equipo sin envíos sale en rojo y desplegado, con el arreglo («ejecuta `forge doctor`») y la tranquilidad de que no se pierde nada.

@@ -16,7 +16,6 @@ Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 945
 | Reglas | `GET/DELETE /rules` (personales: dueño; globales: manager), `POST /me/rules` (regla de carpeta personal, `forge assign`), `POST /rules` (regla de repo global, manager), `POST /rules/{id}/promote` (personal → global, manager, D68); el resto se crean solas desde "Mi día" | persona/manager |
 | Modelos | `GET /model-aliases?status=pending`, `PATCH /model-aliases/{id}` | manager |
 | Canales | `GET/POST/PATCH/DELETE /channel-mappings` (herramienta + proveedor → suscripción, D58; incluye los descartados que llegan en los heartbeats), `GET /subscriptions`, `POST /subscriptions/{id}/unit-prices` (precio por crédito desde una fecha, D81) | manager |
-| Personas | `GET /persons`, `PATCH /persons/{id}` (jornada `daily_hours`) | manager |
 | Periodos | `GET /periods`, `GET /periods/{p}/checklist`, `POST /periods/{p}/close`, `POST /periods/{p}/reopen {reason}` | manager |
 | Dashboards | `GET /dashboards/home`, `/dashboards/projects` (`/dashboards/models`: backlog, D69) (filtros: periodo, cliente, proyecto, persona*, herramienta) | *persona solo manager |
 | Informes | `GET /reports/clients/{id}?period=…&format=json|xlsx` (PDF: vista imprimible, D69) | manager |
@@ -37,14 +36,13 @@ React + Vite, TanStack Router (rutas tipadas) + TanStack Query (cliente generado
 |---|---|---|---|
 | `/` | **Inicio** (D36) | todos | Mi gasto del mes (coste por suscripción en una escala común + previsión fin de mes, D82) · Mi gasto por proyecto (toggle Coste / Catálogo) · Pendientes (días sin confirmar, días para cierre) · Proyectos (solo managers: todos, D63) |
 | `/onboarding` | **Primeros pasos** | todos | Primer acceso sin equipos: qué recoge Forge, instalar (comando por SO, avanza solo con el primer heartbeat), clave Redmine (posponible), carpetas de trabajo, recuperación del mes. Sin navegación de la app; "Terminar más tarde" → Inicio con recordatorio. Ver `docs/design/visual-direction.md` |
-| `/timesheet` | **Mi día** (D62) | todos | Líneas por proyecto y tarea (horas sugeridas, coste, tarea sugerida en la línea "sin tarea"), "Sin proyecto" con asignación por grupo, aviso de jornada, "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos de teclado; aviso de usos nuevos tras confirmar |
+| `/timesheet` | **Mi día** (D62) | todos | Líneas por proyecto y tarea (horas sugeridas, coste, tarea sugerida en la línea "sin tarea"), "Sin proyecto" con asignación por grupo, aviso de jornada (D84), "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos de teclado; aviso de usos nuevos tras confirmar |
 | `/projects` | **Rentabilidad** (D20) | todos (agregado) | Por cliente/proyecto/partida: coste, catálogo, horas Redmine, €/h IA, top PRs, tendencia |
 | `/models` | **Eficiencia** (backlog, D69) | todos | Mix de modelos/herramientas, coste por PR, tasa de caché, coste por 1k tokens de salida |
 | `/period-close` | **Cierre de mes** (D50) | manager | Checklist por persona, alias pendientes, botón cerrar/reabrir, historial |
 | `/reports` | **Informe cliente** (D49) | manager | Vista previa imprimible (PDF desde el navegador) + Excel |
 | `/catalog` | **Catálogo** | manager (escritura) | Clientes y proyectos con su **nombre de carpeta** (prerrelleno Redmine), productos y claves de reparto, repos, reglas globales, alias de modelos, **canales** (D58) y precio por crédito de cada suscripción (D81) |
 | `/settings` | **Ajustes** | todos | Clave Redmine, dispositivos (estado, último envío, errores), mis carpetas asignadas (reglas personales, se pueden borrar), **Privacidad** (D59: qué se recoge y para qué, qué no, quién ve qué, ejemplo de evento; en un equipo pequeño un proyecto o una herramienta puede delatar a la persona, D79) |
-| `/settings/people` | **Personas** | manager | Acceso (de Keycloak, solo lectura), jornada, usuario de Redmine y dispositivos de cada persona |
 
 ### Principios de UX
 

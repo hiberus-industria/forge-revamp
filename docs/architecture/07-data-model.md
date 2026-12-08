@@ -8,7 +8,6 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 
 ```sql
 persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D63)
-        daily_hours numeric(4,2) DEFAULT 8,             -- jornada, para el aviso de "Mi día"
         redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave
         created_at, deactivated_at)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,

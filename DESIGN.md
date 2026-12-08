@@ -77,7 +77,7 @@ Especificación visual de la SPA (`web/`) para personas y agentes. Los valores d
 Forge es un **cuaderno de trabajo**. Cada cifra está **a lápiz** mientras es provisional y pasa **a tinta** cuando alguien la confirma o se cierra el mes. Esa transición es la identidad de la app y su momento memorable: confirmar el día en «Mi día» y cerrar el mes en Cierre de mes.
 
 - Perfil personal (Mi día, Inicio, Ajustes): aireado, una idea por bloque y en la pauta de 24 px.
-- Perfil manager (Catálogo, Cierre, Informes, Personas, Rentabilidad): denso como un libro mayor, con filas en la pauta y cifras alineadas. La jerarquía la da la tipografía, no las tarjetas.
+- Perfil manager (Catálogo, Cierre, Informes, Rentabilidad): denso como un libro mayor, con filas en la pauta y cifras alineadas. La jerarquía la da la tipografía, no las tarjetas.
 - Cada pantalla **empieza por su conclusión** en una frase (entradilla de 20 px), antes de cualquier tabla o gráfico.
 - Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.
 
@@ -131,7 +131,7 @@ Escala (ver `typography.scale`):
 
 ## Layout
 
-- La navegación es una columna de 200–240 px a la izquierda. Arriba van las pantallas personales; debajo, el grupo «Gestión» (Cierre de mes, Informes, Catálogo, Personas), y Ajustes al final.
+- La navegación es una columna de 200–240 px a la izquierda. Arriba van las pantallas personales; debajo, el grupo «Gestión» (Cierre de mes, Informes, Catálogo), y Ajustes al final.
 - El contenido mide como mucho 1040–1120 px. Las entradillas, 600–680 px.
 - Cabecera de pantalla: título (`display`) y entradilla (`lead`); la acción principal, si la hay, a la derecha.
 - Debajo vienen las **hojas** (`sheet`) con título `title` y una nota `caption` en `graphite` que explica para qué sirven.

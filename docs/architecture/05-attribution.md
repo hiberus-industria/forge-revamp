@@ -86,7 +86,7 @@ Osiris › Cliente A                   0,5 h   0,40 €   Tarea: [#880 Soporte �
 - La duración de cada ventana se reparte entre las líneas del día **en proporción al número de usos** de cada una en esa ventana; un uso repartido por producto cuenta según su clave (34/33/33 → 0,34/0,33/0,33 usos).
 - Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea tiene usos. El total del día no supera el tiempo real de actividad (salvo redondeo).
 - Son una **pista**, no un cronómetro: la persona edita las horas antes de confirmar.
-- Aviso si la suma del día más lo ya imputado en Redmine supera la jornada de la persona (`persons.daily_hours`, por defecto 8).
+- Aviso si la suma del día más lo ya imputado en Redmine supera la jornada del día (D84): 8,5 h de lunes a jueves, 7 h los viernes, igual para todos y fija en la configuración de `timesheets`.
 - Al confirmar: una `TimeEntry` por proyecto-tarea-día → `POST /time_entries` con reconciliación (D70), con la actividad Redmine por defecto del proyecto. Línea "sin tarea" → la tarea elegida; si no hay ninguna (ni tarea por defecto del proyecto), se pide antes de confirmar.
 
 ## Reglas (internas: nadie las gestiona como tales salvo el catálogo)

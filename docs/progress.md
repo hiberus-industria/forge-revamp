@@ -39,6 +39,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - 2026-12-08 · pre-P1.1 · Bases del proyecto: decisiones de producto en `grilling/decisions.md` y arquitectura en `docs/architecture/` (01–10, ADR); plan en 3 fases y 18 paquetes.
 - 2026-12-06 · pre-P2.1 · Dirección visual de la SPA «Lápiz y tinta» (cuaderno de trabajo, papel de ingeniería / plano azul, Recursive, lápiz = provisional y tinta = confirmado, «Mi día» como único momento orquestado). Ver `docs/design/visual-direction.md`; P2.1 la traduce a tokens de Tailwind/shadcn.
+- 2026-12-08 · pre-P2.1 · Sin pantalla Personas y jornada fija para todos en la primera versión: 8,5 h de lunes a jueves, 7 h los viernes (D84). Se quitan `persons.daily_hours`, `GET/PATCH /persons` y `/settings/people`.
 
 ## Dudas abiertas
 

@@ -43,7 +43,6 @@ a{color:inherit}
 <a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
 <a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
 <a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
-<a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
 </div>
 <a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
 <p class="navnote" style="{{s.navNote}}">2 dispositivos enviando. Último envío hace 3 min.</p>
@@ -209,7 +208,7 @@ class Component extends DCLogic {
       select: () => this.setState({ row: i }), minus: () => this.adjust(i, -15), plus: () => this.adjust(i, 15)
     }));
     const groups = d.groups.map((g) => ({ ...g, cost: eur.format(g.cost), aria: 'Asignar ' + g.label + ' a un proyecto', assign: (e) => this.assign(g.id, e.target.value) }));
-    const short = 480 - total;
+    const target = new Date(2026, 11, d.num).getDay() === 5 ? 420 : 510, short = target - total;
     const tabs = Object.keys(days).map((k) => {
       const x = days[k], on = k === sel;
       return { wd: x.wd, num: x.num, mark: x.confirmed ? '✓' : '•', on: on ? 'true' : 'false', aria: x.title + (x.confirmed ? ', confirmado' : ', pendiente'),
@@ -250,7 +249,7 @@ class Component extends DCLogic {
         totalStyle: pen(d.rows.length * 110 + 120, 'font-size:28px;line-height:32px;font-weight:650'),
         status: conf ? 'En tinta: confirmado y enviado a Redmine.' : 'A lápiz: revisa lo sugerido y confirma.',
         cta: n ? 'Asigna ' + n + (n > 1 ? ' consumos' : ' consumo') + ' para confirmar' : 'Confirmar día y enviar horas',
-        note: conf ? this.h(total) + ' enviadas a Redmine en ' + d.rows.length + ' proyectos. Si algo no cuadra, reabre el día.' : short > 0 ? 'Te faltan ' + this.h(short) + ' para tu jornada de 8 h. Ajusta las horas si trabajaste sin IA.' : 'Jornada completa.' },
+        note: conf ? this.h(total) + ' enviadas a Redmine en ' + d.rows.length + ' proyectos. Si algo no cuadra, reabre el día.' : short > 0 ? 'Te faltan ' + this.h(short) + ' para tu jornada de ' + this.h(target) + '. Ajusta las horas si trabajaste sin IA.' : 'Jornada completa.' },
       s: {
         root: 'min-height:100vh;display:flex;flex-wrap:wrap;outline:none;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
         navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',

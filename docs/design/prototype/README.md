@@ -29,7 +29,6 @@ Abre http://localhost:8000/viewer.html: es un índice con cada pantalla en claro
 | `PeriodClose.dc.html` | Cierre de mes | `/period-close` |
 | `Reports.dc.html` | Informe de cliente | `/reports` |
 | `Catalog.dc.html` | Catálogo | `/catalog` |
-| `People.dc.html` | Personas | `/settings/people` |
 
 Los ficheros `*Night.dc.html` y `Mobile*.dc.html` solo envuelven una pantalla en oscuro o a ancho de móvil para el lienzo. `canvas.json` es la disposición del lienzo. El visor local no los necesita.
 

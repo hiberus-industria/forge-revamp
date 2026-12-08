@@ -28,12 +28,11 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 
 ## P2.3a · Catálogo y Redmine (lectura)
 
-**Objetivo:** catálogo prerrellenado desde Redmine y gestión de personas (D68).
-**Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ carpeta de trabajo), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo, personas; pantallas Catálogo y Personas).
+**Objetivo:** catálogo prerrellenado desde Redmine (D68).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ carpeta de trabajo), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo).
 **Entregables:**
 - Módulo `catalog`: `Client`, `Project` (con `folder_slug`, tarea por defecto), `Product` + `AllocationKey`, `Repository` (con ramas de larga vida, D75), `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno y sus proyectos (D78); unicidad de `folder_slug` entre clientes y productos, sin distinguir mayúsculas.
 - `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates` y `/activities`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
-- Personas: `GET/PATCH /v1/persons` (jornada) y SPA `/settings/people`.
 - SPA `/catalog` (clientes y proyectos con nombre de carpeta, productos y claves de reparto, repos).
 **Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); nombre de carpeta de producto igual al de un cliente → error.
 **Fuera de alcance:** motor de imputación, "Mi día", GitHub.
@@ -53,7 +52,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Objetivo:** calcular el día de cada persona, confirmarlo y llevar sus horas a Redmine sin duplicados (D62, D70–D72).
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ "Mi día", § horas), `07-data-model.md` (§ timesheets, `confirmed_days`), `09-api-spa.md` (§ Mi día, contexto activo), `04-acl.md` (§ Redmine, reconciliación).
 **Entregables:**
-- Módulo `timesheets`: ventanas por persona-día (D72), líneas por proyecto-tarea (D71), tarea sugerida, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (`persons.daily_hours` + horas ya imputadas en Redmine).
+- Módulo `timesheets`: ventanas por persona-día (D72), líneas por proyecto-tarea (D71), tarea sugerida, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada fija de D84 + horas ya imputadas en Redmine).
 - Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por proyecto-tarea-día, actividad por defecto del proyecto, reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
 - API `/v1/me/timesheets…` (líneas, "Sin proyecto" agrupado por carpeta/sesión, `assign` con `always`, `confirm`, `reopen`) y contexto activo.
 **Aceptación:** tests de ventanas (uso aislado = 0,25 h; alternar entre dos proyectos no suma más que el tiempo real; un uso de producto reparte horas por su clave); dos issues del mismo proyecto con tareas distintas → dos entradas; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.

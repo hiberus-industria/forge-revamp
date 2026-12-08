@@ -238,7 +238,7 @@ class Component extends DCLogic {
         pick: () => x && this.setState({ sel: 'd' + n, row: 0 }) });
     }
     const nConf = [1, 2, 3, 4].filter((n) => days['d' + n] && days['d' + n].confirmed).length;
-    const monthNote = nConf + (nConf === 1 ? ' día en tinta. ' : ' días en tinta. ') + (pending.length ? 'Pendiente' + (pending.length > 1 ? 's: ' : ': ') + pending.join(' y ') + ' de diciembre.' : 'Todo al día.');
+    const monthNote = nConf + (nConf === 1 ? ' día confirmado. ' : ' días confirmados. ') + (pending.length ? 'Falta confirmar el ' + pending.join(' y el ') + ' de diciembre.' : 'Todo al día.');
     const n = d.groups.length;
     return {
       onKey: (e) => {
@@ -258,7 +258,7 @@ class Component extends DCLogic {
       toast: this.state.toast, hasToast: !!this.state.toast,
       day: { title: d.title, hours: this.h(total), cost: eur.format(cost), confirmed: conf, open: !conf, blocked: n > 0,
         totalStyle: pen(d.rows.length * 110 + 120, 'font-size:28px;line-height:32px;font-weight:650'),
-        status: conf ? 'En tinta: confirmado y enviado a Redmine.' : 'A lápiz: revisa lo sugerido y confirma.',
+        status: conf ? 'Confirmado y enviado a Redmine.' : 'Sin confirmar: revisa lo sugerido y confirma el día.',
         cta: n ? 'Quedan ' + n + (n > 1 ? ' consumos sin tarea' : ' consumo sin tarea') : 'Confirmar día y enviar horas',
         note: conf ? this.h(total) + ' enviadas a Redmine en ' + d.rows.length + (d.rows.length === 1 ? ' tarea.' : ' tareas.') + ' Si algo no cuadra, reabre el día.' : short > 0 ? 'Te faltan ' + this.h(short) + ' para tu jornada de ' + this.h(target) + '. Ajusta las horas si trabajaste sin IA.' : 'Jornada completa.' },
       s: {

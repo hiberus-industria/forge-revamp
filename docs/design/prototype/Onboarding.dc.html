@@ -203,8 +203,8 @@ class Component extends DCLogic {
       saveLabel: st.saved ? 'Clave guardada' : 'Guardar clave',
       keyHelp: st.err ? 'Esa clave es demasiado corta. Cópiala entera desde Redmine › Mi cuenta › Clave de acceso a la API.' : st.saved ? 'Comprobada contra Redmine: eres miembro de 3 proyectos.' : 'La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada y solo sirve para enviar tus horas.',
       days, done,
-      t5: done ? 'Tu mes, a lápiz' : 'Recuperando tu mes',
-      l5: done ? 'Ya tienes diciembre. 10 días se imputaron solos; 3 tienen consumos sin tarea que te preguntaremos en «Mi día». Nada cuenta como confirmado hasta que lo pases a tinta.' : 'Forge está leyendo lo que tus herramientas guardaron este mes en este equipo.',
+      t5: done ? 'Tu mes, listo para revisar' : 'Recuperando tu mes',
+      l5: done ? 'Ya tienes diciembre. 10 días se imputaron solos; 3 tienen consumos sin tarea que te preguntaremos en «Mi día». Revisa cada día y confírmalo; hasta entonces, todo es provisional.' : 'Forge está leyendo lo que tus herramientas guardaron este mes en este equipo.',
       p5: done ? '13 días con actividad recuperados.' : st.filled + ' de 13 días con actividad',
       s: {
         root: 'min-height:100vh;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,

@@ -75,8 +75,8 @@ a{color:inherit}
 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:12px">
 <p style="margin:0">{{dayNote}}</p>
 <div style="{{s.keyRow}}">
-<span style="display:flex;align-items:center;gap:6px"><span style="{{s.keyInk}}"></span>En tinta, confirmado</span>
-<span style="display:flex;align-items:center;gap:6px"><span style="{{s.keyPen}}"></span>A lápiz, sin confirmar</span>
+<span style="display:flex;align-items:center;gap:6px"><span style="{{s.keyInk}}"></span>Confirmado</span>
+<span style="display:flex;align-items:center;gap:6px"><span style="{{s.keyPen}}"></span>Sin confirmar</span>
 </div>
 </div>
 </section>
@@ -125,7 +125,7 @@ a{color:inherit}
 <section aria-labelledby="h-area" style="{{s.sheet}}">
 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 24px">
 <h2 id="h-area" style="{{s.h2}}">Proyectos del área</h2>
-<span style="{{s.small}}">Mes abierto: las cifras siguen a lápiz hasta el cierre.</span>
+<span style="{{s.small}}">Mes abierto: cifras provisionales hasta el cierre.</span>
 </div>
 <div style="overflow-x:auto;margin-top:12px">
 <div role="table" aria-label="Proyectos del área" style="min-width:620px">
@@ -227,7 +227,7 @@ class Component extends DCLogic {
       trend: a[4] === null ? 'Nuevo' : (a[4] > 0 ? '+' : '−') + Math.abs(a[4]) + ' %',
       trendStyle: 'text-align:right;white-space:nowrap;color:' + (a[4] !== null && a[4] >= 25 ? c.red : c.graph) }));
     const nConfirmLeft = pendingDays.filter((d) => d < TODAY).length;
-    const lead = eur.format(total) + ' en IA en ' + worked + ' días de trabajo. ' + (nConfirmLeft ? 'El jueves 17 sigue a lápiz.' : 'Todo en tinta.');
+    const lead = eur.format(total) + ' en IA en ' + worked + ' días de trabajo. ' + (nConfirmLeft ? 'Falta confirmar el jueves 17.' : 'Todo confirmado.');
     const seg = (on) => 'height:40px;padding:0 14px;border:0;border-radius:4px;cursor:pointer;font-size:15px;background:' + (on ? c.mark : 'transparent') + ';color:' + c.ink + ';box-shadow:' + (on ? 'none' : 'inset 0 0 0 1px ' + c.rule);
     return {
       days, dayNote, plans, projects, projSub, area, lead,

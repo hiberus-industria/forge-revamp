@@ -45,6 +45,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-08 · pre-P2.1 · Nuevo paquete P2.3c (GitHub: issues, ramas y campo Redmine), adelantado de P3.1: sin reglas, la cadena rama → issue → tarea es la única imputación automática y debe estar antes del despliegue. P3.1 queda como «Coste por PR». Las issues entran en el selector de "Mi día" y en `forge use` ya en F2.
 - 2026-12-08 · pre-P2.1 · Ramas de integración detectadas solas (D75): rama por defecto, `main`/`master`/`develop`/`release/*` y todo destino de PR que no sea de una issue; sin importar PRs anteriores a la instalación. Se quitan la pestaña Repositorios del catálogo, `PATCH /repositories` y `repositories.long_lived_branches`; `change_requests` gana `base_branch`.
 - 2026-12-08 · pre-P2.1 · Sin actividad Redmine en Forge (D87): las entradas se envían sin `activity_id` y Redmine pone su predeterminada. Se quitan la actividad por proyecto del catálogo (`meta.activityId`), `GET /redmine/activities` y la lectura de `time_entry_activities`. Era un resto de D68 que sobrevivió a D85.
+- 2026-12-08 · pre-P2.1 · «Lápiz y tinta» es solo visual: los textos de la interfaz no dicen «a lápiz», «en tinta» ni «entintar». Se usa sin confirmar / confirmado para el día y provisional / definitivo para las cifras del mes. Regla en `DESIGN.md` y `visual-direction.md`; prototipo y lienzo publicado actualizados.
 
 ## Dudas abiertas
 

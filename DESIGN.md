@@ -152,7 +152,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 | Componente | Notas |
 |---|---|
 | Botón principal | `ink` con texto `on-ink`, 44 px. Uno por pantalla. El texto dice la acción exacta: «Confirmar día», «Cerrar diciembre», «Guardar cambios» |
-| Botón deshabilitado | Explica qué falta en su propio texto: «Asigna 2 consumos para confirmar», «Cerrar con 3 días a lápiz» |
+| Botón deshabilitado | Explica qué falta en su propio texto: «Asigna 2 consumos para confirmar», «Cerrar con 3 días sin confirmar» |
 | Botón secundario | Transparente con borde `rule` |
 | Enlace de acción | Subrayado con offset de 3 px: «Quitar», «Deshacer», «Cancelar» |
 | Acción destructiva | Texto y borde `red-pencil`. Siempre con confirmación en línea que diga la consecuencia |
@@ -182,7 +182,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 
 **Sí**
 - Empezar cada pantalla por la conclusión en una frase, con cifras.
-- Decir en lápiz lo provisional y en tinta lo confirmado, en todas partes: texto, cifras, barras y títulos.
+- Mostrar lo provisional con el estilo de lápiz y lo confirmado con el de tinta en cifras, barras y títulos. En los textos se nombra con el vocabulario del dominio (sin confirmar / confirmado para el día, provisional / definitivo para las cifras del mes), nunca con la metáfora: la interfaz no dice «a lápiz», «en tinta» ni «entintar».
 - Explicar cada vacío y cada error con lo que pasó y el siguiente paso. El arreglo va donde aparece el problema.
 - Explicar las sugerencias con el cálculo («con Copilot 19 habría costado 57,00 $ y con Copilot 39, 117,00 $») y no aplicar nada solo.
 - Dar escala común a las barras que se comparan.

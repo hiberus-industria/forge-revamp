@@ -109,7 +109,7 @@ td,th{padding:10px 12px;vertical-align:top}
 <sc-if value="{{hasPending}}" hint-placeholder-val="{{ true }}">
 <section aria-labelledby="h-pend" style="{{s.pendBox}}">
 <h2 id="h-pend" style="{{s.h2red}}">{{pendTitle}}</h2>
-<p style="{{s.small}}">Llegan a lápiz desde Redmine. Dales cliente para que Forge pueda imputar uso a sus tareas. Si su cliente no está en la lista, añádelo antes en <button onClick="{{goClients}}" style="{{s.linkInline}}">Clientes</button>.</p>
+<p style="{{s.small}}">Llegan de Redmine sin cliente. Asígnales uno para que Forge pueda imputar uso a sus tareas. Si su cliente no está en la lista, añádelo antes en <button onClick="{{goClients}}" style="{{s.linkInline}}">Clientes</button>.</p>
 <sc-for list="{{pending}}" as="p" hint-placeholder-count="2">
 <form onSubmit="{{p.save}}" style="{{s.pendRow}}">
 <div style="flex:1 1 220px;min-width:0">

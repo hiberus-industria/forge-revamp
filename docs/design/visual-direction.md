@@ -17,6 +17,8 @@
 
 Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en tinta**. Confirmar el día es pasar el lápiz a tinta. La metáfora codifica la naturaleza de cada cifra (provisional, estimado, cerrado) sin llenar la pantalla de badges.
 
+La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en «Mi día») y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el jueves 17», «Cerrar con 3 días sin confirmar», «Periodo cerrado: cifras definitivas».
+
 ## Color
 
 El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo oscuro es el **plano azul**: la misma hoja de noche.
@@ -69,7 +71,7 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 ## Inicio
 
 - **El mes es lo principal**: la tira de «Mi día» crece hasta ser un gráfico de gasto diario (columna por día; tinta = confirmado, rayado a lápiz = sin confirmar; laborables futuros como línea punteada; fines de semana y festivos vacíos). Al pulsar un día, su detalle debajo.
-- **Cabecera**: `h1` con el mes, una frase de resumen («228,77 € en IA en 13 días de trabajo. El jueves 17 sigue a lápiz.») y una sola acción principal (confirmar el día pendiente más antiguo), con los días que faltan para el cierre. Sin saludo ni KPIs sueltos.
+- **Cabecera**: `h1` con el mes, una frase de resumen («228,77 € en IA en 13 días de trabajo. Falta confirmar el jueves 17.») y una sola acción principal (confirmar el día pendiente más antiguo), con los días que faltan para el cierre. Sin saludo ni KPIs sueltos.
 - **Tu gasto del mes** (D82): una barra por suscripción (Copilot, Claude Enterprise, LiteLLM) en una **escala común de euros**, con el gasto en tinta y la previsión rayada hasta fin de mes. Copilot añade sus créditos en grafito como dato secundario. Sin rojo: gastar no es un error.
 - **Tu gasto por proyecto**: selector Coste / Catálogo. En Coste la parte rayada viene de días sin confirmar; en Catálogo las barras son solo contorno (referencia) y se da la comparación con el coste.
 - **Proyectos del área** (solo `forge-manager`): tabla densa tipo libro mayor (gasto IA, horas Redmine, IA por hora, frente al mes anterior), a lápiz mientras el mes está abierto; subidas > 25 % en lápiz rojo.
@@ -146,7 +148,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 - **Total por suscripción**: unidades y coste de los usos en dólares y en euros (cada uso al cambio del BCE de su día). Debajo, los **Ajustes de meses anteriores** que se publican con este cierre.
 - **Una acción principal**:
   - «Cerrar diciembre». Un modelo sin decidir la bloquea.
-  - Con días sin confirmar se puede cerrar, pero hay que marcar que se entiende qué pasa con ellos. El botón dice «Cerrar con 3 días a lápiz».
+  - Con días sin confirmar se puede cerrar, pero hay que marcar que se entiende qué pasa con ellos. El botón dice «Cerrar con 3 días sin confirmar».
   - Al cerrar, las tiras se entintan de golpe, persona a persona, y el título pasa a tinta. Los días cerrados sin confirmar quedan como cuadro hueco en tinta, distintos de los confirmados.
 - **Reabrir** pide un motivo, solo vale para el último mes cerrado y queda en el **Historial** con la versión de las cifras.
 
@@ -178,7 +180,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 - Un pie de acción (nota y botón) no debe partirse: la nota es flexible y el botón `flex:none`.
 - Un estado confirmado cambia también el texto, no solo el color: «6 h 30 enviadas a Redmine en 3 proyectos».
 - Si no hay sugerencia, no se ofrece «Confirmar». Se dice que no hay parecido y la acción principal pasa a ser la otra.
-- Una barra sin etiquetas no explica nada: los 5 días de «todo en tinta» llevan día y ✓.
+- Una barra sin etiquetas no explica nada: los 5 días confirmados llevan día y ✓.
 - La navegación es la misma en todas las pantallas de manager. Las cuatro secciones de gestión van bajo «Gestión», en el mismo orden en todas, y Ajustes queda aparte.
 
 ## Resto de la app

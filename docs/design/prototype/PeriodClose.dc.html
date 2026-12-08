@@ -240,10 +240,10 @@ class Component extends DCLogic {
     const needsAck = pendDays > 0 && blockers === 0;
     const canClose = blockers === 0 && (pendDays === 0 || st.ack);
     const pl = (n, a, b) => n === 1 ? a : b;
-    const lead = st.closed ? 'Diciembre está en tinta: 2.743,90 € de IA en 1.684 horas de trabajo, imputados a 9 proyectos.'
-      : blockers ? 'Falta decidir 1 modelo para poder cerrar. Además, ' + pendDays + ' ' + pl(pendDays, 'día', 'días') + ' de ' + pendPeople + ' ' + pl(pendPeople, 'persona sigue', 'personas siguen') + ' a lápiz.'
-      : pendDays ? 'Ya puedes cerrar, pero ' + pendDays + ' ' + pl(pendDays, 'día sigue', 'días siguen') + ' a lápiz. Si cierras ahora, quedan como están.'
-      : 'Todo listo. Al cerrar, diciembre pasa a tinta y sus cifras ya no cambian.';
+    const lead = st.closed ? 'Diciembre está cerrado: 2.743,90 € de IA en 1.684 horas de trabajo, imputados a 9 proyectos.'
+      : blockers ? 'Falta decidir 1 modelo para poder cerrar. Además, ' + pendDays + ' ' + pl(pendDays, 'día', 'días') + ' de ' + pendPeople + ' ' + pl(pendPeople, 'persona sigue', 'personas siguen') + ' sin confirmar.'
+      : pendDays ? 'Ya puedes cerrar, pero ' + pendDays + ' ' + pl(pendDays, 'día sigue', 'días siguen') + ' sin confirmar. Si cierras ahora, se quedan como están.'
+      : 'Todo listo. Al cerrar, las cifras de diciembre pasan a ser definitivas.';
 
     const usd = (n) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n) + ' $';
     const eurF = (n) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n) + ' €';
@@ -280,7 +280,7 @@ class Component extends DCLogic {
       toggleAck: (e) => this.setState({ ack: e.target.checked }),
       closeTitle: blockers ? 'Aún no se puede cerrar' : 'Cerrar diciembre',
       closeNote: blockers ? 'Decide el modelo pendiente de arriba. Lo demás no impide cerrar.' : 'Al cerrar se guardan las cifras del mes y se publican los ajustes de noviembre.',
-      closeCta: pendDays && !blockers ? 'Cerrar con ' + pendDays + ' días a lápiz' : 'Cerrar diciembre',
+      closeCta: pendDays && !blockers ? 'Cerrar con ' + pendDays + ' días sin confirmar' : 'Cerrar diciembre',
       closeBtn: (canClose ? primary : off) + ';flex:none',
       close: () => { if (canClose) this.setState({ closed: true, reopening: false }); },
       askReopen: () => this.setState({ reopening: true }), cancelReopen: () => this.setState({ reopening: false, why: '' }),

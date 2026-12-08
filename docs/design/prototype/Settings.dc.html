@@ -36,6 +36,7 @@ a{color:inherit}
 <a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
 <a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
 <a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+<a href="Efficiency.dc.html" style="text-decoration:none;padding:6px 0">Eficiencia</a>
 </div>
 <sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
 <div class="navg" style="display:flex;flex-direction:column;gap:2px">
@@ -152,11 +153,11 @@ a{color:inherit}
 <div style="display:flex;flex-wrap:wrap;gap:24px 48px">
 <div style="flex:1 1 260px">
 <h2 style="{{s.h2}}">Lo que recoge</h2>
-<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li></ul>
+<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li><li>Si cada llamada la pediste tú o la lanzó el agente, y el nivel de razonamiento</li><li>De GitHub y Redmine, solo recuentos, estados y fechas de issues, PR y tareas</li></ul>
 </div>
 <div style="flex:1 1 260px">
 <h2 style="{{s.h2}}">Lo que nunca lee ni envía</h2>
-<ul style="{{s.ul}}"><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código, tus diffs y tus documentos</li><li>Los títulos de tus sesiones</li></ul>
+<ul style="{{s.ul}}"><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código, tus diffs y tus documentos</li><li>Los títulos de tus sesiones</li><li>Los textos de PR, revisiones, commits y notas de Redmine</li></ul>
 </div>
 </div>
 </section>
@@ -266,6 +267,8 @@ class Component extends DCLogic {
       ['tool', 'claude_code 2.1.336', 'Qué herramienta y qué versión.'],
       ['model', 'claude-sonnet-5-5', 'Qué modelo. De él sale el precio.'],
       ['tokens', 'entrada 1.200, salida 830, caché 56.100', 'Cuánto se usó. Son cantidades: no dicen nada de lo que escribiste.'],
+      ['initiator', 'user', 'Si la llamada la pediste tú, la lanzó el agente o un subagente, o resumió la conversación. Con esto se cuentan tus turnos.'],
+      ['effort', 'high', 'El nivel de razonamiento que tenía el modelo.'],
       ['reported.costUsd', '0,0311', 'El coste que da la propia herramienta, cuando lo da.'],
       ['context.repo', 'github.com/hiberus/portal-proveedores', 'En qué repositorio estabas. Con él se encuentra la rama.'],
       ['context.branch', '4821-migrar-oidc', 'La rama. Lleva a su issue de GitHub y, por su campo «Redmine», a la tarea.'],
@@ -281,14 +284,14 @@ class Component extends DCLogic {
     const raw = JSON.stringify({ schema: 'forge.usage.v1', eventId: 'sha256:9c41…', occurredAt: '2026-12-18T10:31:22.120Z', deviceId: 'dev_01JF8M…',
       tool: { kind: 'claude_code', version: '2.1.336' }, parserRev: 1, session: { externalId: '8f1c…', title: null }, provider: { raw: 'anthropic' },
       model: { raw: 'claude-sonnet-5-5' }, tokens: { input: 1200, output: 830, cacheRead: 54000, cacheWrite5m: 0, cacheWrite1h: 2100, reasoning: 0 },
-      speed: 'standard', reported: { costUsd: 0.0311, credits: null },
+      speed: 'standard', initiator: 'user', effort: 'high', reported: { costUsd: 0.0311, credits: null },
       context: { repo: 'github.com/hiberus/portal-proveedores', branch: '4821-migrar-oidc', path: '~/dev/portal-proveedores/web', pathKind: 'posix' },
       durationMs: 4210, estimated: false }, null, 2);
     const who = [
-      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día y a qué tarea fue.' },
-      { who: 'Todo el área', what: 'Totales por cliente y proyecto. Sin nombres.' },
-      { who: 'Managers', what: 'El detalle por persona, para revisar el gasto y cerrar el mes.' },
-      { who: 'Quien vea la PR en GitHub', what: 'El coste total, por herramienta. Sin nombres.' }
+      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día, a qué tarea fue y tu semana.' },
+      { who: 'Todo el área', what: 'Totales por cliente y proyecto, y las medianas de Eficiencia. Sin nombres.' },
+      { who: 'Managers', what: 'Todo, también por persona: tu detalle, tu semana y la comparación con el resto del equipo. Lo usan para revisar el gasto, cerrar el mes y decidir cómo trabajamos.' },
+      { who: 'Quien vea la PR en GitHub', what: 'El coste total, por herramienta, y la mediana de su tipo de issue. Sin nombres.' }
     ];
 
     const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['privacy', 'Privacidad', 0]];

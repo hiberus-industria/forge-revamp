@@ -121,7 +121,9 @@ Total 12,40 € (catálogo 14,10 €)
 └ Copilot CLI  0,50 €
 Modelos: Sonnet 5.5 71 % · GLM-5.3 22 % · Haiku 7 %
 Sesiones: 9 · Tarea: VW › Picking › #4521 UI/UX
+Referencia: mediana de Feature 9,80 € · 4 días → ficha en Forge
 ```
+La línea de referencia solo aparece con al menos 10 issues entregadas del mismo tipo (D91); enlaza a la ficha de la issue.
 Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast

@@ -1,29 +1,29 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste en cada PR (issues, ramas y campo «Redmine» llegan antes, en P2.3c); dashboards de decisión; cierre mensual con snapshot e informe por cliente. **P3.1 va primero** (sus PRs alimentan Rentabilidad y el informe cliente); después P3.2 y P3.3 son independientes y pueden hacerse en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con su ficha y Mi semana; dashboards de decisión con Eficiencia; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4 → P3.2, y P3.3 en paralelo.
 
-## P3.1 · Coste por PR
+## P3.1 · PR: coste y resultado
 
-**Objetivo:** publicar el coste de cada PR y enlazarla con sus issues y su tarea (D38, D46, D47, D75, D83).
+**Objetivo:** publicar el coste de cada PR, enlazarla con sus issues y su tarea, y guardar sus señales de resultado (D38, D46, D47, D75, D83, D90).
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ coste por PR), `07-data-model.md` (§ catalog, § vistas de lectura), ADR-10.
 **Entregables:**
-- Webhook `pull_request` en `integrations/github` (creado en P2.3c) y sync de `ChangeRequest` (con rama base) + issues de cierre; sin importar PRs anteriores a la instalación (D75).
+- Webhooks `pull_request`, `pull_request_review`, `check_suite` y `workflow_run` en `integrations/github` (creado en P2.3c); permisos *Checks: read* y *Actions: read*. Sync de `ChangeRequest` (con rama base, tamaño y etapas) + issues de cierre + `change_request_reviews` y `change_request_checks`; sin importar PRs anteriores a la instalación (D75).
 - Detección de ramas de integración (`05` § ramas de integración) y recálculo del coste de las PRs afectadas cuando una rama entra o sale.
-- Vista `mv_change_request_costs` (ventana de la rama, sin ramas de integración, D75), `GET /v1/change-requests/{repo}/{n}/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`).
-**Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; tras una PR `develop → pre`, un uso en `pre` no entra en la PR `pre → main`; con la PR `56-login-parte2 → 56-login`, la PR de `56-login` (issue #56) sigue sumando su rama; una rama sin issue que pasa a ser destino recalcula la PR que sale de ella; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
+- Vista `mv_change_request_costs` (ventana de la rama, sin ramas de integración, D75), `GET /v1/change-requests/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`). La línea de referencia del comentario llega en P3.4.
+**Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; tras una PR `develop → pre`, un uso en `pre` no entra en la PR `pre → main`; con la PR `56-login-parte2 → 56-login`, la PR de `56-login` (issue #56) sigue sumando su rama; una rama sin issue que pasa a ser destino recalcula la PR que sale de ella; un uso en la rama antes de crearse la rama (o la PR) no cuenta; dos revisiones humanas sobre el mismo commit = 1 ronda y una revisión de bot no cuenta; un check en rojo en una head anterior cuenta como CI en rojo antes del merge; el check de Copilot y `action_required` no cuentan; ningún cuerpo de revisión ni mensaje de commit se guarda.
 **Fuera de alcance:** `forge branch` (backlog).
 
 ## P3.2 · Dashboards
 
-**Objetivo:** convertir datos en decisiones (D20).
-**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Inicio y Rentabilidad, principios UX), `06-valuation.md` (§ las tres cifras), `07-data-model.md` (§ vistas de lectura).
+**Objetivo:** convertir datos en decisiones (D20), incluida Eficiencia (D91, D92).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Inicio, Rentabilidad y Eficiencia, principios UX), `06-valuation.md` (§ las tres cifras), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`.
 **Entregables:**
 - Vista `mv_daily_person_project` (refresco 5 min).
 - API `/v1/dashboards/{home,projects}` con autorización por ámbito (D10, D63).
-- SPA: Inicio completo (incl. "Proyectos" para managers), `/projects` (coste vs catálogo vs horas, €/h IA, top PRs).
+- SPA: Inicio completo (incl. "Proyectos" para managers), `/projects` (coste vs catálogo vs horas, €/h IA, top PRs), `/efficiency` (las cinco vistas de `09-api-spa.md`, sobre las vistas de P3.4; filtro y tabla por persona solo para managers).
 - Badges provisional/estimado/calculado; paleta validada en claro/oscuro.
-**Aceptación:** tests de autorización (no-manager no ve detalle ajeno); la suma de Rentabilidad de un mes cuadra con Σ coste de los usos imputados (más "Sin imputar").
-**Fuera de alcance:** `/models`, alertas (backlog).
+**Aceptación:** tests de autorización (no-manager no ve detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra "sin referencia"; la suma de Rentabilidad de un mes cuadra con Σ coste de los usos imputados (más "Sin imputar").
+**Fuera de alcance:** alertas, lo descartado en D94.
 
 ## P3.3 · Cierre mensual e informe cliente
 
@@ -35,3 +35,15 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 - SPA `/period-close` y `/reports`: vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA.
 **Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots.
 **Fuera de alcance:** PDF generado en servidor, envío por email.
+
+## P3.4 · Unidad de trabajo: ficha de la issue y Mi semana
+
+**Objetivo:** que cada issue cuente cuánto costó, cómo se trabajó y qué salió, y que cada persona reciba sus observaciones de la semana (D88, D89, D91, D92).
+**Lee:** `AGENTS.md`, `01-vision.md` (§ objetivo), `03-domain.md` (§ contrato, invariante 11), `07-data-model.md` (§ vistas de lectura), `09-api-spa.md` (§ unidad de trabajo, pantallas Ficha de la issue, Mi semana), `DESIGN.md`.
+**Entregables:**
+- Vistas `mv_session_stats` y `mv_work_units` (refresco en `reporting.refresh`); mediana por tipo de issue con muestra mínima de 10 (invariante 11).
+- API `GET /v1/work-items/{id}/unit`, `GET /v1/me/weekly`, `GET /v1/persons/{id}/weekly` (manager); las cinco reglas de Mi semana con umbrales en configuración.
+- SPA `/work-items/:id` (enlazada desde "Mi día", Rentabilidad y el comentario de la PR) y bloque Mi semana en Inicio.
+- Línea de referencia del comentario de la PR (D37, D91).
+**Aceptación:** tests: una sesión con turnos `user`, subagentes y una compactación da los recuentos correctos en `mv_session_stats`; la ficha de una issue suma el coste de sus usos y muestra rondas, CI y etapas de su PR; con 9 issues del tipo no hay mediana y con 10 sí; cada regla de Mi semana con un caso que la dispara y otro que no; una persona no ve Mi semana de otra y un manager sí; la ficha no muestra nombres a quien no es manager.
+**Fuera de alcance:** lo descartado en D94.

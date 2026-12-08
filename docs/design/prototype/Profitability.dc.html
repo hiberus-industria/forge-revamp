@@ -38,6 +38,7 @@ a{color:inherit}
 <a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
 <a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
 <a href="#" aria-current="page" style="{{s.navActive}}">Rentabilidad</a>
+<a href="Efficiency.dc.html" style="text-decoration:none;padding:6px 0">Eficiencia</a>
 </div>
 <div class="navg" style="display:flex;flex-direction:column;gap:2px">
 <span class="navlab" style="{{s.navGroup}}">Gestión</span>
@@ -111,7 +112,7 @@ a{color:inherit}
 <sc-for list="{{d.prs}}" as="r" hint-placeholder-count="3">
 <div style="{{s.prRow}}">
 <div style="display:flex;justify-content:space-between;gap:16px;align-items:baseline">
-<span style="min-width:0"><span style="{{s.code}}">{{r.ref}}</span> {{r.title}}</span>
+<span style="min-width:0"><a href="WorkItem.dc.html" style="text-decoration:none"><span style="{{s.code}}">{{r.ref}}</span> {{r.title}}</a></span>
 <span style="{{d.numInline}}">{{r.cost}}</span>
 </div>
 <span style="{{s.trackPr}}"><span class="bar" style="{{r.bar}}"></span></span>

@@ -32,5 +32,8 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 ### ADR-10 · GitHub Projects como origen del vínculo issue → partida
 **Decisión:** campo numérico "Redmine" en cada GitHub Project con el id de la tarea; Forge solo lo lee y lo valida (D67). **Consecuencias:** práctica nueva del equipo al triagear issues (escribir un número); sin sincronizar opciones ni límites de opciones; errores de tecleo detectados y avisados.
 
+### ADR-12 · Aprendizaje con datos ya leídos, reglas fijas y medianas por tipo
+**Contexto:** el objetivo es que el equipo aprenda (D88) sin convertir Forge en una plataforma de analítica. **Decisión:** dos campos más en el contrato (`initiator`, `effort`) de las fuentes que ya se leen; señales de resultado de GitHub y Redmine; read models en Postgres (`mv_session_stats`, `mv_work_units`); comparaciones solo por tipo de issue, con medianas y muestra mínima de 10; observaciones de cinco reglas fijas, sin IA. Fuera: OTel, ficheros de conversación, inventarios y lo listado en D94. **Consecuencias:** sin infraestructura nueva ni contenido en riesgo; las observaciones son explicables y sus umbrales ajustables; con pocas issues por tipo, las comparaciones tardan en aparecer.
+
 ### ADR-11 · Sin integración directa con LiteLLM
 **Decisión:** solo el coste/tokens que expone opencode; si viene 0, tokens × precio `tensorx` de models.dev (D29). **Consecuencias:** cero dependencia de la config del proxy corporativo; mapeo de alias confirmable.

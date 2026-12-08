@@ -8,7 +8,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Lee:** `AGENTS.md`, `02-architecture.md` (estructura y reglas de dependencia), `03-domain.md` (contrato `UsageEvent v1`).
 **Entregables:**
 - `Makefile` (`dev`, `test`, `lint`, `gen`), `.editorconfig`, `.gitignore`, workspaces pnpm (`server`, `web`), módulo Go `cli`.
-- `contracts/usage-event.v1.schema.json` completo (con ejemplos válidos e inválidos en `contracts/examples/`).
+- `contracts/usage-event.v1.schema.json` completo, con `initiator` y `effort` (D89), y ejemplos válidos e inválidos en `contracts/examples/`.
 - Tipos generados: TS (Zod) y Go (`cli/internal/event`), con test de equivalencia contra los ejemplos.
 - `contracts/openapi.yaml` con `/healthz`, `/v1/me`, `/v1/ingest/events` (el resto se añade por paquete).
 - CI GitHub Actions: lint + test de `server`, `web`, `cli`; validación de ejemplos contra el schema.
@@ -61,8 +61,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `internal/collect/collector.go` (interfaz + registro).
 - `collect/claudecode` (D57): JSONL de sesión **y** `subagents/agent-*.jsonl`; `eventId` por `message.id`, siempre sin `sessionId` (sin `message.id` → descartar y contar); descartar `<synthetic>`; `speed`; `entrypoint = sdk-ts` sin `requestId` → `provider.raw = github-copilot`, con `requestId` → `anthropic` (D60); cursor por fichero/offset hasta el último `\n`.
 - `collect/opencode`: según esquema verificado en `04-acl.md` (v2 + v1 solo-lectura, completitud, cursor `time_created` con ventana 24 h, rama con `branchAt`, glob `opencode*.db`; coste tal cual, con `github-copilot` además créditos = coste × 100 — verificar con datos reales).
+- `initiator` y `effort` en ambos (D89, reglas en `04-acl.md`). Claude Code: lista blanca de líneas y campos (principio 7); al empezar, comprobar con los `compact_boundary` locales si la llamada de compactación aparece como línea `assistant` y anotarlo en `progress.md`.
 - `forge resync --tool X --since` (D56); `forge debug fixtures` y fixtures anonimizados en `testdata/`.
-**Aceptación:** tests con fixtures: tokens exactos, `eventId` estable entre ejecuciones, la misma respuesta en dos transcripts genera un solo `eventId`, una última línea sin `\n` no se procesa, rutas sin usuario, ningún campo de contenido leído (test que falla si el struct incluye `content`/`text`).
+**Aceptación:** tests con fixtures: tokens exactos, `initiator` correcto (primera llamada tras un mensaje humano = `user`, subagente, compactación de opencode), una línea `api-request` o un `attachment` no se leen, `eventId` estable entre ejecuciones, la misma respuesta en dos transcripts genera un solo `eventId`, una última línea sin `\n` no se procesa, rutas sin usuario, ningún campo de contenido leído (test que falla si el struct incluye `content`/`text`).
 **Fuera de alcance:** Copilot, servicio de SO.
 
 ## P1.5 · Recolectores Copilot CLI y VS Code
@@ -71,8 +72,8 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ Copilot CLI, § Copilot en VS Code, § Doble conteo), `08-cli.md` (§ centro Forge, § configuración de harnesses).
 **Entregables:**
 - **Primero (≤ 15 % de la sesión), comprobaciones con ficheros reales** pendientes en `04-acl.md`: (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto, sesión *native* con `requestId`.
-- `collect/copilotcli` (SQLite solo lectura, tolerante a WAL; rama con `branchAt`, fallback `sessions.branch`; descarta filas con nano AIU = 0; reinicia el cursor si la BD se recrea).
-- `collect/copilotvscode`: lee `~/forge/telemetry/vscode/copilot-chat.jsonl` (solo spans `chat *`; ignorar logs y métricas), descarta nano AIU = 0, repo desde la carpeta del workspace, unión `chat`↔`invoke_agent` por trace, **truncado** tras consumirlo (D65); `harnesscfg/vscode` (solo pipeline del extension host, `hujson`, backup, idempotente; `server-env-setup` en WSL).
+- `collect/copilotcli` (SQLite solo lectura, tolerante a WAL, columnas por nombre (esquema 10); rama con `branchAt`, fallback `sessions.branch`; descarta filas con nano AIU = 0; reinicia el cursor si la BD se recrea; `initiator` y `effort` de sus columnas, D89).
+- `collect/copilotvscode`: lee `~/forge/telemetry/vscode/copilot-chat.jsonl` (solo spans `chat *`; ignorar logs y métricas), descarta nano AIU = 0, repo desde la carpeta del workspace, unión `chat`↔`invoke_agent` por trace, `initiator` y `effort` (D89; lista blanca de atributos, principio 7), descarte de spans de NES sin coste, **truncado** tras consumirlo (D65); `harnesscfg/vscode` (solo pipeline del extension host, `hujson`, backup, idempotente; `server-env-setup` en WSL).
 **Aceptación:** tests con fixtures; editar settings dos veces no duplica claves y conserva comentarios; una sesión Copilot CLI lanzada desde VS Code se cuenta una sola vez; el truncado no pierde líneas escritas durante la lectura (test con escritor concurrente).
 **Fuera de alcance:** Kiro.
 

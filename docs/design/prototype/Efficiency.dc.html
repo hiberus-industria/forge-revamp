@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Eficiencia</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.bar{transition:width .4s ease}
+button,select{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){.bar{transition:none}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+<a href="#" aria-current="page" style="{{s.navActive}}">Eficiencia</a>
+</div>
+<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+</div>
+</sc-if>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Eficiencia</h1>
+<p style="{{s.lead}}">{{lead}}</p>
+<p style="{{s.retro}}">Para la retro del mes: elegid tres patrones de esta pantalla y un experimento para el mes siguiente.</p>
+
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;margin-top:24px">
+<div role="group" aria-label="Periodo" style="display:flex;flex-wrap:wrap;gap:4px">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="3"><button aria-pressed="{{p.on}}" onClick="{{p.pick}}" style="{{p.style}}">{{p.label}}</button></sc-for>
+</div>
+<label style="display:flex;align-items:center;gap:8px"><span style="{{s.lab}}">Cliente</span>
+<select style="{{s.select}}"><option>Todos</option><option>Talleres Ebro</option><option>Ferroluz</option><option>Interno</option></select></label>
+<label style="display:flex;align-items:center;gap:8px"><span style="{{s.lab}}">Herramienta</span>
+<select style="{{s.select}}"><option>Todas</option><option>Claude Code</option><option>opencode</option><option>Copilot CLI</option><option>Copilot VS Code</option></select></label>
+<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
+<label style="display:flex;align-items:center;gap:8px"><span style="{{s.lab}}">Persona</span>
+<select style="{{s.select}}"><option>Todo el equipo</option><option>Ana Ruiz</option><option>Diego Romero</option><option>Elena Navarro</option><option>Lucía Ortega</option><option>Marta Gil</option></select></label>
+</sc-if>
+</div>
+
+<sc-for list="{{views}}" as="v" hint-placeholder-count="5">
+<section aria-label="{{v.title}}" style="{{s.sheet}}">
+<div style="padding:12px 12px 4px">
+<h2 style="{{s.h2}}"><span style="{{s.idx}}">{{v.n}}</span> {{v.title}}</h2>
+<p style="{{s.small}}">{{v.sub}}</p>
+</div>
+<div style="overflow-x:auto">
+<div role="table" aria-label="{{v.title}}" style="{{v.minW}}">
+<div role="row" style="{{v.headStyle}}">
+<sc-for list="{{v.head}}" as="h" hint-placeholder-count="5"><span role="columnheader" style="{{h.style}}">{{h.t}}</span></sc-for>
+</div>
+<sc-for list="{{v.rows}}" as="r" hint-placeholder-count="5">
+<div role="row" style="{{v.rowStyle}}">
+<sc-for list="{{r.cells}}" as="x" hint-placeholder-count="5">
+<span role="cell" style="{{x.style}}">{{x.t}}<sc-if value="{{x.hasSub}}" hint-placeholder-val="{{ false }}"><br><span style="{{s.small}}">{{x.sub}}</span></sc-if><sc-if value="{{x.hasBars}}" hint-placeholder-val="{{ false }}"><span style="{{s.spark}}"><sc-for list="{{x.bars}}" as="b" hint-placeholder-count="6"><span style="{{b}}"></span></sc-for></span></sc-if><sc-if value="{{x.hasMix}}" hint-placeholder-val="{{ false }}"><span style="{{s.mixTrack}}"><sc-for list="{{x.mix}}" as="b" hint-placeholder-count="5"><span style="{{b}}"></span></sc-for></span></sc-if></span>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+<sc-if value="{{v.hasLegend}}" hint-placeholder-val="{{ false }}">
+<div style="{{s.legendRow}}"><sc-for list="{{v.legend}}" as="l" hint-placeholder-count="5"><span style="display:flex;align-items:center;gap:6px"><span style="{{l.key}}"></span>{{l.t}}</span></sc-for></div>
+</sc-if>
+<p style="{{s.note}}">{{v.note}}</p>
+</section>
+</sc-for>
+
+<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="h-ppl" style="{{s.sheetPpl}}">
+<div style="padding:12px 12px 4px">
+<h2 id="h-ppl" style="{{s.h2}}">Por persona <span style="{{s.smallInline}}">solo managers</span></h2>
+<p style="{{s.small}}">Issues Feature entregadas en el periodo. Pulsa una persona para ver su semana.</p>
+</div>
+<div style="overflow-x:auto">
+<div role="table" aria-label="Por persona" style="min-width:760px">
+<div role="row" style="{{s.pHead}}"><span role="columnheader">Persona</span><span role="columnheader" style="text-align:right">Issues</span><span role="columnheader" style="text-align:right">Coste mediano</span><span role="columnheader" style="text-align:right">Días</span><span role="columnheader" style="text-align:right">Rondas</span><span role="columnheader" style="text-align:right">Sesiones con contexto alto</span><span role="columnheader" style="text-align:right">Coste en esfuerzo máximo</span></div>
+<sc-for list="{{people}}" as="p" hint-placeholder-count="5">
+<div role="row" style="{{s.pRow}}">
+<span role="cell"><a href="Home.dc.html" style="text-decoration:none;font-weight:600">{{p.name}}</a></span>
+<span role="cell" style="{{s.num}}">{{p.n}}</span>
+<span role="cell" style="{{p.costStyle}}">{{p.cost}}</span>
+<span role="cell" style="{{s.num}}">{{p.days}}</span>
+<span role="cell" style="{{s.num}}">{{p.rounds}}</span>
+<span role="cell" style="{{p.ctxStyle}}">{{p.ctx}}</span>
+<span role="cell" style="{{s.num}}">{{p.max}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+<p style="{{s.note}}">Con menos de 10 issues no se da mediana. Las personas ven estas cifras del equipo sin nombres, y Ajustes › Privacidad les explica que los managers pueden compararlas.</p>
+</section>
+</sc-if>
+
+<p style="{{s.sample}}">Datos de ejemplo de septiembre a noviembre de 2026.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"manager":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":2300}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { period: '3m' }; }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const manager = this.props.manager ?? true;
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', ink2: '#B4BDCB', ink3: '#7E889B', ink4: '#4E5970' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', ink2: '#4A5470', ink3: '#7D8594', ink4: '#B3B9C1' };
+    const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const dec = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+    const pencil = "font-variation-settings:'CASL' 1;color:" + c.graph;
+    const R = 'text-align:right;white-space:nowrap;';
+    const cell = (t, o = {}) => ({ t, sub: o.sub || '', hasSub: !!o.sub, hasBars: !!o.bars, bars: o.bars || [], hasMix: !!o.mix, mix: o.mix || [],
+      style: o.style || (o.left ? 'min-width:0' : R + 'color:' + (o.red ? c.red + ';font-weight:650' : c.ink)) });
+    const none = () => cell('sin referencia', { style: R + 'font-size:14px;' + pencil });
+    const head = (labels, firstLeft = true) => labels.map((t, i) => ({ t, style: i === 0 && firstLeft ? '' : 'text-align:right' }));
+    const grid = (cols) => 'display:grid;grid-template-columns:' + cols + ';gap:0 16px;align-items:center;';
+    const mkView = (n, title, sub, cols, minW, labels, rows, note, extra = {}) => ({ n, title, sub, note,
+      minW: 'min-width:' + minW + 'px', head: head(labels),
+      headStyle: grid(cols) + 'padding:10px 12px;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+      rowStyle: grid(cols) + 'padding:12px;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
+      rows, hasLegend: !!extra.legend, legend: extra.legend || [] });
+
+    // types: name, delivered, ok (>=10, invariant 11)
+    const T = [['Feature', 34], ['Bug', 21], ['Task', 12], ['Spike', 6], ['Sin tipo', 9]];
+    const typeCell = (name, nn) => cell(name, { left: true, sub: nn + ' entregadas' + (nn < 10 ? ' · hacen falta 10' : '') });
+    const sparkMax = 14;
+    const spark = (vals) => vals.map((v, i) => 'display:block;width:7px;border-radius:1px;height:' + Math.max(2, Math.round(v / sparkMax * 26)) + 'px;background:' + (i === vals.length - 1 ? c.ink : c.graph));
+
+    // 1. cost and cycle
+    const V1 = { Feature: [9.80, 4, [12.9, 12.4, 11.6, 10.9, 10.1, 9.8], -18], Bug: [3.40, 1.5, [2.6, 2.9, 3.1, 3.0, 3.3, 3.4], 9], Task: [2.10, 1, [2.4, 2.2, 2.3, 2.0, 2.2, 2.1], -3] };
+    const rows1 = T.map(([name, nn]) => {
+      const v = V1[name];
+      if (!v) return { cells: [typeCell(name, nn), none(), none(), cell(''), cell('')] };
+      return { cells: [typeCell(name, nn), cell(eur.format(v[0])), cell(dec.format(v[1]) + (v[1] === 1 ? ' día' : ' días')),
+        cell('', { bars: spark(v[2]), style: 'display:flex;justify-content:flex-end' }),
+        cell((v[3] > 0 ? '+' : '−') + Math.abs(v[3]) + ' %', { style: R + 'color:' + (v[3] >= 25 ? c.red : c.graph) })] };
+    });
+    // 2. outcome of changes
+    const V2 = { Feature: [1.4, 18, 6, 3], Bug: [1.1, 9, 2, 10], Task: [1.0, 4, 0, 0] };
+    const rows2 = T.map(([name, nn]) => {
+      const v = V2[name];
+      if (!v) return { cells: [typeCell(name, nn), none(), none(), none(), none()] };
+      return { cells: [typeCell(name, nn), cell(dec.format(v[0])), cell(v[1] + ' %'), cell(v[2] + ' %'), cell(v[3] + ' %', { red: v[3] >= 10 })] };
+    });
+    // 3. session health
+    const V3 = { Feature: [61, 0.6, 28, 14, 87], Bug: [48, 0.2, 9, 6, 84], Task: [34, 0, 6, 2, 79] };
+    const rows3 = T.map(([name, nn]) => {
+      const v = V3[name];
+      if (!v) return { cells: [typeCell(name, nn), none(), none(), none(), none(), none()] };
+      return { cells: [typeCell(name, nn), cell(v[0] + ' %'), cell(dec.format(v[1])), cell(String(v[2])), cell(v[3] + ' %'), cell(v[4] + ' %')] };
+    });
+    // 4. model and effort (share of cost; ink scale, no rainbow)
+    const MK = [['Claude Sonnet 5.5 · alto o máximo', c.ink], ['Claude Sonnet 5.5 · medio', c.ink2], ['GPT-5.3', c.ink3], ['GPT-5.2 y otros', c.ink4]];
+    const V4 = { Feature: [58, 22, 15, 5], Bug: [41, 30, 21, 8], Task: [12, 33, 35, 20], Spike: [70, 18, 12, 0], 'Sin tipo': [30, 25, 30, 15] };
+    const rows4 = T.map(([name, nn]) => {
+      const v = V4[name];
+      return { cells: [typeCell(name, nn),
+        cell('', { mix: v.map((p, i) => 'display:block;height:100%;width:' + p + '%;background:' + MK[i][1]), style: 'display:block' }),
+        cell(v[0] + ' %')] };
+    });
+    // 5. AI tools
+    const TOOLS = [['Claude Code', 41, 7.90, 1.3, 14, 4], ['opencode', 22, 5.10, 1.2, 11, 5], ['Copilot CLI', 13, 4.20, 1.3, 15, 8], ['Copilot VS Code', 8, null, null, null, null]];
+    const rows5 = TOOLS.map(([name, nn, cost, rounds, ci, re]) => cost === null
+      ? { cells: [cell(name, { left: true, sub: nn + ' issues · hacen falta 10' }), none(), none(), none(), none()] }
+      : { cells: [cell(name, { left: true, sub: nn + ' issues' }), cell(eur.format(cost)), cell(dec.format(rounds)), cell(ci + ' %'), cell(re + ' %')] });
+
+    const views = [
+      mkView(1, 'Coste y ciclo por issue entregada', 'Medianas por tipo de issue. El ciclo va de la rama creada al merge.', 'minmax(0,1.4fr) 120px 100px 120px 110px', 640,
+        ['Tipo', 'Coste mediano', 'Ciclo', 'Coste en 6 meses', 'Frente a jun–ago'], rows1,
+        'Las Feature bajan de coste cada mes desde junio. Los tipos con menos de 10 issues entregadas no tienen referencia.'),
+      mkView(2, 'Resultado de los cambios', 'Lo que pasó en las pull requests y después.', 'minmax(0,1.4fr) repeat(4,110px)', 640,
+        ['Tipo', 'Rondas de revisión', 'CI en rojo antes del merge', 'Cerradas sin merge', 'Reabiertas'], rows2,
+        'Las rondas son commits distintos revisados por personas; los bots no cuentan. Se marca en rojo lo que pasa del 10 %.'),
+      mkView(3, 'Salud de las sesiones', 'Cómo se trabajó con el agente en las issues de cada tipo.', 'minmax(0,1.4fr) repeat(5,100px)', 700,
+        ['Tipo', 'Contexto máximo', 'Compactaciones por issue', 'Turnos por issue', 'Coste en subagentes', 'Tasa de caché'], rows3,
+        'Las issues con alguna sesión por encima del 70 % de contexto cuestan 2,1 veces más y tienen 1,6 rondas de revisión, frente a 1,1 del resto.'),
+      mkView(4, 'Modelo y esfuerzo', 'Reparto del coste de cada tipo por modelo y nivel de razonamiento.', 'minmax(0,1.4fr) minmax(0,2fr) 110px', 600,
+        ['Tipo', 'Reparto del coste', 'Alto o máximo'], rows4,
+        'En los Bug, el 41 % del coste va a esfuerzo alto o máximo, casi tanto como en las Feature, que son más grandes. Es la regla que más salta en Mi semana.',
+        { legend: MK.map(([t, col]) => ({ t, key: 'display:inline-block;width:14px;height:14px;border-radius:2px;background:' + col })) }),
+      mkView(5, 'Herramientas IA', 'Issues con al menos el 60 % de su coste en una herramienta.', 'minmax(0,1.4fr) repeat(4,110px)', 640,
+        ['Herramienta', 'Coste por issue', 'Rondas de revisión', 'CI en rojo', 'Reabiertas'], rows5,
+        'Mezcla tipos de issue: compárese con cuidado. Para ver una herramienta en un solo tipo, usa el filtro de arriba.')
+    ];
+
+    const P = [['Ana Ruiz', 11, 12.40, 5, 1.6, 7], ['Diego Romero', 10, 8.10, 4, 1.2, 1], ['Elena Navarro', 13, 9.20, 3.5, 1.4, 2], ['Lucía Ortega', 6, null, null, null, 0], ['Marta Gil', 4, null, null, null, 0]];
+    const maxShare = { 'Ana Ruiz': '11 %', 'Diego Romero': '3 %', 'Elena Navarro': '6 %', 'Lucía Ortega': '0 %', 'Marta Gil': '2 %' };
+    const people = P.map(([name, nn, cost, days, rounds, ctx]) => ({ name, n: String(nn),
+      cost: cost === null ? 'sin referencia' : eur.format(cost), days: days === null ? '' : dec.format(days), rounds: rounds === null ? '' : dec.format(rounds),
+      costStyle: cost === null ? R + 'font-size:14px;' + pencil : R + 'color:' + (cost > 9.80 * 1.25 ? c.red : c.ink),
+      ctx: String(ctx), ctxStyle: R + 'color:' + (ctx >= 5 ? c.red : c.ink), max: maxShare[name] }));
+
+    const PER = [['1m', 'Noviembre'], ['3m', 'Últimos 3 meses'], ['6m', 'Últimos 6 meses']];
+    const seg = (on) => 'height:40px;padding:0 14px;border:0;border-radius:4px;cursor:pointer;font-size:15px;background:' + (on ? c.mark : 'transparent') + ';color:' + c.ink + ';box-shadow:' + (on ? 'none' : 'inset 0 0 0 1px ' + c.rule);
+    const periods = PER.map(([id, label]) => ({ label, on: this.state.period === id ? 'true' : 'false', style: seg(this.state.period === id), pick: () => this.setState({ period: id }) }));
+
+    return {
+      manager, views, people, periods,
+      lead: 'Una Feature cuesta 9,80 € de mediana y tarda 4 días, un 18 % menos que en verano. Donde más se pierde es en sesiones que pasan del 70 % de contexto: cuestan el doble y vuelven más a revisión.',
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',
+        lead: 'margin:8px 0 0;max-width:720px;font-size:20px;line-height:28px',
+        retro: 'margin:8px 0 0;max-width:720px;font-size:14px;line-height:20px;color:' + c.graph,
+        lab: 'font-size:15px;color:' + c.graph,
+        select: 'height:40px;padding:0 8px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
+        sheet: 'margin-top:32px;padding:8px clamp(12px,2vw,16px) 20px;border-radius:4px;background:' + c.sheet,
+        sheetPpl: 'margin-top:48px;padding:8px clamp(12px,2vw,16px) 20px;border-radius:4px;background:' + c.sheet,
+        h2: 'margin:0;font-size:20px;line-height:28px;font-weight:650',
+        idx: 'display:inline-block;min-width:20px;color:' + c.graph + ';font-weight:400',
+        small: 'font-size:14px;line-height:20px;color:' + c.graph,
+        smallInline: 'font-size:14px;line-height:20px;font-weight:400;color:' + c.graph,
+        note: 'margin:12px 12px 0;max-width:760px;font-size:14px;line-height:20px;color:' + c.graph,
+        spark: 'display:inline-flex;align-items:flex-end;gap:4px;height:28px',
+        mixTrack: 'display:flex;height:12px;border-radius:2px;overflow:hidden;gap:2px;background:' + c.rule,
+        legendRow: 'display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 12px 0;font-size:14px;line-height:20px;color:' + c.graph,
+        num: R + 'color:' + c.ink,
+        pHead: grid('minmax(0,1.4fr) 70px 120px 70px 80px 150px 150px') + 'padding:10px 12px;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        pRow: grid('minmax(0,1.4fr) 70px 120px 70px 80px 150px 150px') + 'padding:12px;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
+        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

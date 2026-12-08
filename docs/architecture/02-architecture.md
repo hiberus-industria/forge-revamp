@@ -102,7 +102,7 @@ forge/
 
 **Valoración** — `valuation` calcula unidades, coste y catálogo por evento con precio, precio por unidad y FX de la fecha (ver 06).
 
-**Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos, miembros, partidas, horas de todo el proyecto, exportación de horas), GitHub (issues, ramas vinculadas, PRs, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
+**Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos, miembros, partidas, horas de todo el proyecto, exportación de horas), GitHub (issues con tipo y etiquetas, ramas vinculadas, PRs con tamaño, revisiones y CI, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
 
 ## Escalabilidad (sin sobre-ingeniería)
 

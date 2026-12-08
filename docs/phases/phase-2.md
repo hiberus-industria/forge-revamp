@@ -8,7 +8,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, principios UX, § modelos, canales), `06-valuation.md` (§ suscripciones, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing), `DESIGN.md`, `docs/design/visual-direction.md` y `docs/design/prototype/README.md` (pantalla de Catálogo).
 **Entregables:**
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, claro/oscuro, layout con navegación (pantallas vacías con estado explicativo), login OIDC PKCE, Inicio con `GET /v1/me`. Servida como estáticos por la API.
-- Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model`, `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `no_catalog`, D58), `PriceVersion`, `FxRate`, `UnitPrice` (precio por crédito fechado de las suscripciones `credits`, D81).
+- Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model` (con `context_window` de models.dev, D91), `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `no_catalog`, D58), `PriceVersion`, `FxRate`, `UnitPrice` (precio por crédito fechado de las suscripciones `credits`, D81).
 - ACL `integrations/modelsdev` y `integrations/ecb` (traductores puros + fixtures). Job `pricing.snapshot` diario + carga inicial (precios con `valid_from` = consumo más antiguo; FX con `eurofxref-hist.xml` desde esa fecha y relleno de huecos con el de 90 días).
 - API `/v1/model-aliases`, `/v1/channel-mappings`, `/v1/subscriptions` (+ `unit-prices`) + seed. SPA: alias pendientes, canales (con los descartados de los heartbeats, D58) y precio por crédito, en Catálogo.
 **Aceptación:** login en `https://forge.devhi.com.es` muestra el nombre; `priceAt` devuelve la versión vigente en una fecha pasada; alias `claude-sonnet-5-5-20261015` → `anthropic/claude-sonnet-5.5`; `unitPriceAt` devuelve el precio vigente en una fecha pasada; tras la carga inicial no hay días sin FX desde el consumo más antiguo.
@@ -32,7 +32,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo).
 **Entregables:**
 - Módulo `catalog`: `Client`, `Project`, `Repository`, `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
-- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
+- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
 - API `/v1/clients` (alta, renombrar, archivar/recuperar; D86).
 - SPA `/catalog` (pestaña Clientes primero; proyectos Redmine con su cliente).
 **Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
@@ -53,7 +53,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ cadena, algoritmo paso 3, resolución tardía), `07-data-model.md` (§ catalog), ADR-10.
 **Entregables:**
 - `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC (`issues`, `create`, `projects_v2_item`), traductores con fixtures y sincronización periódica de respaldo.
-- Sync de `WorkItem` y ramas vinculadas (`linkedBranches`, con fecha de creación de la rama).
+- Sync de `WorkItem` (con tipo, etiquetas, cierre, motivo y reaperturas, D90) y ramas vinculadas (`linkedBranches`, con fecha de creación de la rama).
 - Lectura del campo numérico "Redmine" (D67) → validación contra el catálogo → `WorkItem.chargeCodeId` → `attribution.recompute` (los usos pendientes de esa issue se resuelven solos si su día no está confirmado); valor inválido → aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
 **Aceptación:** tests de ACL con fixtures; una rama vinculada a una issue con campo "Redmine" válido resuelve sus usos a esa tarea y esa issue; cambiar el campo de una issue recalcula sus consumos no confirmados; rellenar el campo de una issue sin tarea resuelve sus usos pendientes; un id inexistente o de una tarea cerrada genera aviso y no imputa; un webhook repetido no duplica.
 **Fuera de alcance:** PRs y coste por PR (P3.1), `forge branch` (backlog).
@@ -87,6 +87,6 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Entregables:**
 - `GET /v1/me/context`; caché de contexto en el daemon por repo y rama.
 - `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge use` (tarea Redmine o issue), `forge context --json`.
-- `forge statusline` (encadenando statusline previa) + `harnesscfg/claudecode`; plugin opencode v2 (toast de contexto, lee `forge context --json`).
-**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ Cliente › Proyecto › #tarea · hoy X €`, `◇ sin tarea · forge timesheet` o `◇ ayer sin confirmar · forge timesheet`; una statusline previa sigue apareciendo; con `forge use` activo muestra esa tarea.
+- `forge statusline` (encadenando statusline previa, con aviso de contexto alto desde el JSON de entrada, D91) + `harnesscfg/claudecode`; plugin opencode v2 (toast de contexto, lee `forge context --json`).
+**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ Cliente › Proyecto › #tarea · hoy X €`, `◇ sin tarea · forge timesheet` o `◇ ayer sin confirmar · forge timesheet`; una statusline previa sigue apareciendo; con `forge use` activo muestra esa tarea; con `context_window.used_percentage` ≥ 70 % añade el aviso de contexto.
 **Fuera de alcance:** TUI de "Mi día" (backlog).

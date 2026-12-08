@@ -10,6 +10,7 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 4. **Tolerancia a campos desconocidos, intolerancia a semántica dudosa.** Campos nuevos se ignoran; si falta un campo obligatorio, el registro se descarta y se cuenta (`forge doctor` y `/admin/health` lo muestran).
 5. **Identidad externa opaca.** Los IDs externos se guardan como `ExternalRef(system, kind, externalId)`; el dominio nunca interpreta su formato.
 6. **Versionado de formatos no documentados.** Los recolectores detectan versión de la herramienta y eligen parser; un formato desconocido se reporta y no rompe el resto.
+7. **Lista blanca de campos en fuentes con contenido (D4).** Todas las fuentes locales de los harnesses mezclan metadatos con texto de prompts, respuestas, comandos o código, incluso en registros "de metadatos" (y el OTEL de VS Code con `captureContent=false`). Los recolectores leen **solo** los tipos de registro y campos de una lista blanca; nunca vuelcan un registro entero ni lo pasan a logs. Tests con fixtures que comprueban que ningún texto llega al contrato. Detalle por harness en `docs/research/telemetry-feasibility.md`.
 
 ## Mapa de ACL
 
@@ -71,7 +72,23 @@ Traducción (líneas `type: "assistant"`):
 - Líneas con `model: "<synthetic>"` (`isApiErrorMessage: true`) tienen uso 0 → descartar.
 - Campo `entrypoint` (`cli`, …) disponible para distinguir el origen (ver § Doble conteo).
 
-⚠️ Formato no documentado: tests con fixtures de varias versiones. Retención local por defecto ~30 días (`cleanupPeriodDays`) → el daemon debe leer al menos a diario.
+⚠️ Formato no documentado: tests con fixtures de varias versiones. Retención local por defecto ~30 días (`cleanupPeriodDays`) → el daemon debe leer al menos a diario. `CLAUDE_CODE_SKIP_PROMPT_HISTORY` desactiva los transcripts: `forge doctor` lo comprueba.
+
+**Lista blanca de líneas (principio 7).** El consumo sale de las líneas `assistant`. Para `initiator` (D89) se leen además, de las líneas `user`, **solo** `origin.kind`, `isMeta`, `isCompactSummary` y el **tipo** de los bloques (`tool_result` o no), nunca su texto; y de `system/compact_boundary`, solo `compactMetadata` (números).
+
+| Campo D89 | Regla |
+|---|---|
+| `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"`; `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304), salvo los subagentes |
+| `initiator = compaction` | ⚠️ Verificar en P1.4, con los `compact_boundary` locales, si la llamada de compactación aparece como línea `assistant`. Si no aparece, Claude Code no marca compactaciones y el servidor las deduce por la caída del contexto (`09-api-spa.md`, Mi semana) |
+| `effort` | `assistant.effort` (`low`…`max`); ausente → nulo |
+
+En 2.1.30x–2.1.339 un transcript tiene más de 30 tipos de línea (2026-12-08, 64.220 líneas locales). Varios llevan contenido aunque no lo parezca y se ignoran enteros:
+- `api-request` y `api-request-blob` (system prompt, definiciones de herramientas, mensajes);
+- `last-prompt`, `ai-title`, `queue-operation`;
+- `attachment` (`content`, `stdout`);
+- `user.toolUseResult`.
+
+`~/.claude/history.jsonl` son prompts y no se lee nunca.
 
 ### Copilot CLI
 
@@ -81,10 +98,17 @@ Traducción (líneas `type: "assistant"`):
 
 Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). Cursor por `assistant_usage_events.id` (INTEGER autoincrement). Si `max(id)` es menor que el cursor (BD recreada), se reinicia el cursor; el dedupe del servidor evita duplicados.
 
-**Esquema verificado** (schema_version 6, local):
+**Esquema verificado** (schema_version 6 en origen; **10** en la CLI 1.0.121, 2026-12-08). La v10 añade a `assistant_usage_events` tres columnas: `output_ttft_ms`, `copilot_usage_model` (siempre NULL) y `event_id`, con índice único `(session_id, event_id)` y solo rellena en filas desde 2026-12-06. **Leer por nombre de columna y tolerar columnas ausentes o nuevas.**
 - `assistant_usage_events`: `id` PK autoinc, `session_id` → sessions, `turn_index`, `agent_id`, `parent_tool_call_id`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `total_nano_aiu`, `request_multiplier`, `duration_ms`, `time_to_first_token_ms`, `inter_token_latency_ms`, `initiator` (`user|agent|sub-agent|compaction`), `api_endpoint`, `reasoning_effort`, `finish_reason`, `content_filter_triggered`, `token_details_json`, `created_at`.
 - `sessions`: `id`, `cwd`, `repository`, `host_type`, `branch`, `summary` (**contenido: no leer**), `created_at`, `updated_at`.
-- **Una fila por llamada a la API** (incluye subagentes y compactación) → se puede sumar sin doble conteo.
+- **Una fila por llamada a la API** (incluye subagentes y compactación) → se puede sumar sin doble conteo. Las llamadas fallidas no generan fila.
+- `initiator` es **NULL** en filas de versiones antiguas (en local, todas las anteriores a 2026-07-23): el adaptador lo acepta.
+- **Tablas con contenido, nunca se leen**: `turns` (`user_message`, `assistant_response`), `checkpoints` y `search_index` (índice FTS del texto); de `sessions`, `summary`.
+- **Cobertura**: `assistant_usage_events` solo existe desde mediados de 2026 (en local, desde 2026-07-14). Las sesiones anteriores están en `session-state/<id>/events.jsonl`, que no guarda el uso por llamada (`assistant.usage` es un evento efímero). No afecta al backfill del mes en curso (D25).
+- `/chronicle reindex` reconstruye la BD desde `session-state/`. No está confirmado que recupere `assistant_usage_events`: si la BD se recrea, el histórico de coste anterior puede perderse (el cursor ya trata el caso "BD recreada").
+- **`~/.copilot/data.db` es de la app de escritorio de Copilot, no de la CLI, y guarda `github_access_token`: Forge nunca lo abre.**
+- Sin poda automática (solo `/session prune` manual). La CLI sincroniza sesiones con la cuenta de GitHub por defecto (`remoteExport`): se explica en Ajustes › Privacidad.
+- Los logs locales muestran **OTel configurado por managed settings de la organización** (`exporter=otlp-http`, captura desactivada). Forge no usa el OTel de Copilot CLI, pero matiza D30: ver `progress.md` › Dudas abiertas.
 - Las filas se insertan **con la llamada ya terminada** (1742/1742 con `duration_ms` y tokens; ninguna a medias) → basta el cursor por `id`, sin ventana de reposo.
 
 | Origen | Destino |
@@ -97,17 +121,19 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 | filas con `total_nano_aiu = 0` (modelos sin coste) | se descartan, como en VS Code (D58) |
 | `sessions.cwd/repository` | `context.path`, `context.repo` |
 | `branchAt(repo, timestamp)` (D66); fallback `sessions.branch` (es la rama **al empezar** la sesión) | `context.branch` |
+| `initiator` (`user`, `agent`, `sub-agent` → `subagent`, `compaction`; NULL → nulo) | `initiator` (D89) |
+| `reasoning_effort` | `effort` (D89) |
 | — | `provider.raw = "github-copilot"` |
 
 **Conversión verificada (confianza alta):** 1 AIU = 1 crédito = 0,01 $; 1 AIU = 1e9 nano AIU. Fuentes: [OTEL reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [SDK usage & billing](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) (`totalNanoAiu / 1e9`), [Models and pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing); opencode `packages/ai/src/protocols/shared.ts` (`nanoAiu / 100_000_000_000`); comprobado localmente: `Σ tokenCount × costPerBatch / batchSize == total_nano_aiu` en 1742/1742 filas.
 
-⚠️ **Las tarifas de GitHub cambian y difieren del catálogo** (p. ej. gpt-5.3-codex se facturó a 0,9× la tarifa actual): usar siempre `total_nano_aiu` como coste; **nunca** una tabla de precios fija. `request_multiplier` / `github.copilot.cost` son multiplicadores, **no** dinero. `events.jsonl` (`session.usage_checkpoint`/`shutdown`) son **totales acumulados** que pueden repetirse con `--resume`: no usar como fuente.
+⚠️ **Las tarifas de GitHub cambian y difieren del catálogo** (p. ej. gpt-5.3-codex se facturó a 0,9× la tarifa actual): usar siempre `total_nano_aiu` como coste; **nunca** una tabla de precios fija. `request_multiplier` / `github.copilot.cost` son multiplicadores, **no** dinero. `events.jsonl` (`session.usage_checkpoint`/`shutdown`) son **totales acumulados** que pueden repetirse con `--resume`: no usar como fuente. Además subestiman el coste tras una compactación ([copilot-cli#4351](https://github.com/github/copilot-cli/issues/4351)).
 
 ⚠️ Verificar en F1 la conversión `nano_aiu` → créditos con un caso real contrastado con github.com (Ajustes › Copilot).
 
 ### Copilot en VS Code
 
-**Verificado en código** (`microsoft/vscode@main/extensions/copilot/`, v0.78; el repo `vscode-copilot-chat` está archivado y se movió a VS Code). Hay **dos pipelines OTEL**, pero **solo se activa el del extension host** (D60):
+**Verificado en código** (`microsoft/vscode@main/extensions/copilot/`, v0.78; revisado de nuevo en v0.79.0, `7494cf5`, 2026-12-08; el repo `vscode-copilot-chat` está archivado y se movió a VS Code). Hay **dos pipelines OTEL**, pero **solo se activa el del extension host** (D60):
 
 | Pipeline | Settings (scope `application`) | Cubre | Forge |
 |---|---|---|---|
@@ -126,17 +152,29 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 | Span | Uso |
 |---|---|
 | `chat <model>` (1 por llamada LLM) | **Única fuente de consumo**: `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `output_tokens`, `cache_read.input_tokens`, `gen_ai.response.id`, `gen_ai.agent.name`, `copilot_chat.chat_session_id` (en llamadas auxiliares: `copilot_chat.parent_chat_session_id`), **`copilot_chat.copilot_usage_nano_aiu`** (coste exacto, misma conversión que Copilot CLI) |
-| `invoke_agent <agente>` | **Solo contexto** (lleva totales del turno: no sumar): `github.copilot.git.branch`, `github.copilot.git.commit_sha`. **No trae el repositorio** (comprobado) → el repo sale de la carpeta (ver *Carpeta* abajo) |
+| `invoke_agent <agente>` | **Solo contexto** (lleva totales del turno: no sumar): `github.copilot.git.branch`, `github.copilot.git.commit_sha`. En 0.77 no traía el repositorio (comprobado con fichero real); desde v0.79 el código emite `github.copilot.git.repository`, pero es el repo **activo del control de versiones**, que con varias carpetas puede no ser el del chat → el repo sigue saliendo de la carpeta (ver *Carpeta* abajo) y este atributo solo sirve de contraste |
 
-**Llamadas auxiliares gratuitas:** VS Code hace llamadas propias (título de la sesión, `progressMessages`) con modelos de coste 0 (`copilot_usage_nano_aiu = 0`). No cuestan a Hiberus → **se descartan** (D58).
+**Llamadas auxiliares gratuitas:** VS Code hace llamadas propias (título de la sesión, `progressMessages`) con modelos de coste 0 (`copilot_usage_nano_aiu = 0`). No cuestan a Hiberus → **se descartan** (D58). Las *next edit suggestions* (`gen_ai.agent.name = "XtabProvider"`) también emiten spans `chat`, sin `chat_session_id`: se descartan igual si no traen nano AIU (comprobar en P1.5 que no traen nano AIU > 0).
+
+**`gen_ai.agent.name` del span `chat` es el nombre interno de la llamada** (debugName), no el agente: `summarizeConversationHistory*` (compactación), `retry-*` (reintento: es otra llamada facturada, se cuenta), `tool/runSubagent-<nombre>` (subagente), `title`, `progressMessages`. **`gen_ai.response.finish_reasons` no es real** (fijo `stop`/`cancelled`/`error`). Los spans de respuestas HTTP fallidas (429, cuota) parecen no cerrarse y no se exportan.
+
+**Lista blanca de atributos (principio 7).** Con `captureContent=false` el OTEL sigue exportando texto en:
+- `status.message` de errores y eventos `exception`;
+- `copilot_chat.hook_command`;
+- `copilot_chat.request.options` (puede llevar `prediction` con código);
+- `copilot_chat.file.relative_path` en logs de edición.
+
+El recolector solo lee los atributos de la tabla siguiente.
 
 | Origen | Destino |
 |---|---|
-| `chat`: modelo, tokens, nano AIU | `model.raw`, `tokens.*` (pendiente: si `input_tokens` incluye la caché; no afecta al coste, que es el nano AIU exacto, solo al catálogo), `reported.credits` = nano / 1e9 |
+| `chat`: modelo, tokens, nano AIU | `model.raw`, `tokens.*` (`input_tokens` = `prompt_tokens`, **incluye la caché** según el código (`chatMLFetcher.ts` L1056-1075) → restar `cache_read` como en Copilot CLI; confirmar con un fichero real en P1.5. No afecta al coste, que es el nano AIU exacto, solo al catálogo), `reported.credits` = nano / 1e9 |
 | `invoke_agent` (mismo trace): rama | `context.branch` |
 | carpeta del workspace (ver abajo) → `gitctx` | `context.path`, `context.repo` |
 | `copilot_chat.chat_session_id` | `session.externalId` |
 | `traceId` + `spanId` | `eventId = hash("copilot_vscode", traceId, spanId)` |
+| `chat`: `gen_ai.agent.name` (nombre interno) y traza | `initiator` (D89): `summarizeConversationHistory*` → `compaction`; `tool/runSubagent-*`, o bajo un `invoke_agent` con `copilot_chat.parent_chat_session_id` → `subagent`; primer `chat` (no `retry-*`) bajo el `invoke_agent` raíz del turno → `user`; resto → `agent` |
+| `chat`: `copilot_chat.request.options` → **solo** las claves `reasoning_effort` / `reasoning.effort` | `effort` (D89). El resto del atributo puede llevar código (`prediction`): no se lee |
 | — | `provider.raw = "github-copilot"` |
 
 **Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en "Mi día" como "Sin proyecto". Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
@@ -174,11 +212,18 @@ El transcript no dice el modo. **Pista para distinguirlos** (comprobado en la pr
 
 **Remote-WSL / Remote-SSH:** la extensión corre en el **host remoto** (extension kind `workspace`), pero los settings `application` **se heredan del usuario local y no se pueden sobrescribir en remoto** → un `outfile` de Windows no sirve dentro de WSL. Solución: el daemon de la distro WSL (es un dispositivo propio, D14) escribe en `~/.vscode-server/server-env-setup` (script que VS Code Server ejecuta al arrancar) `COPILOT_OTEL_ENABLED=true`, `COPILOT_OTEL_FILE_EXPORTER_PATH=<~/forge/telemetry/vscode/copilot-chat.jsonl de la distro>` y `forge daemon --ensure` (arranca el daemon de la distro al abrir VS Code Remote); como el entorno tiene precedencia sobre settings, el fichero se escribe en WSL y lo lee el daemon de WSL. La carpeta sigue saliendo de `workspaceStorage`, que en Remote-WSL está en el lado Windows: el daemon de la distro lo lee por `/mnt/c/Users/<u>/AppData/Roaming/Code/User/workspaceStorage` y traduce las URIs `vscode-remote://wsl+<distro>/…` a rutas de la distro (verificar en P1.5). **Remote-SSH queda fuera del MVP** (D76): el fichero se escribiría en el servidor remoto, que no es un dispositivo Forge; `doctor` avisa si detecta workspaces `ssh-remote`.
 
-Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fichero en `chatSessions`; (b) ✅ forma de cada línea (arriba). ⚠️ Pendientes para P1.5: (c) que `server-env-setup` se aplica en Remote-WSL; (d) si `input_tokens` incluye la caché (afecta solo al precio de catálogo); (e) que el daemon de WSL resuelve la carpeta desde el `workspaceStorage` de Windows.
+Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fichero en `chatSessions`; (b) ✅ forma de cada línea (arriba). ⚠️ Pendientes para P1.5: (c) que `server-env-setup` se aplica en Remote-WSL; (d) confirmar con fichero real que `input_tokens` incluye la caché (el código dice que sí; afecta solo al precio de catálogo); (e) que el daemon de WSL resuelve la carpeta desde el `workspaceStorage` de Windows.
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
-**Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`) y en una BD local v2.3.0 (solo esquema y números).
+**Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`; revisado de nuevo en `v2.4.6`, 2026-12-08) y en una BD local v2.3.0 (solo esquema y números). Ningún lector de terceros (ccusage, opencode-usage, toktrail) lee las tablas v2.
+
+**Cambios a tener en cuenta (v2.4.6):**
+- **`session_part` desde v2.4.0.** El contenido del mensaje (texto, razonamiento, herramientas) pasa de `$.content` a filas de `session_part`; las filas antiguas solo se mueven al reescribirse. Tokens, coste, modelo y tiempos siguen en `session_message.data`, así que la consulta de consumo no cambia. Cualquier lectura de partes debe aceptar las dos formas.
+- **Gasto sin fila de mensaje.** La generación de títulos y `generate` suman a `session_v2.cost` y `tokens_*`, pero no crean `session_message` (`C/session/title.ts`, `C/session/generate.ts`). En local, 3 de 13 sesiones v2 difieren de la suma de sus mensajes. Sin tratarlo, Forge lo pierde: ver `progress.md` › Dudas abiertas.
+- **Tokens de contexto, no facturados**, en respuestas multi-iteración de Anthropic y en Google (`C/session/usage.ts`): `$.cost` sí es el facturado. Si `cost` es 0 y se valora por tokens (D29), esas llamadas salen por debajo.
+- **Un *revert* borra mensajes** (`session_message` con `seq` ≥ el punto de revert). Lo ya ingerido se conserva en el servidor; un backfill tardío no lo verá.
+- El plugin de toast debe usar la API de plugins **v2** (`@opencode/plugin`, `api.toast.show`): los plugins v1 (`@opencode-ai/plugin`) no cargan en v2.
 
 **Ruta de la BD** (`packages/util/src/global-roots.ts`, `packages/cli/src/database-path.ts`): `$OPENCODE_DB` (relativa → bajo el dir de datos) o `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db`. Canales no estándar escriben `opencode-<canal>.db` → **buscar `opencode*.db`**. Comprobación: `opencode debug paths db`.
 
@@ -201,6 +246,8 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 | `session_v2.directory` (+ `project.worktree`) | `context.path` → `gitctx` |
 | `session_message.id` | `eventId = hash("opencode", id)` |
 | `session_message.session_id` | `session.externalId` |
+| `type = 'compaction'` → `compaction`; sesión con `parent_id` → `subagent`; primera fila `assistant` tras una fila `user` de una sesión raíz → `user`; resto → `agent` | `initiator` (D89). Las filas `user` de sesiones hijas las envía el subagente, no la persona |
+| `$.model.variant` (`low`, `high`…; `default` → nulo) | `effort` (D89) |
 | `$.content` | **nunca seleccionar** (texto) |
 
 **Lectura incremental:**
@@ -246,7 +293,7 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | `GET /users/current.json` | `persons.redmine_user_id` | Al guardar la clave: la valida y fija el usuario Redmine de la persona |
 | `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager les asigna uno de los clientes de Forge y los da de alta. Redmine no aporta el cliente (D86). No se usan subproyectos (D80): cada proyecto Redmine es independiente |
 | `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en "Mi día" |
-| `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado y asignado | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46) |
+| `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado, asignado y **horas estimadas** (`estimated_hours`, D90) | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (aviso de jornada) | Solo lectura |
 | `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
 | `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Sin `activity_id`: Redmine pone la actividad predeterminada de la instancia (D87). El `PUT` no envía actividad, para no pisar la que la persona haya cambiado en Redmine |
@@ -257,7 +304,7 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 
 ## ACL de GitHub (servidor)
 
-GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`.
+GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
 
 | GitHub | Dominio |
 |---|---|
@@ -265,11 +312,15 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 | Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47) |
 | Número inicial en nombre de rama (`56-…`) | pista de `WorkItem` (fallback) |
 | PR | `ChangeRequest` (rama head y su creación, rama base, estado, fechas, issues que cierra `closingIssuesReferences`). Solo PRs creadas tras instalar Forge: sin importar historial (D75) |
+| Issue: tipo (`issueType`, webhook `typed`), `labels`, `issues.reopened`, `stateReason`, `closed_at` | Tipo, etiquetas, reaperturas y cierre del `WorkItem` (D90, D93) |
+| PR: `additions`, `deletions`, `changed_files`, `commits` (de `GET /pulls/{n}`, no del listado), `draft` y `ready_for_review`, `merged` | Tamaño y etapas del `ChangeRequest` (D90) |
+| Revisiones: `GET /pulls/{n}/reviews` → `state`, `user.type`, `submitted_at`, `commit_id` | `change_request_reviews`; **ronda** = `commit_id` distinto con alguna revisión de `user.type = User` (bots fuera, también `copilot-pull-request-reviewer[bot]`). Cuerpos de revisión: nunca |
+| CI: `check_suite` / `workflow_run` completados (`conclusion`, `run_attempt`) por **SHA de la head** (`pull_requests[]` puede llegar vacío) | `change_request_checks`: en rojo antes del merge = alguna `failure` o `timed_out` en cualquier head de la PR; re-run = `run_attempt > 1`. Se excluye el check de Copilot y no cuentan `action_required`, `skipped` ni `neutral` |
 | Campo numérico "Redmine" del Project = id de la tarea Redmine | `WorkItem.chargeCodeId` (D67) |
 | `ChangeRequestCostSummary` (dominio) | comentario PR con marcador `<!-- forge:pr-cost -->` (upsert, no duplicar) |
 
 **Campo "Redmine"** (D67): campo de tipo **número** llamado `Redmine` en cada GitHub Project (convención; no se configura por proyecto). Quien crea o triagea la issue escribe el id de la tarea Redmine (`4521`). Forge no escribe en Projects:
-1. Webhook `projects_v2_item` (o sync periódico) → leer el valor del campo `Redmine` del item.
+1. Webhook `projects_v2_item` **y** sync periódico → leer el valor del campo `Redmine` del item. El webhook está en *public preview*, la doc solo indica disponibilidad `organization` y su payload de `edited` trae el id del campo, no el valor: se relee por GraphQL (`fieldValueByName`) y el sync periódico es imprescindible.
 2. Buscar `ChargeCode` con `ExternalRef(redmine, issue, 4521)`. Existe, abierta y de un proyecto del catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`.
 3. No existe, cerrada o de un proyecto sin dar de alta → no se enlaza (`work_items.charge_code_error`); aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
 4. Issue en varios Projects con valores distintos → no se enlaza y aviso (resultado determinista).

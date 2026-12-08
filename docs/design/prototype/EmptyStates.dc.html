@@ -130,12 +130,53 @@ a{color:inherit}
 </div>
 </section>
 
+<section aria-labelledby="e9">
+<h2 id="e9" style="{{s.cap}}">Inicio › Mi semana, sin nada que comentar</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">Nada destacable esta semana.</p>
+<p style="{{s.muted}}">Ninguna sesión se quedó con el contexto lleno, la caché funcionó y ninguna issue se salió de lo normal para su tipo.</p>
+</div>
+</section>
+
+<section aria-labelledby="e10">
+<h2 id="e10" style="{{s.cap}}">Ficha de la issue, sin referencia de su tipo</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-size:20px;line-height:28px">Aún no hay con qué comparar esta issue.</p>
+<p style="{{s.muted}}">El equipo ha entregado 6 issues de tipo Bug y hacen falta 10 para dar una mediana. Mientras tanto, la ficha muestra sus cifras sin comparar.</p>
+</div>
+<div style="{{s.sheetMt}}">
+<p style="margin:0;font-size:20px;line-height:28px">Esta issue no tiene tipo.</p>
+<p style="{{s.muted}}">Cuenta en «Sin tipo» y no se compara con ninguna otra. Ponle tipo en GitHub (Bug, Feature, Task…) y Forge la recolocará en la siguiente sincronización.</p>
+<a href="#" style="{{s.secondary}}">Abrir la issue en GitHub</a>
+</div>
+</section>
+
+<section aria-labelledby="e11">
+<h2 id="e11" style="{{s.cap}}">Statusline de Claude Code</h2>
+<div style="{{s.term}}">
+<div><span style="{{s.termDim}}">~/dev/portal-proveedores  feat/4821-oidc  </span>◆ Talleres Ebro › Portal de proveedores › #4821 · hoy 11,30 €</div>
+<div><span style="{{s.termDim}}">~/dev/portal-proveedores  feat/4821-oidc  </span>◆ Talleres Ebro › Portal de proveedores › #4821 · hoy 11,30 € <span style="{{s.termWarn}}">▲ contexto 78 %</span></div>
+<div><span style="{{s.termDim}}">~/dev/pruebas  main  </span>◇ sin tarea · forge timesheet</div>
+<div><span style="{{s.termDim}}">~/dev/portal-proveedores  main  </span>◇ ayer sin confirmar · forge timesheet</div>
+</div>
+<p style="{{s.mutedSm}}">El aviso de contexto aparece desde el 70 % de la ventana del modelo. El dato llega en el JSON de la statusline: Forge no lee la conversación. Si ya tenías una statusline propia, Forge la conserva y añade su parte al final.</p>
+</section>
+
+<section aria-labelledby="e12">
+<h2 id="e12" style="{{s.cap}}">Comentario de Forge en la pull request</h2>
+<div style="{{s.sheet}}">
+<p style="margin:0;font-weight:650">Coste de IA de esta PR: 31,40 €</p>
+<p style="{{s.mutedTight}}">Claude Code 24,50 € · opencode 6,90 €<br>Modelos: Claude Sonnet 5.5 78 %, GPT-5.3 22 %<br>Sesiones: 9 · Tarea: Portal de proveedores › #4821 Migrar autenticación a OIDC<br>Referencia: mediana de Feature 9,80 € · 4 días → <a href="WorkItem.dc.html">ficha en Forge</a></p>
+</div>
+<p style="{{s.mutedSm}}">Sin nombres de personas. La línea de referencia solo aparece cuando el equipo ha entregado al menos 10 issues del mismo tipo.</p>
+</section>
+
 </div>
 <p style="{{s.sample}}">Datos de ejemplo.</p>
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":2040}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":2960}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = { key: '', saved: false, err: false }; }
   renderVals() {
@@ -166,6 +207,12 @@ class Component extends DCLogic {
         muted: 'margin:12px 0 0;color:' + c.graph + (err ? '' : ''),
         small: 'font-size:14px;line-height:20px;color:' + c.graph,
         smallRed: 'font-size:14px;line-height:20px;color:' + c.red,
+        sheetMt: 'margin-top:12px;padding:24px clamp(16px,2.5vw,28px);border-radius:4px;background:' + c.sheet,
+        mutedSm: 'margin:10px 0 0;max-width:720px;font-size:14px;line-height:20px;color:' + c.graph,
+        mutedTight: 'margin:8px 0 0;font-size:15px;line-height:24px;color:' + c.graph,
+        term: "padding:16px 20px;border-radius:4px;overflow-x:auto;white-space:nowrap;font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;font-size:14px;line-height:26px;color:#E4E9E0;background:" + (dark ? '#0E1320' : '#1C2541'),
+        termDim: 'color:#9AA3B2',
+        termWarn: 'color:#F08A72',
         code: "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;font-size:14px;color:" + c.ink,
         input: 'height:48px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + (err ? c.red : c.rule) + ';background:' + c.paper,
         primary: btn + 'background:' + (saved ? 'transparent' : c.ink) + ';color:' + (saved ? c.ink : c.onInk) + (saved ? ';box-shadow:inset 0 0 0 1px ' + c.rule : ''),

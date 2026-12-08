@@ -99,7 +99,7 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 
 ## Navegación de manager
 
-Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas personales: Cierre de mes, Informes, Catálogo. Ajustes al final. No hay pantalla Personas (D84).
+Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas de todos (Inicio, Mi día, Rentabilidad y Eficiencia): Cierre de mes, Informes, Catálogo. Ajustes al final. No hay pantalla Personas (D84).
 
 **En móvil** (contenedor de menos de 760 px, con *container queries* para que funcione igual en una ventana estrecha que en un panel):
 - La navegación pasa a ser **una sola barra fija arriba**: «forge» y los enlaces en fila, con desplazamiento horizontal y el borde derecho difuminado para indicar que hay más.
@@ -123,7 +123,36 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 - Fila total del área al pie. Debajo, la definición de la métrica en una línea y que «no es buena ni mala por sí misma».
 - Solo se marca en lápiz rojo lo que supera la media en más de un 30 %. Mes abierto: cifras y barras en grafito (sin rayado: con todo abierto, rayar solo añade ruido); periodo cerrado: tinta.
 - El `lead` es el hallazgo, calculado. Controles: periodo (mes, mes anterior, últimos 3 meses), cliente y Coste/Catálogo.
-- Al pulsar una fila, su detalle debajo: frase con cifras y una lectura, tabla por tarea de Redmine, pull requests con más gasto con reparto por herramienta (sin nombres, D59) y, solo para managers, reparto por persona (D10).
+- Al pulsar una fila, su detalle debajo: frase con cifras y una lectura, tabla por tarea de Redmine, pull requests con más gasto con reparto por herramienta (sin nombres, D59; cada una abre la ficha de su issue) y, solo para managers, reparto por persona (D10).
+
+## Tu semana (bloque de Inicio, D91)
+
+- Va justo debajo del gráfico del mes, antes de los gastos: es la parte de aprender, no de contar. En pantalla se llama «Tu semana», como «Tu gasto del mes»; en los documentos, Mi semana.
+- Registro personal y aireado: hasta tres observaciones, una por bloque, sin líneas ni tarjetas. Cada una tiene una frase con el hecho y la cifra (20 px), una línea en grafito con el detalle y una sugerencia concreta, y un enlace a la ficha de la issue o a «Mi día».
+- Ordenadas por el coste al que afectan. Sin rojo: no son errores, son cosas para probar. Sin observaciones: «Nada destacable esta semana» (en Estados vacíos).
+
+## Ficha de la issue (`/work-items/:id`)
+
+- Registro denso de manager. Ruta de miga (cliente › proyecto › tarea Redmine), `h1` con el título de la issue y una línea con número, tipo, etiquetas, estado y enlace a GitHub.
+- El `lead` es la lectura de la issue, calculada: cuánto costó frente a su tipo y dónde se fue el coste.
+- **Frente a las issues del mismo tipo**: tabla con esta issue, la mediana y una barra con la mediana como raya vertical (el mismo recurso que Rentabilidad). Solo se marca en rojo lo que pasa del doble de la mediana. Debajo, que comparar sirve para preguntarse por qué, no para juzgar.
+- Dos columnas: **Cómo se trabajó** (turnos, llamadas, contexto máximo, compactaciones, subagentes, caché y el reparto del coste por modelo y esfuerzo en una barra de tintas) y **Qué salió** (tamaño de la PR, rondas, CI en rojo, tiempo en revisión, reaperturas y las tres horas: confirmadas en Forge, registradas y estimadas en Redmine).
+- **Cronología** por días: los hitos de GitHub en negrita (rama, PR lista, revisiones, CI en rojo, merge) entre las sesiones, cada una con herramienta, modelo y esfuerzo, turnos, contexto máximo (rojo desde el 70 %) y coste. La columna Persona solo para managers.
+- Sin referencia (menos de 10 issues del tipo) o sin tipo: la ficha lo dice en una frase y no compara (en Estados vacíos).
+
+## Eficiencia (`/efficiency`, todos)
+
+- El `lead` es el hallazgo del periodo; debajo, una línea para la retro mensual (tres patrones y un experimento, D93). Controles: periodo, cliente, herramienta y, solo managers, persona.
+- Las cinco vistas, numeradas y una debajo de otra en hojas, para recorrerlas en la retro sin pestañas: coste y ciclo, resultado de los cambios, salud de las sesiones, modelo y esfuerzo, y herramientas IA. Filas por tipo de issue con el número de entregadas debajo del nombre.
+- Un tipo con menos de 10 entregadas muestra «sin referencia» en grafito y casual en lugar de medianas (invariante 11).
+- El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría.
+- Cada vista acaba con una nota que la lee o explica la métrica. Rojo solo en lo que destaca (subidas ≥ 25 %, reaperturas ≥ 10 %).
+- **Por persona** (solo managers, D92): tabla de las Feature con coste mediano, días, rondas, sesiones con contexto alto y coste en esfuerzo máximo; cada nombre abre su semana. La nota recuerda que las personas ven el equipo sin nombres.
+
+## Statusline y comentario de la PR
+
+- Statusline: el segmento de Forge al final de la del usuario. El aviso `▲ contexto 78 %` va en lápiz rojo desde el 70 %.
+- Comentario de la PR: total, desglose por herramienta, modelos, sesiones, tarea y, con referencia, la línea de la mediana de su tipo con enlace a la ficha. Sin nombres.
 
 ## Informe de cliente (`/reports`, manager)
 

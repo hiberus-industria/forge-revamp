@@ -201,7 +201,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 - **Escala tipográfica**: `visual-direction.md` define 14 / 16 / 20 / 28 / 40 y el prototipo añade 13, 15, 18 y 36. Hay que decidir en P2.1 si se consolida.
 - **Ejes de Recursive en Fontsource**: hay que verificar `CASL` y `MONO`.
 - **Estados de foco**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px`. No hay un estilo propio para `:hover` en filas.
-- **Sin diseñar**: Eficiencia (`/models`, backlog) y la statusline del CLI.
+- **Unidad de trabajo** (D91): la ficha de la issue (`WorkItem.dc.html`), Eficiencia (`Efficiency.dc.html`), Tu semana (en `Home.dc.html`) y la statusline y el comentario de la PR (en `EmptyStates.dc.html`) ya están en el prototipo, pero sin versión móvil propia: usan la barra superior y tablas con desplazamiento horizontal.
 - **Dudas abiertas** que afectan a pantallas (en `docs/progress.md`): si los días sin confirmar bloquean el cierre de mes.
 
 ## Iteration Guide (shadcn/ui en P2.1)

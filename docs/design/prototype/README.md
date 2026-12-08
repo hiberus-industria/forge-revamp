@@ -21,10 +21,12 @@ Abre http://localhost:8000/viewer.html: es un índice con cada pantalla en claro
 | Fichero | Pantalla | Ruta en la app |
 |---|---|---|
 | `Main.dc.html` | Mi día | `/timesheet` |
-| `Home.dc.html` | Inicio | `/` |
+| `Home.dc.html` | Inicio, con el bloque Tu semana | `/` |
 | `Onboarding.dc.html` | Primeros pasos | `/onboarding` |
-| `EmptyStates.dc.html` | Estados vacíos y avisos | varias |
+| `EmptyStates.dc.html` | Estados vacíos y avisos, statusline de Claude Code y comentario de la PR | varias |
 | `Profitability.dc.html` | Rentabilidad | `/projects` |
+| `WorkItem.dc.html` | Ficha de la issue | `/work-items/:id` |
+| `Efficiency.dc.html` | Eficiencia | `/efficiency` |
 | `Settings.dc.html` | Ajustes | `/settings` |
 | `PeriodClose.dc.html` | Cierre de mes | `/period-close` |
 | `Reports.dc.html` | Informe de cliente | `/reports` |

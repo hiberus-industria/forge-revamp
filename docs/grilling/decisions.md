@@ -1,7 +1,7 @@
 # Forge — Decisiones de producto
 
 > Equipo Industria 5.0 (Hiberus), 7 personas: PMs, QAs, developers, managers.
-> Objetivo: observabilidad del gasto IA por harness y su imputación a cliente/proyecto/tarea, sin APIs administrativas de los vendors.
+> Objetivo: observabilidad del gasto IA por harness y su imputación a cliente/proyecto/tarea, sin APIs administrativas de los vendors, y que el equipo aprenda a trabajar mejor con IA: por cada issue, cuánto costó, cómo se trabajó y qué salió (D88).
 >
 > Cada decisión tiene un identificador estable (Dn) que se cita en el resto de la documentación. La numeración no es continua.
 
@@ -23,13 +23,13 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 | D1 | Catálogo cliente/proyecto | **Propio en la tool**, mapeado a Redmine y GitHub. |
 | D2 | Granularidad | Cliente → proyecto → **tarea Redmine (siempre)** → issue/PR GitHub (cuando exista). La tarea Redmine es el destino obligatorio de toda imputación (D85); la issue aporta el desglose dentro de la tarea. |
 | D3 | Valoración | Triple: **unidades** de la suscripción (créditos o USD medidos), **coste** para Hiberus (D61) y **precio catálogo** del proveedor del modelo. Eventos guardados en unidades brutas; valoración separada con tarifas fechadas + tipo de cambio. |
-| D4 | Privacidad | Solo metadatos. Resumen/título **opt-in** y sin coste IA extra (reutilizar títulos que ya genera el harness); fuera del MVP (D80). |
+| D4 | Privacidad | Solo metadatos salen del equipo. Las fuentes locales de los harnesses mezclan metadatos y texto, así que los recolectores las leen con **lista blanca** de tipos de registro y campos: ningún texto (prompts, respuestas, argumentos o resultados de herramientas, código, comandos, mensajes de error) llega al contrato ni a los logs, y hay tests que lo comprueban. Resumen/título **opt-in** y sin coste IA extra (reutilizar títulos que ya genera el harness); fuera del MVP (D80). |
 | D5 | Atribución | **Automática por rama** (rama → issue → tarea Redmine) + **"Mi día"** para todo lo demás (D62, D85); contexto activo como override opcional. Sin reglas. |
 | D6 | Instalación | CLI + daemon **sin permisos de admin**, instalación con un comando (`curl … \| bash`, equivalente PowerShell en Windows). |
 | D7 | Redmine | **Leer** proyectos/tareas y **sugerir** entradas de horas que el usuario confirma. El coste IA vive en la tool. |
 | D8 | Infra | Servidor Hetzner del área (Docker) + **PostgreSQL** + **Keycloak** centralizado. |
 | D9 | Precios | Preferir **APIs públicas de precios** de modelos frente a tabla maestra manual; se cura a mano solo lo que no exista (D15). |
-| D10 | Visibilidad | Cada persona ve su detalle; todos ven agregados por cliente/proyecto; managers ven detalle por persona. |
+| D10 | Visibilidad | Cada persona ve su detalle; todos ven agregados por cliente/proyecto; managers ven todo, incluidas las comparaciones entre personas (D92). |
 | D11 | GitHub | Enlazar sesiones ↔ issues/PRs (rama, `#123`) + **comentario de coste IA en cada PR**. Fuera: coding agent cloud y labels/Projects para mapear cliente/proyecto. |
 | D12 | Teams | **Fuera del MVP.** |
 | D13 | Presupuesto | **Solo informativo** (dashboards), sin presupuestos ni alertas. |
@@ -39,7 +39,7 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 | D17 | Coste en PR | **GitHub App** de la organización (D28) que publica el coste en cada PR; plan B: Action reutilizable contra el mismo endpoint. |
 | D18 | Redmine auth | **Clave de acceso a la API personal** de cada usuario (Redmine › *Mi cuenta* › *Clave de acceso a la API*), enviada en cabecera `X-Redmine-API-Key` y cifrada en Postgres. Forge actúa **como el propio usuario** con sus permisos (ve sus proyectos, imputa con su permiso *Imputar tiempo*). Sin cuenta de administración ni `X-Redmine-Switch-User`. REST API habilitada en la instancia ✅. |
 | D19 | MVP harnesses | Claude Code, opencode v2 + LiteLLM, Copilot (CLI + VS Code). **Kiro → fase posterior.** |
-| D20 | Dashboards MVP | Tres decisiones: **rentabilidad de proyecto** (coste IA vs horas Redmine), **eficiencia de modelos/harness** (backlog, D69) e **informe mensual por cliente** para repercutir. |
+| D20 | Dashboards MVP | Cuatro decisiones: **rentabilidad de proyecto** (coste IA vs horas Redmine), **eficiencia por unidad de trabajo** (coste, ciclo y resultado por issue; en el MVP, D91), **informe mensual por cliente** para repercutir y **prácticas del equipo** (qué cambiar, D93). |
 | D21 | Cierre | **Cierre mensual**: imputaciones y valoración congeladas; reapertura solo manager. |
 | D23 | Catálogo | Pre-rellenado desde **proyectos Redmine** del usuario; los managers completan cliente y gobiernan el catálogo (D63). Los clientes no vienen de Redmine (D86). |
 | D86 | Clientes | Los clientes son **de Forge**: Redmine no interviene. Un manager los gestiona en la **primera pestaña del Catálogo** (Clientes): alta por nombre (único), renombrar y archivar. Solo se archiva un cliente sin proyectos; uno archivado no se puede elegir para un proyecto, pero sigue en informes y periodos cerrados. El cliente interno "Hiberus Industria 5.0" (D78) viene de seed y no se archiva. Al dar de alta un proyecto Redmine solo se elige entre clientes existentes. (2026-12-08) |
@@ -75,16 +75,16 @@ Los detalles técnicos de cada harness (fuentes, tokens, coste, contexto) están
 | # | Tema | Decisión |
 |---|---|---|
 | D31 | Onboarding | `irm … \| iex` + `forge setup` (Bubble Tea): login Keycloak en navegador → detección de harnesses → activar telemetría → clave Redmine → backfill del mes con resumen "N imputados solos / M sin tarea". |
-| D33 | Aviso en harness | **Statusline** en Claude Code (`◆ Cliente › Proyecto › #tarea · hoy X €` / `◇ sin tarea · forge timesheet` / `◇ ayer sin confirmar · forge timesheet`), **toast** en opencode. VS Code sin aviso en MVP. Si el usuario ya tiene statusline propia, Forge la **envuelve**, no la sustituye. `forge use` abre selector Bubble Tea con búsqueda difusa. |
+| D33 | Aviso en harness | **Statusline** en Claude Code (`◆ Cliente › Proyecto › #tarea · hoy X €` / `◇ sin tarea · forge timesheet` / `◇ ayer sin confirmar · forge timesheet`), **toast** en opencode. VS Code sin aviso en MVP. Si el usuario ya tiene statusline propia, Forge la **envuelve**, no la sustituye. `forge use` abre selector Bubble Tea con búsqueda difusa. Además, aviso de **contexto alto** en la statusline de Claude Code (D91). |
 | D34 | Horas Redmine | Horas sugeridas **por día** a partir de ventanas de actividad (D72), redondeo 0,25 h, aviso si se supera la jornada (D84) con lo ya imputado; la persona confirma en "Mi día" (D62) y se envían con su clave. Es una pista, no un cronómetro. |
 | D35 | Nivel de asignación | **Tarea Redmine obligatoria, issue GitHub opcional** (D85). El proyecto y el cliente salen de la tarea. |
-| D36 | Inicio | **Mi gasto del mes** (D82) · mi gasto por proyecto (coste o catálogo a un clic) · pendientes (días sin confirmar, días para cierre) · proyectos (solo managers: todos, D63; gasto IA vs horas). |
+| D36 | Inicio | **Mi gasto del mes** (D82) · mi gasto por proyecto (coste o catálogo a un clic) · pendientes (días sin confirmar, días para cierre) · proyectos (solo managers: todos, D63; gasto IA vs horas). · **Mi semana** (D91). |
 
 ### QA (ej. Marta: macOS, opencode v2 + Copilot CLI, trabaja sobre PRs ajenas)
 
 | # | Tema | Decisión |
 |---|---|---|
-| D37 | Coste en PR | Comentario con **total + desglose por herramienta** (sin nombres, D59), mix de modelos, nº sesiones, tarea. |
+| D37 | Coste en PR | Comentario con **total + desglose por herramienta** (sin nombres, D59), mix de modelos, nº sesiones, tarea. Con al menos 10 issues entregadas del mismo tipo, una línea de referencia con la mediana de ese tipo (D91). |
 | D38 | Euros en PR | Repos **internos** → se muestran € sin restricción. |
 | D39 | Patrones de catálogo | Tres patrones reales: 1 repo→1 proyecto→1 cliente (volkswagen-picking) · N repos→1 cliente (XXX) · **producto** N repos→N clientes (Osiris). Ninguno necesita reglas: el destino sale siempre de la tarea Redmine (D85). |
 | D40 | Producto (Osiris) | **Forge no reparte.** Cada imputación va a una tarea Redmine de un proyecto cliente. El trabajo de producto lo reparte **quien define la tarea**: crea las issues y las enlaza a tareas de uno u otro cliente según las horas disponibles. Si alguien decide llevarlo a un proyecto interno (p. ej. I+D por una arquitectura nueva), lo imputa a esa tarea. |
@@ -166,4 +166,18 @@ Los detalles técnicos de cada harness (fuentes, tokens, coste, contexto) están
 
 | # | Tema | Decisión |
 |---|---|---|
-| D69 | Plan de fases | **3 fases, 19 paquetes** de una sesión: F1 recolección (uso interno), F2 valoración e imputación, con la lectura de GitHub (issues, ramas, campo «Redmine») para que la imputación sea automática desde el despliegue (→ despliegue a los 7), F3 coste por PR, dashboards y cierre (P3.1 primero; P3.2 y P3.3 independientes). Dos pistas paralelas tras P1.2. Fuera del MVP: TUI de "Mi día" (`forge timesheet` muestra resumen y abre la web), `forge branch`, `/models`, PDF generado en servidor (vista imprimible + Excel), simulación en otra suscripción. Equipo dueño de Keycloak y Postgres: sin dependencias externas para P1.2. |
+| D69 | Plan de fases | **3 fases, 20 paquetes** de una sesión: F1 recolección (uso interno), F2 valoración e imputación, con la lectura de GitHub (issues, ramas, campo «Redmine») para que la imputación sea automática desde el despliegue (→ despliegue a los 7), F3 PR y resultado, unidad de trabajo (ficha de la issue y Mi semana), dashboards (con Eficiencia) y cierre (P3.1 primero; después P3.4 → P3.2, y P3.3 en paralelo). Dos pistas paralelas tras P1.2. Fuera del MVP: TUI de "Mi día" (`forge timesheet` muestra resumen y abre la web), `forge branch`, PDF generado en servidor (vista imprimible + Excel), simulación en otra suscripción. Equipo dueño de Keycloak y Postgres: sin dependencias externas para P1.2. |
+
+## Unidad de trabajo y aprendizaje del equipo
+
+Evidencia de qué datos se pueden obtener: `docs/research/telemetry-feasibility.md`.
+
+| # | Tema | Decisión |
+|---|---|---|
+| D88 | Visión | Forge responde a tres preguntas: **Saber** (cuánto se gasta y a qué tarea se imputa), **Entender** (qué se consiguió y cómo se trabajó) y **Mejorar** (qué cambia el equipo). La **issue de GitHub es la unidad de análisis**: cuánto costó, cómo se trabajó y qué salió. La tarea Redmine sigue siendo el destino contable (D85); la imputación y "Mi día" no cambian. Todo entra en la primera versión. (2026-12-08) |
+| D89 | Captura ampliada | El contrato añade dos campos por llamada: **`initiator`** (`user` = primera llamada tras un mensaje de la persona, `agent`, `subagent`, `compaction`; nulo si la fuente no lo da) y **`effort`** (nivel de razonamiento). Con ellos y lo que ya llega, el servidor deriva turnos de la persona, uso de subagentes, compactaciones, tamaño de contexto, tasa de caché y duración de sesión. Solo de las fuentes que ya se leen: no se abren ficheros nuevos con contenido. (2026-12-08) |
+| D90 | Señales de resultado | **PR**: tamaño (±líneas, ficheros, commits), etapas (rama creada → lista para revisión → primera revisión → merge), **rondas de revisión** (commits distintos revisados por humanos; los bots no cuentan), CI en rojo antes del merge y re-runs, cerrada sin merge. **Issue**: tipo, etiquetas, reabierta y motivo de cierre. **Redmine**: horas estimadas de la tarea. La GitHub App añade *Checks: read* y *Actions: read*. Solo desde la instalación (D75). (2026-12-08) |
+| D91 | Dónde se ve | (1) **Ficha de la issue**: cronología de sesiones, coste, modelos, PR, revisiones, CI, merge y horas, junto a la mediana de las issues del mismo tipo. (2) **Eficiencia** (sale del backlog): cinco vistas de equipo con medianas por tipo de issue. (3) **Mi semana**: 2–3 observaciones de **cinco reglas fijas**, sin IA (contexto alto sin reiniciar, muchas compactaciones en una issue, esfuerzo alto en turnos cortos, caché baja, issue por encima de 2× la mediana de su tipo). (4) Aviso de **contexto alto** en la statusline de Claude Code. (5) Referencia de mediana en el comentario de la PR. Las comparaciones exigen al menos 10 issues entregadas del mismo tipo; con menos, no se muestran. (2026-12-08) |
+| D92 | Visibilidad del aprendizaje | La persona ve su detalle, su Mi semana y los agregados del equipo sin nombres. El **manager ve todo**, incluidas las comparaciones entre personas y Mi semana de cualquiera, para tomar decisiones. Se explica en Ajustes › Privacidad. Amplía D10 y D63. (2026-12-08) |
+| D93 | Prácticas del equipo | Toda issue lleva **tipo de GitHub** (Bug, Feature, Task…); sin tipo, cuenta en la cohorte "Sin tipo" y la ficha lo avisa. **Retro mensual** de 30 min con Eficiencia: tres patrones y un experimento para el mes siguiente, anotado fuera de Forge. Forge no gestiona experimentos. (2026-12-08) |
+| D94 | Fuera de alcance | Se descartan por complejidad o poco valor: OpenTelemetry en cualquier harness; los ficheros de conversación de VS Code (`chatSessions`, Chronicle, `chatEditingSessions`); herramientas por categoría; inventario de configuración de los harnesses; vínculo sesión → PR de los harnesses; detección de reverts; previsión de coste; líneas de código según el harness; quedarse o deshacer ediciones; reintentos y rate limits; bug → PR causante y change failure rate; co-firmas y commits del agente; "% de código hecho por IA"; observaciones generadas con IA; backfill histórico de GitHub; recolector de `git log` local; funcionalidad de experimentos. (2026-12-08) |

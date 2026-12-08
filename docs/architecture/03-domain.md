@@ -20,8 +20,12 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `Client` | Cliente | Destinatario final del gasto. | San Miguel |
 | `Project` | Proyecto | Proyecto de un cliente (o interno). Siempre pertenece a un cliente. | VW › Picking |
 | `ChargeCode` | Partida | Saco de imputación de gasto y horas de un proyecto. **Destino de toda imputación** (D85). | tarea Redmine "UI/UX" |
-| `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. | issue GitHub #56 |
-| `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. | PR #88 |
+| `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. Es la **unidad de análisis** (D88): tiene tipo, etiquetas, estado y reaperturas. | issue GitHub #56 (tipo Bug) |
+| `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. Guarda sus **señales de resultado** (D90): tamaño, etapas, revisiones y CI. | PR #88 |
+| `ReviewRound` | Ronda de revisión | Commit distinto de un cambio revisado por al menos una persona (los bots no cuentan). | 2 rondas en PR #88 |
+| `Initiator` | Origen de la llamada | VO del consumo: `user` (primera llamada tras un mensaje de la persona), `agent`, `subagent` o `compaction` (D89). | `initiator = 'sub-agent'` |
+| `WorkUnitView` | Ficha de la issue | Read model: coste, sesiones, forma de trabajar y resultado de un work item, con la mediana de su tipo (D91). | — |
+| `Observation` | Observación | Resultado de una de las cinco reglas fijas de Mi semana sobre los usos de una persona (D91). | "3 sesiones con el contexto por encima del 70 %" |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
 | `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
 | `ManualAssignment` | Asignación manual | Decisión de la persona en "Mi día" sobre un consumo sin tarea: una partida o un work item. | — |
@@ -56,7 +60,7 @@ reporting    → todos (solo lectura)
 | `attribution` | `Attribution`, `ManualAssignment` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)` |
 | `valuation` | `Valuation`, `Period` | Valorar consumos, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
 | `timesheets` | `DailyTimesheet`, `TimeEntry` | "Mi día": ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
-| `reporting` | (read models) | Dashboards, informes, coste por PR | consultas |
+| `reporting` | (read models) | Dashboards, informes, coste por PR, ficha de la issue (`WorkUnitView`), Eficiencia y Mi semana (reglas fijas, D91) | consultas |
 
 ## Invariantes clave
 
@@ -69,8 +73,9 @@ reporting    → todos (solo lectura)
 6. **Sin reglas**: la imputación solo depende de asignaciones manuales, contexto activo y vínculos rama → work item → partida (D85).
 7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de vínculos y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55). Reapertura solo `manager`, auditada.
 8. **Valoración reproducible**: toda valoración referencia la versión de precio, el precio por unidad y el FX usados.
-9. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código. `Session.title` queda reservado (títulos opt-in fuera del MVP, D80).
+9. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código; los recolectores leen con lista blanca de campos (D4). `Session.title` queda reservado (títulos opt-in fuera del MVP, D80).
 10. **Día confirmado = imputación congelada** (D70): los usos de un día confirmado no cambian de destino hasta que se reabre el día.
+11. **Comparaciones con muestra mínima** (D91): una mediana por tipo de issue solo se muestra con al menos 10 issues entregadas de ese tipo; con menos, se indica que no hay referencia.
 
 ## Contrato canónico de ingesta: `UsageEvent v1`
 
@@ -98,6 +103,8 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
     "pathKind": "posix"                             // posix | windows | wsl
   },
   "durationMs": 4210,
+  "initiator": "user",               // user | agent | subagent | compaction | null (D89)
+  "effort": "high",                  // low | medium | high | max | null: nivel de razonamiento (D89)
   "estimated": false                  // true si la fuente no da tokens exactos
 }
 ```
@@ -107,6 +114,8 @@ Notas:
 - `tool.kind` es una cadena (`^[a-z][a-z0-9_]*$`), no un enum: añadir un harness no cambia el contrato.
 - **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir.
 - `tokens` siempre presente (ceros si la fuente no los da, con `estimated: true` y `reported` relleno).
+- **`initiator` y `effort`** (D89) son opcionales y nulos si la fuente no los da (versiones antiguas). `user` marca la primera llamada tras un mensaje de la persona: contar `user` = turnos de la persona. `effort` se normaliza a `low|medium|high|max`; "por defecto" o desconocido → nulo. Cómo los obtiene cada harness: `04-acl.md`.
+- Lo demás de la forma de trabajar **se deriva en el servidor**: tamaño de contexto (`input + cacheRead + cacheWrite*`), tasa de caché, subagentes, compactaciones, duración y número de llamadas de cada sesión.
 - **Solo canales que paga Hiberus** (D58): el CLI descarta en local los consumos de canales `(tool.kind, provider.raw)` que no estén en la lista que publica el servidor; solo envía un contador por canal descartado en el heartbeat.
 - La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (configurable sin redeploy del CLI). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
 - El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`), creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA).
@@ -119,7 +128,7 @@ Notas:
 | `attribution.recompute` | catalog/attribution (asignación, rama vinculada, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
 | `valuation.value` | usage / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) | valuation | Valorar o revalorar consumos de periodos abiertos |
 | `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
-| `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas / work items / ramas |
+| `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
 | `reporting.prComment` | attribution/valuation (cambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |
 | `valuation.closePeriod` | manager | valuation | Congelar periodo |
 | `timesheets.export` | timesheets (confirmar/reabrir día) | timesheets | Crear, corregir o borrar entradas `[Forge]` en Redmine, con reintentos y reconciliación (D70) |

@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ficha de la issue</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&amp;display=swap">
+<style>
+body{margin:0}
+.fx{container-type:inline-size;font-family:'Recursive',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.bar{transition:width .4s ease}
+button{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a{color:inherit}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) 110px 110px minmax(0,1.4fr);gap:0 20px;align-items:center}
+.tl{display:grid;grid-template-columns:76px minmax(0,2.2fr) 120px 90px 90px 80px;gap:0 16px;align-items:baseline}
+.tl.mgr{grid-template-columns:76px 110px minmax(0,2.2fr) 120px 90px 90px 80px}
+@container (max-width:760px){.cmp{grid-template-columns:minmax(0,1fr) 90px 90px}.cmp .hide{display:none!important}.tl,.tl.mgr{grid-template-columns:64px minmax(0,1fr) 72px}.tl .hide{display:none!important}}
+@media (prefers-reduced-motion:reduce){.bar{transition:none}}
+@container (max-width:760px){
+.appnav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;align-items:center!important;gap:20px!important;padding:12px 16px!important;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent);position:sticky;top:0;z-index:5;background:inherit}
+.appnav::-webkit-scrollbar{display:none}
+.appnav>div:first-child{font-size:20px!important;margin-right:4px}
+.appnav .navg{flex-direction:row!important;align-items:center!important;gap:16px!important}
+.appnav .navg a{padding:10px 0!important}
+.appnav .navlab,.appnav .navnote{display:none!important}
+}
+</style>
+</helmet>
+<div class="fx" style="{{s.root}}">
+
+<nav class="appnav" aria-label="Principal" style="flex:1 1 200px;max-width:240px;padding:36px 24px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;line-height:32px;font-weight:800;letter-spacing:-0.02em">forge</div>
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<a href="Home.dc.html" style="text-decoration:none;padding:6px 0">Inicio</a>
+<a href="Main.dc.html" style="text-decoration:none;padding:6px 0">Mi día</a>
+<a href="Profitability.dc.html" style="text-decoration:none;padding:6px 0">Rentabilidad</a>
+<a href="Efficiency.dc.html" style="text-decoration:none;padding:6px 0">Eficiencia</a>
+</div>
+<sc-if value="{{manager}}" hint-placeholder-val="{{ true }}">
+<div class="navg" style="display:flex;flex-direction:column;gap:2px">
+<span class="navlab" style="{{s.navGroup}}">Gestión</span>
+<a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
+<a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
+<a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
+</div>
+</sc-if>
+<a href="Settings.dc.html" style="text-decoration:none;padding:6px 0">Ajustes</a>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
+<p style="{{s.crumb}}"><a href="Profitability.dc.html" style="text-decoration:none">Talleres Ebro › Portal de proveedores</a> › Redmine #4821</p>
+<h1 style="margin:4px 0 0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Migrar autenticación a OIDC</h1>
+<p style="{{s.meta}}"><span style="{{s.code}}">portal-proveedores #142</span><span>Feature</span><span>auth, backend</span><span>Cerrada como completada el miércoles 16</span><a href="#" style="{{s.ext}}">Ver en GitHub</a></p>
+<p style="{{s.lead}}">{{lead}}</p>
+
+<section aria-labelledby="h-cmp" style="{{s.sheet}}">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 24px;padding:12px 12px 4px">
+<h2 id="h-cmp" style="{{s.h2}}">Frente a las issues Feature del equipo</h2>
+<span style="{{s.small}}">Mediana de 34 issues entregadas en los últimos 3 meses</span>
+</div>
+<div class="cmp" style="{{s.head}}"><span></span><span style="text-align:right">Esta issue</span><span style="text-align:right">Mediana</span><span class="hide">La raya vertical es la mediana</span></div>
+<sc-for list="{{cmp}}" as="r" hint-placeholder-count="6">
+<div class="cmp" style="{{s.row}}">
+<span>{{r.label}}</span>
+<span style="{{r.valStyle}}">{{r.val}}</span>
+<span style="{{s.num}}">{{r.med}}</span>
+<span class="hide" style="{{s.track}}"><span class="bar" style="{{r.fill}}"></span><span style="{{r.tick}}"></span></span>
+</div>
+</sc-for>
+<p style="{{s.note}}">Solo se marca lo que pasa del doble de la mediana. Comparar no dice si la issue estuvo bien o mal hecha: sirve para preguntarse por qué.</p>
+</section>
+
+<div style="display:flex;flex-wrap:wrap;gap:40px 56px;margin-top:40px">
+<section aria-labelledby="h-how" style="flex:1 1 340px;min-width:0">
+<h2 id="h-how" style="{{s.h2}}">Cómo se trabajó</h2>
+<sc-for list="{{how}}" as="h" hint-placeholder-count="6">
+<div style="{{s.kv}}"><span>{{h.k}}<br><span style="{{s.small}}">{{h.note}}</span></span><span style="{{h.vStyle}}">{{h.v}}</span></div>
+</sc-for>
+<h3 style="{{s.h3}}">Coste por modelo y esfuerzo</h3>
+<div style="{{s.mixTrack}}">
+<sc-for list="{{mix}}" as="m" hint-placeholder-count="4"><span title="{{m.label}}" style="{{m.bar}}"></span></sc-for>
+</div>
+<sc-for list="{{mix}}" as="m" hint-placeholder-count="4">
+<div style="{{s.legend}}"><span style="display:flex;align-items:center;gap:8px"><span style="{{m.key}}"></span>{{m.label}}</span><span style="{{s.numInline}}">{{m.amount}}</span></div>
+</sc-for>
+</section>
+
+<section aria-labelledby="h-out" style="flex:1 1 340px;min-width:0">
+<h2 id="h-out" style="{{s.h2}}">Qué salió</h2>
+<sc-for list="{{out}}" as="h" hint-placeholder-count="6">
+<div style="{{s.kv}}"><span>{{h.k}}<br><span style="{{s.small}}">{{h.note}}</span></span><span style="{{h.vStyle}}">{{h.v}}</span></div>
+</sc-for>
+<h3 style="{{s.h3}}">Horas</h3>
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="3">
+<div style="{{s.kv}}"><span>{{h.k}}<br><span style="{{s.small}}">{{h.note}}</span></span><span style="{{s.numInline}}">{{h.v}}</span></div>
+</sc-for>
+</section>
+</div>
+
+<section aria-labelledby="h-tl" style="{{s.sheetMt}}">
+<div style="padding:12px 12px 4px"><h2 id="h-tl" style="{{s.h2}}">Cronología</h2>
+<p style="{{s.small}}">Cada sesión de IA imputada a la issue y lo que pasó en GitHub, por días.</p></div>
+<div class="tl mgr" style="{{s.head}}"><span>Día</span><span class="hide">Persona</span><span>Qué</span><span class="hide">Modelo y esfuerzo</span><span class="hide" style="text-align:right">Turnos</span><span class="hide" style="text-align:right">Contexto máx.</span><span style="text-align:right">Coste</span></div>
+<sc-for list="{{tl}}" as="e" hint-placeholder-count="14">
+<div class="tl mgr" style="{{e.rowStyle}}">
+<span style="{{s.day}}">{{e.day}}</span>
+<span class="hide" style="{{s.small}}">{{e.who}}</span>
+<span style="{{e.whatStyle}}">{{e.what}}<sc-if value="{{e.hasSub}}" hint-placeholder-val="{{ true }}"><br><span style="{{s.small}}">{{e.sub}}</span></sc-if></span>
+<span class="hide" style="{{s.small}}">{{e.model}}</span>
+<span class="hide" style="{{s.num}}">{{e.turns}}</span>
+<span class="hide" style="{{e.ctxStyle}}">{{e.ctx}}</span>
+<span style="{{s.num}}">{{e.cost}}</span>
+</div>
+</sc-for>
+<p style="{{s.note}}">Los nombres solo los ven los managers. Cada persona ve sus sesiones y las de los demás sin nombre.</p>
+</section>
+
+<p style="{{s.sample}}">Datos de ejemplo a viernes 18 de diciembre de 2026.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"manager":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":2000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const manager = this.props.manager ?? true;
+    const c = dark
+      ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', ink2: '#B4BDCB', ink3: '#6F7A8E' }
+      : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', ink2: '#4A5470', ink3: '#9AA1AC' };
+    const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+    const int = new Intl.NumberFormat('es-ES', { useGrouping: 'always' });
+    const pctf = (v) => Math.round(v) + ' %';
+    const num = 'text-align:right;white-space:nowrap;color:' + c.ink;
+    const numRed = 'text-align:right;white-space:nowrap;font-weight:650;color:' + c.red;
+
+    // comparison with the median of the type (invariant 11: 34 >= 10)
+    const CMP = [
+      ['Coste de IA', 31.40, 9.80, (v) => eur.format(v)],
+      ['Días de la rama al merge', 7, 4, (v) => v + ' días'],
+      ['Rondas de revisión', 2, 1, (v) => String(v)],
+      ['Turnos de la persona', 67, 28, (v) => String(v)],
+      ['Compactaciones', 3, 0, (v) => String(v)],
+      ['Horas en Redmine', 16, 9, (v) => v + ' h']
+    ];
+    const cmp = CMP.map(([label, v, m, f]) => {
+      const max = Math.max(v, m) * 1.15 || 1, hi = m > 0 ? v > 2 * m : v >= 3;
+      return { label, val: f(v), med: f(m), valStyle: hi ? numRed : num,
+        fill: 'display:block;height:100%;border-radius:2px;width:' + (v / max * 100).toFixed(1) + '%;background:' + (hi ? c.red : c.ink),
+        tick: 'position:absolute;top:-4px;bottom:-4px;width:2px;left:calc(' + (m / max * 100).toFixed(1) + '% - 1px);background:' + c.graph };
+    });
+
+    // sessions (cost sums 31,40 €: Claude Code 24,50 €, opencode 6,90 €)
+    const S = [
+      [9, 'Ana Ruiz', 'Claude Code', 'Claude Sonnet 5.5 · alto', 84, 9, 41, 0, 2.60],
+      [9, 'Ana Ruiz', 'opencode', 'GPT-5.3 · medio', 40, 6, 28, 0, 1.60],
+      [10, 'Ana Ruiz', 'Claude Code', 'Claude Sonnet 5.5 · alto', 212, 14, 88, 2, 7.60],
+      [10, 'Ana Ruiz', 'Claude Code', 'Claude Sonnet 5.5 · máximo', 26, 7, 22, 0, 2.00],
+      [11, 'Ana Ruiz', 'Claude Code', 'Claude Sonnet 5.5 · alto', 168, 11, 84, 1, 6.20],
+      [11, 'Diego Romero', 'opencode', 'GPT-5.3 · medio', 62, 5, 35, 0, 3.10],
+      [14, 'Ana Ruiz', 'Claude Code', 'Claude Sonnet 5.5 · medio', 58, 6, 39, 0, 2.40],
+      [15, 'Ana Ruiz', 'opencode', 'GPT-5.3 · medio', 48, 4, 31, 0, 2.20],
+      [15, 'Ana Ruiz', 'Claude Code', 'Claude Sonnet 5.5 · medio', 72, 5, 45, 0, 3.70]
+    ];
+    const E = [
+      [9, 0, 'Rama feat/4821-oidc creada', ''],
+      [14, 1, 'PR #318 lista para revisión', '+1.240 −310 líneas en 18 ficheros, 11 commits'],
+      [15, 0, 'Primera revisión: cambios pedidos', 'Ronda 1'],
+      [15, 0, 'CI en rojo', 'Tests de integración; 1 re-run'],
+      [16, 0, 'Segunda revisión: aprobada', 'Ronda 2'],
+      [16, 1, 'Merge en main e issue cerrada', 'Completada']
+    ];
+    const WD = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    const dlabel = (n) => WD[new Date(2026, 11, n).getDay()] + ' ' + n;
+    const items = [];
+    S.forEach((x, i) => items.push({ d: x[0], o: 1, i, kind: 's', x }));
+    E.forEach((x, i) => items.push({ d: x[0], o: x[1] ? 2 : 0, i, kind: 'e', x }));
+    items.sort((a, b) => a.d - b.d || a.o - b.o || a.i - b.i);
+    let prev = 0;
+    const rowBase = 'padding:10px 12px;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule;
+    const tl = items.map((it) => {
+      const day = it.d === prev ? '' : dlabel(it.d); prev = it.d;
+      if (it.kind === 'e') {
+        const [, , what, sub] = it.x;
+        return { day, who: '', what, sub, hasSub: !!sub, model: '', turns: '', ctx: '', cost: '',
+          rowStyle: rowBase, whatStyle: 'font-weight:650', ctxStyle: '' };
+      }
+      const [, who, tool, model, calls, turns, ctx, comp, cost] = it.x;
+      const hi = ctx >= 70;
+      return { day, who: manager ? who : (who === 'Ana Ruiz' ? 'Tú' : 'Otra persona'), what: 'Sesión en ' + tool, hasSub: true,
+        sub: int.format(calls) + ' llamadas' + (comp ? ', ' + comp + (comp === 1 ? ' compactación' : ' compactaciones') : ''),
+        model, turns: String(turns), ctx: pctf(ctx), cost: eur.format(cost),
+        rowStyle: rowBase + '', whatStyle: '',
+        ctxStyle: hi ? numRed : 'text-align:right;white-space:nowrap;color:' + c.graph };
+    });
+
+    const totalCost = S.reduce((a, x) => a + x[8], 0);
+    const lead = 'Costó ' + eur.format(totalCost) + ' en ' + S.length + ' sesiones, 3,2 veces la mediana de las Feature. Casi la mitad del coste se fue en dos sesiones del 10 y el 11 que pasaron del 80 % de contexto sin empezar de nuevo.';
+
+    const dim = 'text-align:right;white-space:nowrap;color:' + c.ink;
+    const how = [
+      { k: 'Turnos de la persona', note: 'Mensajes que inician trabajo del agente', v: '67', vStyle: dim },
+      { k: 'Llamadas al modelo', note: 'Las del agente y sus subagentes', v: int.format(770), vStyle: dim },
+      { k: 'Contexto máximo', note: 'Sobre la ventana de Claude Sonnet 5.5', v: '88 %', vStyle: numRed },
+      { k: 'Compactaciones', note: 'El harness resumió la conversación para seguir', v: '3', vStyle: dim },
+      { k: 'Coste en subagentes', note: 'Trabajo delegado por el agente', v: '18 %', vStyle: dim },
+      { k: 'Tasa de caché', note: 'Contexto reutilizado entre llamadas', v: '89 %', vStyle: dim }
+    ];
+    const MIX = [
+      ['Claude Sonnet 5.5 · alto', 16.40, c.ink], ['Claude Sonnet 5.5 · máximo', 2.00, c.red],
+      ['Claude Sonnet 5.5 · medio', 6.10, c.ink2], ['GPT-5.3 · medio', 6.90, c.ink3]
+    ];
+    const mix = MIX.map(([label, v, col]) => ({ label, amount: eur.format(v),
+      bar: 'display:block;height:100%;width:' + (v / totalCost * 100).toFixed(2) + '%;background:' + col,
+      key: 'display:inline-block;width:14px;height:14px;border-radius:2px;background:' + col }));
+    const out = [
+      { k: 'Tamaño de la PR', note: 'portal-proveedores #318', v: '+1.240 −310', vStyle: dim },
+      { k: 'Rondas de revisión', note: 'Commits distintos revisados por personas', v: '2', vStyle: dim },
+      { k: 'CI en rojo antes del merge', note: 'Con 1 re-run', v: '1 vez', vStyle: dim },
+      { k: 'De lista para revisión a merge', note: 'Del lunes 14 al miércoles 16', v: '2 días', vStyle: dim },
+      { k: 'Reabierta', note: 'Desde que se cerró', v: 'No', vStyle: dim }
+    ];
+    const hours = [
+      { k: 'Confirmadas en Forge', note: 'De los días que imputaron a la tarea', v: '14 h 30' },
+      { k: 'Registradas en Redmine', note: 'Todas, también las que no salen de Forge', v: '16 h 00' },
+      { k: 'Estimadas en Redmine', note: 'Lo que se esperaba de la tarea', v: '12 h 00' }
+    ];
+
+    return {
+      manager, cmp, tl, how, mix, out, hours, lead,
+      s: {
+        root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
+        navGroup: 'font-size:14px;line-height:20px;color:' + c.graph + ';padding:4px 0',
+        crumb: 'margin:0;font-size:14px;line-height:20px;color:' + c.graph,
+        meta: 'display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0;font-size:15px;line-height:24px;color:' + c.graph,
+        ext: 'color:' + c.ink,
+        code: "font-family:'Recursive',monospace;font-variation-settings:'MONO' 1;font-size:14px;color:" + c.ink,
+        lead: 'margin:16px 0 0;max-width:720px;font-size:20px;line-height:28px',
+        sheet: 'margin-top:32px;padding:8px clamp(12px,2vw,16px) 20px;border-radius:4px;background:' + c.sheet,
+        sheetMt: 'margin-top:48px;padding:8px clamp(12px,2vw,16px) 20px;border-radius:4px;background:' + c.sheet,
+        h2: 'margin:0;font-size:20px;line-height:28px;font-weight:650',
+        h3: 'margin:28px 0 8px;font-size:16px;line-height:24px;font-weight:650',
+        head: 'padding:10px 12px;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        row: 'padding:12px;border-bottom:1px solid ' + c.rule,
+        num, numInline: 'white-space:nowrap;color:' + c.ink,
+        track: 'position:relative;display:block;height:8px;border-radius:2px;background:' + c.rule,
+        small: 'font-size:14px;line-height:20px;color:' + c.graph,
+        note: 'margin:12px 12px 0;font-size:14px;line-height:20px;color:' + c.graph,
+        kv: 'display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:10px 0;border-bottom:1px solid ' + c.rule,
+        mixTrack: 'display:flex;height:12px;border-radius:2px;overflow:hidden;gap:2px;background:' + c.rule,
+        legend: 'display:flex;justify-content:space-between;gap:16px;padding:8px 0;font-size:15px;border-bottom:1px solid ' + c.rule,
+        day: 'white-space:nowrap;font-size:14px;color:' + c.graph,
+        sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -28,13 +28,23 @@ projects(id, client_id → clients, name, aliases text[], archived_at)
 repositories(id, canonical UNIQUE /*github.com/org/repo*/, default_branch)   -- se crea al aparecer en un work item o en un uso
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
         PRIMARY KEY(project_id, external_user))   -- D52, D68
-charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL)   -- partidas
+charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL,
+        estimated_hours numeric(8,2) NULL)   -- partidas; horas estimadas de Redmine (D90)
 work_items(id, repository_id, number, title, state, charge_code_id NULL,
-        charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/, updated_at)
+        charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/,
+        type NULL /*tipo de issue de GitHub; nulo = "Sin tipo", D93*/, labels text[],
+        closed_at NULL, state_reason NULL /*completed|not_planned|duplicate*/, reopened_count int DEFAULT 0,
+        updated_at)
 work_item_branches(work_item_id, repository_id, branch, source /*linked|name_hint*/, created_at NULL)
 change_requests(id, repository_id, number, title, head_branch, base_branch,
-        head_branch_created_at NULL, state, created_at, merged_at NULL, closed_at NULL,
+        head_branch_created_at NULL, state, created_at, ready_at NULL /*sale de borrador; = created_at si nunca lo fue*/,
+        merged_at NULL, closed_at NULL,
+        additions int NULL, deletions int NULL, changed_files int NULL, commits int NULL,   -- D90
         cost_comment_id NULL)   -- ventana de coste de la PR; base_branch detecta ramas de integración (D75)
+change_request_reviews(change_request_id, external_id, state /*approved|changes_requested|commented|dismissed*/,
+        by_bot bool, commit_sha, submitted_at, PRIMARY KEY(change_request_id, external_id))   -- solo metadatos; rondas = commit_sha distintos con by_bot = false
+change_request_checks(change_request_id, head_sha, kind /*check_suite|workflow_run*/, external_id, name,
+        conclusion, attempt int, completed_at, PRIMARY KEY(kind, external_id, attempt))   -- CI en rojo antes del merge y re-runs (D90)
 change_request_work_items(change_request_id, work_item_id)
 external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
         UNIQUE(system, kind, external_id))
@@ -58,6 +68,7 @@ usage_events(
   ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en "Mi día"*/, ctx_path_kind,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,
+  initiator NULL /*user|agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
   measures_replaced_at NULL,                     -- D56: medidas sustituidas en sitio; antes/después en audit_log
   late_for_closed_period bool DEFAULT false)
 -- índices: (person_id, occurred_at), (period), (ctx_repo, ctx_branch), (session_id)
@@ -71,7 +82,8 @@ subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
         -- la crea P1.3a (seed, la necesita channel_mappings); P2.1 añade el resto del módulo
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
-models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, catalog_provider, fast_mode_multiplier numeric DEFAULT 2)
+models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, catalog_provider, fast_mode_multiplier numeric DEFAULT 2,
+        context_window int NULL /*models.dev limit.context; para el % de contexto de Mi semana, D91*/)
 model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|no_catalog*/,
         UNIQUE NULLS NOT DISTINCT (raw, tool_kind))
 price_versions(id, provider, model_key, input, output, cache_read, cache_write,
@@ -131,6 +143,10 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 - `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
+- `mv_session_stats` (D89): por sesión, llamadas, turnos de la persona (`initiator = user`), contexto máximo y % de la ventana del modelo, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
+- `mv_work_units` (D88, D90): por work item, tipo, coste, sesiones, personas, mezcla de modelo y esfuerzo, horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de la ficha, de Eficiencia y de las medianas por tipo.
+
+Mi semana no se guarda: se calcula al pedirla con las reglas de `09-api-spa.md` sobre estas vistas.
 
 Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 

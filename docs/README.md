@@ -16,9 +16,11 @@ docs/
 │  ├─ 06-valuation.md        precios, FX, suscripciones, cierre
 │  ├─ 07-data-model.md             esquema PostgreSQL
 │  ├─ 08-cli.md               CLI/daemon Go, centro ~/forge, servicio por SO, instalador
-│  ├─ 09-api-spa.md           API REST y pantallas
+│  ├─ 09-api-spa.md           API REST, pantallas, Eficiencia y Mi semana
 │  ├─ 10-cross-cutting.md       seguridad, privacidad, despliegue, testing
 │  └─ adr.md                  decisiones de arquitectura
-├─ phases/                     plan F1–F3, 19 paquetes de una sesión cada uno
+├─ phases/                     plan F1–F3, 20 paquetes de una sesión cada uno
+├─ research/
+│  └─ telemetry-feasibility.md  qué datos se pueden obtener por harness, GitHub, Redmine y git
 └─ progress.md                estado vivo
 ```

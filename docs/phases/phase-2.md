@@ -1,6 +1,6 @@
 # F2 · Valoración e imputación
 
-Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa a una tarea Redmine (sola por rama cuando exista la cadena de GitHub, P3.1; si no, asignada en "Mi día", D85) y cada persona confirma "Mi día", que envía las horas a Redmine; statusline y toast. **Al terminar: despliegue a los 7** (D27).
+Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa a una tarea Redmine (solo por la rama, vía issue de GitHub y su campo «Redmine»; si no, asignada en "Mi día", D85) y cada persona confirma "Mi día", que envía las horas a Redmine; statusline y toast. **Al terminar: despliegue a los 7** (D27).
 
 ## P2.1 · SPA base y pricing
 
@@ -46,6 +46,17 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Aceptación:** tests de dominio: rama vinculada a una issue con tarea → esa tarea y su issue; issue sin tarea → sin resolver con `workItemId`, y se resuelve al darle tarea; sin rama ni asignación → sin resolver; una asignación manual gana al contexto activo y a la rama; asignar a una issue sin tarea no resuelve; un uso de un día confirmado no se mueve al cambiar la tarea de su issue y sí tras reabrir el día; una asignación de hoy no afecta a usos de otros días del mismo repo; el recálculo solo toca lo afectado.
 **Fuera de alcance:** "Mi día", GitHub.
 
+## P2.3c · GitHub: issues, ramas y campo Redmine
+
+**Objetivo:** cerrar la cadena rama → issue → tarea para que la imputación sea automática desde el despliegue (D37, D67, D75, D85).
+**Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ cadena, algoritmo paso 3, resolución tardía), `07-data-model.md` (§ catalog), ADR-10.
+**Entregables:**
+- `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC (`issues`, `create`, `projects_v2_item`), traductores con fixtures y sincronización periódica de respaldo.
+- Sync de `WorkItem` y ramas vinculadas (`linkedBranches`, con fecha de creación de la rama).
+- Lectura del campo numérico "Redmine" (D67) → validación contra el catálogo → `WorkItem.chargeCodeId` → `attribution.recompute` (los usos pendientes de esa issue se resuelven solos si su día no está confirmado); valor inválido → aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
+**Aceptación:** tests de ACL con fixtures; una rama vinculada a una issue con campo "Redmine" válido resuelve sus usos a esa tarea y esa issue; cambiar el campo de una issue recalcula sus consumos no confirmados; rellenar el campo de una issue sin tarea resuelve sus usos pendientes; un id inexistente o de una tarea cerrada genera aviso y no imputa; un webhook repetido no duplica.
+**Fuera de alcance:** PRs y coste por PR (P3.1), `forge branch` (backlog).
+
 ## P2.4a · "Mi día" en el servidor y envío a Redmine
 
 **Objetivo:** calcular el día de cada persona, confirmarlo y llevar sus horas a Redmine sin duplicados (D62, D70–D72).
@@ -53,7 +64,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Entregables:**
 - Módulo `timesheets`: ventanas por persona-día (D72), una línea por tarea con desglose por issue (D71), grupos "sin tarea" del día (repo y rama, o carpeta), recientes y tareas asignadas para el selector, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada fija de D84 + horas ya imputadas en Redmine).
 - Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por tarea-día, actividad por defecto del proyecto, reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
-- API `/v1/me/timesheets…` (líneas, "Sin tarea" agrupado, `assign`, `confirm`, `reopen`), `/v1/me/assign-targets` (en F2 solo tareas Redmine; las issues llegan con P3.1) y contexto activo.
+- API `/v1/me/timesheets…` (líneas, "Sin tarea" agrupado, `assign`, `confirm`, `reopen`), `/v1/me/assign-targets` (tareas Redmine e issues de GitHub) y contexto activo.
 **Aceptación:** tests de ventanas (uso aislado = 0,25 h; alternar entre dos tareas no suma más que el tiempo real); dos issues con la misma tarea → una entrada; dos issues con tareas distintas → dos entradas; no se puede confirmar con usos sin tarea; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.
 **Fuera de alcance:** SPA.
 
@@ -74,7 +85,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos timesheet/use/statusline/context, § configuración de harnesses), `05-attribution.md` (§ contexto para statusline).
 **Entregables:**
 - `GET /v1/me/context`; caché de contexto en el daemon por repo y rama.
-- `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge use` (tarea Redmine; issue cuando exista P3.1), `forge context --json`.
+- `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge use` (tarea Redmine o issue), `forge context --json`.
 - `forge statusline` (encadenando statusline previa) + `harnesscfg/claudecode`; plugin opencode v2 (toast de contexto, lee `forge context --json`).
 **Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ Cliente › Proyecto › #tarea · hoy X €`, `◇ sin tarea · forge timesheet` o `◇ ayer sin confirmar · forge timesheet`; una statusline previa sigue apareciendo; con `forge use` activo muestra esa tarea.
 **Fuera de alcance:** TUI de "Mi día" (backlog).

@@ -19,6 +19,6 @@ docs/
 │  ├─ 09-api-spa.md           API REST y pantallas
 │  ├─ 10-cross-cutting.md       seguridad, privacidad, despliegue, testing
 │  └─ adr.md                  decisiones de arquitectura
-├─ phases/                     plan F1–F3, 18 paquetes de una sesión cada uno
+├─ phases/                     plan F1–F3, 19 paquetes de una sesión cada uno
 └─ progress.md                estado vivo
 ```

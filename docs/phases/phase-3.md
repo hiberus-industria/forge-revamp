@@ -1,18 +1,15 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: issues, ramas y PRs de GitHub enlazadas con su tarea Redmine y coste en cada PR; dashboards de decisión; cierre mensual con snapshot e informe por cliente. **P3.1 va primero** (sus PRs y work items alimentan Rentabilidad y el informe cliente); después P3.2 y P3.3 son independientes y pueden hacerse en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste en cada PR (issues, ramas y campo «Redmine» llegan antes, en P2.3c); dashboards de decisión; cierre mensual con snapshot e informe por cliente. **P3.1 va primero** (sus PRs alimentan Rentabilidad y el informe cliente); después P3.2 y P3.3 son independientes y pueden hacerse en paralelo.
 
-## P3.1 · GitHub: issues, ramas, campo Redmine y coste en PR
+## P3.1 · Coste por PR
 
-**Objetivo:** cerrar la cadena rama → issue → tarea y publicar el coste de cada PR (D37, D38, D46, D47, D67, D75, D83).
-**Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ algoritmo paso 3, § coste por PR), `07-data-model.md` (§ catalog, § vistas de lectura), ADR-10.
+**Objetivo:** publicar el coste de cada PR y enlazarla con sus issues y su tarea (D38, D46, D47, D75, D83).
+**Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ coste por PR), `07-data-model.md` (§ catalog, § vistas de lectura), ADR-10.
 **Entregables:**
-- `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC (`issues`, `pull_request`, `create`, `projects_v2_item`), traductores con fixtures.
-- Sync de `WorkItem`, ramas vinculadas (`linkedBranches`, con fecha de creación de la rama), `ChangeRequest` + issues de cierre.
-- Lectura del campo numérico "Redmine" (D67) → validación contra el catálogo → `WorkItem.chargeCodeId` → `attribution.recompute` (los usos pendientes de esa issue se resuelven solos si su día no está confirmado); valor inválido → aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
-- Issues GitHub en el selector de "Mi día" (`/v1/me/assign-targets`) y en `forge use`; desglose por issue dentro de cada tarea.
+- Webhook `pull_request` en `integrations/github` (creado en P2.3c) y sync de `ChangeRequest` + issues de cierre.
 - Vista `mv_change_request_costs` (ventana de la rama, sin ramas de larga vida, D75), `GET /v1/change-requests/{repo}/{n}/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`).
-**Aceptación:** tests: cambiar el campo de una issue recalcula la imputación de sus consumos; rellenar el campo de una issue sin tarea resuelve sus usos pendientes; un id inexistente o de una tarea cerrada genera aviso y no imputa; dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
+**Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
 **Fuera de alcance:** `forge branch` (backlog).
 
 ## P3.2 · Dashboards

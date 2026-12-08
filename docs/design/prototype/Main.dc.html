@@ -90,16 +90,17 @@ a{color:inherit}
 
 <sc-if value="{{hasGroups}}" hint-placeholder-val="{{ true }}">
 <div style="{{s.groupHead}}">
-<span style="font-weight:650">Sin proyecto</span>
-<span style="{{s.muted}}">Asigna estos consumos para poder confirmar el día.</span>
+<span style="font-weight:650">Sin tarea</span>
+<span style="{{s.muted}}">Asígnalos a una tarea de Redmine o a una issue para poder confirmar el día. Solo vale para hoy.</span>
 </div>
 <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
 <div class="row" style="{{s.groupRow}}">
 <div><div style="font-weight:600">{{g.label}}</div><div style="{{s.small}}">{{g.detail}}</div></div>
 <div class="task">
 <select aria-label="{{g.aria}}" onChange="{{g.assign}}" style="{{s.select}}">
-<option value="">Asignar a un proyecto…</option>
-<sc-for list="{{projects}}" as="p" hint-placeholder-count="3"><option value="{{p.id}}">{{p.name}}</option></sc-for>
+<option value="">Asignar a una tarea o issue…</option>
+<optgroup label="Usadas estos días"><sc-for list="{{recent}}" as="p" hint-placeholder-count="3"><option value="{{p.id}}">{{p.name}}</option></sc-for></optgroup>
+<optgroup label="Tus tareas abiertas en Redmine"><sc-for list="{{open}}" as="p" hint-placeholder-count="3"><option value="{{p.id}}">{{p.name}}</option></sc-for></optgroup>
 </select>
 </div>
 <div></div>
@@ -151,13 +152,21 @@ a{color:inherit}
 class Component extends DCLogic {
   constructor(p) {
     super(p);
+    this.T = {
+      t4821: { p: 'portal', task: '#4821 Migrar autenticación a OIDC', recent: true },
+      i56: { p: 'forge', task: '#4902 Diseño de la SPA', issue: '#56', recent: true },
+      t4790: { p: 'mant', task: '#4790 Revisión QA de órdenes', recent: true },
+      t4833: { p: 'portal', task: '#4833 Documentar la API de pedidos' },
+      t4795: { p: 'mant', task: '#4795 Alertas de órdenes vencidas' },
+      t4710: { p: 'form', task: '#4710 Formación en agentes de IA' }
+    };
     const P = (p, task, why, min, cost) => ({ p, task, why, min, cost });
     this.state = { sel: 'd4', row: 0, toast: '', days: {
-      n30: { wd: 'L', num: 30, title: 'Lunes, 30 de noviembre', confirmed: true, rows: [P('portal', '#4815 Endpoint de pedidos', 'Por la rama feat/4815-pedidos', 300, 15.2), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 150, 5.1)], groups: [] },
+      n30: { wd: 'L', num: 30, title: 'Lunes, 30 de noviembre', confirmed: true, rows: [P('portal', '#4815 Endpoint de pedidos', 'Por la rama feat/4815-pedidos', 300, 15.2), P('forge', '#4902 Diseño de la SPA', 'Por las issues #45 y #52', 150, 5.1)], groups: [] },
       d1: { wd: 'M', num: 1, title: 'Martes, 1 de diciembre', confirmed: true, rows: [P('portal', '#4815 Endpoint de pedidos', 'Por la rama feat/4815-pedidos', 270, 11.9), P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 120, 3.2)], groups: [] },
-      d2: { wd: 'X', num: 2, title: 'Miércoles, 2 de diciembre', confirmed: true, rows: [P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 360, 9.75), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 60, 2.4)], groups: [] },
-      d3: { wd: 'J', num: 3, title: 'Jueves, 3 de diciembre', confirmed: false, rows: [P('portal', '#4821 Migrar autenticación a OIDC', 'Por la rama feat/4821-oidc', 240, 10.3), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 180, 6.8)], groups: [{ id: 'g0', label: 'Claude Code fuera de carpeta', detail: '6 llamadas entre 9:40 y 10:15', cost: 0.62 }] },
-      d4: { wd: 'V', num: 4, title: 'Viernes, 4 de diciembre', confirmed: false, rows: [P('portal', '#4821 Migrar autenticación a OIDC', 'Por la rama feat/4821-oidc', 200, 12.4), P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 70, 4.05), P('forge', '#4902 Diseño de la SPA', 'Por la carpeta de trabajo', 120, 6.3)], groups: [{ id: 'g1', label: 'Carpeta ~/scratch', detail: 'opencode, 14 llamadas', cost: 0.85 }, { id: 'g2', label: 'Sin carpeta ni repositorio', detail: 'Copilot CLI, 5 llamadas', cost: 0.35 }] }
+      d2: { wd: 'X', num: 2, title: 'Miércoles, 2 de diciembre', confirmed: true, rows: [P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 360, 9.75), P('forge', '#4902 Diseño de la SPA', 'Por la issue #52', 60, 2.4)], groups: [] },
+      d3: { wd: 'J', num: 3, title: 'Jueves, 3 de diciembre', confirmed: false, rows: [P('portal', '#4821 Migrar autenticación a OIDC', 'Por la rama feat/4821-oidc', 240, 10.3), P('forge', '#4902 Diseño de la SPA', 'Por la issue #56', 180, 6.8)], groups: [{ id: 'g0', label: 'main de portal-proveedores', detail: 'Claude Code, 6 llamadas entre 9:40 y 10:15', cost: 0.62 }] },
+      d4: { wd: 'V', num: 4, title: 'Viernes, 4 de diciembre', confirmed: false, rows: [P('portal', '#4821 Migrar autenticación a OIDC', 'Por la rama feat/4821-oidc', 200, 12.4), P('mant', '#4790 Revisión QA de órdenes', 'Por tu revisión de la PR #312', 70, 4.05), P('forge', '#4902 Diseño de la SPA', 'Por la issue #56', 120, 6.3)], groups: [{ id: 'g1', label: '~/Descargas', detail: 'opencode, 14 llamadas fuera de un repositorio', cost: 0.85 }, { id: 'g2', label: 'feat/61-exportar-csv de forge', detail: 'La issue #61 no tiene tarea de Redmine. Copilot CLI, 5 llamadas', cost: 0.35 }] }
     } };
   }
   upd(fn) {
@@ -170,11 +179,12 @@ class Component extends DCLogic {
     if (d.confirmed || !d.rows[i]) return;
     this.upd((x) => { x.rows[i].min = Math.max(0, x.rows[i].min + delta); return x; });
   }
-  assign(gid, pid) {
-    if (!pid) return;
+  assign(gid, tid) {
+    const t = this.T[tid];
+    if (!t) return;
     this.upd((x) => {
-      const g = x.groups.find((y) => y.id === gid), r = x.rows.find((y) => y.p === pid);
-      if (r) r.cost += g.cost; else x.rows.push({ p: pid, task: 'Elige una tarea', why: 'Asignado a mano', min: 0, cost: g.cost });
+      const g = x.groups.find((y) => y.id === gid), r = x.rows.find((y) => y.task === t.task);
+      if (r) r.cost += g.cost; else x.rows.push({ p: t.p, task: t.task, why: 'Asignado por ti: ' + g.label + (t.issue ? ', por la issue ' + t.issue : ''), min: 0, cost: g.cost });
       x.groups = x.groups.filter((y) => y.id !== gid);
       return x;
     });
@@ -196,8 +206,8 @@ class Component extends DCLogic {
       ? { paper: '#141A29', sheet: '#1B2335', ink: '#E4E9E0', graph: '#9AA3B2', red: '#F08A72', soft: 'rgba(217,204,90,.16)', mark: 'rgba(217,204,90,.38)', rule: '#2C3650', onInk: '#141A29' }
       : { paper: '#ECF0E8', sheet: '#F8FAF6', ink: '#1C2541', graph: '#5E6672', red: '#B23A2A', soft: 'rgba(233,221,98,.38)', mark: '#E9DD62', rule: '#D3DACD', onInk: '#F8FAF6' };
     const eur = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
-    const PR = { portal: ['Portal de proveedores', 'Talleres Ebro'], mant: ['App de mantenimiento', 'Ferroluz'], forge: ['Forge', 'Interno'] };
-    const { days, sel, row } = this.state, d = days[sel], conf = d.confirmed;
+    const PR = { portal: ['Portal de proveedores', 'Talleres Ebro'], mant: ['App de mantenimiento', 'Ferroluz'], forge: ['Forge', 'Interno'], form: ['Formación', 'Interno'] };
+    const { days, sel, row } = this.state, d = days[sel], conf = d.confirmed, TASKS = this.T;
     const pen = (delay, extra) => 'color:' + (conf ? c.ink : c.graph) + ";font-variation-settings:'CASL' " + (conf ? 0 : 1) + ';transition-delay:' + delay + 'ms;' + (extra || '');
     const total = d.rows.reduce((a, r) => a + r.min, 0), cost = d.rows.reduce((a, r) => a + r.cost, 0) + d.groups.reduce((a, g) => a + g.cost, 0);
     const grid = 'display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) 140px 88px;gap:8px 16px;align-items:center;';
@@ -207,7 +217,7 @@ class Component extends DCLogic {
       penA: pen(i * 110), penB: pen(i * 110 + 90, 'min-width:56px;text-align:center;font-size:17px'), penC: pen(i * 110 + 180, 'text-align:right;font-size:17px'),
       select: () => this.setState({ row: i }), minus: () => this.adjust(i, -15), plus: () => this.adjust(i, 15)
     }));
-    const groups = d.groups.map((g) => ({ ...g, cost: eur.format(g.cost), aria: 'Asignar ' + g.label + ' a un proyecto', assign: (e) => this.assign(g.id, e.target.value) }));
+    const groups = d.groups.map((g) => ({ ...g, cost: eur.format(g.cost), aria: 'Asignar ' + g.label + ' a una tarea o issue', assign: (e) => this.assign(g.id, e.target.value) }));
     const target = new Date(2026, 11, d.num).getDay() === 5 ? 420 : 510, short = target - total;
     const tabs = Object.keys(days).map((k) => {
       const x = days[k], on = k === sel;
@@ -243,13 +253,14 @@ class Component extends DCLogic {
       confirm: () => this.confirm(),
       reopen: () => this.upd((x) => { x.confirmed = false; return x; }),
       tabs, rows, groups, hasGroups: n > 0, month, monthNote,
-      projects: Object.keys(PR).map((id) => ({ id, name: PR[id][0] + ' (' + PR[id][1] + ')' })),
+      recent: Object.keys(TASKS).filter((id) => TASKS[id].recent).map((id) => ({ id, name: (TASKS[id].issue ? 'Issue ' + TASKS[id].issue + ' → ' : '') + TASKS[id].task + ' · ' + PR[TASKS[id].p][0] })),
+      open: Object.keys(TASKS).filter((id) => !TASKS[id].recent).map((id) => ({ id, name: TASKS[id].task + ' · ' + PR[TASKS[id].p][0] })),
       toast: this.state.toast, hasToast: !!this.state.toast,
       day: { title: d.title, hours: this.h(total), cost: eur.format(cost), confirmed: conf, open: !conf, blocked: n > 0,
         totalStyle: pen(d.rows.length * 110 + 120, 'font-size:28px;line-height:32px;font-weight:650'),
         status: conf ? 'En tinta: confirmado y enviado a Redmine.' : 'A lápiz: revisa lo sugerido y confirma.',
-        cta: n ? 'Asigna ' + n + (n > 1 ? ' consumos' : ' consumo') + ' para confirmar' : 'Confirmar día y enviar horas',
-        note: conf ? this.h(total) + ' enviadas a Redmine en ' + d.rows.length + ' proyectos. Si algo no cuadra, reabre el día.' : short > 0 ? 'Te faltan ' + this.h(short) + ' para tu jornada de ' + this.h(target) + '. Ajusta las horas si trabajaste sin IA.' : 'Jornada completa.' },
+        cta: n ? 'Quedan ' + n + (n > 1 ? ' consumos sin tarea' : ' consumo sin tarea') : 'Confirmar día y enviar horas',
+        note: conf ? this.h(total) + ' enviadas a Redmine en ' + d.rows.length + (d.rows.length === 1 ? ' tarea.' : ' tareas.') + ' Si algo no cuadra, reabre el día.' : short > 0 ? 'Te faltan ' + this.h(short) + ' para tu jornada de ' + this.h(target) + '. Ajusta las horas si trabajaste sin IA.' : 'Jornada completa.' },
       s: {
         root: 'min-height:100vh;display:flex;flex-wrap:wrap;outline:none;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
         navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)',

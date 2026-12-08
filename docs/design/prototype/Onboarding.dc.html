@@ -33,7 +33,7 @@ a{color:inherit}
 <nav aria-label="Primeros pasos" style="flex:1 1 220px;max-width:280px">
 <p style="{{s.indexHead}}">Primeros pasos</p>
 <ol style="list-style:none;margin:12px 0 0;padding:0">
-<sc-for list="{{index}}" as="i" hint-placeholder-count="5">
+<sc-for list="{{index}}" as="i" hint-placeholder-count="4">
 <li style="{{i.li}}">
 <button onClick="{{i.go}}" disabled="{{i.locked}}" aria-current="{{i.cur}}" style="{{i.btn}}">
 <span style="{{i.markStyle}}">{{i.mark}}</span>
@@ -49,11 +49,11 @@ a{color:inherit}
 
 <sc-if value="{{at1}}" hint-placeholder-val="{{ true }}">
 <h1 style="{{s.h1}}">Antes de empezar</h1>
-<p style="{{s.lead}}">Forge registra cuánto cuesta tu uso de IA y a qué proyecto va, para imputar las horas y el gasto sin que tengas que apuntarlo.</p>
+<p style="{{s.lead}}">Forge registra cuánto cuesta tu uso de IA y a qué tarea va, para imputar las horas y el gasto sin que tengas que apuntarlo.</p>
 <div style="display:flex;flex-wrap:wrap;gap:24px 48px;margin-top:32px">
 <div style="flex:1 1 240px">
 <h2 style="{{s.h2}}">Lo que recoge</h2>
-<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama o carpeta de trabajo</li><li>Hora y equipo</li></ul>
+<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li></ul>
 </div>
 <div style="flex:1 1 240px">
 <h2 style="{{s.h2}}">Lo que nunca lee ni envía</h2>
@@ -106,21 +106,6 @@ a{color:inherit}
 </sc-if>
 
 <sc-if value="{{at4}}" hint-placeholder-val="{{ false }}">
-<h1 style="{{s.h1}}">Tus carpetas de trabajo</h1>
-<p style="{{s.lead}}">El asistente ha creado una carpeta por cada proyecto tuyo en Redmine. Cuando trabajes sin repositorio, hazlo dentro de la carpeta del proyecto y Forge sabrá a qué va cada uso.</p>
-<div style="{{s.sheet}}">
-<sc-for list="{{folders}}" as="f" hint-placeholder-count="3">
-<div style="{{s.folderRow}}">
-<div><div style="font-weight:600">{{f.name}}</div><code style="{{s.inlineCode}}">{{f.path}}</code></div>
-<span style="{{s.small0}}">Creada</span>
-</div>
-</sc-for>
-</div>
-<p style="{{s.body}}">En un repositorio no hace falta: Forge usa la rama y su issue. Si te asignan un proyecto nuevo, <code style="{{s.inlineCode}}">forge folders</code> crea su carpeta.</p>
-<div style="{{s.actions}}"><button onClick="{{next}}" style="{{s.primary}}">Continuar</button></div>
-</sc-if>
-
-<sc-if value="{{at5}}" hint-placeholder-val="{{ false }}">
 <h1 style="{{s.h1}}">{{t5}}</h1>
 <p style="{{s.lead}}">{{l5}}</p>
 <div style="display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:4px;align-items:end;height:120px;margin-top:32px">
@@ -154,7 +139,7 @@ class Component extends DCLogic {
   stop() { clearTimeout(this.t1); clearInterval(this.iv); clearInterval(this.bf); }
   go(n) {
     this.setState({ step: n, reached: Math.max(this.state.reached, n) });
-    if (n === 5 && this.state.filled < 13) {
+    if (n === 4 && this.state.filled < 13) {
       clearInterval(this.bf);
       this.bf = setInterval(() => { if (this.state.filled >= 13) clearInterval(this.bf); else this.setState({ filled: this.state.filled + 1 }); }, 380);
     }
@@ -175,8 +160,8 @@ class Component extends DCLogic {
     const btn = 'display:inline-flex;align-items:center;height:48px;padding:0 22px;border:0;border-radius:4px;font-weight:650;font-size:16px;cursor:pointer;text-decoration:none;';
     const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
     const waitBtn = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ";cursor:default;font-variation-settings:'CASL' 1";
-    const LABELS = ['Antes de empezar', 'Instala Forge', 'Conecta Redmine', 'Tus carpetas', 'Tu mes'];
-    const doneStep = (n) => n === 3 ? st.saved : n < st.reached || (n === 5 && st.filled >= 13);
+    const LABELS = ['Antes de empezar', 'Instala Forge', 'Conecta Redmine', 'Tu mes'];
+    const doneStep = (n) => n === 3 ? st.saved : n < st.reached || (n === 4 && st.filled >= 13);
     const index = LABELS.map((label, k) => {
       const n = k + 1, d = doneStep(n), cur = n === st.step;
       return { label, mark: d ? '✓' : String(n), cur: cur ? 'step' : 'false', locked: n > st.reached,
@@ -202,7 +187,7 @@ class Component extends DCLogic {
     }
     const done = st.filled >= 13;
     return {
-      index, at1: st.step === 1, at2: st.step === 2, at3: st.step === 3, at4: st.step === 4, at5: st.step === 5,
+      index, at1: st.step === 1, at2: st.step === 2, at3: st.step === 3, at4: st.step === 4,
       next: () => this.go(st.step + 1),
       reset: () => { this.stop(); this.setState(this.init()); },
       unixOn: unix ? 'true' : 'false', winOn: unix ? 'false' : 'true',
@@ -217,14 +202,9 @@ class Component extends DCLogic {
       saveKey: (e) => { e.preventDefault(); if (st.key.trim().length < 20) this.setState({ err: true }); else this.setState({ saved: true, err: false }); },
       saveLabel: st.saved ? 'Clave guardada' : 'Guardar clave',
       keyHelp: st.err ? 'Esa clave es demasiado corta. Cópiala entera desde Redmine › Mi cuenta › Clave de acceso a la API.' : st.saved ? 'Comprobada contra Redmine: eres miembro de 3 proyectos.' : 'La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada y solo sirve para enviar tus horas.',
-      folders: [
-        { name: 'Portal de proveedores', path: '~/forge/projects/talleres-ebro/portal-proveedores' },
-        { name: 'App de mantenimiento', path: '~/forge/projects/ferroluz/app-mantenimiento' },
-        { name: 'Forge', path: '~/forge/projects/internal/forge' }
-      ],
       days, done,
       t5: done ? 'Tu mes, a lápiz' : 'Recuperando tu mes',
-      l5: done ? 'Ya tienes diciembre. 10 días se imputaron solos; 3 tienen consumos sin proyecto que te preguntaremos en «Mi día». Nada cuenta como confirmado hasta que lo pases a tinta.' : 'Forge está leyendo lo que tus herramientas guardaron este mes en este equipo.',
+      l5: done ? 'Ya tienes diciembre. 10 días se imputaron solos; 3 tienen consumos sin tarea que te preguntaremos en «Mi día». Nada cuenta como confirmado hasta que lo pases a tinta.' : 'Forge está leyendo lo que tus herramientas guardaron este mes en este equipo.',
       p5: done ? '13 días con actividad recuperados.' : st.filled + ' de 13 días con actividad',
       s: {
         root: 'min-height:100vh;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
@@ -242,7 +222,6 @@ class Component extends DCLogic {
         tabUnix: pill(unix), tabWin: pill(!unix),
         cmdBox: 'display:flex;align-items:center;gap:12px;margin-top:-1px;padding:8px 8px 8px 16px;border-radius:0 4px 4px 4px;background:' + c.sheet + ';box-shadow:inset 0 0 0 1px ' + c.rule,
         code: 'flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-size:15px;' + mono,
-        inlineCode: 'font-size:14px;line-height:20px;overflow-wrap:anywhere;color:' + c.graph + ';' + mono,
         copyBtn: 'flex:none;height:44px;padding:0 16px;border:0;border-radius:4px;cursor:pointer;font-weight:650;background:' + (st.copied ? 'transparent' : c.ink) + ';color:' + (st.copied ? c.ink : c.onInk) + (st.copied ? ';box-shadow:inset 0 0 0 1px ' + c.rule : ''),
         sheet: 'margin-top:24px;padding:20px 24px;border-radius:4px;background:' + c.sheet,
         statusText: 'margin:0;font-size:18px;line-height:28px;' + (st.conn ? 'color:' + c.ink : "font-variation-settings:'CASL' 1;color:" + c.graph),
@@ -252,7 +231,6 @@ class Component extends DCLogic {
         input: 'height:48px;padding:0 12px;font-size:16px;border-radius:4px;border:1px solid ' + (st.err ? c.red : c.rule) + ';background:' + c.sheet,
         keyHelp: 'margin:12px 0 0;font-size:14px;line-height:20px;color:' + (st.err ? c.red : st.saved ? c.ink : c.graph),
         linkBtn: 'border:0;background:transparent;padding:0;cursor:pointer;text-decoration:underline;color:' + c.ink,
-        folderRow: 'display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;padding:12px 0;border-bottom:1px solid ' + c.rule,
         axis: 'display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:4px;margin-top:6px;border-top:1px solid ' + c.rule + ';padding-top:4px',
         progTrack: 'flex:0 1 240px;height:6px;border-radius:2px;display:flex;background:' + c.rule,
         progFill: 'display:block;height:100%;border-radius:2px;width:' + (st.filled / 13 * 100).toFixed(1) + '%;background:' + c.ink,

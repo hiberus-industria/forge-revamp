@@ -20,7 +20,7 @@
 | P2.3b Motor de imputación | ⏳ | | |
 | P2.4a "Mi día" en el servidor y envío a Redmine | ⏳ | | |
 | P2.4b "Mi día" en la SPA, Inicio y Ajustes | ⏳ | | |
-| P2.5 CLI de imputación: carpetas, statusline y toast | ⏳ | | 🚀 despliegue a los 7 tras este paquete |
+| P2.5 CLI de imputación: statusline y toast | ⏳ | | 🚀 despliegue a los 7 tras este paquete |
 | P3.1 GitHub: issues, ramas, campo Redmine y coste en PR | ⏳ | | primero de F3 |
 | P3.2 Dashboards | ⏳ | | tras P3.1 |
 | P3.3 Cierre mensual e informe cliente | ⏳ | | tras P3.1 (paralelo a P3.2) |
@@ -40,6 +40,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-08 · pre-P1.1 · Bases del proyecto: decisiones de producto en `grilling/decisions.md` y arquitectura en `docs/architecture/` (01–10, ADR); plan en 3 fases y 18 paquetes.
 - 2026-12-06 · pre-P2.1 · Dirección visual de la SPA «Lápiz y tinta» (cuaderno de trabajo, papel de ingeniería / plano azul, Recursive, lápiz = provisional y tinta = confirmado, «Mi día» como único momento orquestado). Ver `docs/design/visual-direction.md`; P2.1 la traduce a tokens de Tailwind/shadcn.
 - 2026-12-08 · pre-P2.1 · Sin pantalla Personas y jornada fija para todos en la primera versión: 8,5 h de lunes a jueves, 7 h los viernes (D84). Se quitan `persons.daily_hours`, `GET/PATCH /persons` y `/settings/people`.
+- 2026-12-08 · pre-P2.1 · Destino único: toda imputación va a una tarea Redmine; la issue GitHub es el camino automático y el desglose (D85). Se quitan reglas de carpeta y de repo, carpetas de trabajo (`~/forge/projects`, `forge folders`, `forge assign`), productos y claves de reparto, tarea por defecto y `attribution_splits`. Lo que no va por rama se asigna en "Mi día" (agrupado solo dentro del día, recientes primero). `forge use` sigue como contexto activo, ahora hacia una tarea o issue.
 
 ## Dudas abiertas
 
@@ -53,13 +54,14 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [ ] P1.5 · Comprobaciones con ficheros reales: sesión *native* con `requestId`, (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto.
 - [ ] P1.6 · Verificar que VS Code Remote-WSL ejecuta `server-env-setup` al arrancar (lanza `forge daemon --ensure`).
 - [ ] P1.7 · Verificar en equipos de Hiberus con antivirus activo: instalación, actualización y reinicio sin bloqueos ni avisos de SmartScreen (D64).
-- [ ] Cierre de mes · ¿Los días con uso sin confirmar **bloquean** el cierre? En el prototipo no bloquean: el manager marca que lo entiende y esos días se cierran como están (imputados por reglas o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar. Opción más simple y reversible; confirmar antes de P3.
+- [ ] Cierre de mes · ¿Los días con uso sin confirmar **bloquean** el cierre? En el prototipo no bloquean: el manager marca que lo entiende y esos días se cierran como están (imputados por rama o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar. Opción más simple y reversible; confirmar antes de P3.
 - [x] *Fast mode* = 2× sobre todos los componentes (documentación oficial de Anthropic, 2026-12-06). Ver 06.
 - [x] Keycloak y Postgres los gestiona el equipo: realm como código y Postgres ≥ 15 son tareas de P1.2, no dependencias externas.
 - [ ] P1.4 · opencode con proveedor `github-copilot`: confirmar con datos reales que `cost × 100` = créditos exactos.
 - [ ] Datos de acceso de la GitHub App (crear la App en la organización antes de P3.1). Permisos en 04-acl: *Contents: read*, Projects *read* (D67).
 - [x] Keycloak es accesible desde internet (2026-12-06).
 - [x] Redmine: no se usan subproyectos (2026-12-06).
+- [ ] Plan · Sin reglas ni carpetas (D85), antes de P3.1 no hay imputación automática: todo el uso pasa por «Mi día». ¿Se adelanta a F2 (antes del despliegue) la lectura de GitHub de P3.1 (issues, ramas vinculadas, campo «Redmine»), dejando en F3 solo el comentario de coste en la PR? Recomendado: sí.
 - [ ] P2.2 · models.dev: comprobar que publica precios > 0 para `github-copilot`; si no, el Copilot calculado por tokens usa `catalog_provider`.
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)

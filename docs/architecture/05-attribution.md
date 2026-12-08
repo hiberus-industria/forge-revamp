@@ -1,55 +1,45 @@
 # 05 · Atribución (imputación automática + "Mi día")
 
-Objetivo: que casi todo el gasto se impute **solo**, y que lo que quede se resuelva en un ritual diario de un minuto que, de paso, prepara las horas de Redmine (D62). Nadie tiene que gestionar reglas.
+Objetivo: que el gasto con rama se impute **solo**, y que lo demás se resuelva en un ritual diario de un minuto que, de paso, prepara las horas de Redmine (D62). No hay reglas que gestionar (D85).
 
-## Idea en una frase por perfil
+## Destino único: una tarea Redmine (D85)
 
-- **Dev**: rama → issue → tarea Redmine → proyecto. Automático. Sus repos pueden estar donde quieran (no se le obliga a ninguna estructura).
-- **PM / QA / trabajo sin repo**: trabaja dentro de su **carpeta de trabajo** `~/forge/projects/<client>/<project>/` (obligatoria, D62). La carpeta dice el proyecto. Automático.
-- **Todos**: cada día confirman "Mi día" (proyecto → tarea → horas). Ahí se resuelve lo poco que no se imputó solo y se envían las horas a Redmine.
+Toda imputación de gasto y horas va a **una tarea Redmine** (`ChargeCode`) de un proyecto, de cliente o interno (D78). El proyecto y el cliente salen de la tarea. La **issue GitHub** (`WorkItem`) es opcional: es el camino automático y aporta el desglose dentro de la tarea.
 
-## Carpeta de trabajo (D62)
+```
+Cliente › Proyecto Redmine › Tarea Redmine (UI/UX) › Issues GitHub (#45, #52…) › PRs
+```
 
-- Estructura **de dos niveles** dentro del centro Forge (D65): `~/forge/projects/<client>/<project>/` (lo que haya debajo, libre). `~/forge` es fijo en el home (Windows `%USERPROFILE%\forge`), no configurable: todos lo encuentran en el mismo sitio y el CLI no necesita preguntar.
-- **WSL**: si en el mismo equipo hay Forge en Windows, `~/forge/projects` de la distro es un enlace a `/mnt/c/Users/<u>/forge/projects` (una sola carpeta real). Ambas rutas se normalizan igual.
-- `forge setup` y `forge folders` **crean las carpetas** de los proyectos de la persona (preseleccionados según su pertenencia en Redmine, D68).
-- Cada cliente y proyecto del catálogo tiene un **nombre de carpeta** (`folder_slug`, único; p. ej. `vw/picking`). Cliente interno (D78): `internal/general`, `internal/training`, `internal/rnd`, `internal/presales`. Producto (trabajo de producto sin cliente concreto, D40): `<product>/` en el primer nivel (p. ej. `osiris/`), que se reparte por su clave. Clientes y productos no pueden repetir nombre de carpeta.
-- **Normalización en el CLI**: si `cwd` está bajo `~/forge/projects`, `context.path` se envía como `@forge/projects/vw/picking/…`. Así el servidor reconoce la carpeta igual en cualquier máquina, sistema o raíz. Los nombres se comparan **sin distinguir mayúsculas** (Windows y macOS no las distinguen).
-- Carpeta bajo la raíz que no coincide con el catálogo (`@forge/projects/vw/new`, o el uso directo en `@forge/projects/vw/` sin proyecto) → en "Mi día" se pregunta **una vez** "¿de qué proyecto es esta carpeta?"; la respuesta se guarda como regla personal y no se vuelve a preguntar.
+- **Dev**: rama → issue → campo "Redmine" → tarea. Automático. Sus repos pueden estar donde quieran.
+- **Lo demás** (trabajo en `main`, un spike, una issue sin campo "Redmine", trabajo fuera de un repo, perfiles que no usan GitHub): queda **"Sin tarea"** en "Mi día" y la persona lo asigna a una tarea Redmine o a una issue.
+- **Producto** (p. ej. Osiris, N repos → N clientes, D40): Forge no reparte. Quien define la tarea decide a qué cliente va enlazando cada issue a una tarea de uno u otro proyecto cliente.
+
+No hay carpetas de trabajo, reglas de carpeta o de repo, productos ni claves de reparto: hay demasiadas casuísticas para resolverlas de forma global y predecible.
 
 ## Cadena de resolución
 
 ```
 rama ──► WorkItem (issue) ──► ChargeCode (tarea) ──► Project ──► Client
-  │                                                     ▲
-  └─ sin WorkItem con tarea ─► carpeta de trabajo ──────┤
-                             └─► regla de carpeta ──────┤
-                             └─► regla de repo ─────────┘ (Project o Product → reparto)
+asignación manual / contexto activo ──► ChargeCode, o WorkItem ──► ChargeCode
+nada de lo anterior ──► "Sin tarea" en "Mi día"
 ```
 
 ## Algoritmo por consumo (`resolve(event)`)
 
 0. **Día confirmado** (D70): si el uso está congelado (`attributions.frozen_at`), se conserva su imputación y no se evalúa nada más.
 
-Después se evalúa en orden; **gana la primera que produce proyecto** (precedencia D39: tarea > carpeta > repo):
+Después se evalúa en orden; **gana la primera que produce tarea**:
 
-1. **Asignación manual** de ese consumo concreto (desde "Mi día") → ese destino. Es la decisión más específica: ninguna regla la pisa (D70).
-2. **Contexto activo** (`forge use`, opcional, D5): si la persona fijó "ahora estoy con X" y el consumo cae en esa ventana temporal → ese destino.
-3. **WorkItem por rama** (devs):
+1. **Asignación manual** de ese consumo concreto (desde "Mi día") → la tarea elegida, o la issue elegida y su tarea. Es la decisión más específica (D70).
+2. **Contexto activo** (`forge use`, opcional, D5): si la persona fijó "ahora estoy con X" (tarea o issue) y el consumo cae en esa ventana temporal → ese destino.
+3. **WorkItem por rama**:
    a. `WorkItem` con rama vinculada oficialmente = `(repo, branch)`.
    b. Si no, número inicial en la rama (`^(\d+)[-_/]`) → issue `repo#n` si existe.
-   c. WorkItem con tarea → split 100 % al proyecto de la tarea, con `chargeCodeId` y `workItemId`.
-   d. WorkItem sin tarea → se guarda `workItemId` y se sigue con 4–6 para el proyecto; en "Mi día" aparece el aviso "esta issue no tiene tarea Redmine" (D67).
-4. **Carpeta de trabajo**: `context.path` = `@forge/projects/<client>/<project>/…` → proyecto por `folder_slug` (o producto `@forge/projects/<product>/…` → reparto).
-5. **Regla de carpeta** (personal; prefijo más largo): las creadas al responder "¿de qué proyecto es esta carpeta?", al asignar un uso de fuera con "siempre esta carpeta" o con `forge assign`.
-6. **Regla de repo** (`context.repo` + subruta opcional; personal primero, luego global) → proyecto o producto.
-7. Nada de lo anterior → **sin proyecto** → aparece en "Mi día".
+   c. WorkItem con tarea → esa tarea, con `workItemId`.
+   d. WorkItem sin tarea → **sin resolver**, pero se guarda `workItemId`: en "Mi día" aparece "la issue #56 no tiene tarea Redmine" (D67). Si alguien rellena el campo, el recálculo lo resuelve solo (salvo días confirmados).
+4. Nada de lo anterior → **sin resolver** → "Sin tarea" en "Mi día".
 
-**Tarea** (si el paso que dio el proyecto no la dio): la que la persona eligió para la línea "sin tarea" de ese proyecto al confirmar el día (`confirmed_day_tasks`, que `timesheets` registra en `attribution` con `confirmDay`, D71). Antes de confirmar, el uso queda sin tarea.
-
-**Destino**: `Project` (split 100 %) o `Product` (split según `AllocationKey` vigente en `occurredAt`, D40).
-
-Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: manual|active_context|work_item|project_folder|folder_rule|repo_rule, ruleId?, frozenAt?, version, splits[] }`.
+Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: manual|active_context|work_item, chargeCodeId?, workItemId?, frozenAt?, version }`. Un consumo resuelto tiene exactamente una tarea; el proyecto es el de la tarea. Sin repartos.
 
 ## "Mi día" (D62)
 
@@ -58,23 +48,20 @@ Pantalla `/timesheet` en la SPA. En el terminal, `forge timesheet [date]` muestr
 ```
 Mi día · martes 2 dic                                         Sin confirmar
 
-VW › Picking · #4521 UI/UX           2,0 h   3,80 €   (issue #56)
-VW › Picking · #4533 Backend         1,0 h   1,50 €   (issue #60)
-VW › Picking · sin tarea             0,5 h   0,40 €   Tarea: [#4521 UI/UX ▾]
-Osiris › Cliente A                   0,5 h   0,40 €   Tarea: [#880 Soporte ▾]
-⚠ Sin proyecto                       3 usos  0,40 €   [¿De qué proyecto? ▾]
-       10:12  Claude Code · Escritorio      0,15 €
-       16:40  Copilot VS Code · Descargas   0,25 €
+VW › Picking · #4521 UI/UX           2,0 h   3,80 €   issues #56, #61
+VW › Picking · #4533 Backend         1,0 h   1,50 €   issue #60
+Osiris SM · #880 Soporte             0,5 h   0,40 €   asignado a mano
+⚠ Sin tarea                          3 usos  0,60 €
+   main de osiris-servidor     2 usos  0,45 €   [¿A qué tarea? ▾]
+   ~/Descargas                 1 uso   0,15 €   [¿A qué tarea? ▾]
 
                                    [ Confirmar día y enviar horas a Redmine ]
 ```
 
-- **Líneas por proyecto y tarea** (D71): los usos con tarea (issue → tarea) van a la línea de esa tarea; los demás, a la línea "sin tarea" del proyecto, con tarea sugerida en este orden: la confirmada el último día en ese proyecto, una de sus tareas asignadas en Redmine, la tarea por defecto del proyecto. Cada línea muestra horas sugeridas (§ Horas) y coste del día.
-- **Sin proyecto**: usos que no resolvió nada (fuera de la carpeta de trabajo, repo sin regla, carpeta nueva). Se asignan por uso o por grupo (misma carpeta / misma sesión):
-  - Carpeta nueva bajo `@forge/projects` → "¿de qué proyecto es esta carpeta?" → regla personal (una vez).
-  - Repo sin regla → asignar crea una **regla de repo personal** (D68); el manager puede promoverla a global en el catálogo. Así nadie manda por error un repo de producto a un solo cliente para todo el equipo.
-  - Fuera de todo (Escritorio, Descargas…) → asignación manual de esos usos; casilla opcional "siempre esta carpeta" → regla personal.
-- **Confirmar día**: fija tareas y horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por proyecto-tarea (las líneas que acaban con la misma tarea se funden), con la clave personal (D18). Sin clave Redmine configurada, el día se confirma igual y las horas quedan pendientes de envío, con aviso.
+- **Una línea por tarea Redmine** (D71): los usos de sus issues y los asignados directamente a ella. Cada línea muestra horas sugeridas (§ Horas), coste del día y, desplegada, el desglose por issue (más "sin issue" para lo asignado directamente).
+- **Sin tarea**: usos que no resolvió nada. Se agrupan **solo dentro del día** por repo y rama, o por carpeta si no hay repo; una asignación cubre el grupo entero y también se puede asignar uso a uso. **Nada se recuerda para otros días.**
+- **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: pide elegir la tarea o rellenar el campo.
+- **Confirmar día**: exige que no quede nada "Sin tarea" (el botón dice cuántos faltan), fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada, el día se confirma igual y las horas quedan pendientes de envío, con aviso.
 - **Reabrir día** (mientras el mes esté abierto): descongela y recalcula; al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas** (04 § Redmine, reconciliación).
 - **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan con normalidad pero no cambian las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir.
 - **Recordatorio**: si el día laborable anterior tiene actividad sin confirmar → statusline/toast `◇ ayer sin confirmar · forge timesheet`, banner en la SPA. Vista de semana para corregir días pasados.
@@ -83,32 +70,21 @@ Osiris › Cliente A                   0,5 h   0,40 €   Tarea: [#880 Soporte �
 ## Horas (D34, D72)
 
 - **Ventanas de actividad** por persona-día, **sin mirar el proyecto**: usos consecutivos con huecos ≤ 30 min forman una ventana. Duración = último uso − primer uso + 15 min (un uso aislado = 0,25 h).
-- La duración de cada ventana se reparte entre las líneas del día **en proporción al número de usos** de cada una en esa ventana; un uso repartido por producto cuenta según su clave (34/33/33 → 0,34/0,33/0,33 usos).
+- La duración de cada ventana se reparte entre las líneas del día **en proporción al número de usos** de cada una en esa ventana.
 - Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea tiene usos. El total del día no supera el tiempo real de actividad (salvo redondeo).
 - Son una **pista**, no un cronómetro: la persona edita las horas antes de confirmar.
 - Aviso si la suma del día más lo ya imputado en Redmine supera la jornada del día (D84): 8,5 h de lunes a jueves, 7 h los viernes, igual para todos y fija en la configuración de `timesheets`.
-- Al confirmar: una `TimeEntry` por proyecto-tarea-día → `POST /time_entries` con reconciliación (D70), con la actividad Redmine por defecto del proyecto. Línea "sin tarea" → la tarea elegida; si no hay ninguna (ni tarea por defecto del proyecto), se pide antes de confirmar.
-
-## Reglas (internas: nadie las gestiona como tales salvo el catálogo)
-
-| Tipo | Condición | Ámbito | Se crea |
-|---|---|---|---|
-| carpeta de trabajo | `@forge/projects/<client>/<project>` | global (es el catálogo) | al dar de alta cliente/proyecto con su `folder_slug` |
-| `path` | prefijo de ruta | personal | al responder "¿de qué proyecto es esta carpeta?", "siempre esta carpeta" en "Mi día" o `forge assign` |
-| `repo` | repo canónico (+ subruta opcional) | personal o global | personal: al asignar un repo sin regla en "Mi día"; global: manager en catálogo (o promoviendo una personal) |
-| `work_item` | — (no es regla: campo Redmine en GitHub Projects) | — | quien triagea la issue |
-
-Conflicto entre dos reglas personales de la misma persona con igual condición → gana la última. La personal gana a la global. Dos reglas `repo` globales iguales → error de validación. Ninguna regla mueve usos de días confirmados (D70).
+- Al confirmar: una `TimeEntry` por tarea-día → `POST /time_entries` con reconciliación (D70), con la actividad Redmine por defecto del proyecto.
 
 ## Recálculo
 
-- Cambio de catálogo, regla, campo Redmine de una issue o rama vinculada → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70).
-- Las asignaciones manuales (paso 1) y las tareas confirmadas en "Mi día" son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
+- Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70).
+- Las asignaciones manuales (paso 1) son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
 - `version` se incrementa en cada recálculo; `reporting` y comentarios de PR se refrescan.
 
 ## Atribución por llamada (D43)
 
-Se resuelve **por consumo**, con la rama/ruta de ese momento. Da igual que sea una pregunta de 10 segundos o una sesión de 2 horas: cada uso va donde se hizo.
+Se resuelve **por consumo**, con la rama de ese momento. Da igual que sea una pregunta de 10 segundos o una sesión de 2 horas: cada uso va donde se hizo.
 
 ## Coste por PR (D37, D75, D83)
 
@@ -127,10 +103,10 @@ Total 12,40 € (catálogo 14,10 €)
 ├ opencode     4,60 €
 └ Copilot CLI  0,50 €
 Modelos: Sonnet 5.5 71 % · GLM-5.3 22 % · Haiku 7 %
-Sesiones: 9 · Partida: VW › Picking › #4521 UI/UX
+Sesiones: 9 · Tarea: VW › Picking › #4521 UI/UX
 ```
 Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast
 
-`GET /v1/me/context?repo&branch&path` devuelve destino resuelto (o `unresolved`), gasto de hoy y si hay días sin confirmar. El daemon lo cachea por ruta (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.
+`GET /v1/me/context?repo&branch` devuelve la tarea resuelta (o `unresolved`), gasto de hoy y si hay días sin confirmar. El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.

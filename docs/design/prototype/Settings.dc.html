@@ -50,10 +50,10 @@ a{color:inherit}
 
 <main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
 <h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Ajustes</h1>
-<p style="{{s.lead}}">Tus conexiones, tus equipos, las carpetas que Forge recuerda por ti y lo que sabe de tu trabajo.</p>
+<p style="{{s.lead}}">Tus conexiones, tus equipos y lo que Forge sabe de tu trabajo.</p>
 
 <div role="tablist" aria-label="Secciones de ajustes" style="{{s.tabs}}">
-<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
 <button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}<sc-if value="{{t.has}}" hint-placeholder-val="{{ false }}"><span style="{{t.badge}}">{{t.count}}</span></sc-if></button>
 </sc-for>
 </div>
@@ -146,35 +146,13 @@ a{color:inherit}
 </section>
 </sc-if>
 
-<!-- ============ Mis carpetas ============ -->
-<sc-if value="{{atRules}}" hint-placeholder-val="{{ false }}">
-<section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">Lo que Forge recuerda por ti</h2>
-<p style="{{s.small}}">Cada vez que en «Mi día» respondes «¿de qué proyecto es esta carpeta?» o asignas un repositorio, Forge lo apunta para no volver a preguntar. Borrar una no toca los días confirmados: solo hace que la próxima vez se pregunte otra vez.</p>
-<sc-for list="{{ruleGroups}}" as="g" hint-placeholder-count="2">
-<h3 style="{{s.h3}}">{{g.title}}</h3>
-<sc-for list="{{g.rules}}" as="r" hint-placeholder-count="2">
-<div class="pen" style="{{r.row}}">
-<div style="flex:1 1 300px;min-width:0"><code style="{{r.codeStyle}}">{{r.from}}</code><div style="{{s.tiny}}">{{r.origin}}</div></div>
-<div style="{{r.toStyle}}">{{r.to}}</div>
-<div style="flex:none;min-width:96px;text-align:right">
-<sc-if value="{{r.live}}" hint-placeholder-val="{{ true }}"><button onClick="{{r.del}}" style="{{s.ghostSm}}" aria-label="{{r.delLabel}}">Borrar</button></sc-if>
-<sc-if value="{{r.gone}}" hint-placeholder-val="{{ false }}"><button onClick="{{r.undo}}" style="{{s.ghostSm}}">Deshacer</button></sc-if>
-</div>
-</div>
-</sc-for>
-</sc-for>
-<p style="{{s.after}}">Las reglas de repositorio para todo el equipo las mantiene un manager en el catálogo. La tuya gana a la del equipo.</p>
-</section>
-</sc-if>
-
 <!-- ============ Privacidad ============ -->
 <sc-if value="{{atPrivacy}}" hint-placeholder-val="{{ false }}">
 <section style="margin-top:32px">
 <div style="display:flex;flex-wrap:wrap;gap:24px 48px">
 <div style="flex:1 1 260px">
 <h2 style="{{s.h2}}">Lo que recoge</h2>
-<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta de trabajo</li><li>Hora y equipo</li></ul>
+<ul style="{{s.ul}}"><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li></ul>
 </div>
 <div style="flex:1 1 260px">
 <h2 style="{{s.h2}}">Lo que nunca lee ni envía</h2>
@@ -226,7 +204,7 @@ class Component extends DCLogic {
     this.state = { tab: null,
       rm: 'ok', rmDraft: '', rmSaved: false,
       openDev: 'win', askDev: '', removed: [], adding: false,
-      gone: [], field: 'context.path', raw: false };
+      field: 'context.path', raw: false };
   }
   renderVals() {
     const dark = (this.props.theme ?? 'light') === 'dark';
@@ -281,22 +259,6 @@ class Component extends DCLogic {
     });
     const nBad = DEV.filter((d) => !d.ok).length;
 
-    // ---- Reglas personales
-    const R = [
-      { g: 'Carpetas', id: 'r1', from: '~/forge/projects/ferroluz/pruebas-mqtt', to: 'Gemelo digital de planta', cl: 'Ferroluz', origin: 'Respondiste en «Mi día» el 3 de diciembre. 14 usos este mes.' },
-      { g: 'Carpetas', id: 'r2', from: '~/demos/portal-ebro', to: 'Portal de proveedores', cl: 'Talleres Ebro', origin: 'Marcaste «siempre esta carpeta» el 27 de noviembre. 6 usos este mes.' },
-      { g: 'Repositorios', id: 'r3', from: 'hiberus/sap-connector', to: 'Integración SAP', cl: 'Talleres Ebro', origin: 'Asignaste el repositorio el 9 de diciembre. 22 usos este mes.' },
-      { g: 'Repositorios', id: 'r4', from: 'hiberus/scripts-planta', to: 'App de mantenimiento', cl: 'Ferroluz', origin: 'Asignaste el repositorio el 2 de diciembre. 3 usos este mes.' }
-    ];
-    const ruleGroups = ['Carpetas', 'Repositorios'].map((g) => ({ title: g, rules: R.filter((r) => r.g === g).map((r) => {
-      const gone = st.gone.includes(r.id);
-      return { from: r.from, delLabel: 'Borrar la regla de ' + r.from, to: r.to + ' (' + r.cl + ')', origin: gone ? 'Borrada. La próxima vez, «Mi día» te preguntará.' : r.origin, live: !gone, gone,
-        row: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 0;border-bottom:1px solid ' + c.rule,
-        codeStyle: 'font-size:15px;color:' + (gone ? c.graph : c.ink) + ';' + mono + (gone ? 'text-decoration:line-through;text-decoration-color:' + c.graph : ''),
-        toStyle: 'flex:1 1 220px;min-width:0;' + (gone ? pencil + 'color:' + c.graph + ';text-decoration:line-through' : ink),
-        del: () => this.setState({ gone: [...st.gone, r.id] }), undo: () => this.setState({ gone: st.gone.filter((x) => x !== r.id) }) };
-    }) }));
-
     // ---- Privacidad
     const F = [
       ['occurredAt', '2026-12-18T10:31:22Z', 'Cuándo. Con esto se sabe de qué día es y cuánto duró tu actividad.'],
@@ -305,9 +267,9 @@ class Component extends DCLogic {
       ['model', 'claude-sonnet-5-5', 'Qué modelo. De él sale el precio.'],
       ['tokens', 'entrada 1.200, salida 830, caché 56.100', 'Cuánto se usó. Son cantidades: no dicen nada de lo que escribiste.'],
       ['reported.costUsd', '0,0311', 'El coste que da la propia herramienta, cuando lo da.'],
-      ['context.repo', 'github.com/hiberus/portal-proveedores', 'En qué repositorio estabas. Sirve para saber a qué proyecto va.'],
-      ['context.branch', '4821-migrar-oidc', 'La rama. Si empieza por un número de tarea, el uso va a esa tarea.'],
-      ['context.path', '@forge/projects/talleres-ebro/portal-proveedores', 'La carpeta, contada desde tu carpeta de Forge. Nunca lleva tu usuario ni la ruta de tu equipo.'],
+      ['context.repo', 'github.com/hiberus/portal-proveedores', 'En qué repositorio estabas. Con él se encuentra la rama.'],
+      ['context.branch', '4821-migrar-oidc', 'La rama. Lleva a su issue de GitHub y, por su campo «Redmine», a la tarea.'],
+      ['context.path', '~/dev/portal-proveedores/web', 'La carpeta, contada desde tu carpeta personal. Sirve para agrupar en «Mi día» los usos sin tarea. Nunca lleva tu usuario.'],
       ['session.title', 'null', 'Siempre vacío: el título de la sesión no se envía.']
     ];
     const fields = F.map(([key, val, note]) => {
@@ -320,26 +282,26 @@ class Component extends DCLogic {
       tool: { kind: 'claude_code', version: '2.1.336' }, parserRev: 1, session: { externalId: '8f1c…', title: null }, provider: { raw: 'anthropic' },
       model: { raw: 'claude-sonnet-5-5' }, tokens: { input: 1200, output: 830, cacheRead: 54000, cacheWrite5m: 0, cacheWrite1h: 2100, reasoning: 0 },
       speed: 'standard', reported: { costUsd: 0.0311, credits: null },
-      context: { repo: 'github.com/hiberus/portal-proveedores', branch: '4821-migrar-oidc', path: '@forge/projects/talleres-ebro/portal-proveedores', pathKind: 'posix' },
+      context: { repo: 'github.com/hiberus/portal-proveedores', branch: '4821-migrar-oidc', path: '~/dev/portal-proveedores/web', pathKind: 'posix' },
       durationMs: 4210, estimated: false }, null, 2);
     const who = [
-      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día y a qué proyecto fue.' },
+      { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día y a qué tarea fue.' },
       { who: 'Todo el área', what: 'Totales por cliente y proyecto. Sin nombres.' },
       { who: 'Managers', what: 'El detalle por persona, para revisar el gasto y cerrar el mes.' },
       { who: 'Quien vea la PR en GitHub', what: 'El coste total, por herramienta. Sin nombres.' }
     ];
 
-    const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['rules', 'Mis carpetas', 0], ['privacy', 'Privacidad', 0]];
+    const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['privacy', 'Privacidad', 0]];
     const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
       style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
       badge: 'font-size:14px;' + pencil + 'color:' + c.red }));
 
     return {
-      manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atRules: tab === 'rules', atPrivacy: tab === 'privacy',
+      manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atPrivacy: tab === 'privacy',
       rm, accessText: manager ? 'Manager' : 'Usuario',
       devices, adding: st.adding, addCta: st.adding ? 'Cerrar' : 'Añadir un equipo', toggleAdd: () => this.setState({ adding: !st.adding }),
       removedName: st.removedName || '',
-      ruleGroups, fields, raw, showRaw: st.raw, showFields: !st.raw, rawCta: st.raw ? 'Ver explicado' : 'Ver el JSON',
+      fields, raw, showRaw: st.raw, showFields: !st.raw, rawCta: st.raw ? 'Ver explicado' : 'Ver el JSON',
       toggleRaw: () => this.setState({ raw: !st.raw }), who,
       s: {
         root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,

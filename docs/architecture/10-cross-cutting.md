@@ -12,7 +12,7 @@
 | Transporte | HTTPS vía proxy inverso existente en Hetzner |
 | Entrada | Validación Zod de todo payload; límites de tamaño de lote; rate limit por dispositivo en ingesta |
 | Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge. Sin firma de código: ver § Distribución sin firma |
-| Auditoría | `audit_log` para cierres/reaperturas, cambios de precio por unidad, catálogo, reglas globales, revocaciones |
+| Auditoría | `audit_log` para cierres/reaperturas, cambios de precio por unidad, catálogo, revocaciones |
 
 ## Distribución sin firma (D64)
 

@@ -48,7 +48,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - CLI (`cobra`): `forge login/logout/status`; device flow Keycloak; credenciales en `~/forge/state/` (DPAPI en Windows, `0600` en macOS/Linux, D64); solo el daemon refresca el token (lock).
 - `internal/home`: estructura de `~/forge` (D65) y `README.md` generado.
 - `internal/queue` (SQLite `outbox`, dedupe por `eventId`, lotes ≤ 500 gzip, backoff, `dead_letter`) e `internal/api`.
-- `internal/gitctx`: repo canónico desde `origin` (alias SSH resueltos con `ssh -G`, D66), `branchAt(repo, t)` desde el reflog (D66), normalización de rutas Windows/WSL/posix y prefijo `@forge/projects/` (D62, D65).
+- `internal/gitctx`: repo canónico desde `origin` (alias SSH resueltos con `ssh -G`, D66), `branchAt(repo, t)` desde el reflog (D66), normalización de rutas Windows/WSL/posix (relativas al home).
 - Filtro por canal antes de encolar (sin lista de canales no se lee nada) + contadores de descartados en el heartbeat (D58).
 **Aceptación:** tests: sin red acumula y envía al volver; canal no mapeado no se envía y aparece en el contador; sin lista de canales no se descarta nada; un `rejected` va a `dead_letter` y no bloquea la cola; `branchAt` con un reflog de fixture devuelve la rama correcta antes y después de un checkout; `git@github-alias:org/repo` → `github.com/org/repo`.
 **Fuera de alcance:** recolectores reales (usar un recolector `fake`), servicio de SO.
@@ -93,8 +93,8 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Objetivo:** instalación en un comando, guiada y verificable.
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos setup/doctor, § instalación, § distribución), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución).
 **Entregables:**
-- `forge setup` (Bubble Tea/Huh): login → crear `~/forge` → detección → activar config de harnesses → servicio → backfill desde día 1 del mes con progreso y resumen. (Las carpetas de proyectos se crean en P2.5, cuando exista el catálogo.)
+- `forge setup` (Bubble Tea/Huh): login → crear `~/forge` → detección → activar config de harnesses → servicio → backfill desde día 1 del mes con progreso y resumen.
 - `forge doctor` con las comprobaciones de `08-cli.md` (incluidas las de VS Code, D30, y el aviso de workspaces `ssh-remote`, D76).
 - GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64) que sube los artefactos al servidor por SSH (sin GitHub App); servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `/cli/versions`.
 **Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`); `doctor` detecta servicio parado y telemetría de VS Code desactivada; reinicio de máquina → daemon vuelve a correr.
-**Fuera de alcance:** statusline y carpetas de proyectos (P2.5).
+**Fuera de alcance:** statusline (P2.5).

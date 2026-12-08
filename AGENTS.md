@@ -21,7 +21,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/02-architecture.md` | Contenedores, stack, estructura del repo, reglas de dependencias. |
 | `docs/architecture/03-domain.md` | Lenguaje ubicuo, bounded contexts, agregados, invariantes, contrato canónico. |
 | `docs/architecture/04-acl.md` | Capas anticorrupción: cómo se traduce cada herramienta al dominio. |
-| `docs/architecture/05-attribution.md` | Algoritmo de imputación, reglas, "Mi día", horas, reparto, coste por PR. |
+| `docs/architecture/05-attribution.md` | Algoritmo de imputación, "Mi día", horas, coste por PR. |
 | `docs/architecture/06-valuation.md` | Precios, tipos de cambio, suscripciones y precio por crédito, cierre. |
 | `docs/architecture/07-data-model.md` | Esquema PostgreSQL. |
 | `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |

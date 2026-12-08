@@ -18,21 +18,17 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `Session` | Sesión | Agrupación de consumos de una herramienta en un dispositivo. Título opt-in. | sesión opencode |
 | `WorkContext` | Contexto de trabajo | VO: repositorio canónico, rama, ruta normalizada, pista de work item. | `cwd`, `gitBranch` |
 | `Client` | Cliente | Destinatario final del gasto. | San Miguel |
-| `Project` | Proyecto | Unidad de imputación de un cliente (o interno). Siempre pertenece a un cliente. | VW › Picking |
-| `Product` | Producto | Agrupa proyectos de varios clientes que comparten repos; tiene clave de reparto. | Osiris |
-| `AllocationKey` | Clave de reparto | Porcentajes por proyecto con vigencia, para trabajo de producto sin cliente concreto. | 34/33/33 |
-| `ChargeCode` | Partida | Saco de imputación de horas de un proyecto. | tarea Redmine "UI/UX" |
+| `Project` | Proyecto | Proyecto de un cliente (o interno). Siempre pertenece a un cliente. | VW › Picking |
+| `ChargeCode` | Partida | Saco de imputación de gasto y horas de un proyecto. **Destino de toda imputación** (D85). | tarea Redmine "UI/UX" |
 | `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. | issue GitHub #56 |
 | `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. | PR #88 |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
-| `ProjectFolder` | Carpeta de trabajo | Carpeta obligatoria `~/forge/projects/<client>/<project>/` para el trabajo sin repo; su nombre identifica el proyecto (D62). | `~/forge/projects/vw/picking` |
-| `AttributionRule` | Regla | Condición sobre `WorkContext` → destino. Interna: se crea sola desde "Mi día" o el catálogo. | repo `github.com/org/osiris` → Osiris |
-| `Attribution` | Imputación | Resultado de resolver un consumo: destino(s) + origen + versión. | — |
-| `AttributionSplit` | Reparto | Fracción de un consumo asignada a un proyecto (suma = 1). | Osiris 34/33/33 |
+| `ManualAssignment` | Asignación manual | Decisión de la persona en "Mi día" sobre un consumo sin tarea: una partida o un work item. | — |
+| `Attribution` | Imputación | Resultado de resolver un consumo: partida (y work item, si lo hay) + origen + versión. | — |
 | `Valuation` | Valoración | Unidades, coste y catálogo de un consumo. | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
-| `DailyTimesheet` | Mi día | Revisión diaria de una persona: líneas por proyecto y tarea con horas sugeridas y coste; al confirmar fija tareas y horas y congela la imputación del día (D62, D70, D71). | — |
-| `TimeEntry` | Imputación de horas | Horas de un proyecto-tarea-día confirmado, exportadas (D71). | `time_entry` Redmine |
+| `DailyTimesheet` | Mi día | Revisión diaria de una persona: una línea por partida con horas sugeridas y coste, más lo "sin tarea"; al confirmar fija horas y congela la imputación del día (D62, D70, D71). | — |
+| `TimeEntry` | Imputación de horas | Horas de una partida en un día confirmado, exportadas (D71). | `time_entry` Redmine |
 | `ExternalRef` | Referencia externa | `(system, kind, externalId)` que vincula una entidad del dominio a un sistema externo. Opaca para el dominio. | `("redmine","issue","4521")` |
 
 ## Bounded contexts (módulos)
@@ -53,23 +49,23 @@ reporting    → todos (solo lectura)
 | Módulo | Agregados | Responsabilidad | Publica (API del módulo) |
 |---|---|---|---|
 | `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `getPerson`, `requireRole` |
-| `catalog` | `Client`, `Project`, `Product` (con `AllocationKey[]`), `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch` |
+| `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch` |
 | `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente, resolución de `Subscription` (`channel_mappings`); el `ModelRef` lo resuelve `pricing` | `eventsByIds`, `eventsInPeriod` |
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `unitPriceAt(subscription, date)` |
-| `attribution` | `AttributionRule`, `Attribution` | Resolver destino de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `confirmDay(person, day, tasks)`, `reopenDay(person, day)` |
+| `attribution` | `Attribution`, `ManualAssignment` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)` |
 | `valuation` | `Valuation`, `Period` | Valorar consumos, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
-| `timesheets` | `DailyTimesheet`, `TimeEntry` | "Mi día": ventanas de actividad → horas sugeridas, líneas por proyecto-tarea, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
+| `timesheets` | `DailyTimesheet`, `TimeEntry` | "Mi día": ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
 | `reporting` | (read models) | Dashboards, informes, coste por PR | consultas |
 
 ## Invariantes clave
 
 1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor en periodo abierto sustituye las medidas (auditado, D56).
-2. **Un Project pertenece a exactamente un Client**. Los trabajos internos tienen cliente "Hiberus Industria 5.0" con proyectos `Interno`, `Formación`, `I+D` y `Preventa` (D78).
-3. **AllocationKey suma 100 %** y sus proyectos pertenecen al `Product`. Las vigencias de un producto no se solapan.
-4. **Attribution: Σ splits = 1** para un consumo resuelto. Un consumo sin resolver no tiene splits y aparece en "Mi día" como "Sin proyecto".
-5. **Proyecto obligatorio, partida opcional** (D35): un split siempre tiene `projectId`; `chargeCodeId` y `workItemId` son opcionales.
-6. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, el proyecto del split es el del ChargeCode (la tarea manda, D40).
-7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de reglas y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55). Reapertura solo `manager`, auditada.
+2. **Un Project pertenece a exactamente un Client**. Los proyectos internos de Redmine (Interno, Formación, I+D, Preventa…) pertenecen al cliente "Hiberus Industria 5.0" (D78).
+3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en "Mi día" como "Sin tarea".
+4. **Partida obligatoria, work item opcional** (D35): `chargeCodeId` siempre en una imputación resuelta; `workItemId` si llegó por una issue.
+5. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, la imputación va a ese ChargeCode. Un WorkItem sin ChargeCode no resuelve el consumo.
+6. **Sin reglas**: la imputación solo depende de asignaciones manuales, contexto activo y vínculos rama → work item → partida (D85).
+7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de vínculos y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55). Reapertura solo `manager`, auditada.
 8. **Valoración reproducible**: toda valoración referencia la versión de precio, el precio por unidad y el FX usados.
 9. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código. `Session.title` queda reservado (títulos opt-in fuera del MVP, D80).
 10. **Día confirmado = imputación congelada** (D70): los usos de un día confirmado no cambian de destino hasta que se reabre el día.
@@ -96,7 +92,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "context": {
     "repo": "github.com/hiberus-i50/vw-picking",   // null si no es repo git
     "branch": "56-cambiar-color-boton",
-    "path": "@forge/projects/vw/picking/web",            // bajo ~/forge/projects → @forge/projects/…; si no, ~ , separador '/', sin usuario
+    "path": "~/dev/vw-picking/web",                     // relativa al home (~), separador '/', sin usuario; agrupa lo pendiente en "Mi día"
     "pathKind": "posix"                             // posix | windows | wsl
   },
   "durationMs": 4210,
@@ -118,7 +114,7 @@ Notas:
 | Job | Emisor | Consumidor | Efecto |
 |---|---|---|---|
 | `attribution.resolve` | usage (tras ingesta) | attribution | Resolver consumos nuevos |
-| `attribution.recompute` | catalog/attribution (regla, asignación, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
+| `attribution.recompute` | catalog/attribution (asignación, rama vinculada, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
 | `valuation.value` | usage / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) | valuation | Valorar o revalorar consumos de periodos abiertos |
 | `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
 | `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas / work items / ramas |

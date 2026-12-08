@@ -8,12 +8,11 @@ Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 945
 |---|---|---|
 | Ingesta | `POST /ingest/events` (lote ≤ 500, gzip; respuesta `{accepted, duplicated, superseded, rejected[]}`; el `deviceId` debe ser de la persona del token, si no 403), `GET /ingest/channels` (canales que paga Hiberus, D58) | dispositivo |
 | Dispositivos | `POST /devices` (registro), `POST /devices/heartbeat`, `GET /me/devices`, `DELETE /me/devices/{id}` | persona |
-| Contexto | `GET /me/context?repo&branch&path` (destino + gasto de hoy + días sin confirmar) | dispositivo |
-| Yo | `GET /me`, `PUT /me/credentials/redmine`, `GET /me/project-folders` (carpetas de trabajo de mis proyectos, D62) | persona |
-| Mi día | `GET /me/timesheets?from&to` (estado por día), `GET /me/timesheets/{date}` (líneas por proyecto + sin proyecto), `PATCH /me/timesheets/{date}/lines/{lineId}` `{chargeCodeId, minutes}` (líneas por proyecto-tarea, D71), `POST /me/timesheets/{date}/assign` `{usageEventIds \| groupKey, projectId \| productId, always?: bool}` (always → regla personal o de repo), `POST /me/timesheets/{date}/confirm` (fija, congela la imputación y exporta horas, D70), `POST /me/timesheets/{date}/reopen` (descongela; al reconfirmar corrige o borra en Redmine solo las entradas de Forge) | persona |
-| Contexto activo | `POST /me/active-context`, `DELETE /me/active-context` | persona |
-| Catálogo | `GET/POST/PATCH /clients`, `/projects`, `/products` (+ `/allocation-keys`), `GET /charge-codes?projectId`, `GET /work-items?q`, `GET/POST/PATCH /repositories`, `GET /redmine/candidates`, `GET /redmine/activities` | lectura: todos · escritura: manager |
-| Reglas | `GET/DELETE /rules` (personales: dueño; globales: manager), `POST /me/rules` (regla de carpeta personal, `forge assign`), `POST /rules` (regla de repo global, manager), `POST /rules/{id}/promote` (personal → global, manager, D68); el resto se crean solas desde "Mi día" | persona/manager |
+| Contexto | `GET /me/context?repo&branch` (tarea resuelta + gasto de hoy + días sin confirmar) | dispositivo |
+| Yo | `GET /me`, `PUT /me/credentials/redmine` | persona |
+| Mi día | `GET /me/timesheets?from&to` (estado por día), `GET /me/timesheets/{date}` (líneas por tarea con desglose por issue + grupos "sin tarea" del día), `PATCH /me/timesheets/{date}/lines/{lineId}` `{minutes}` (D71), `GET /me/assign-targets?q` (tareas Redmine de mis proyectos e issues GitHub; vacío → recientes y mis tareas asignadas), `POST /me/timesheets/{date}/assign` `{usageEventIds \| groupKey, chargeCodeId \| workItemId}` (sin reglas: no se recuerda para otros días, D85), `POST /me/timesheets/{date}/confirm` (fija, congela la imputación y exporta horas, D70), `POST /me/timesheets/{date}/reopen` (descongela; al reconfirmar corrige o borra en Redmine solo las entradas de Forge) | persona |
+| Contexto activo | `POST /me/active-context` `{chargeCodeId \| workItemId, until?}`, `DELETE /me/active-context` | persona |
+| Catálogo | `GET/POST/PATCH /clients`, `/projects`, `GET /charge-codes?projectId&q`, `GET /work-items?q`, `GET/PATCH /repositories` (ramas de larga vida, D75), `GET /redmine/candidates`, `GET /redmine/activities` | lectura: todos · escritura: manager |
 | Modelos | `GET /model-aliases?status=pending`, `PATCH /model-aliases/{id}` | manager |
 | Canales | `GET/POST/PATCH/DELETE /channel-mappings` (herramienta + proveedor → suscripción, D58; incluye los descartados que llegan en los heartbeats), `GET /subscriptions`, `POST /subscriptions/{id}/unit-prices` (precio por crédito desde una fecha, D81) | manager |
 | Periodos | `GET /periods`, `GET /periods/{p}/checklist`, `POST /periods/{p}/close`, `POST /periods/{p}/reopen {reason}` | manager |
@@ -35,14 +34,14 @@ React + Vite, TanStack Router (rutas tipadas) + TanStack Query (cliente generado
 | Ruta | Pantalla | Perfil | Contenido clave |
 |---|---|---|---|
 | `/` | **Inicio** (D36) | todos | Mi gasto del mes (coste por suscripción en una escala común + previsión fin de mes, D82) · Mi gasto por proyecto (toggle Coste / Catálogo) · Pendientes (días sin confirmar, días para cierre) · Proyectos (solo managers: todos, D63) |
-| `/onboarding` | **Primeros pasos** | todos | Primer acceso sin equipos: qué recoge Forge, instalar (comando por SO, avanza solo con el primer heartbeat), clave Redmine (posponible), carpetas de trabajo, recuperación del mes. Sin navegación de la app; "Terminar más tarde" → Inicio con recordatorio. Ver `docs/design/visual-direction.md` |
-| `/timesheet` | **Mi día** (D62) | todos | Líneas por proyecto y tarea (horas sugeridas, coste, tarea sugerida en la línea "sin tarea"), "Sin proyecto" con asignación por grupo, aviso de jornada (D84), "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos de teclado; aviso de usos nuevos tras confirmar |
+| `/onboarding` | **Primeros pasos** | todos | Primer acceso sin equipos: qué recoge Forge, instalar (comando por SO, avanza solo con el primer heartbeat), clave Redmine (posponible), recuperación del mes. Sin navegación de la app; "Terminar más tarde" → Inicio con recordatorio. Ver `docs/design/visual-direction.md` |
+| `/timesheet` | **Mi día** (D62) | todos | Una línea por tarea Redmine (horas sugeridas, coste, desglose por issue), "Sin tarea" agrupado dentro del día con asignación a tarea o issue (recientes primero), aviso de jornada (D84), "Confirmar día y enviar horas"; tira de la semana para saltar a días pendientes; atajos de teclado; aviso de usos nuevos tras confirmar |
 | `/projects` | **Rentabilidad** (D20) | todos (agregado) | Por cliente/proyecto/partida: coste, catálogo, horas Redmine, €/h IA, top PRs, tendencia |
 | `/models` | **Eficiencia** (backlog, D69) | todos | Mix de modelos/herramientas, coste por PR, tasa de caché, coste por 1k tokens de salida |
 | `/period-close` | **Cierre de mes** (D50) | manager | Checklist por persona, alias pendientes, botón cerrar/reabrir, historial |
 | `/reports` | **Informe cliente** (D49) | manager | Vista previa imprimible (PDF desde el navegador) + Excel |
-| `/catalog` | **Catálogo** | manager (escritura) | Clientes y proyectos con su **nombre de carpeta** (prerrelleno Redmine), productos y claves de reparto, repos, reglas globales, alias de modelos, **canales** (D58) y precio por crédito de cada suscripción (D81) |
-| `/settings` | **Ajustes** | todos | Clave Redmine, dispositivos (estado, último envío, errores), mis carpetas asignadas (reglas personales, se pueden borrar), **Privacidad** (D59: qué se recoge y para qué, qué no, quién ve qué, ejemplo de evento; en un equipo pequeño un proyecto o una herramienta puede delatar a la persona, D79) |
+| `/catalog` | **Catálogo** | manager (escritura) | Proyectos Redmine con su cliente (prerrelleno Redmine) y actividad por defecto, repos con sus ramas de larga vida (D75), alias de modelos, **canales** (D58) y precio por crédito de cada suscripción (D81) |
+| `/settings` | **Ajustes** | todos | Clave Redmine, dispositivos (estado, último envío, errores), **Privacidad** (D59: qué se recoge y para qué, qué no, quién ve qué, ejemplo de evento; en un equipo pequeño un proyecto o una herramienta puede delatar a la persona, D79) |
 
 ### Principios de UX
 

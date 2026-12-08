@@ -59,9 +59,9 @@ forge/
 │     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock
 │     ├─ modules/
 │     │  ├─ identity/                 # personas, dispositivos, permisos
-│     │  ├─ catalog/                  # clientes, proyectos, productos, partidas, work items
+│     │  ├─ catalog/                  # clientes, proyectos, partidas, work items
 │     │  ├─ usage/                    # ingesta de UsageEvent, sesiones
-│     │  ├─ attribution/              # reglas, resolución, "Mi día", repartos
+│     │  ├─ attribution/              # resolución, asignaciones manuales, congelado
 │     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, suscripciones
 │     │  ├─ valuation/                # valoración por evento, periodos/cierre
 │     │  ├─ timesheets/               # "Mi día": horas sugeridas, confirmación, exportación
@@ -98,7 +98,7 @@ forge/
 
 **Ingesta** — daemon lee fuentes → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → encola `attribution.resolve(eventIds)` y `valuation.value(eventIds)`.
 
-**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en "Mi día" como "Sin proyecto" (D62). Cambios de reglas, asignaciones manuales o tareas confirmadas → job `attribution.recompute(openPeriod, scope)`.
+**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en "Mi día" como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue, ramas vinculadas o asignaciones manuales → job `attribution.recompute(openPeriod, scope)`.
 
 **Valoración** — `valuation` calcula unidades, coste y catálogo por evento con precio, precio por unidad y FX de la fecha (ver 06).
 

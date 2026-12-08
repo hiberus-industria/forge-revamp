@@ -52,7 +52,7 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
  │M │ ─────────────────────────────────────────────────── │  ← pauta visible solo aquí
  │X │  Proyecto X   #4821 Migrar a OIDC      3 h 20 12,40 € │  ← a lápiz
  │J │  Proyecto Y   #4790 Revisión QA        1 h 10  4,05 € │
- │▌V│  Sin proyecto  2 grupos              asignar  1,20 € │  ← lápiz rojo
+ │▌V│  Sin tarea     2 grupos              asignar  1,20 € │  ← lápiz rojo
  │  │                        Confirmar día y enviar horas │
  └──┴────────────────────────────────────────────────────┘
  Diciembre  ■■□□··················   ← el mes se entinta
@@ -61,7 +61,8 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 - Pestañas de índice a la izquierda para los días de la semana; el activo se une a la hoja.
 - La pauta (líneas de renglón) solo es visible aquí: es donde se escribe.
 - **Confirmar** (`⌘↵`): las cifras se entintan fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellena en la tira del mes. Es la **única animación orquestada** de la app; con `prefers-reduced-motion` el cambio es instantáneo.
-- No se puede confirmar con consumos «sin proyecto»; el botón dice cuántos faltan.
+- Una línea por tarea de Redmine; debajo, en grafito, de dónde viene (rama o issues). Lo que no llegó por rama va a **«Sin tarea»**, agrupado solo dentro del día por repositorio y rama o por carpeta. Se asigna a una tarea de Redmine o a una issue de GitHub, con las usadas en los últimos días primero. No se recuerda nada para otros días (D85).
+- No se puede confirmar con consumos «sin tarea»; el botón dice cuántos faltan.
 - Aviso de jornada en grafito, sin alarma («Te faltan 1 h 30 para tu jornada de 8 h 30»). La jornada es fija (D84): 8 h 30 de lunes a jueves, 7 h los viernes.
 - Teclado: `j`/`k` moverse, `+`/`−` 15 min, `⌘↵` confirmar; leyenda visible al pie.
 
@@ -82,8 +83,7 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
   1. **Antes de empezar**: qué recoge, qué no lee nunca y quién ve qué. La confianza se gana antes de instalar.
   2. **Instala Forge**: comando por SO con Copiar; la página avanza sola al llegar el primer heartbeat y lista las herramientas detectadas. «Continuar» bloqueado mientras se espera.
   3. **Conecta Redmine**: aparece hecho si la clave se dio en `forge setup`; se puede posponer («Mi día» la pedirá al enviar horas).
-  4. **Tus carpetas**: las que creó el asistente, con su ruta; explica cuándo usarlas (sin repositorio) y cuándo no (repositorio → rama).
-  5. **Tu mes**: la recuperación llena la tira día a día, rayada a lápiz; al acabar, «Revisar el primer día» (Mi día) o «Ir a Inicio».
+  4. **Tu mes**: la recuperación llena la tira día a día, rayada a lápiz; al acabar, «Revisar el primer día» (Mi día) o «Ir a Inicio».
 - La SPA **refleja** lo que hace el CLI; no lo repite. Cada paso se completa desde donde se haga.
 - Comandos y código en Recursive con el eje `MONO`: misma familia, sin monoespaciada ajena.
 
@@ -107,12 +107,10 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 
 ## Catálogo
 
-- Pestañas con el número de pendientes en lápiz rojo: **Proyectos**, **Productos y reparto**, **Repositorios**, **Modelos**. En Modelos también van los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
-- **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en un bloque «por completar» (borde en lápiz rojo) con cliente y carpeta en línea; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento.
-- Carpeta validada en vivo (minúsculas, números y guiones; única por cliente) y con la ruta resultante `~/forge/projects/<cliente>/<proyecto>` como confirmación. Cliente nuevo que propone Redmine: se crea al elegirlo.
-- Proyectos agrupados por cliente, tabla tipo libro mayor (carpeta, tarea por defecto, personas, uso del mes).
-- Clave de reparto de producto: barra apilada en tintas, porcentajes editables, suma validada a 100 %, y **siempre como versión nueva desde un mes** (no se reescribe el pasado).
-- Reglas de repositorio: las personales repetidas se proponen para «Hacer global».
+- Pestañas con el número de pendientes en lápiz rojo: **Proyectos**, **Repositorios**, **Modelos**. En Modelos también van los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
+- **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en un bloque «por completar» (borde en lápiz rojo) con el cliente en línea; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento. Cliente nuevo que propone Redmine: se crea al elegirlo.
+- Proyectos agrupados por cliente, tabla tipo libro mayor (tareas abiertas, personas, uso del mes).
+- Repositorios con sus ramas de larga vida (D75), que nunca suman uso a una PR. Sin reglas: el destino siempre sale de la tarea (D85).
 - Modelos por identificar: sugerencia a lápiz; «Confirmar» o «No tiene precio de catálogo» la pasan a tinta.
 
 ## Rentabilidad
@@ -153,7 +151,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 
 ## Ajustes (`/settings`, todos)
 
-- Cuatro pestañas, como en Catálogo: **Cuenta**, **Equipos**, **Mis carpetas** y **Privacidad**. Un número a lápiz rojo en la pestaña avisa de algo por resolver: un equipo sin envíos o la falta de clave de Redmine.
+- Tres pestañas, como en Catálogo: **Cuenta**, **Equipos** y **Privacidad**. Un número a lápiz rojo en la pestaña avisa de algo por resolver: un equipo sin envíos o la falta de clave de Redmine.
 - **Cuenta**:
   - Redmine muestra con qué usuario estás conectado, la clave enmascarada y el último envío. Puedes cambiar la clave, con validación en línea, o quitarla. Si la quitas, se explica qué pasa: los días se confirman igual y las horas quedan pendientes.
   - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
@@ -162,9 +160,6 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
   - El equipo sin envíos sale en rojo y desplegado, con el arreglo («ejecuta `forge doctor`») y la tranquilidad de que no se pierde nada.
   - Se dice cuántos usos se descartaron en el equipo por ser de canales que no paga Hiberus.
   - Quitar un equipo pide confirmar en línea y dice qué consecuencias tiene. «Añadir un equipo» muestra el comando de instalación.
-- **Mis carpetas**:
-  - Las reglas personales, separadas en carpetas y repositorios, con su origen («Respondiste en «Mi día» el 3 de diciembre») y su uso del mes.
-  - Al borrar una, queda tachada a lápiz con la opción de deshacer, y se aclara que no toca los días confirmados.
 - **Privacidad**:
   - Es la parte más cuidada de la pantalla: un uso de IA **tal cual sale del equipo**. Cada campo va en una línea con su valor en monoespaciada y, al lado, una nota a lápiz que explica para qué sirve. Al pulsar una línea, se resalta y su nota pasa a tinta.
   - «Ver el JSON» muestra el evento completo.

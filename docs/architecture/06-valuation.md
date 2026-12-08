@@ -56,7 +56,7 @@ Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`
 | Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, catalog_provider)` | = unidades |
 | LiteLLM (`usd`) | `reported.costUsd` si > 0; si no `tokensCost(model, fallback_price_provider)` (D29) | = unidades |
 
-El **coste** de un uso es estable desde que se valora: no depende de lo que la persona gaste en el resto del mes (D81). Es la cifra que se muestra en **todas partes**: statusline, "Mi día", comentario de PR, dashboards e informe cliente (D61). **Coste** de un proyecto = Σ coste de sus usos (según splits de atribución).
+El **coste** de un uso es estable desde que se valora: no depende de lo que la persona gaste en el resto del mes (D81). Es la cifra que se muestra en **todas partes**: statusline, "Mi día", comentario de PR, dashboards e informe cliente (D61). **Coste** de una tarea, proyecto o cliente = Σ coste de los usos imputados a sus tareas (sin repartos, D85).
 
 **Catálogo** (todas): `tokensCost(model, catalog_provider, date)`. Si la fuente no da tokens (Kiro) → catálogo **estimado** a partir de créditos (fase posterior) y marcado `estimated`.
 

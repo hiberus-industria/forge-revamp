@@ -1,6 +1,6 @@
 # F2 · Valoración e imputación
 
-Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa solo (rama o carpeta) y cada persona confirma "Mi día", que envía las horas a Redmine; statusline y toast. **Al terminar: despliegue a los 7** (D27).
+Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa a una tarea Redmine (sola por rama cuando exista la cadena de GitHub, P3.1; si no, asignada en "Mi día", D85) y cada persona confirma "Mi día", que envía las horas a Redmine; statusline y toast. **Al terminar: despliegue a los 7** (D27).
 
 ## P2.1 · SPA base y pricing
 
@@ -29,22 +29,21 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 ## P2.3a · Catálogo y Redmine (lectura)
 
 **Objetivo:** catálogo prerrellenado desde Redmine (D68).
-**Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ carpeta de trabajo), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo).
 **Entregables:**
-- Módulo `catalog`: `Client`, `Project` (con `folder_slug`, tarea por defecto), `Product` + `AllocationKey`, `Repository` (con ramas de larga vida, D75), `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno y sus proyectos (D78); unicidad de `folder_slug` entre clientes y productos, sin distinguir mayúsculas.
+- Módulo `catalog`: `Client`, `Project` (con actividad Redmine por defecto), `Repository` (con ramas de larga vida, D75), `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
 - `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates` y `/activities`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
-- SPA `/catalog` (clientes y proyectos con nombre de carpeta, productos y claves de reparto, repos).
-**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); nombre de carpeta de producto igual al de un cliente → error.
+- SPA `/catalog` (proyectos Redmine con su cliente y actividad, repos con ramas de larga vida).
+**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente.
 **Fuera de alcance:** motor de imputación, "Mi día", GitHub.
 
 ## P2.3b · Motor de imputación
 
 **Objetivo:** resolución determinista de cada consumo.
-**Lee:** `AGENTS.md`, `03-domain.md` (§ invariantes), `05-attribution.md` (§ cadena, algoritmo, reglas, recálculo), `07-data-model.md` (§ attribution).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ invariantes), `05-attribution.md` (§ destino único, cadena, algoritmo, recálculo), `07-data-model.md` (§ attribution).
 **Entregables:**
-- Módulo `attribution`: `resolve(event)` puro según `05` (congelado, manual, contexto activo, work item, carpeta, regla de carpeta, regla de repo); reglas `path` (personal) y `repo` (personal o global, con promoción); splits por producto; `confirmDay`/`reopenDay` (congelado D70, tareas de la línea "sin tarea" D71); jobs `attribution.resolve` y `attribution.recompute` con ámbito mínimo; respeto de periodos cerrados y días confirmados.
-- API `/v1/rules`, `/v1/me/rules`, `/v1/rules/{id}/promote`; SPA `/catalog`: reglas globales y promoción.
-**Aceptación:** tests de dominio: `@forge/projects/vw/picking/x` y `@forge/projects/VW/Picking` → VW › Picking; `@forge/projects/osiris/…` → reparto del producto; carpeta desconocida → sin proyecto; work item con tarea gana a regla de repo; una asignación manual gana a una regla creada después; un uso de un día confirmado no se mueve con una regla nueva y sí tras reabrir el día; regla de repo personal no afecta a otras personas; cambio de regla recalcula solo lo afectado.
+- Módulo `attribution`: `resolve(event)` puro según `05` (congelado, manual, contexto activo, work item por rama); una sola tarea por imputación, sin reglas ni repartos (D85); `assign` (a tarea o a work item), `confirmDay`/`reopenDay` (congelado D70); jobs `attribution.resolve` y `attribution.recompute` con ámbito mínimo; respeto de periodos cerrados y días confirmados.
+**Aceptación:** tests de dominio: rama vinculada a una issue con tarea → esa tarea y su issue; issue sin tarea → sin resolver con `workItemId`, y se resuelve al darle tarea; sin rama ni asignación → sin resolver; una asignación manual gana al contexto activo y a la rama; asignar a una issue sin tarea no resuelve; un uso de un día confirmado no se mueve al cambiar la tarea de su issue y sí tras reabrir el día; una asignación de hoy no afecta a usos de otros días del mismo repo; el recálculo solo toca lo afectado.
 **Fuera de alcance:** "Mi día", GitHub.
 
 ## P2.4a · "Mi día" en el servidor y envío a Redmine
@@ -52,10 +51,10 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Objetivo:** calcular el día de cada persona, confirmarlo y llevar sus horas a Redmine sin duplicados (D62, D70–D72).
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ "Mi día", § horas), `07-data-model.md` (§ timesheets, `confirmed_days`), `09-api-spa.md` (§ Mi día, contexto activo), `04-acl.md` (§ Redmine, reconciliación).
 **Entregables:**
-- Módulo `timesheets`: ventanas por persona-día (D72), líneas por proyecto-tarea (D71), tarea sugerida, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada fija de D84 + horas ya imputadas en Redmine).
-- Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por proyecto-tarea-día, actividad por defecto del proyecto, reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
-- API `/v1/me/timesheets…` (líneas, "Sin proyecto" agrupado por carpeta/sesión, `assign` con `always`, `confirm`, `reopen`) y contexto activo.
-**Aceptación:** tests de ventanas (uso aislado = 0,25 h; alternar entre dos proyectos no suma más que el tiempo real; un uso de producto reparte horas por su clave); dos issues del mismo proyecto con tareas distintas → dos entradas; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.
+- Módulo `timesheets`: ventanas por persona-día (D72), una línea por tarea con desglose por issue (D71), grupos "sin tarea" del día (repo y rama, o carpeta), recientes y tareas asignadas para el selector, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada fija de D84 + horas ya imputadas en Redmine).
+- Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por tarea-día, actividad por defecto del proyecto, reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
+- API `/v1/me/timesheets…` (líneas, "Sin tarea" agrupado, `assign`, `confirm`, `reopen`), `/v1/me/assign-targets` (en F2 solo tareas Redmine; las issues llegan con P3.1) y contexto activo.
+**Aceptación:** tests de ventanas (uso aislado = 0,25 h; alternar entre dos tareas no suma más que el tiempo real); dos issues con la misma tarea → una entrada; dos issues con tareas distintas → dos entradas; no se puede confirmar con usos sin tarea; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.
 **Fuera de alcance:** SPA.
 
 ## P2.4b · "Mi día" en la SPA, Inicio y Ajustes
@@ -63,20 +62,19 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Objetivo:** que cada persona revise y confirme su día en un minuto.
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ "Mi día"), `09-api-spa.md` (§ pantallas Inicio, Mi día y Ajustes, principios UX), `10-cross-cutting.md` (§ privacidad).
 **Entregables:**
-- SPA `/timesheet` (líneas por proyecto-tarea, "Sin proyecto" con asignación por grupo, atajos, tira semanal, aviso de usos nuevos tras confirmar).
+- SPA `/timesheet` (una línea por tarea con desglose por issue, "Sin tarea" con asignación por grupo y recientes, atajos, tira semanal, aviso de usos nuevos tras confirmar).
 - Inicio: "Mi gasto por proyecto" (toggle Coste / Catálogo) y "Pendientes".
-- `/settings` (clave Redmine, dispositivos, mis carpetas asignadas, **Privacidad** D59/D79).
-**Aceptación:** e2e (Playwright): usos en `@forge/projects/vw/picking` aparecen ya en su línea; uso en Escritorio aparece en "Sin proyecto" → asignar → confirmar → un recálculo no lo mueve; carpeta nueva bajo `projects` → se pregunta una vez.
+- `/settings` (clave Redmine, dispositivos, **Privacidad** D59/D79).
+**Aceptación:** e2e (Playwright): un uso con issue y tarea aparece ya en la línea de su tarea; dos usos en `main` del mismo repo forman un grupo "Sin tarea" → asignar el grupo a una tarea → confirmar → un recálculo no lo mueve; al día siguiente, un uso en ese mismo repo vuelve a aparecer "Sin tarea" (no se recuerda); la tarea recién usada sale primero en el selector.
 **Fuera de alcance:** dashboards de decisión.
 
-## P2.5 · CLI de imputación: carpetas, statusline y toast
+## P2.5 · CLI de imputación: statusline y toast
 
-**Objetivo:** que el contexto se vea en el harness y las carpetas de proyecto existan en cada equipo (D33, D62).
-**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos timesheet/folders/assign/use/statusline/context, § centro Forge, § configuración de harnesses), `05-attribution.md` (§ carpeta de trabajo, § contexto para statusline).
+**Objetivo:** que el contexto se vea en el harness (D33, D62).
+**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos timesheet/use/statusline/context, § configuración de harnesses), `05-attribution.md` (§ contexto para statusline).
 **Entregables:**
-- `GET /v1/me/context`, `GET /v1/me/project-folders`; caché de contexto en el daemon.
-- `forge folders` (crea `~/forge/projects/<client>/<project>/` de mis proyectos; en WSL enlaza a la carpeta de Windows si existe), paso de carpetas en `forge setup`.
-- `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge assign` (`POST /v1/me/rules`), `forge use`, `forge context --json`.
+- `GET /v1/me/context`; caché de contexto en el daemon por repo y rama.
+- `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge use` (tarea Redmine; issue cuando exista P3.1), `forge context --json`.
 - `forge statusline` (encadenando statusline previa) + `harnesscfg/claudecode`; plugin opencode v2 (toast de contexto, lee `forge context --json`).
-**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ Cliente › Proyecto › #tarea · hoy X €`, `◇ sin proyecto · forge timesheet` o `◇ ayer sin confirmar · forge timesheet`; una statusline previa sigue apareciendo; `forge folders` es idempotente.
+**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ Cliente › Proyecto › #tarea · hoy X €`, `◇ sin tarea · forge timesheet` o `◇ ayer sin confirmar · forge timesheet`; una statusline previa sigue apareciendo; con `forge use` activo muestra esa tarea.
 **Fuera de alcance:** TUI de "Mi día" (backlog).

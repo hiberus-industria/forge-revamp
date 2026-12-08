@@ -25,9 +25,9 @@ Un sistema propio que:
 
 | Perfil | Trabaja con | Qué necesita de Forge |
 |---|---|---|
-| PM | Carpetas de trabajo `~/forge/projects/<client>/<project>/` (obligatorias, D62), sin repos/ramas | Imputación automática por carpeta, "Mi día" para confirmar tarea y horas, ver su consumo |
+| PM | Documentos y análisis, normalmente sin repos/ramas; tareas Redmine | "Mi día" para asignar su uso a tareas Redmine y confirmar horas (D62, D85), ver su consumo |
 | QA | Ramas/PRs ajenas, repos compartidos | Su coste aparece en la PR que valida (por herramienta, sin nombres) |
-| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama→issue, "Mi día" (resumen con `forge timesheet`) |
+| Dev | Repos (donde quiera), ramas desde issues, varias máquinas | Atribución automática por rama → issue → tarea Redmine, "Mi día" para lo que no va por rama (resumen con `forge timesheet`) |
 | Manager | SPA | Catálogo, cierre mensual, informes cliente, rentabilidad |
 
 ## Alcance del MVP

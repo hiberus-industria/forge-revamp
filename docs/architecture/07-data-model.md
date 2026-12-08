@@ -23,16 +23,10 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updat
 ## catalog
 
 ```sql
-clients(id, name, aliases text[], internal bool, folder_slug UNIQUE, archived_at)        -- D62: 1er nivel de @forge/projects
-projects(id, client_id → clients, name, aliases text[], product_id NULL → products,
-        folder_slug NULL, default_charge_code_id NULL, archived_at,
-        UNIQUE(client_id, folder_slug))   -- 2º nivel
-products(id, name, aliases text[], folder_slug UNIQUE)   -- @forge/projects/<product>/ → reparto
--- clients.folder_slug y products.folder_slug comparten espacio: el dominio impide repetirlos (sin distinguir mayúsculas)
-allocation_keys(id, product_id, valid_from, valid_to NULL)
-allocation_key_shares(allocation_key_id, project_id, share numeric(5,4))   -- Σ = 1
+clients(id, name, aliases text[], internal bool, archived_at)
+projects(id, client_id → clients, name, aliases text[], archived_at)
 repositories(id, canonical UNIQUE /*github.com/org/repo*/, default_branch,
-        long_lived_branches text[] DEFAULT '{main,master,develop,release/*}')   -- D75; se crea al aparecer en una regla o un work item
+        long_lived_branches text[] DEFAULT '{main,master,develop,release/*}')   -- D75; se crea al aparecer en un work item o en un uso
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
         PRIMARY KEY(project_id, external_user))   -- D52, D68
 charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL)   -- partidas
@@ -62,7 +56,7 @@ usage_events(
   occurred_at timestamptz, period char(7),       -- 'YYYY-MM' Europe/Madrid
   tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning bigint,
   reported_cost_usd NULL, reported_credits NULL,
-  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*'@forge/projects/…' si está bajo ~/forge/projects, D62*/, ctx_path_kind,
+  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en "Mi día"*/, ctx_path_kind,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,
   measures_replaced_at NULL,                     -- D56: medidas sustituidas en sitio; antes/después en audit_log
@@ -89,21 +83,17 @@ fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source)
 ## attribution
 
 ```sql
--- La carpeta de trabajo (@forge/projects/<client>/<project>) no es una fila: sale de catalog.folder_slug (D62)
-attribution_rules(id, kind /*path|repo*/, scope /*personal|global*/, owner_person_id NULL,
-        path_prefix NULL, repository_id NULL, repo_subpath NULL,
-        target_project_id NULL, target_product_id NULL,   -- exactamente uno
-        created_by, created_at, archived_at)
-active_contexts(id, person_id, device_id NULL, project_id, charge_code_id NULL, starts_at, ends_at NULL)
+-- Sin reglas ni repartos (D85): una imputación resuelta apunta a una sola partida
+active_contexts(id, person_id, device_id NULL, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
+        starts_at, ends_at NULL)
 attributions(usage_event_id PRIMARY KEY, status /*resolved|unresolved*/,
-        source /*manual|active_context|work_item|project_folder|folder_rule|repo_rule*/,
-        rule_id NULL, work_item_id NULL, frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
-attribution_splits(id, usage_event_id, project_id, charge_code_id NULL, work_item_id NULL, share numeric(5,4),
-        UNIQUE NULLS NOT DISTINCT (usage_event_id, project_id, charge_code_id))
-manual_assignments(usage_event_id PRIMARY KEY, project_id NULL, product_id NULL, by_person_id, at)   -- "Mi día", sin proyecto
+        source /*manual|active_context|work_item*/ NULL,
+        charge_code_id NULL /*obligatoria si resolved*/, work_item_id NULL,
+        frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
+-- índices: (charge_code_id), (work_item_id)
+manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
+        by_person_id, at)   -- "Mi día", sin tarea
 confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))   -- lo registra timesheets con confirmDay (D70)
-confirmed_day_tasks(person_id, day date, project_id, charge_code_id,
-        PRIMARY KEY(person_id, day, project_id))   -- tarea elegida para los usos sin tarea de ese proyecto-día (D71)
 ```
 
 ## valuation
@@ -124,16 +114,14 @@ audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb
 ## timesheets
 
 ```sql
--- "Mi día" (D62): una confirmación por persona-día; una línea por proyecto y tarea (D71)
+-- "Mi día" (D62): una confirmación por persona-día; una línea por tarea (D71)
 daily_timesheets(person_id, day date, status /*open|confirmed*/, confirmed_at NULL,
         PRIMARY KEY(person_id, day))
-timesheet_lines(id, person_id, day date, project_id,
-        source_charge_code_id NULL /*tarea que traen los usos (issue); NULL = línea "sin tarea"*/,
-        charge_code_id NULL /*tarea final*/, minutes_suggested, minutes_final NULL, source_windows jsonb,
-        UNIQUE NULLS NOT DISTINCT (person_id, day, project_id, source_charge_code_id))
-time_entry_exports(id, person_id, day date, project_id, charge_code_id, hours numeric(6,2),
+timesheet_lines(id, person_id, day date, charge_code_id, minutes_suggested, minutes_final NULL, source_windows jsonb,
+        UNIQUE(person_id, day, charge_code_id))   -- lo "sin tarea" no es línea: son attributions sin resolver
+time_entry_exports(id, person_id, day date, charge_code_id, hours numeric(6,2),
         external_id NULL /*id Redmine*/, status /*pending|sent|failed|deleted*/, error NULL, updated_at,
-        UNIQUE(person_id, day, project_id, charge_code_id))   -- una entrada por proyecto-tarea-día; reconciliación D70
+        UNIQUE(person_id, day, charge_code_id))   -- una entrada por tarea-día; reconciliación D70
 project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_code_id NULL,
         person_id NULL /*por persons.redmine_user_id*/, external_user, day date,
         hours numeric(6,2), synced_at, deleted_at NULL)   -- horas de todo el proyecto (D52)
@@ -141,7 +129,7 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 
 ## Vistas de lectura (`reporting`)
 
-- `v_event_costs`: evento × split × valoración en EUR (base de todo).
+- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama, D75, D83).
 

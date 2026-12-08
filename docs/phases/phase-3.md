@@ -9,9 +9,10 @@ Resultado: issues, ramas y PRs de GitHub enlazadas con su tarea Redmine y coste 
 **Entregables:**
 - `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC (`issues`, `pull_request`, `create`, `projects_v2_item`), traductores con fixtures.
 - Sync de `WorkItem`, ramas vinculadas (`linkedBranches`, con fecha de creación de la rama), `ChangeRequest` + issues de cierre.
-- Lectura del campo numérico "Redmine" (D67) → validación contra el catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`; valor inválido → aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
+- Lectura del campo numérico "Redmine" (D67) → validación contra el catálogo → `WorkItem.chargeCodeId` → `attribution.recompute` (los usos pendientes de esa issue se resuelven solos si su día no está confirmado); valor inválido → aviso en "Mi día" de quien trabajó en la issue y en `/admin/health`.
+- Issues GitHub en el selector de "Mi día" (`/v1/me/assign-targets`) y en `forge use`; desglose por issue dentro de cada tarea.
 - Vista `mv_change_request_costs` (ventana de la rama, sin ramas de larga vida, D75), `GET /v1/change-requests/{repo}/{n}/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`).
-**Aceptación:** tests: cambiar el campo de una issue recalcula la imputación de sus consumos; un id inexistente o de una tarea cerrada genera aviso y no imputa; dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
+**Aceptación:** tests: cambiar el campo de una issue recalcula la imputación de sus consumos; rellenar el campo de una issue sin tarea resuelve sus usos pendientes; un id inexistente o de una tarea cerrada genera aviso y no imputa; dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; un uso en la rama antes de crearse la rama (o la PR) no cuenta.
 **Fuera de alcance:** `forge branch` (backlog).
 
 ## P3.2 · Dashboards
@@ -34,5 +35,5 @@ Resultado: issues, ramas y PRs de GitHub enlazadas con su tarea Redmine y coste 
 - `closePeriod`/`reopenPeriod` (auditados; reabrir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión), `period_snapshots` versionados, ingesta tardía como línea "Ajustes de meses anteriores" (D55), descontando los ajustes ya publicados.
 - Recordatorios desde el día 25: banner en SPA y aviso en statusline/`forge status`.
 - SPA `/period-close` y `/reports`: vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA.
-**Aceptación:** tras cerrar, nuevas reglas o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots.
+**Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots.
 **Fuera de alcance:** PDF generado en servidor, envío por email.

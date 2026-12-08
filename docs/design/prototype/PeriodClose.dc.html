@@ -159,7 +159,7 @@ a{color:inherit}
 <label for="why" style="{{s.labInk}}">¿Por qué lo reabres?</label>
 <p style="{{s.small}}">Queda en el historial. Solo se puede reabrir el último mes cerrado; al volver a cerrarlo, sus cifras se guardan como versión 2.</p>
 <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px">
-<input id="why" onChange="{{typeWhy}}" value="{{why}}" placeholder="Por ejemplo: faltaba la clave de reparto de Osiris" style="{{s.input}}">
+<input id="why" onChange="{{typeWhy}}" value="{{why}}" placeholder="Por ejemplo: faltaba confirmar los días de Pepe" style="{{s.input}}">
 <button type="submit" style="{{reopenBtn}}">Reabrir</button>
 <button type="button" onClick="{{cancelReopen}}" style="{{s.ghostSm}}">Cancelar</button>
 </div>
@@ -259,7 +259,7 @@ class Component extends DCLogic {
       ...(st.reopened ? [{ month: 'Diciembre', what: 'Reabierto el 2 de enero por ti: «' + st.reopened + '»', ver: 'abierto' }] : []),
       ...(st.closed ? [{ month: 'Diciembre', what: 'Cerrado el 2 de enero por ti.', ver: 'versión ' + (st.reopened ? 2 : 1) }] : []),
       { month: 'Noviembre', what: 'Cerrado el 2 de diciembre por Marta Gil.', ver: 'versión 1' },
-      { month: 'Octubre', what: 'Reabierto el 5 de noviembre por Marta Gil: «Faltaba la clave de reparto de Osiris». Cerrado de nuevo el mismo día.', ver: 'versión 2' },
+      { month: 'Octubre', what: 'Reabierto el 5 de noviembre por Marta Gil: «Faltaba confirmar los días de Pepe». Cerrado de nuevo el mismo día.', ver: 'versión 2' },
       { month: 'Septiembre', what: 'Cerrado el 1 de octubre por Marta Gil.', ver: 'versión 1' }
     ];
     if (st.closed && st.reopened) history.splice(0, 2, history[1], history[0]);
@@ -276,7 +276,7 @@ class Component extends DCLogic {
       aliasOk: () => this.setState({ alias: 'ok' }), aliasNone: () => this.setState({ alias: 'none' }),
       sq, sqTotal,
       open: !st.closed, closed: st.closed, needsAck, ack: st.ack,
-      ackText: 'Entiendo que los ' + pendDays + ' días sin confirmar se cierran como están: imputados por las reglas o como «Sin imputar», y sin horas enviadas a Redmine.',
+      ackText: 'Entiendo que los ' + pendDays + ' días sin confirmar se cierran como están: con lo que se imputó solo por la rama o como «Sin imputar», y sin horas enviadas a Redmine.',
       toggleAck: (e) => this.setState({ ack: e.target.checked }),
       closeTitle: blockers ? 'Aún no se puede cerrar' : 'Cerrar diciembre',
       closeNote: blockers ? 'Decide el modelo pendiente de arriba. Lo demás no impide cerrar.' : 'Al cerrar se guardan las cifras del mes y se publican los ajustes de noviembre.',

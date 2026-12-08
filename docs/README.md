@@ -12,7 +12,7 @@ docs/
 │  ├─ 02-architecture.md      contenedores, stack, repo, hexagonal, flujos
 │  ├─ 03-domain.md           lenguaje ubicuo, módulos, invariantes, contrato UsageEvent v1
 │  ├─ 04-acl.md               capas anticorrupción por harness e integración
-│  ├─ 05-attribution.md        imputación automática, carpetas de trabajo, "Mi día", coste por PR
+│  ├─ 05-attribution.md        imputación a tareas Redmine, "Mi día", coste por PR
 │  ├─ 06-valuation.md        precios, FX, suscripciones, cierre
 │  ├─ 07-data-model.md             esquema PostgreSQL
 │  ├─ 08-cli.md               CLI/daemon Go, centro ~/forge, servicio por SO, instalador

@@ -42,7 +42,6 @@ a{color:inherit}
 <span class="navlab" style="{{s.navGroup}}">Gestión</span>
 <a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
 <a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
 <a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
 <a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
 </div>
@@ -93,22 +92,10 @@ a{color:inherit}
 </section>
 
 <section style="{{s.sheet}}">
-<h2 style="{{s.h2}}">GitHub</h2>
-<p style="{{s.small}}">Con tu usuario, Forge reconoce tus pull requests y tus revisiones para calcular su coste. En la PR no aparece tu nombre.</p>
-<form onSubmit="{{gh.submit}}" style="{{s.kv}}">
-<div style="flex:1 1 260px;min-width:0"><label for="gh" style="{{s.lab}}">Usuario de GitHub</label>
-<div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap"><input id="gh" spellcheck="false" onChange="{{gh.type}}" value="{{gh.draft}}" style="{{s.input}}">
-<button type="submit" style="{{gh.btn}}">{{gh.cta}}</button></div>
-<p style="{{s.small}}">{{gh.note}}</p></div>
-</form>
-</section>
-
-<section style="{{s.sheet}}">
 <h2 style="{{s.h2}}">Tu ficha</h2>
 <p style="{{s.small}}">Estos datos los mantiene un manager en Personas. Si algo no cuadra, díselo.</p>
 <div style="{{s.kv}}">
 <div><div style="{{s.lab}}">Jornada</div><div>8 h al día</div><div style="{{s.tiny}}">«Mi día» te avisa si faltan horas.</div></div>
-<div><div style="{{s.lab}}">Rol en los proyectos</div><div>Desarrollo</div><div style="{{s.tiny}}">Es el rol con el que apareces en el coste de una PR.</div></div>
 <div><div style="{{s.lab}}">Acceso</div><div>{{accessText}}</div><div style="{{s.tiny}}">Viene del inicio de sesión de Hiberus.</div></div>
 </div>
 </section>
@@ -225,7 +212,7 @@ a{color:inherit}
 <div role="row" style="{{s.whoRow}}"><span role="cell" style="font-weight:600">{{w.who}}</span><span role="cell">{{w.what}}</span></div>
 </sc-for>
 </div>
-<p style="{{s.after}}">En un equipo pequeño, un rol de la PR («QA») o un proyecto en el que trabaja una sola persona pueden dejar adivinar quién es. Lo sabemos y lo aceptamos: preferimos contarlo a esconderlo.</p>
+<p style="{{s.after}}">En un equipo pequeño, un proyecto en el que trabaja una sola persona, o una herramienta que en una PR solo ha usado una persona, pueden dejar adivinar quién es. Lo sabemos y lo aceptamos: preferimos contarlo a esconderlo.</p>
 </section>
 </sc-if>
 
@@ -239,7 +226,6 @@ class Component extends DCLogic {
     super(p);
     this.state = { tab: null,
       rm: 'ok', rmDraft: '', rmSaved: false,
-      gh: 'anaruiz-hb', ghDraft: 'anaruiz-hb', ghSaved: false,
       openDev: 'win', askDev: '', removed: [], adding: false,
       gone: [], field: 'context.path', raw: false };
   }
@@ -270,13 +256,6 @@ class Component extends DCLogic {
       cancel: () => this.setState({ rm: 'ok' }), type: (e) => this.setState({ rmDraft: e.target.value }),
       submit: (e) => { e.preventDefault(); if (draftOk) this.setState({ rm: 'ok', rmSaved: true }); }
     };
-    // ---- GitHub
-    const ghOk = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(st.ghDraft.trim()), ghDirty = st.ghDraft.trim() !== st.gh;
-    const gh = { draft: st.ghDraft, cta: st.ghSaved && !ghDirty ? 'Guardado' : 'Guardar', btn: ghOk && ghDirty ? primary : off,
-      note: !ghOk ? 'Solo letras, números y guiones sueltos, como en GitHub.' : st.ghSaved && !ghDirty ? 'Desde ahora, tus PR se reconocen como ' + st.gh + '.' : 'Lo tomamos de gh al instalar Forge.',
-      type: (e) => this.setState({ ghDraft: e.target.value, ghSaved: false }),
-      submit: (e) => { e.preventDefault(); if (ghOk && ghDirty) this.setState({ gh: st.ghDraft.trim(), ghSaved: true }); } };
-
     // ---- Equipos
     const DEV = [
       { id: 'mac', name: 'MacBook Pro de trabajo', short: 'MacBook Pro', meta: 'macOS. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 3 min',
@@ -347,8 +326,8 @@ class Component extends DCLogic {
     const who = [
       { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día y a qué proyecto fue.' },
       { who: 'Todo el área', what: 'Totales por cliente y proyecto. Sin nombres.' },
-      { who: 'Managers', what: 'El detalle por persona, para dimensionar planes y cerrar el mes.' },
-      { who: 'Quien vea la PR en GitHub', what: 'El coste total, por rol (desarrollo, QA, revisión) y herramienta. Sin nombres.' }
+      { who: 'Managers', what: 'El detalle por persona, para revisar el gasto y cerrar el mes.' },
+      { who: 'Quien vea la PR en GitHub', what: 'El coste total, por herramienta. Sin nombres.' }
     ];
 
     const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['rules', 'Mis carpetas', 0], ['privacy', 'Privacidad', 0]];
@@ -358,7 +337,7 @@ class Component extends DCLogic {
 
     return {
       manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atRules: tab === 'rules', atPrivacy: tab === 'privacy',
-      rm, gh, accessText: manager ? 'Manager' : 'Usuario',
+      rm, accessText: manager ? 'Manager' : 'Usuario',
       devices, adding: st.adding, addCta: st.adding ? 'Cerrar' : 'Añadir un equipo', toggleAdd: () => this.setState({ adding: !st.adding }),
       removedName: st.removedName || '',
       ruleGroups, fields, raw, showRaw: st.raw, showFields: !st.raw, rawCta: st.raw ? 'Ver explicado' : 'Ver el JSON',

@@ -48,7 +48,6 @@ main{padding:0!important;max-width:none!important}
 <span class="navlab" style="{{s.navGroup}}">Gestión</span>
 <a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
 <a href="#" aria-current="page" style="{{s.navActive}}">Informes</a>
-<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
 <a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
 <a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
 </div>
@@ -58,7 +57,7 @@ main{padding:0!important;max-width:none!important}
 <main style="flex:999 1 560px;min-width:0;max-width:1120px;padding:40px clamp(16px,4vw,56px) 56px">
 <div class="noprint">
 <h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Informe de cliente</h1>
-<p style="{{s.lead}}">El uso de IA de un cliente en un mes, listo para enviar. Sin nombres de personas y sin las licencias del área.</p>
+<p style="{{s.lead}}">El uso de IA de un cliente en un mes, listo para enviar. Sin nombres de personas.</p>
 
 <div style="{{s.controls}}">
 <label style="{{s.field}}"><span style="{{s.lab}}">Cliente</span>
@@ -123,7 +122,7 @@ main{padding:0!important;max-width:none!important}
 </sc-if>
 
 <footer style="{{s.docFoot}}">
-<p style="margin:0"><strong>Cómo leer este informe.</strong> El coste de IA es lo que Hiberus paga por ese uso según sus planes con cada proveedor. El catálogo es lo que costaría el mismo uso al precio público de cada proveedor, y se da solo como referencia. Las horas son las imputadas en Redmine.</p>
+<p style="margin:0"><strong>Cómo leer este informe.</strong> El coste de IA es lo que Hiberus paga por ese uso a cada proveedor: créditos a su precio o tarifa por token. El catálogo es lo que costaría el mismo uso al precio público de cada proveedor, y se da solo como referencia. Las horas son las imputadas en Redmine.</p>
 <sc-if value="{{showPRs}}" hint-placeholder-val="{{ false }}"><p style="margin:8px 0 0">El coste de una PR incluye el uso en su rama y en las issues que cierra, desde que se crea la rama hasta que se integra. Puede ser parte del coste de su tarea.</p></sc-if>
 <p style="margin:8px 0 0">{{d.closedNote}}</p>
 </footer>

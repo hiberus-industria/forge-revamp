@@ -35,7 +35,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `07-data-model.md` (§ identity, § usage, `pricing.subscriptions`), `09-api-spa.md` (§ ingesta, dispositivos), `06-valuation.md` (§ seed inicial de suscripciones).
 **Entregables:**
 - Módulo `usage`: `POST /v1/devices`, `POST /v1/devices/heartbeat` (guarda `device_status`), `POST /v1/ingest/events` (upsert idempotente, sustitución por `parserRev` mayor en periodo abierto D56, `deviceId` de la persona del token), `sessions`, cálculo de `period`.
-- `pricing.subscriptions` mínima con su seed (D74; P2.1 completa el módulo) y `channel_mappings` (seed: `claude_code/*`→Claude Ent, `claude_code/github-copilot`→Copilot (D60), `copilot_cli/*` y `copilot_vscode/*`→Copilot, `opencode/litellm`→LiteLLM, `opencode/github-copilot`→Copilot; la entrada exacta gana al comodín), `GET /v1/ingest/channels` (D58).
+- `pricing.subscriptions` mínima con su seed (D81; P2.1 completa el módulo) y `channel_mappings` (seed: `claude_code/*`→Claude Ent, `claude_code/github-copilot`→Copilot (D60), `copilot_cli/*` y `copilot_vscode/*`→Copilot, `opencode/litellm`→LiteLLM, `opencode/github-copilot`→Copilot; la entrada exacta gana al comodín), `GET /v1/ingest/channels` (D58).
 - Jobs `attribution.resolve` y `valuation.value` encolados (handlers vacíos).
 **Aceptación:** tests (Testcontainers): mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n; dispositivo revocado o de otra persona → 403; `(claude_code, github-copilot)` resuelve Copilot y `(claude_code, anthropic)` Claude Ent.
 **Fuera de alcance:** CLI.

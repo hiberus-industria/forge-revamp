@@ -1,6 +1,6 @@
 # Plan de implementación por fases
 
-**3 fases, 18 paquetes** (D69, D80). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
+**3 fases, 18 paquetes** (D69). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
 
 | Fase | Resultado usable | Paquetes |
 |---|---|---|

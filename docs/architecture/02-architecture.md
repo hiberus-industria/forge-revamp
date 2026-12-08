@@ -58,14 +58,14 @@ forge/
 │  └─ src/
 │     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock
 │     ├─ modules/
-│     │  ├─ identity/                 # personas, dispositivos, roles
+│     │  ├─ identity/                 # personas, dispositivos, permisos
 │     │  ├─ catalog/                  # clientes, proyectos, productos, partidas, work items
 │     │  ├─ usage/                    # ingesta de UsageEvent, sesiones
 │     │  ├─ attribution/              # reglas, resolución, "Mi día", repartos
-│     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, planes
-│     │  ├─ valuation/                # valoración por evento, asientos, periodos/cierre
+│     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, suscripciones
+│     │  ├─ valuation/                # valoración por evento, periodos/cierre
 │     │  ├─ timesheets/               # "Mi día": horas sugeridas, confirmación, exportación
-│     │  └─ reporting/                # read models, dashboards, informes, sugerencias
+│     │  └─ reporting/                # read models, dashboards, informes
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
 │     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
 │     └─ main/                        # api.ts, worker.ts, composición (DI manual)
@@ -100,7 +100,7 @@ forge/
 
 **Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en "Mi día" como "Sin proyecto" (D62). Cambios de reglas, asignaciones manuales o tareas confirmadas → job `attribution.recompute(openPeriod, scope)`.
 
-**Valoración** — `valuation` calcula unidades de plan, coste y catálogo por evento con precio y FX de la fecha (ver 06). El asiento sin consumir se calcula por persona-plan-mes y se imputa al proyecto interno "Licencias" (D61); se congela al cerrar el periodo.
+**Valoración** — `valuation` calcula unidades, coste y catálogo por evento con precio, precio por unidad y FX de la fecha (ver 06).
 
 **Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos, miembros, partidas, horas de todo el proyecto, exportación de horas), GitHub (issues, ramas vinculadas, PRs, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
 

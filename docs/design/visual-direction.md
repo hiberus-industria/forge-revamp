@@ -9,7 +9,7 @@
 | Territorio | **Cuaderno de trabajo**: Forge es el cuaderno del equipo, no un dashboard. |
 | Marca | Identidad propia (sin la guía corporativa de Hiberus). |
 | Elemento memorable | El ritual de **«Mi día»**. El resto de la app, en silencio. |
-| Densidad | Mixta por perfil: aireada en lo personal (Inicio, Mi día, Ajustes), densa tipo libro mayor en lo de manager (Rentabilidad, Cierre, Planes). |
+| Densidad | Mixta por perfil: aireada en lo personal (Inicio, Mi día, Ajustes), densa tipo libro mayor en lo de manager (Rentabilidad, Cierre, Catálogo). |
 | Modo de color | Claro y oscuro al mismo nivel; sigue al sistema. |
 | Cierre del día | Progreso acumulado: el mes se va «entintando» día a día. |
 
@@ -69,9 +69,9 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 
 - **El mes es lo principal**: la tira de «Mi día» crece hasta ser un gráfico de gasto diario (columna por día; tinta = confirmado, rayado a lápiz = sin confirmar; laborables futuros como línea punteada; fines de semana y festivos vacíos). Al pulsar un día, su detalle debajo.
 - **Cabecera**: `h1` con el mes, una frase de resumen («228,77 € en IA en 13 días de trabajo. El jueves 17 sigue a lápiz.») y una sola acción principal (confirmar el día pendiente más antiguo), con los días que faltan para el cierre. Sin saludo ni KPIs sueltos.
-- **Tus planes**: usado en tinta y previsión rayada hasta fin de mes; marca en lápiz rojo donde acaba lo incluido y aviso de cuándo se pasará y cuánto extra supone. Copilot en créditos (extra en €), el resto en €.
+- **Tu gasto del mes** (D82): una barra por suscripción (Copilot, Claude Enterprise, LiteLLM) en una **escala común de euros**, con el gasto en tinta y la previsión rayada hasta fin de mes. Copilot añade sus créditos en grafito como dato secundario. Sin rojo: gastar no es un error.
 - **Tu gasto por proyecto**: selector Coste / Catálogo. En Coste la parte rayada viene de días sin confirmar; en Catálogo las barras son solo contorno (referencia) y se da la comparación con el coste.
-- **Proyectos del área** (solo `forge-manager`): tabla densa tipo libro mayor (gasto IA, horas Redmine, IA por hora, frente al mes anterior), a lápiz mientras el mes está abierto; subidas > 25 % en lápiz rojo; al pie, asientos sin consumir imputados a Licencias.
+- **Proyectos del área** (solo `forge-manager`): tabla densa tipo libro mayor (gasto IA, horas Redmine, IA por hora, frente al mes anterior), a lápiz mientras el mes está abierto; subidas > 25 % en lápiz rojo.
 - Por defecto adoptados, revisables: previsión lineal por días laborables (sin vacaciones); Proyectos del área dentro de Inicio para managers.
 
 ## Primeros pasos (onboarding)
@@ -97,39 +97,32 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada).
 
 ## Navegación de manager
 
-Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas personales: Cierre de mes, Informes, Planes, Catálogo, Personas. Ajustes al final. «Dimensionar» cuelga de Planes y solo aparece dentro de esa sección.
+Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas personales: Cierre de mes, Informes, Catálogo, Personas. Ajustes al final.
 
 **En móvil** (contenedor de menos de 760 px, con *container queries* para que funcione igual en una ventana estrecha que en un panel):
 - La navegación pasa a ser **una sola barra fija arriba**: «forge» y los enlaces en fila, con desplazamiento horizontal y el borde derecho difuminado para indicar que hay más.
-- Desaparecen la etiqueta «Gestión» y la nota de equipos. El contenido empieza en la primera pantalla.
+- Se ocultan la etiqueta «Gestión» y la nota de equipos. El contenido empieza en la primera pantalla.
 - En «Mi día», los días de la semana pasan a ser pestañas en horizontal sobre la hoja. Cada línea se apila: proyecto, tarea y, debajo, las horas con − / + y el coste.
 - Las tablas anchas (cierre, rentabilidad, personas) se desplazan en horizontal dentro de su hoja.
 
 ## Catálogo
 
-- Pestañas con el número de pendientes en lápiz rojo: **Proyectos**, **Productos y reparto**, **Repositorios**, **Modelos**. Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
+- Pestañas con el número de pendientes en lápiz rojo: **Proyectos**, **Productos y reparto**, **Repositorios**, **Modelos**. En Modelos también van los canales (herramienta + proveedor → suscripción, D58) y el precio por crédito de cada suscripción, que se cambia como versión nueva desde una fecha (D81). Acción secundaria: «Sincronizar con Redmine» con la hora de la última sincronización.
 - **Lápiz y tinta también aquí**: lo que llega de Redmine sin completar entra a lápiz en un bloque «por completar» (borde en lápiz rojo) con cliente y carpeta en línea; al «Dar de alta» pasa a tinta en su cliente, subrayado un momento.
 - Carpeta validada en vivo (minúsculas, números y guiones; única por cliente) y con la ruta resultante `~/forge/projects/<cliente>/<proyecto>` como confirmación. Cliente nuevo que propone Redmine: se crea al elegirlo.
-- Proyectos agrupados por cliente, tabla tipo libro mayor (carpeta, tarea por defecto, personas, uso del mes). «Licencias» visible pero marcada como de sistema.
+- Proyectos agrupados por cliente, tabla tipo libro mayor (carpeta, tarea por defecto, personas, uso del mes).
 - Clave de reparto de producto: barra apilada en tintas, porcentajes editables, suma validada a 100 %, y **siempre como versión nueva desde un mes** (no se reescribe el pasado).
 - Reglas de repositorio: las personales repetidas se proponen para «Hacer global».
 - Modelos por identificar: sugerencia a lápiz; «Confirmar» o «No tiene precio de catálogo» la pasan a tinta.
 
-## Planes
-
-- La imagen es una **rejilla persona × mes** (mes cerrado → futuro) por suscripción: cada asignación es una barra continua con el nombre de la plantilla al inicio. Meses cerrados en tinta y bloqueados; mes abierto y futuros a lápiz (rayado). Asignación por meses completos, visible en la forma.
-- Pulsar un mes editable abre un editor en línea «desde ese mes» que explica el efecto antes de aplicar (asiento, cuota, revaloración del mes abierto, el mes anterior se paga entero en una baja).
-- Junto a cada persona, uso medio de 3 meses frente a lo incluido; > 90 % en lápiz rojo («paga extra», «al límite»), < 30 % «poco uso». Las sugerencias viven en Dimensionar planes.
-- Plantillas en tabla; cambiar un precio crea una versión desde un mes; una cuota distinta es otra plantilla, no una excepción (D77).
-
 ## Rentabilidad
 
-- **Lista de proyectos ordenada** por IA por hora de trabajo (gasto en IA ÷ horas de Redmine), no un gráfico que haya que interpretar. Se descartó un nomograma (rectas de €/h constante): no se entendía.
+- **Lista de proyectos ordenada** por IA por hora de trabajo (gasto en IA ÷ horas de Redmine), no un gráfico que haya que interpretar (un nomograma de rectas de €/h constante no se entiende).
 - Cada fila responde a tres preguntas: cuánto (gasto y horas), cuánto por hora frente a la media (barra con una raya vertical = media del área) y hacia dónde va (6 meses en minicolumnas con **escala común**, y la variación frente al mes anterior).
 - Fila total del área al pie. Debajo, la definición de la métrica en una línea y que «no es buena ni mala por sí misma».
 - Solo se marca en lápiz rojo lo que supera la media en más de un 30 %. Mes abierto: cifras y barras en grafito (sin rayado: con todo abierto, rayar solo añade ruido); periodo cerrado: tinta.
 - El `lead` es el hallazgo, calculado. Controles: periodo (mes, mes anterior, últimos 3 meses), cliente y Coste/Catálogo.
-- Al pulsar una fila, su detalle debajo: frase con cifras y una lectura, tabla por tarea de Redmine, pull requests con más gasto con reparto por rol (sin nombres, D59) y, solo para managers, reparto por persona (D10).
+- Al pulsar una fila, su detalle debajo: frase con cifras y una lectura, tabla por tarea de Redmine, pull requests con más gasto con reparto por herramienta (sin nombres, D59) y, solo para managers, reparto por persona (D10).
 
 ## Informe de cliente (`/reports`, manager)
 
@@ -140,31 +133,15 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
   - Arriba, el emisor y la fecha. Luego el cliente en grande, el mes y una frase con el total: coste de IA, horas, IA por hora, número de proyectos y la cifra a precio de catálogo.
   - Una tabla por proyecto con su total. Después, por proyecto, sus tareas de Redmine; las PR van debajo de cada tarea y los modelos, en una línea.
   - Al pie, «Cómo leer este informe» (coste frente a catálogo, horas de Redmine y qué cuenta como coste de una PR) y la fecha de cierre.
-- **Sin nombres de personas ni Licencias** (D10, D59, D61).
+- **Sin nombres de personas** (D10, D59).
 - **Mes abierto = borrador**: el documento va a lápiz, con un recuadro «Borrador. Diciembre sigue abierto…», y el botón dice «Imprimir borrador».
 
 ## Personas (`/settings/people`, manager)
 
-- Una tabla editable en línea: persona y acceso (que viene de Keycloak, solo lectura), rol en los proyectos (para el desglose de la PR, D37/D63), jornada, usuario de GitHub, usuario de Redmine y estado de sus equipos.
-- Quien entra por primera vez se da de alta solo (D63) y aparece con un aviso en rojo («Sara Lozano es nueva: falta su rol»). Su «Sin rol» va a lápiz en rojo.
+- Una tabla editable en línea: persona y acceso (que viene de Keycloak, solo lectura), jornada, usuario de Redmine (de su clave, solo lectura) y estado de sus equipos.
+- Quien entra por primera vez se da de alta solo (D63) con la jornada por defecto (8 h) y aparece marcado como «nueva» a lápiz. No le falta nada para empezar; el manager solo ajusta la jornada si no es de 8 h.
 - **Los cambios no se guardan sueltos**: las filas cambiadas se resaltan y abajo aparece «N cambios sin guardar», con la lista en lenguaje claro («Diego Romero: jornada de 8 h a 6 h») y que cuentan desde hoy, sin tocar días confirmados ni meses cerrados.
 - La clave de Redmine no se edita aquí: la pone cada persona en sus Ajustes.
-
-## Dimensionar planes (`/plan-sizing`, manager)
-
-- Va colgando de Planes en la navegación («Planes › Dimensionar»), que solo aparece dentro de esa sección. El pie de Planes también enlaza aquí.
-- **La entradilla da la conclusión**: cuánto se dejó al mes en asientos sin usar y por qué ninguna plantilla más cara ahorra. En Copilot, el extra cuesta lo mismo que la cuota incluida (0,01 $ por crédito, D61/D74), así que Copilot 39 nunca sale más barato que Copilot 19.
-- **Fila por persona**:
-  - Tres barras finas, una por cada mes cerrado, en una escala común de créditos, con una raya en la cuota incluida de su plantilla. Dentro de lo incluido van en tinta y el extra en grafito.
-  - Después vienen la media (% de lo incluido, con «poco uso», «al límite» o «paga extra»), el asiento sin usar al mes y una sugerencia a lápiz.
-- **Al pulsar una persona**: el razonamiento en una frase y una tabla mes a mes con lo que habría costado el mismo uso con cada plantilla; la más barata, en negrita. Luego, «Cambiar en Planes» y el recordatorio de que Forge nunca cambia nada solo (D51).
-- **Las sugerencias son honestas**:
-  - «Volver a Copilot 19» si una subida no ahorra.
-  - «Mantener: el extra no encarece» para quien paga extra.
-  - «Pregúntale si le sirve» para el poco uso, porque no hay plantilla más barata y sin asiento se quedaría sin Copilot.
-  - «Pocos datos» si solo hay un mes.
-- Filtros: Todas, Con sugerencia, Poco uso, y Al límite o con extra. Claude Enterprise y LiteLLM explican en una frase por qué no hay nada que dimensionar.
-- **Sin rojo**: pasar de lo incluido no es un error ni algo pendiente. También se ha quitado de Planes.
 
 ## Cierre de mes (`/period-close`, manager)
 
@@ -174,7 +151,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
   - A la derecha, «19 de 19» o «Faltan el 22 y el 23» en rojo.
   - El manager no confirma por nadie; Forge les recuerda los días pendientes en Inicio y en la statusline.
 - **Valoración**: modelos sin decidir, que se resuelven en línea igual que en Catálogo; usos sin precio; y aviso de equipos sin conexión desde antes de fin de mes. Este aviso no impide cerrar: lo que llegue tarde va a ajustes (D55).
-- **Cuadre** por suscripción, en dólares: pagado = coste de los usos + asiento sin consumir (a Licencias). Debajo, el total en euros al cambio del BCE del último día y los **Ajustes de meses anteriores** que se publican con este cierre.
+- **Total por suscripción**: unidades y coste de los usos en dólares y en euros (cada uso al cambio del BCE de su día). Debajo, los **Ajustes de meses anteriores** que se publican con este cierre.
 - **Una acción principal**:
   - «Cerrar diciembre». Un modelo sin decidir la bloquea.
   - Con días sin confirmar se puede cerrar, pero hay que marcar que se entiende qué pasa con ellos. El botón dice «Cerrar con 3 días a lápiz».
@@ -186,8 +163,7 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
 - Cuatro pestañas, como en Catálogo: **Cuenta**, **Equipos**, **Mis carpetas** y **Privacidad**. Un número a lápiz rojo en la pestaña avisa de algo por resolver: un equipo sin envíos o la falta de clave de Redmine.
 - **Cuenta**:
   - Redmine muestra con qué usuario estás conectado, la clave enmascarada y el último envío. Puedes cambiar la clave, con validación en línea, o quitarla. Si la quitas, se explica qué pasa: los días se confirman igual y las horas quedan pendientes.
-  - Usuario de GitHub, para reconocer tus PR y revisiones. En la PR no sale tu nombre.
-  - «Tu ficha»: jornada, rol en los proyectos y acceso, solo lectura porque los mantiene un manager en Personas.
+  - «Tu ficha»: jornada y acceso, solo lectura porque los mantiene un manager en Personas.
 - **Equipos**:
   - Una fila por equipo que se despliega para ver sus herramientas, qué lee de cada una y su estado.
   - El equipo sin envíos sale en rojo y desplegado, con el arreglo («ejecuta `forge doctor`») y la tranquilidad de que no se pierde nada.
@@ -201,22 +177,20 @@ Grupo «Gestión» (sin mayúsculas ni etiqueta decorativa) bajo las pantallas p
   - «Ver el JSON» muestra el evento completo.
   - Cierra con «No hay ningún campo para el texto de la conversación», una tabla de «Quién ve qué» y la advertencia del equipo pequeño (D79).
 
-## Lecciones de la revisión visual (2026-12-06)
+## Reglas de detalle
 
 - Números en es-ES con `useGrouping: 'always'`: por defecto `Intl` no agrupa los de 4 cifras («1877,15 €»).
 - En oscuro, el control activo con subrayador translúcido lleva texto en `ink` (claro), no oscuro.
 - El rayado a lápiz es para «una parte sin confirmar dentro de algo en tinta», no para todo un periodo abierto.
-- Barras que se comparan entre sí comparten escala: en «Tus planes», Claude Enterprise y LiteLLM se miden en la misma escala de euros. Copilot va aparte porque se mide en créditos frente a su cuota.
+- Barras que se comparan entre sí comparten escala: en «Tu gasto del mes», todas las suscripciones se miden en la misma escala de euros.
 - La selección de un día en una tira se marca en la etiqueta con el subrayador, no con un fondo detrás de la barra.
 - Tablas como rejilla (`display:grid` con `role="table"`), con columnas fijas para números y `nowrap` en importes y carpetas. Así no se rompen «portal-proveedores» ni «684,20 €».
 - Formularios en línea: campos con `min-width:0`. Las etiquetas de un `select` se mantienen cortas («Puerto de Bilbao (nuevo)»).
-- En Planes, el corte entre mes cerrado y mes abierto parte la barra aunque el plan siga igual: la tinta termina en noviembre y el lápiz empieza en diciembre.
 - Un pie de acción (nota y botón) no debe partirse: la nota es flexible y el botón `flex:none`.
 - Un estado confirmado cambia también el texto, no solo el color: «6 h 30 enviadas a Redmine en 3 proyectos».
 - Si no hay sugerencia, no se ofrece «Confirmar». Se dice que no hay parecido y la acción principal pasa a ser la otra.
 - Una barra sin etiquetas no explica nada: los 5 días de «todo en tinta» llevan día y ✓.
 - La navegación es la misma en todas las pantallas de manager. Las cuatro secciones de gestión van bajo «Gestión», en el mismo orden en todas, y Ajustes queda aparte.
-- Resuelto: en móvil la navegación ocupaba la primera pantalla. Ahora es una barra de una línea (ver «Navegación de manager»).
 
 ## Resto de la app
 

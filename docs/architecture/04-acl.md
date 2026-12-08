@@ -266,7 +266,7 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 | Issue | `WorkItem` (`ExternalRef(github, issue, owner/repo#n)`, título, estado, repo) |
 | Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47) |
 | Número inicial en nombre de rama (`56-…`) | pista de `WorkItem` (fallback) |
-| PR | `ChangeRequest` (autor → `Person` por `persons.github_login`, rama head y su creación, estado, fechas, issues que cierra `closingIssuesReferences`) |
+| PR | `ChangeRequest` (rama head y su creación, estado, fechas, issues que cierra `closingIssuesReferences`) |
 | Campo numérico "Redmine" del Project = id de la tarea Redmine | `WorkItem.chargeCodeId` (D67) |
 | `ChangeRequestCostSummary` (dominio) | comentario PR con marcador `<!-- forge:pr-cost -->` (upsert, no duplicar) |
 
@@ -284,4 +284,4 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 
 ## ACL de Keycloak
 
-JWT validado por JWKS. Claims → `Person` (`sub`, `email`, `name`); roles de cliente `forge-user`, `forge-manager`. Alta automática de `Person` en el primer acceso; rol funcional (pm/qa/dev/manager) se gestiona en Forge (`/settings/people`). Keycloak es accesible desde internet (dispositivos fuera de la red de Hiberus) ✅.
+JWT validado por JWKS. Claims → `Person` (`sub`, `email`, `name`); roles de cliente `forge-user`, `forge-manager`. Alta automática de `Person` en el primer acceso. Los roles de Keycloak son los únicos permisos (D63, D83). Keycloak es accesible desde internet (dispositivos fuera de la red de Hiberus) ✅.

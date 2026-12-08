@@ -28,8 +28,6 @@ Abre http://localhost:8000/viewer.html: es un índice con cada pantalla en claro
 | `Settings.dc.html` | Ajustes | `/settings` |
 | `PeriodClose.dc.html` | Cierre de mes | `/period-close` |
 | `Reports.dc.html` | Informe de cliente | `/reports` |
-| `Plans.dc.html` | Planes | `/settings/plans` |
-| `PlanSizing.dc.html` | Dimensionar planes | `/plan-sizing` |
 | `Catalog.dc.html` | Catálogo | `/catalog` |
 | `People.dc.html` | Personas | `/settings/people` |
 

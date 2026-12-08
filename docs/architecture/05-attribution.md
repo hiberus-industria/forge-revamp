@@ -1,6 +1,6 @@
 # 05 · Atribución (imputación automática + "Mi día")
 
-Objetivo: que casi todo el gasto se impute **solo**, y que lo que quede se resuelva en un ritual diario de un minuto que, de paso, prepara las horas de Redmine (D62). Nadie tiene que ver reglas, bandejas ni carpetas raíz.
+Objetivo: que casi todo el gasto se impute **solo**, y que lo que quede se resuelva en un ritual diario de un minuto que, de paso, prepara las horas de Redmine (D62). Nadie tiene que gestionar reglas.
 
 ## Idea en una frase por perfil
 
@@ -13,7 +13,7 @@ Objetivo: que casi todo el gasto se impute **solo**, y que lo que quede se resue
 - Estructura **de dos niveles** dentro del centro Forge (D65): `~/forge/projects/<client>/<project>/` (lo que haya debajo, libre). `~/forge` es fijo en el home (Windows `%USERPROFILE%\forge`), no configurable: todos lo encuentran en el mismo sitio y el CLI no necesita preguntar.
 - **WSL**: si en el mismo equipo hay Forge en Windows, `~/forge/projects` de la distro es un enlace a `/mnt/c/Users/<u>/forge/projects` (una sola carpeta real). Ambas rutas se normalizan igual.
 - `forge setup` y `forge folders` **crean las carpetas** de los proyectos de la persona (preseleccionados según su pertenencia en Redmine, D68).
-- Cada cliente y proyecto del catálogo tiene un **nombre de carpeta** (`folder_slug`, único; p. ej. `vw/picking`). Cliente interno (D78): `internal/general`, `internal/training`, `internal/rnd`, `internal/presales`; "Licencias" no tiene carpeta. Producto (trabajo de producto sin cliente concreto, D40): `<product>/` en el primer nivel (p. ej. `osiris/`), que se reparte por su clave. Clientes y productos no pueden repetir nombre de carpeta.
+- Cada cliente y proyecto del catálogo tiene un **nombre de carpeta** (`folder_slug`, único; p. ej. `vw/picking`). Cliente interno (D78): `internal/general`, `internal/training`, `internal/rnd`, `internal/presales`. Producto (trabajo de producto sin cliente concreto, D40): `<product>/` en el primer nivel (p. ej. `osiris/`), que se reparte por su clave. Clientes y productos no pueden repetir nombre de carpeta.
 - **Normalización en el CLI**: si `cwd` está bajo `~/forge/projects`, `context.path` se envía como `@forge/projects/vw/picking/…`. Así el servidor reconoce la carpeta igual en cualquier máquina, sistema o raíz. Los nombres se comparan **sin distinguir mayúsculas** (Windows y macOS no las distinguen).
 - Carpeta bajo la raíz que no coincide con el catálogo (`@forge/projects/vw/new`, o el uso directo en `@forge/projects/vw/` sin proyecto) → en "Mi día" se pregunta **una vez** "¿de qué proyecto es esta carpeta?"; la respuesta se guarda como regla personal y no se vuelve a preguntar.
 
@@ -110,29 +110,26 @@ Conflicto entre dos reglas personales de la misma persona con igual condición �
 
 Se resuelve **por consumo**, con la rama/ruta de ese momento. Da igual que sea una pregunta de 10 segundos o una sesión de 2 horas: cada uso va donde se hizo.
 
-## Coste por PR (D37, D75)
+## Coste por PR (D37, D75, D83)
 
 `ChangeRequest` agrega:
 - los consumos cuyo `workItemId` está en sus issues de cierre, y
 - los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`; si no se conoce, desde la creación de la PR) **hasta el merge o cierre**. Las ramas de larga vida (`main`, `master`, `develop`, `release/*` y la rama por defecto del repo) nunca aportan uso por rama.
 
-Desglose por rol:
-- Autor de la PR (su `github_login` → `Person`) → **Desarrollo**.
-- Personas con rol funcional `qa` → **QA**.
-- Resto → **Revisión**.
+Desglose **por herramienta** (D83): sin nombres de personas.
 
 Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge):
 
 ```
 🤖 Forge · Coste IA de esta PR
 Total 12,40 € (catálogo 14,10 €)
-├ Desarrollo  9,10 € · Claude Code, opencode
-├ QA          2,80 € · opencode
-└ Revisión    0,50 € · Copilot CLI
+├ Claude Code  7,30 €
+├ opencode     4,60 €
+└ Copilot CLI  0,50 €
 Modelos: Sonnet 5.5 71 % · GLM-5.3 22 % · Haiku 7 %
 Sesiones: 9 · Partida: VW › Picking › #4521 UI/UX
 ```
-Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño un rol puede delatar a la persona, y se acepta (D79). El importe es el **coste** de los usos (D61); el asiento sin consumir nunca va a una PR.
+Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast
 

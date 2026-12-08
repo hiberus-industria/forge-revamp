@@ -1,29 +1,29 @@
 # F2 · Valoración e imputación
 
-Resultado: cada consumo tiene unidades de plan, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa solo (rama o carpeta) y cada persona confirma "Mi día", que envía las horas a Redmine; statusline y toast. **Al terminar: despliegue a los 7** (D27).
+Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa solo (rama o carpeta) y cada persona confirma "Mi día", que envía las horas a Redmine; statusline y toast. **Al terminar: despliegue a los 7** (D27).
 
-## P2.1 · SPA base, pricing y planes
+## P2.1 · SPA base y pricing
 
-**Objetivo:** SPA con login y las fuentes de referencia fechadas (precios, FX, planes).
-**Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, principios UX, § modelos, canales, planes), `06-valuation.md` (§ tipos de plan, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing), `docs/design/visual-direction.md`, `docs/design/tokens.md` y `docs/design/prototype/README.md` (pantallas de Planes y Catálogo).
+**Objetivo:** SPA con login y las fuentes de referencia fechadas (precios, FX, precio por crédito).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, principios UX, § modelos, canales), `06-valuation.md` (§ suscripciones, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing), `DESIGN.md`, `docs/design/visual-direction.md` y `docs/design/prototype/README.md` (pantalla de Catálogo).
 **Entregables:**
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, claro/oscuro, layout con navegación (pantallas vacías con estado explicativo), login OIDC PKCE, Inicio con `GET /v1/me`. Servida como estáticos por la API.
-- Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model`, `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `no_catalog`, D58), `PriceVersion`, `FxRate`, `PlanTemplate` (sin `overage_allowed`, D77), `PlanAssignment` (meses completos, sin solapes, D74).
+- Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model`, `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `no_catalog`, D58), `PriceVersion`, `FxRate`, `UnitPrice` (precio por crédito fechado de las suscripciones `credits`, D81).
 - ACL `integrations/modelsdev` y `integrations/ecb` (traductores puros + fixtures). Job `pricing.snapshot` diario + carga inicial (precios con `valid_from` = consumo más antiguo; FX con `eurofxref-hist.xml` desde esa fecha y relleno de huecos con el de 90 días).
-- API `/v1/model-aliases`, `/v1/channel-mappings`, `/v1/plan-templates`, `/v1/plan-assignments` + seed. SPA `/settings/plans`, alias pendientes y canales (con los descartados de los heartbeats, D58).
-**Aceptación:** login en `https://forge.devhi.com.es` muestra el nombre; `priceAt` devuelve la versión vigente en una fecha pasada; alias `claude-sonnet-5-5-20261015` → `anthropic/claude-sonnet-5.5`; asignaciones solapadas o que no empiezan en día 1 → error de dominio; tras la carga inicial no hay días sin FX desde el consumo más antiguo.
+- API `/v1/model-aliases`, `/v1/channel-mappings`, `/v1/subscriptions` (+ `unit-prices`) + seed. SPA: alias pendientes, canales (con los descartados de los heartbeats, D58) y precio por crédito, en Catálogo.
+**Aceptación:** login en `https://forge.devhi.com.es` muestra el nombre; `priceAt` devuelve la versión vigente en una fecha pasada; alias `claude-sonnet-5-5-20261015` → `anthropic/claude-sonnet-5.5`; `unitPriceAt` devuelve el precio vigente en una fecha pasada; tras la carga inicial no hay días sin FX desde el consumo más antiguo.
 **Fuera de alcance:** valoración de eventos.
 
-## P2.2 · Valoración por consumo y asientos
+## P2.2 · Valoración por consumo
 
 **Objetivo:** implementar las fórmulas de `06-valuation.md`.
 **Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes), `07-data-model.md` (§ valuation).
 **Entregables:**
-- Módulo `valuation`: `valueEvent` (puro) por `BillingModel`, exceso por persona-suscripción-mes, asiento sin consumir (`SeatCharge`) por mes completo (D74) e imputación al proyecto interno "Licencias", conversión EUR, flags `calculated/estimated`.
+- Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), conversión EUR, flags `calculated/estimated`.
 - Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `catalog_provider` y anotarlo en `progress.md`.
-- Jobs `valuation.value`, `valuation.overage` (debounce) y `valuation.seats` (diario). Vista `v_event_costs` (aún sin splits).
-- Inicio: tarjeta "Consumo de mis planes" (unidades vs incluido + previsión lineal a fin de mes).
-**Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, exceso por persona independiente del orden de llegada (D53, D54), fast mode (D57), Claude Ent con asiento 0 y con asiento > 0, LiteLLM con coste 0 → `fallback_price_provider`, alta a mitad de mes cuenta el mes entero (D74), cuadre en USD (Σ coste + Σ asiento sin consumir = Σ pagado), FX de fin de semana.
+- Job `valuation.value`. Vista `v_event_costs` (aún sin splits).
+- Inicio: tarjeta "Mi gasto del mes" (coste por suscripción en una escala común + previsión lineal a fin de mes, D82).
+**Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana.
 **Fuera de alcance:** cierre (F3).
 
 ## P2.3a · Catálogo y Redmine (lectura)
@@ -31,11 +31,11 @@ Resultado: cada consumo tiene unidades de plan, coste y catálogo en €; el cat
 **Objetivo:** catálogo prerrellenado desde Redmine y gestión de personas (D68).
 **Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ carpeta de trabajo), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo, personas; pantallas Catálogo y Personas).
 **Entregables:**
-- Módulo `catalog`: `Client`, `Project` (con `folder_slug`, tarea por defecto, `assignable`), `Product` + `AllocationKey`, `Repository` (con ramas de larga vida, D75), `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno y sus proyectos (D78, "Licencias" no asignable); unicidad de `folder_slug` entre clientes y productos, sin distinguir mayúsculas.
+- Módulo `catalog`: `Client`, `Project` (con `folder_slug`, tarea por defecto), `Product` + `AllocationKey`, `Repository` (con ramas de larga vida, D75), `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno y sus proyectos (D78); unicidad de `folder_slug` entre clientes y productos, sin distinguir mayúsculas.
 - `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates` y `/activities`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
-- Personas: `GET/PATCH /v1/persons` (rol funcional, jornada) y SPA `/settings/people`.
+- Personas: `GET/PATCH /v1/persons` (jornada) y SPA `/settings/people`.
 - SPA `/catalog` (clientes y proyectos con nombre de carpeta, productos y claves de reparto, repos).
-**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); nombre de carpeta de producto igual al de un cliente → error; "Licencias" no aparece como asignable.
+**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); nombre de carpeta de producto igual al de un cliente → error.
 **Fuera de alcance:** motor de imputación, "Mi día", GitHub.
 
 ## P2.3b · Motor de imputación

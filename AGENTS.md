@@ -1,6 +1,6 @@
 # AGENTS.md — Forge
 
-Forge es el centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus): recoge telemetría local de los harnesses de IA (Claude Code, Copilot CLI/VS Code, opencode v2…), la valora (créditos del plan, coste real, precio catálogo) y la imputa a cliente → proyecto → tarea Redmine → issue/PR de GitHub.
+Forge es el centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus): recoge telemetría local de los harnesses de IA (Claude Code, Copilot CLI/VS Code, opencode v2…), la valora (unidades, coste para Hiberus, precio catálogo) y la imputa a cliente → proyecto → tarea Redmine → issue/PR de GitHub.
 
 Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es corto a propósito.
 
@@ -22,11 +22,12 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/03-domain.md` | Lenguaje ubicuo, bounded contexts, agregados, invariantes, contrato canónico. |
 | `docs/architecture/04-acl.md` | Capas anticorrupción: cómo se traduce cada herramienta al dominio. |
 | `docs/architecture/05-attribution.md` | Algoritmo de imputación, reglas, "Mi día", horas, reparto, coste por PR. |
-| `docs/architecture/06-valuation.md` | Precios, tipos de cambio, planes, prorrateo de asiento, cierre. |
+| `docs/architecture/06-valuation.md` | Precios, tipos de cambio, suscripciones y precio por crédito, cierre. |
 | `docs/architecture/07-data-model.md` | Esquema PostgreSQL. |
 | `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |
 | `docs/architecture/09-api-spa.md` | API REST y pantallas de la SPA. |
 | `docs/architecture/10-cross-cutting.md` | Seguridad, privacidad, observabilidad, despliegue, testing. |
+| `DESIGN.md` | Especificación visual de la SPA (tokens en frontmatter, reglas, guía para shadcn/ui). Léelo antes de tocar `web/`. |
 | `docs/design/visual-direction.md` | Dirección visual de la SPA y decisiones de cada pantalla. Léelo antes de tocar `web/`. |
 | `docs/design/tokens.md` | Valores exactos de color, tipografía, forma y movimiento para el tema de `web/`. |
 | `docs/design/prototype/` | Prototipo interactivo de todas las pantallas (referencia, no código). Ver su `README.md`. |

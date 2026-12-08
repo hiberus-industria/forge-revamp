@@ -42,7 +42,6 @@ td,th{padding:10px 12px;vertical-align:top}
 <span class="navlab" style="{{s.navGroup}}">Gestión</span>
 <a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
 <a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
 <a href="#" aria-current="page" style="{{s.navActive}}">Catálogo</a>
 <a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
 </div>
@@ -116,7 +115,6 @@ td,th{padding:10px 12px;vertical-align:top}
 </div>
 </section>
 </sc-for>
-<p style="{{s.licNote}}">«Licencias» es un proyecto de sistema: recibe los asientos sin consumir, no tiene carpeta y nadie puede imputarle uso.</p>
 </sc-if>
 
 <sc-if value="{{atProd}}" hint-placeholder-val="{{ false }}">
@@ -193,6 +191,20 @@ td,th{padding:10px 12px;vertical-align:top}
 </sc-for>
 <p style="{{s.small}}">Un modelo sin precio de catálogo (por ejemplo, exclusivo de Copilot) no bloquea el cierre: su catálogo aparece como n/d.</p>
 </section>
+
+<section style="{{s.sheet}}">
+<h2 style="{{s.h2}}">Suscripciones</h2>
+<p style="{{s.small}}">Cómo paga Hiberus el uso de modelos y a qué precio se valora. Asientos, cuotas y límites los lleva la herramienta corporativa, no Forge.</p>
+<div style="overflow-x:auto;margin-top:12px">
+<div role="table" aria-label="Suscripciones" style="min-width:560px">
+<div role="row" style="{{s.subHead}}"><span role="columnheader">Suscripción</span><span role="columnheader">Unidad</span><span role="columnheader">Precio</span><span role="columnheader">Origen</span></div>
+<div role="row" style="{{s.subRow}}"><span role="cell" style="font-weight:600">Copilot</span><span role="cell">Créditos</span><span role="cell" style="white-space:nowrap">0,01 $ por crédito</span><span role="cell" style="{{s.subMuted}}">desde el 1 de junio de 2026</span></div>
+<div role="row" style="{{s.subRow}}"><span role="cell" style="font-weight:600">Claude Enterprise</span><span role="cell">Dólares</span><span role="cell" style="white-space:nowrap">Tarifa API del modelo</span><span role="cell" style="{{s.subMuted}}">models.dev, diario</span></div>
+<div role="row" style="{{s.subRow}}"><span role="cell" style="font-weight:600">LiteLLM (TensorX)</span><span role="cell">Dólares</span><span role="cell" style="white-space:nowrap">Tarifa de TensorX</span><span role="cell" style="{{s.subMuted}}">models.dev, diario</span></div>
+</div>
+</div>
+<p style="{{s.small}}">Cambiar el precio del crédito crea una versión desde una fecha: revalora los meses abiertos y no toca los cerrados.</p>
+</section>
 </sc-if>
 
 <p style="{{s.sample}}">Datos de ejemplo.</p>
@@ -214,8 +226,7 @@ class Component extends DCLogic {
         { c: 'int', name: 'Formación', slug: 'training', task: '#101 Formación', people: 5, use: 48.9 },
         { c: 'int', name: 'I+D', slug: 'rnd', task: '#102 Investigación', people: 2, use: 17.4 },
         { c: 'int', name: 'Preventa', slug: 'presales', task: '#103 Ofertas', people: 3, use: 9.85 },
-        { c: 'int', name: 'Forge', slug: 'forge', task: '#4902 Diseño de la SPA', people: 2, use: 143.6 },
-        { c: 'int', name: 'Licencias', slug: '', task: '', people: 0, use: null }
+        { c: 'int', name: 'Forge', slug: 'forge', task: '#4902 Diseño de la SPA', people: 2, use: 143.6 }
       ],
       shares: [40, 35, 25], keySaved: false,
       aliases: [{ raw: 'gpt-5.3-codex-preview', meta: 'Copilot CLI. 41 usos desde el 12 de diciembre.', sug: 'GPT-5.3 Codex (OpenAI)', st: 'open' },
@@ -246,8 +257,8 @@ class Component extends DCLogic {
     });
     const groups = CL.filter((cl) => st.projects.some((p) => p.c === cl.id)).map((cl) => ({ name: cl.name, slug: cl.slug, rows: st.projects.filter((p) => p.c === cl.id).map((p) => ({
       name: p.name, slug: p.slug || 'sin carpeta', isNew: p.name === st.justAdded,
-      task: p.slug === '' ? 'No asignable' : p.task || 'Sin tarea por defecto: se pregunta en «Mi día»',
-      taskStyle: 'color:' + (p.task ? c.ink : c.graph), people: p.people || '—', use: p.use === null ? 'Asientos sin consumir' : eur.format(p.use),
+      task: p.task || 'Sin tarea por defecto: se pregunta en «Mi día»',
+      taskStyle: 'color:' + (p.task ? c.ink : c.graph), people: p.people || '—', use: eur.format(p.use),
       tr: 'display:grid;grid-template-columns:minmax(0,1.3fr) minmax(150px,1fr) minmax(0,1.6fr) 72px 120px;gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';background:' + (p.name === st.justAdded ? c.soft : 'transparent') })) }));
     const sum = st.shares.reduce((a, b) => a + b, 0), NAMES = ['Portal de proveedores', 'App de mantenimiento', 'Gemelo digital de planta'], OP = [1, 0.62, 0.34];
     const shares = st.shares.map((v, i) => ({ name: NAMES[i], pct: v,
@@ -292,6 +303,9 @@ class Component extends DCLogic {
         input: 'width:100%;min-width:0;box-sizing:border-box;height:44px;padding:0 10px;font-size:16px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.sheet,
         inputSm: 'height:40px;padding:0 8px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper,
         sheet: 'margin-top:24px;padding:20px clamp(16px,2.5vw,28px);border-radius:4px;background:' + c.sheet,
+        subHead: 'display:grid;grid-template-columns:minmax(140px,1.2fr) 100px minmax(150px,1fr) minmax(150px,1fr);gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        subRow: 'display:grid;grid-template-columns:minmax(140px,1.2fr) 100px minmax(150px,1fr) minmax(150px,1fr);gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
+        subMuted: 'font-size:14px;color:' + c.graph,
         code: 'font-size:14px;white-space:nowrap;color:' + c.graph + ';' + mono,
         codeInk: 'font-size:15px;color:' + c.ink + ';' + mono,
         gHead: 'display:grid;grid-template-columns:minmax(0,1.3fr) minmax(150px,1fr) minmax(0,1.6fr) 72px 120px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
@@ -303,7 +317,6 @@ class Component extends DCLogic {
         keyBtn: sum === 100 ? primary : off,
         primary, primarySm: primary + ';height:40px', secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
         aliasRow: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 0;border-bottom:1px solid ' + c.rule,
-        licNote: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
         sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
       }
     };

@@ -12,7 +12,7 @@
 | Transporte | HTTPS vía proxy inverso existente en Hetzner |
 | Entrada | Validación Zod de todo payload; límites de tamaño de lote; rate limit por dispositivo en ingesta |
 | Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge. Sin firma de código: ver § Distribución sin firma |
-| Auditoría | `audit_log` para cierres/reaperturas, cambios de planes, catálogo, reglas globales, revocaciones |
+| Auditoría | `audit_log` para cierres/reaperturas, cambios de precio por unidad, catálogo, reglas globales, revocaciones |
 
 ## Distribución sin firma (D64)
 
@@ -32,7 +32,7 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 
 - **Solo metadatos**: tokens, modelo, tiempos, repo, rama, ruta normalizada, IDs de sesión. Nunca prompts, respuestas, código ni diffs. Los recolectores **no leen** los campos de contenido (se parsea con structs que no los incluyen).
 - Títulos de sesión: opt-in previsto (D4) pero **fuera del MVP** (D80): el daemon nunca los envía.
-- Equipo pequeño: un rol en la PR o un proyecto de una sola persona puede delatarla; se acepta y se explica en Ajustes › Privacidad (D79).
+- Equipo pequeño: un proyecto de una sola persona, o una herramienta que en una PR solo ha usado una persona, puede delatarla; se acepta y se explica en Ajustes › Privacidad (D79).
 - Rutas: sin nombre de usuario ni home absoluto.
 - Visibilidad: detalle propio; agregados para todos; detalle por persona solo managers.
 - Documentar en la SPA (Ajustes › Privacidad) qué se recoge, exactamente, con ejemplo de evento.
@@ -63,7 +63,7 @@ forge-worker  imagen server, entrypoint worker
 
 | Capa | Herramienta | Qué se prueba |
 |---|---|---|
-| Dominio (TS) | Vitest | Invariantes, resolución de atribución, valoración, exceso, asientos, cierre. Sin I/O |
+| Dominio (TS) | Vitest | Invariantes, resolución de atribución, valoración, cierre. Sin I/O |
 | ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
 | API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
 | Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta; eventId determinista; dedupe |

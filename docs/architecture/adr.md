@@ -30,7 +30,7 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 **Decisión:** binario estático sin CGO; Bubble Tea/Lip Gloss/Huh para UX rica (D24). **Consecuencias:** instalación en un comando en todas las plataformas; degradación a texto plano en entornos sin TTY.
 
 ### ADR-10 · GitHub Projects como origen del vínculo issue → partida
-**Decisión:** campo numérico "Redmine" en cada GitHub Project con el id de la tarea; Forge solo lo lee y lo valida (D67, sustituye D48). **Consecuencias:** práctica nueva del equipo al triagear issues (escribir un número); sin sincronizar opciones ni límites de opciones; errores de tecleo detectados y avisados.
+**Decisión:** campo numérico "Redmine" en cada GitHub Project con el id de la tarea; Forge solo lo lee y lo valida (D67). **Consecuencias:** práctica nueva del equipo al triagear issues (escribir un número); sin sincronizar opciones ni límites de opciones; errores de tecleo detectados y avisados.
 
 ### ADR-11 · Sin integración directa con LiteLLM
 **Decisión:** solo el coste/tokens que expone opencode; si viene 0, tokens × precio `tensorx` de models.dev (D29). **Consecuencias:** cero dependencia de la config del proxy corporativo; mapeo de alias confirmable.

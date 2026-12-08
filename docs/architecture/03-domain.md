@@ -7,13 +7,10 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | Término (código) | Español (UI/docs) | Definición | Ejemplo externo (solo en ACL) |
 |---|---|---|---|
 | `Person` | Persona | Miembro del equipo. Identidad = sujeto Keycloak. | usuario Keycloak |
-| `FunctionalRole` | Rol funcional | `pm` · `qa` · `dev` · `manager`. Determina el rol en el desglose de PR. | — |
 | `Device` | Dispositivo | Instalación del daemon vinculada a una persona (cada distro WSL es uno). | — |
 | `Tool` | Herramienta IA | Harness que origina el uso. Valor de catálogo (`claude_code`, `opencode`…), sin lógica específica en dominio. | Claude Code |
-| `Subscription` | Suscripción | Forma en que Hiberus paga el uso. Tiene un `BillingModel`. | Copilot Enterprise |
-| `BillingModel` | Modelo de cobro | `credit_pool` (asiento con créditos incluidos + exceso) · `seat_plus_metered` (asiento + uso medido) · `metered` (solo uso). | — |
-| `PlanTemplate` | Plantilla de plan | Precio de asiento, unidades incluidas, precio de exceso, valor nominal por unidad, vigencia. | Copilot: 19 $, 1.900 créditos |
-| `PlanAssignment` | Asignación de plan | Persona + plantilla + vigencia por meses completos (D74). Sin overrides: otra cuota = otra plantilla (D77). | Pepe: plantilla "Copilot 39" desde 2026-12 |
+| `Subscription` | Suscripción | Forma en que Hiberus paga el uso de modelos. Tiene una unidad: `credits` (con precio por crédito fechado) o `usd` (medidos) (D81). | Copilot (1 crédito = 0,01 $) |
+| `UnitPrice` | Precio por unidad | Precio en USD de un crédito de una suscripción, con vigencia. | 0,01 $ desde 2026-06-01 |
 | `UsageEvent` | Consumo | Una llamada a un modelo (o la unidad mínima que reporte la herramienta). Inmutable. | línea `assistant` de JSONL |
 | `TokenUsage` | Tokens | VO: input, output, cacheRead, cacheWrite5m, cacheWrite1h, reasoning. | `message.usage` |
 | `ReportedUsage` | Coste reportado | VO opcional: lo que dijo la herramienta (USD, créditos). Se guarda tal cual. | `nano_aiu`, `cost` |
@@ -32,8 +29,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `AttributionRule` | Regla | Condición sobre `WorkContext` → destino. Interna: se crea sola desde "Mi día" o el catálogo. | repo `github.com/org/osiris` → Osiris |
 | `Attribution` | Imputación | Resultado de resolver un consumo: destino(s) + origen + versión. | — |
 | `AttributionSplit` | Reparto | Fracción de un consumo asignada a un proyecto (suma = 1). | Osiris 34/33/33 |
-| `Valuation` | Valoración | Unidades de plan, coste y catálogo de un consumo. | — |
-| `SeatCharge` | Cargo de asiento | Asiento de una persona-plan-mes y la parte **sin consumir** (coste del área, proyecto Licencias, D61). | — |
+| `Valuation` | Valoración | Unidades, coste y catálogo de un consumo. | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
 | `DailyTimesheet` | Mi día | Revisión diaria de una persona: líneas por proyecto y tarea con horas sugeridas y coste; al confirmar fija tareas y horas y congela la imputación del día (D62, D70, D71). | — |
 | `TimeEntry` | Imputación de horas | Horas de un proyecto-tarea-día confirmado, exportadas (D71). | `time_entry` Redmine |
@@ -44,7 +40,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 Dependencias (solo hacia la API pública del otro módulo, sin ciclos):
 
 ```
-identity     ← lo usan todos (persona, roles)
+identity     ← lo usan todos (persona, permisos)
 pricing      → identity
 catalog      → identity
 usage        → identity, pricing (Subscription vía channel_mappings)
@@ -56,28 +52,27 @@ reporting    → todos (solo lectura)
 
 | Módulo | Agregados | Responsabilidad | Publica (API del módulo) |
 |---|---|---|---|
-| `identity` | `Person` (con `Device[]`) | Alta automática al primer login, roles, dispositivos | `getPerson`, `requireRole` |
+| `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `getPerson`, `requireRole` |
 | `catalog` | `Client`, `Project`, `Product` (con `AllocationKey[]`), `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch` |
 | `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente, resolución de `Subscription` (`channel_mappings`); el `ModelRef` lo resuelve `pricing` | `eventsByIds`, `eventsInPeriod` |
-| `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `PlanTemplate`, `PlanAssignment` | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `assignmentAt(person, subscription, date)` |
+| `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `unitPriceAt(subscription, date)` |
 | `attribution` | `AttributionRule`, `Attribution` | Resolver destino de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `confirmDay(person, day, tasks)`, `reopenDay(person, day)` |
-| `valuation` | `Valuation`, `SeatCharge`, `Period` | Valorar consumos, cargos de asiento, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
+| `valuation` | `Valuation`, `Period` | Valorar consumos, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
 | `timesheets` | `DailyTimesheet`, `TimeEntry` | "Mi día": ventanas de actividad → horas sugeridas, líneas por proyecto-tarea, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
-| `reporting` | (read models) | Dashboards, informes, sugerencias de planes, coste por PR | consultas |
+| `reporting` | (read models) | Dashboards, informes, coste por PR | consultas |
 
 ## Invariantes clave
 
 1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor en periodo abierto sustituye las medidas (auditado, D56).
-2. **Un Project pertenece a exactamente un Client**. Los trabajos internos tienen cliente "Hiberus Industria 5.0" con proyectos `Interno`, `Formación`, `I+D`, `Preventa` (D78) y `Licencias` (de sistema: asiento sin consumir, sin carpeta, no asignable; D61, D78).
+2. **Un Project pertenece a exactamente un Client**. Los trabajos internos tienen cliente "Hiberus Industria 5.0" con proyectos `Interno`, `Formación`, `I+D` y `Preventa` (D78).
 3. **AllocationKey suma 100 %** y sus proyectos pertenecen al `Product`. Las vigencias de un producto no se solapan.
 4. **Attribution: Σ splits = 1** para un consumo resuelto. Un consumo sin resolver no tiene splits y aparece en "Mi día" como "Sin proyecto".
 5. **Proyecto obligatorio, partida opcional** (D35): un split siempre tiene `projectId`; `chargeCodeId` y `workItemId` son opcionales.
 6. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, el proyecto del split es el del ChargeCode (la tarea manda, D40).
 7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de reglas y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55). Reapertura solo `manager`, auditada.
-8. **PlanAssignment** de una persona para una misma `Subscription` no se solapa en el tiempo y va por meses completos (D74).
-9. **Valoración reproducible**: toda valoración referencia la versión de precio y el FX usados.
-10. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código. `Session.title` queda reservado (títulos opt-in fuera del MVP, D80).
-11. **Día confirmado = imputación congelada** (D70): los usos de un día confirmado no cambian de destino hasta que se reabre el día.
+8. **Valoración reproducible**: toda valoración referencia la versión de precio, el precio por unidad y el FX usados.
+9. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código. `Session.title` queda reservado (títulos opt-in fuera del MVP, D80).
+10. **Día confirmado = imputación congelada** (D70): los usos de un día confirmado no cambian de destino hasta que se reabre el día.
 
 ## Contrato canónico de ingesta: `UsageEvent v1`
 
@@ -124,9 +119,7 @@ Notas:
 |---|---|---|---|
 | `attribution.resolve` | usage (tras ingesta) | attribution | Resolver consumos nuevos |
 | `attribution.recompute` | catalog/attribution (regla, asignación, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
-| `valuation.value` | usage / pricing (alias confirmado, precio nuevo) | valuation | Valorar o revalorar consumos de periodos abiertos |
-| `valuation.overage` | valuation (consumo nuevo de un mes abierto) | valuation | Recalcular el exceso de esa persona-suscripción-mes (debounce, D54) |
-| `valuation.seats` | diario + cierre | valuation | Recalcular cargos de asiento del mes |
+| `valuation.value` | usage / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) | valuation | Valorar o revalorar consumos de periodos abiertos |
 | `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
 | `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas / work items / ramas |
 | `reporting.prComment` | attribution/valuation (cambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |

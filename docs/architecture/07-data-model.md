@@ -7,9 +7,8 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 ## identity
 
 ```sql
-persons(id, keycloak_sub UNIQUE, email, name, functional_role /*pm|qa|dev|manager*/,
+persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D63)
         daily_hours numeric(4,2) DEFAULT 8,             -- jornada, para el aviso de "Mi día"
-        github_login NULL UNIQUE,                        -- autor de PR → persona (D80)
         redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave
         created_at, deactivated_at)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
@@ -27,8 +26,8 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updat
 ```sql
 clients(id, name, aliases text[], internal bool, folder_slug UNIQUE, archived_at)        -- D62: 1er nivel de @forge/projects
 projects(id, client_id → clients, name, aliases text[], product_id NULL → products,
-        folder_slug NULL, assignable bool DEFAULT true, default_charge_code_id NULL, archived_at,
-        UNIQUE(client_id, folder_slug))   -- 2º nivel; "Licencias": sin carpeta y no asignable (D78)
+        folder_slug NULL, default_charge_code_id NULL, archived_at,
+        UNIQUE(client_id, folder_slug))   -- 2º nivel
 products(id, name, aliases text[], folder_slug UNIQUE)   -- @forge/projects/<product>/ → reparto
 -- clients.folder_slug y products.folder_slug comparten espacio: el dominio impide repetirlos (sin distinguir mayúsculas)
 allocation_keys(id, product_id, valid_from, valid_to NULL)
@@ -41,7 +40,7 @@ charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee
 work_items(id, repository_id, number, title, state, charge_code_id NULL,
         charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/, updated_at)
 work_item_branches(work_item_id, repository_id, branch, source /*linked|name_hint*/, created_at NULL)
-change_requests(id, repository_id, number, title, author_person_id NULL, head_branch,
+change_requests(id, repository_id, number, title, head_branch,
         head_branch_created_at NULL, state, created_at, merged_at NULL, closed_at NULL,
         cost_comment_id NULL)   -- ventana de coste de la PR (D75)
 change_request_work_items(change_request_id, work_item_id)
@@ -75,19 +74,17 @@ usage_events(
 ## pricing
 
 ```sql
-subscriptions(id, code UNIQUE, name, billing_model, unit /*credits|usd*/,
+subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
         fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/)
         -- la crea P1.3a (seed, la necesita channel_mappings); P2.1 añade el resto del módulo
+subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
+        PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
 models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, catalog_provider, fast_mode_multiplier numeric DEFAULT 2)
 model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|no_catalog*/,
         UNIQUE NULLS NOT DISTINCT (raw, tool_kind))
 price_versions(id, provider, model_key, input, output, cache_read, cache_write,
         cache_write_1h NULL, reasoning NULL, over_200k jsonb NULL, tiers jsonb NULL, valid_from date, source_hash)
 fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source)
-plan_templates(id, subscription_id, name, seat_price_usd, included_units, overage_unit_price_usd,
-        nominal_unit_value_usd, valid_from, valid_to NULL)         -- sin overage_allowed (D77)
-plan_assignments(id, person_id, plan_template_id, valid_from /*día 1*/, valid_to NULL /*último día del mes*/, note)
-        -- meses completos, sin solapes y sin overrides (D74, D77)
 ```
 
 ## attribution
@@ -113,18 +110,15 @@ confirmed_day_tasks(person_id, day date, project_id, charge_code_id,
 ## valuation
 
 ```sql
-valuations(usage_event_id PRIMARY KEY, plan_units numeric, plan_unit /*credits|usd*/,
-        cost_usd, catalog_cost_usd,   -- D61: coste = incluido × nominal + exceso × precio exceso
-        included_units_part, overage_units_part, units_method /*reported|calculated|estimated*/,
+valuations(usage_event_id PRIMARY KEY, units numeric, unit /*credits|usd*/,
+        cost_usd, catalog_cost_usd,   -- D81: coste = créditos × precio por crédito, o USD medidos
+        units_method /*reported|calculated|estimated*/, unit_price_usd NULL,
         price_version_id NULL, catalog_price_version_id NULL, fx_rate_date, version int, valued_at)
-seat_charges(person_id, subscription_id, period, seat_cost_usd, consumed_included_usd,
-        unused_seat_usd /*→ proyecto interno Licencias, D61*/, fx_rate_date, provisional bool,
-        PRIMARY KEY(person_id, subscription_id, period))   -- mes completo (D74)
 periods(period PRIMARY KEY, status /*open|closed*/, closed_at, closed_by, snapshot_version int)
 period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de ajuste de un mes anterior*/,
         person_id, client_id, project_id, charge_code_id NULL,
         work_item_id NULL, subscription_id, model_id, tool_kind,
-        plan_units, cost_eur, catalog_cost_eur, events int)   -- el asiento sin consumir entra como filas del proyecto Licencias
+        units, cost_eur, catalog_cost_eur, events int)
 audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)
 ```
 
@@ -150,8 +144,7 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 
 - `v_event_costs`: evento × split × valoración en EUR (base de todo).
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
-- `mv_change_request_costs`: coste por PR y rol (ventana de la rama, D75).
-- `v_plan_utilization`: unidades vs incluido por persona-plan-mes.
+- `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama, D75, D83).
 
 Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 

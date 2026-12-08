@@ -42,7 +42,6 @@ a{color:inherit}
 <span class="navlab" style="{{s.navGroup}}">Gestión</span>
 <a href="PeriodClose.dc.html" style="text-decoration:none;padding:6px 0">Cierre de mes</a>
 <a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
 <a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
 <a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
 </div>
@@ -86,8 +85,8 @@ a{color:inherit}
 <div style="display:flex;flex-wrap:wrap;gap:48px 64px;margin-top:56px">
 
 <section aria-labelledby="h-plans" style="flex:1 1 340px;min-width:0">
-<h2 id="h-plans" style="{{s.h2}}">Tus planes</h2>
-<p style="{{s.sub}}">Previsión a fin de mes al ritmo actual.</p>
+<h2 id="h-plans" style="{{s.h2}}">Tu gasto del mes</h2>
+<p style="{{s.sub}}">Por suscripción, en la misma escala. Lo rayado es la previsión a fin de mes al ritmo actual.</p>
 <sc-for list="{{plans}}" as="p" hint-placeholder-count="3">
 <div style="{{s.planRow}}">
 <div style="display:flex;justify-content:space-between;gap:16px;align-items:baseline">
@@ -96,7 +95,6 @@ a{color:inherit}
 </div>
 <div style="{{s.track}}">
 <span class="bar" style="{{p.ink}}"></span><span class="bar" style="{{p.pen}}"></span>
-<sc-if value="{{p.hasTick}}" hint-placeholder-val="{{ true }}"><span style="{{p.tick}}"></span></sc-if>
 </div>
 <p style="{{p.noteStyle}}">{{p.note}}</p>
 </div>
@@ -191,24 +189,21 @@ class Component extends DCLogic {
     const dayCap = sdow.charAt(0).toUpperCase() + sdow.slice(1) + ' ' + this.state.sel;
     const dayNote = sd ? dayCap + ': ' + eur.format(sd[0]) + ' en ' + hm(sd[1]) + ' de trabajo, ' + (pendingDays.includes(this.state.sel) ? (this.state.sel === TODAY ? 'hoy, aún en curso.' : 'sin confirmar.') : 'confirmado.') : '';
     const pace = workdays / worked;
-    const fmtShort = (d) => d + ' de diciembre';
-    // plans
-    const cred = 1640, incl = 1900, fc = Math.round(cred * pace), extra = Math.max(0, fc - incl);
-    const crossDay = (() => { let acc = 0, perDay = cred / worked; for (let n = 1; n <= 31; n++) { const dow = new Date(2026, 11, n).getDay(); if (dow === 0 || dow === 6 || n === 8 || n === 25) continue; acc += spend[n] ? 0 : (n > TODAY ? perDay : 0); if (n > TODAY && cred + acc >= incl) return n; } return null; })();
+    // spend by subscription (D81, D82): no plans, one common € scale
+    const cred = 1640;
     const copEur = cred * 0.01 * FX, claude = 190.20, lite = total - copEur - claude;
-    const scaleC = Math.max(fc, incl);
     const pct = (v, m) => Math.min(100, v / m * 100).toFixed(2) + '%';
     const barInk = (w) => 'display:block;height:100%;width:' + w + ';background:' + c.ink;
     const barPen = (w) => 'display:block;height:100%;width:' + w + ';background:' + hatch;
-    const mScale = Math.max(claude, lite) * pace;
+    const mScale = Math.max(copEur, claude, lite) * pace;
+    const noteStyle = 'margin:8px 0 0;font-size:14px;line-height:20px;color:' + c.graph;
     const plans = [
-      { name: 'Copilot 19', used: int.format(cred) + ' de ' + int.format(incl) + ' créditos', ink: barInk(pct(cred, scaleC)), pen: barPen(pct(fc - cred, scaleC)), hasTick: true,
-        tick: 'position:absolute;top:-4px;bottom:-4px;width:2px;background:' + c.red + ';left:' + pct(incl, scaleC),
-        note: extra ? 'Pasarás de lo incluido hacia el ' + fmtShort(crossDay) + ': unos ' + int.format(extra) + ' créditos de extra (' + eur.format(extra * 0.01 * FX) + ').' : 'Te sobrarán unos ' + int.format(incl - fc) + ' créditos.', noteStyle: 'margin:8px 0 0;font-size:14px;line-height:20px;color:' + (extra ? c.red : c.graph) },
-      { name: 'Claude Enterprise', used: eur.format(claude), ink: barInk(pct(claude, mScale)), pen: barPen(pct(claude * pace - claude, mScale)), hasTick: false, tick: '',
-        note: 'Sin cuota incluida: cada uso se paga a tarifa API. Previsión: ' + eur.format(claude * pace) + '.', noteStyle: 'margin:8px 0 0;font-size:14px;line-height:20px;color:' + c.graph },
-      { name: 'LiteLLM (TensorX)', used: eur.format(lite), ink: barInk(pct(lite, mScale)), pen: barPen(pct(lite * pace - lite, mScale)), hasTick: false, tick: '',
-        note: 'Pago por uso. Previsión: ' + eur.format(lite * pace) + '.', noteStyle: 'margin:8px 0 0;font-size:14px;line-height:20px;color:' + c.graph }
+      { name: 'Copilot', used: eur.format(copEur), ink: barInk(pct(copEur, mScale)), pen: barPen(pct(copEur * pace - copEur, mScale)),
+        note: int.format(cred) + ' créditos a 0,01 $. Previsión: ' + eur.format(copEur * pace) + '.', noteStyle },
+      { name: 'Claude Enterprise', used: eur.format(claude), ink: barInk(pct(claude, mScale)), pen: barPen(pct(claude * pace - claude, mScale)),
+        note: 'Tarifa API. Previsión: ' + eur.format(claude * pace) + '.', noteStyle },
+      { name: 'LiteLLM (TensorX)', used: eur.format(lite), ink: barInk(pct(lite, mScale)), pen: barPen(pct(lite * pace - lite, mScale)),
+        note: 'Pago por token. Previsión: ' + eur.format(lite * pace) + '.', noteStyle }
     ];
     // projects
     const cat = this.state.mode === 'cat';
@@ -240,7 +235,7 @@ class Component extends DCLogic {
       manager: this.props.manager ?? true,
       costOn: cat ? 'false' : 'true', catOn: cat ? 'true' : 'false',
       showCost: () => this.setState({ mode: 'cost' }), showCat: () => this.setState({ mode: 'cat' }),
-      areaFoot: 'Asientos sin consumir, imputados a Licencias: ' + eur.format(41.80) + ' previstos a fin de mes. No entran en los informes de cliente.',
+      areaFoot: 'Horas de todo el proyecto en Redmine, no solo las enviadas desde Forge.',
       s: {
         root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
         navActive: 'text-decoration:none;padding:6px 0;font-weight:650;align-self:flex-start;background:linear-gradient(transparent 58%,' + c.mark + ' 58%,' + c.mark + ' 92%,transparent 92%)' + (dark ? '' : ''),

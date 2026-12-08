@@ -6,9 +6,9 @@ Un único binario Go por SO/arquitectura (más `forge-daemon.exe` en Windows, ve
 
 | Comando | Qué hace | UX |
 |---|---|---|
-| `forge setup` | Asistente: login → crear `~/forge` → detectar harnesses → activar telemetría/statusline/plugin → clave Redmine → login de GitHub (de `gh` si está; si no, se pide) → **carpetas de proyectos** (crear `~/forge/projects/<client>/<project>/` de sus proyectos en Redmine, D62) → instalar servicio → backfill del mes con resumen | Bubble Tea + Huh; pasos con ✓ animados, barra de progreso del backfill, resumen "N imputados solos / M sin proyecto" |
+| `forge setup` | Asistente: login → crear `~/forge` → detectar harnesses → activar telemetría/statusline/plugin → clave Redmine → **carpetas de proyectos** (crear `~/forge/projects/<client>/<project>/` de sus proyectos en Redmine, D62) → instalar servicio → backfill del mes con resumen | Bubble Tea + Huh; pasos con ✓ animados, barra de progreso del backfill, resumen "N imputados solos / M sin proyecto" |
 | `forge login` / `logout` | Device flow Keycloak (abre navegador, muestra código) y registro de dispositivo | Spinner + código grande |
-| `forge status` | Estado del daemon, último envío, cola pendiente, consumo del mes por plan | Tarjetas Lip Gloss, barras de consumo |
+| `forge status` | Estado del daemon, último envío, cola pendiente, gasto del mes por suscripción | Tarjetas Lip Gloss, barras de gasto |
 | `forge timesheet [date]` | Resumen en texto de "Mi día" (líneas por proyecto, sin proyecto, estado) y abre `/timesheet` en el navegador. Sin fecha: el día pendiente más antiguo. (TUI completa: backlog, D69) | Tarjetas Lip Gloss |
 | `forge folders` | Crear/ver `~/forge/projects/<client>/<project>/` de mis proyectos (D62). En WSL, si existe la carpeta de Windows, crea `~/forge/projects` como enlace a ella | Multiselección |
 | `forge assign [ruta]` | Asignar la carpeta actual (o la indicada) a un proyecto como regla personal (atajo de "siempre esta carpeta"; `POST /v1/me/rules`) | Selector difuso |

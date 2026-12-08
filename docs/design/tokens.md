@@ -26,7 +26,7 @@ Reglas:
 
 | Patrón | Valor | Uso |
 |---|---|---|
-| Rayado a lápiz | `repeating-linear-gradient(135deg, graphite 0 1.2px, transparent 1.2px 5px)` con borde interior de 1 px en `graphite` | Parte sin confirmar dentro de algo en tinta (días, barras, meses abiertos en Planes) |
+| Rayado a lápiz | `repeating-linear-gradient(135deg, graphite 0 1.2px, transparent 1.2px 5px)` con borde interior de 1 px en `graphite` | Parte sin confirmar dentro de algo en tinta (días, barras, previsión de fin de mes) |
 | Subrayador de texto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | Elemento activo de la navegación |
 | Pestaña activa | `box-shadow: inset 0 -3px 0 highlighter` | Pestañas de sección |
 | Cerrado sin confirmar | Cuadro hueco: `box-shadow: inset 0 0 0 1.5px ink` | Días que se cerraron a lápiz (Cierre de mes) |

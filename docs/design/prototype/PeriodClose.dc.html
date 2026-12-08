@@ -41,7 +41,6 @@ a{color:inherit}
 <span class="navlab" style="{{s.navGroup}}">Gestión</span>
 <a href="#" aria-current="page" style="{{s.navActive}}">Cierre de mes</a>
 <a href="Reports.dc.html" style="text-decoration:none;padding:6px 0">Informes</a>
-<a href="Plans.dc.html" style="text-decoration:none;padding:6px 0">Planes</a>
 <a href="Catalog.dc.html" style="text-decoration:none;padding:6px 0">Catálogo</a>
 <a href="People.dc.html" style="text-decoration:none;padding:6px 0">Personas</a>
 </div>
@@ -112,22 +111,22 @@ a{color:inherit}
 </div>
 </section>
 
-<!-- Cuadre -->
+<!-- Total por suscripción -->
 <section style="{{s.sheet}}" aria-labelledby="h-sq">
 <div style="{{s.headRow}}">
-<div style="{{s.headText}}"><h2 id="h-sq" style="{{s.h2}}">Cuadre</h2>
-<p style="{{s.small}}">Lo pagado a cada proveedor se reparte entero: el coste de los usos va a sus proyectos y el asiento sin consumir, a Licencias.</p></div>
+<div style="{{s.headText}}"><h2 id="h-sq" style="{{s.h2}}">Total por suscripción</h2>
+<p style="{{s.small}}">Lo que han costado los usos del mes. Asientos y licencias no son de Forge: los lleva la herramienta corporativa.</p></div>
 </div>
 <div style="overflow-x:auto;margin-top:12px">
-<div role="table" aria-label="Cuadre de diciembre" style="min-width:640px">
-<div role="row" style="{{s.sqHead}}"><span role="columnheader">Suscripción</span><span role="columnheader" style="text-align:right">Pagado</span><span role="columnheader" style="text-align:right">Coste de los usos</span><span role="columnheader" style="text-align:right">Asiento sin consumir</span><span role="columnheader"></span></div>
+<div role="table" aria-label="Total por suscripción de diciembre" style="min-width:640px">
+<div role="row" style="{{s.sqHead}}"><span role="columnheader">Suscripción</span><span role="columnheader" style="text-align:right">Unidades</span><span role="columnheader" style="text-align:right">Coste en $</span><span role="columnheader" style="text-align:right">Coste en €</span></div>
 <sc-for list="{{sq}}" as="q" hint-placeholder-count="3">
-<div role="row" class="pen" style="{{q.row}}"><span role="cell"><span style="font-weight:600">{{q.name}}</span> <span style="{{s.tiny}}">{{q.meta}}</span></span><span role="cell" style="text-align:right">{{q.paid}}</span><span role="cell" style="text-align:right">{{q.uses}}</span><span role="cell" style="text-align:right">{{q.unused}}</span><span role="cell" style="{{s.okCell}}">cuadra</span></div>
+<div role="row" class="pen" style="{{q.row}}"><span role="cell"><span style="font-weight:600">{{q.name}}</span> <span style="{{s.tiny}}">{{q.meta}}</span></span><span role="cell" style="text-align:right">{{q.units}}</span><span role="cell" style="text-align:right">{{q.usd}}</span><span role="cell" style="text-align:right">{{q.eur}}</span></div>
 </sc-for>
-<div role="row" class="pen" style="{{sqTotal.row}}"><span role="cell">Total</span><span role="cell" style="text-align:right">{{sqTotal.paid}}</span><span role="cell" style="text-align:right">{{sqTotal.uses}}</span><span role="cell" style="text-align:right">{{sqTotal.unused}}</span><span role="cell"></span></div>
+<div role="row" class="pen" style="{{sqTotal.row}}"><span role="cell">Total</span><span role="cell"></span><span role="cell" style="text-align:right">{{sqTotal.usd}}</span><span role="cell" style="text-align:right">{{sqTotal.eur}}</span></div>
 </div>
 </div>
-<p style="{{s.after}}">En euros: 1.614,78 € al cambio del BCE del 31 de diciembre (0,9520). Cada uso se convierte al cambio de su día, así que en euros puede variar unos céntimos.</p>
+<p style="{{s.after}}">Cada uso se convierte a euros al cambio del BCE de su día. Copilot se mide en créditos a 0,01 $; Claude Enterprise y LiteLLM, en dólares a tarifa API.</p>
 <div style="{{s.adjBox}}">
 <div style="font-weight:600">Ajustes de meses anteriores</div>
 <p style="{{s.small}}">Después de cerrar noviembre llegaron 4 usos del 27 de noviembre (el portátil Windows de Ana Ruiz estuvo sin red). Noviembre no se toca: la diferencia, <strong>+3,12 €</strong> en Portal de proveedores, se publica con este cierre.</p>
@@ -242,19 +241,20 @@ class Component extends DCLogic {
     const needsAck = pendDays > 0 && blockers === 0;
     const canClose = blockers === 0 && (pendDays === 0 || st.ack);
     const pl = (n, a, b) => n === 1 ? a : b;
-    const lead = st.closed ? 'Diciembre está en tinta: 2.743,90 € de IA en 1.684 horas de trabajo, imputados a 9 proyectos y a Licencias.'
+    const lead = st.closed ? 'Diciembre está en tinta: 2.743,90 € de IA en 1.684 horas de trabajo, imputados a 9 proyectos.'
       : blockers ? 'Falta decidir 1 modelo para poder cerrar. Además, ' + pendDays + ' ' + pl(pendDays, 'día', 'días') + ' de ' + pendPeople + ' ' + pl(pendPeople, 'persona sigue', 'personas siguen') + ' a lápiz.'
       : pendDays ? 'Ya puedes cerrar, pero ' + pendDays + ' ' + pl(pendDays, 'día sigue', 'días siguen') + ' a lápiz. Si cierras ahora, quedan como están.'
       : 'Todo listo. Al cerrar, diciembre pasa a tinta y sus cifras ya no cambian.';
 
     const usd = (n) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n) + ' $';
-    const sqRow = 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) 72px;gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';' + (st.closed ? ink + 'color:' + c.ink : pencil + 'color:' + c.ink);
+    const eurF = (n) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n) + ' €';
+    const sqRow = 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;align-items:baseline;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';' + (st.closed ? ink + 'color:' + c.ink : pencil + 'color:' + c.ink);
     const sq = [
-      { name: 'Copilot', meta: '5 asientos de 19 $ y 2 de 39 $, más el extra', paid: 187.2, uses: 162.85, unused: 24.35 },
-      { name: 'Claude Enterprise', meta: 'asiento de 0 $, uso a tarifa API', paid: 1412.6, uses: 1412.6, unused: 0 },
-      { name: 'LiteLLM (TensorX)', meta: 'pago por uso', paid: 96.4, uses: 96.4, unused: 0 }
-    ].map((q) => ({ name: q.name, meta: q.meta, paid: usd(q.paid), uses: usd(q.uses), unused: q.unused ? usd(q.unused) : '—', row: sqRow }));
-    const sqTotal = { paid: usd(1696.2), uses: usd(1671.85), unused: usd(24.35), row: sqRow + ';font-weight:650;border-bottom:0' };
+      { name: 'Copilot', meta: 'créditos a 0,01 $', units: '27.985 créditos', usd: 279.85, eur: 266.41 },
+      { name: 'Claude Enterprise', meta: 'tarifa API', units: 'en $', usd: 2434.0, eur: 2317.18 },
+      { name: 'LiteLLM (TensorX)', meta: 'pago por token', units: 'en $', usd: 168.4, eur: 160.31 }
+    ].map((q) => ({ name: q.name, meta: q.meta, units: q.units, usd: usd(q.usd), eur: eurF(q.eur), row: sqRow }));
+    const sqTotal = { usd: usd(2882.25), eur: eurF(2743.9), row: sqRow + ';font-weight:650;border-bottom:0' };
 
     const history = [
       ...(st.reopened ? [{ month: 'Diciembre', what: 'Reabierto el 2 de enero por ti: «' + st.reopened + '»', ver: 'abierto' }] : []),
@@ -280,7 +280,7 @@ class Component extends DCLogic {
       ackText: 'Entiendo que los ' + pendDays + ' días sin confirmar se cierran como están: imputados por las reglas o como «Sin imputar», y sin horas enviadas a Redmine.',
       toggleAck: (e) => this.setState({ ack: e.target.checked }),
       closeTitle: blockers ? 'Aún no se puede cerrar' : 'Cerrar diciembre',
-      closeNote: blockers ? 'Decide el modelo pendiente de arriba. Lo demás no impide cerrar.' : 'Al cerrar se fija el asiento sin consumir, se guardan las cifras del mes y se publican los ajustes de noviembre.',
+      closeNote: blockers ? 'Decide el modelo pendiente de arriba. Lo demás no impide cerrar.' : 'Al cerrar se guardan las cifras del mes y se publican los ajustes de noviembre.',
       closeCta: pendDays && !blockers ? 'Cerrar con ' + pendDays + ' días a lápiz' : 'Cerrar diciembre',
       closeBtn: (canClose ? primary : off) + ';flex:none',
       close: () => { if (canClose) this.setState({ closed: true, reopening: false }); },
@@ -319,7 +319,7 @@ class Component extends DCLogic {
         okMark: 'flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:14px;font-weight:650;box-shadow:inset 0 0 0 1.5px ' + c.ink,
         warnMark: 'flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:15px;font-weight:700;color:' + c.graph + ';box-shadow:inset 0 0 0 1.5px ' + c.graph,
         code: 'font-size:14px;color:' + c.ink + ';' + mono,
-        sqHead: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) 72px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        sqHead: 'display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
         okCell: 'text-align:right;font-size:14px;color:' + c.graph,
         after: 'margin:16px 0 0;font-size:14px;line-height:20px;color:' + c.graph,
         adjBox: 'margin-top:20px;padding:14px 16px;border-radius:4px;background:' + c.paper,

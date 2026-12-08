@@ -10,7 +10,7 @@
 (async () => {
   const q0 = new URLSearchParams(location.search);
   if (!q0.get('f')) {
-    const S = [['Main', 'Mi día'], ['Home', 'Inicio'], ['Onboarding', 'Primeros pasos'], ['EmptyStates', 'Estados vacíos y avisos'], ['Profitability', 'Rentabilidad'], ['Settings', 'Ajustes'], ['PeriodClose', 'Cierre de mes'], ['Reports', 'Informe de cliente'], ['Plans', 'Planes'], ['PlanSizing', 'Dimensionar planes'], ['Catalog', 'Catálogo'], ['People', 'Personas']];
+    const S = [['Main', 'Mi día'], ['Home', 'Inicio'], ['Onboarding', 'Primeros pasos'], ['EmptyStates', 'Estados vacíos y avisos'], ['Profitability', 'Rentabilidad'], ['Settings', 'Ajustes'], ['PeriodClose', 'Cierre de mes'], ['Reports', 'Informe de cliente'], ['Catalog', 'Catálogo'], ['People', 'Personas']];
     const dark = encodeURIComponent(JSON.stringify({ theme: 'dark' }));
     document.body.style.cssText = 'font:16px/1.6 system-ui;margin:40px';
     document.body.innerHTML = '<h1>Forge: prototipo de la SPA</h1><ul>' + S.map(([f, t]) => '<li>' + t + ': <a href="?f=' + f + '.dc.html">claro</a> · <a href="?f=' + f + '.dc.html&props=' + dark + '">oscuro</a></li>').join('') + '</ul><p>Para móvil, estrecha la ventana por debajo de 760 px.</p>';

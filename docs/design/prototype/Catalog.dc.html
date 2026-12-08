@@ -51,7 +51,7 @@ td,th{padding:10px 12px;vertical-align:top}
 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
 <div>
 <h1 style="margin:0;font-size:40px;line-height:48px;font-weight:650;letter-spacing:-0.015em">Catálogo</h1>
-<p style="{{s.lead}}">Clientes, proyectos, repositorios y modelos que usa Forge para imputar. Los proyectos y sus tareas vienen de Redmine.</p>
+<p style="{{s.lead}}">Clientes, proyectos, repositorios y modelos que usa Forge para imputar. Los clientes son de Forge; los proyectos y sus tareas vienen de Redmine.</p>
 </div>
 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
 <button style="{{s.secondary}}">Sincronizar con Redmine</button>
@@ -65,11 +65,51 @@ td,th{padding:10px 12px;vertical-align:top}
 </sc-for>
 </div>
 
-<sc-if value="{{atProj}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{atCli}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="h-cli" style="{{s.sheet}}">
+<h2 id="h-cli" style="{{s.h2}}">Clientes</h2>
+<p style="{{s.small}}">A quién va el gasto de cada proyecto. Los das de alta aquí; Redmine no los conoce. «Hiberus Industria 5.0» es el cliente de los proyectos internos.</p>
+<form onSubmit="{{addClient}}" style="{{s.addRow}}">
+<label style="{{s.field}}"><span style="{{s.lab}}">Cliente nuevo</span>
+<input value="{{draftName}}" onChange="{{typeName}}" placeholder="Nombre del cliente" autocomplete="off" style="{{s.input}}"></label>
+<button type="submit" style="{{s.primary}}">Añadir cliente</button>
+<sc-if value="{{addError}}" hint-placeholder-val="{{ false }}"><p role="alert" style="{{s.err}}">{{addError}}</p></sc-if>
+</form>
+<div style="overflow-x:auto;margin-top:8px">
+<div role="table" aria-label="Clientes" style="min-width:560px">
+<div role="row" style="{{s.cliHead}}"><span role="columnheader">Cliente</span><span role="columnheader" style="text-align:right">Proyectos</span><span role="columnheader" style="text-align:right">Uso en diciembre</span><span role="columnheader"><span style="{{s.vh}}">Acciones</span></span></div>
+<sc-for list="{{clients}}" as="k" hint-placeholder-count="4">
+<div role="row" class="pen" style="{{k.tr}}">
+<span role="cell">
+<sc-if value="{{k.editing}}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{k.saveName}}" style="display:flex;gap:8px;align-items:center">
+<label style="flex:1 1 auto;min-width:0"><span style="{{s.vh}}">Nombre de {{k.name}}</span>
+<input value="{{k.name}}" onChange="{{k.typeName}}" autocomplete="off" style="{{s.inputSm}}"></label>
+<button type="submit" style="{{s.primarySm}}">Guardar</button>
+</form>
+</sc-if>
+<sc-if value="{{k.showName}}" hint-placeholder-val="{{ true }}"><span style="font-weight:600">{{k.name}}</span><sc-if value="{{k.note}}" hint-placeholder-val="{{ false }}"> <span style="{{s.small}}">{{k.note}}</span></sc-if></sc-if>
+</span>
+<span role="cell" style="text-align:right">{{k.projects}}</span>
+<span role="cell" style="text-align:right">{{k.use}}</span>
+<span role="cell" style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px">
+<sc-if value="{{k.canEdit}}" hint-placeholder-val="{{ true }}"><button onClick="{{k.edit}}" style="{{s.link}}">Renombrar</button></sc-if>
+<sc-if value="{{k.canArchive}}" hint-placeholder-val="{{ false }}"><button onClick="{{k.archive}}" style="{{s.link}}">Archivar</button></sc-if>
+<sc-if value="{{k.archived}}" hint-placeholder-val="{{ false }}"><button onClick="{{k.restore}}" style="{{s.link}}">Recuperar</button></sc-if>
+</span>
+</div>
+</sc-for>
+</div>
+</div>
+<p style="{{s.small}}">Solo se archiva un cliente sin proyectos. Un cliente archivado no se puede elegir para un proyecto, pero sigue en los informes y meses ya cerrados.</p>
+</section>
+</sc-if>
+
+<sc-if value="{{atProj}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{hasPending}}" hint-placeholder-val="{{ true }}">
 <section aria-labelledby="h-pend" style="{{s.pendBox}}">
 <h2 id="h-pend" style="{{s.h2red}}">{{pendTitle}}</h2>
-<p style="{{s.small}}">Llegan a lápiz desde Redmine. Dales cliente para que Forge pueda imputar uso a sus tareas.</p>
+<p style="{{s.small}}">Llegan a lápiz desde Redmine. Dales cliente para que Forge pueda imputar uso a sus tareas. Si su cliente no está en la lista, añádelo antes en <button onClick="{{goClients}}" style="{{s.linkInline}}">Clientes</button>.</p>
 <sc-for list="{{pending}}" as="p" hint-placeholder-count="2">
 <form onSubmit="{{p.save}}" style="{{s.pendRow}}">
 <div style="flex:1 1 220px;min-width:0">
@@ -177,13 +217,15 @@ td,th{padding:10px 12px;vertical-align:top}
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1280,"height":1700}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"tab":{"editor":"enum","options":["cli","proj","repo","model"],"default":"cli"},"$preview":{"width":1280,"height":1700}}'>
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { tab: 'proj', justAdded: '',
+    this.state = { tab: null, justAdded: '', editing: null, addError: '',
+      clients: [{ id: 'ebro', name: 'Talleres Ebro' }, { id: 'ferro', name: 'Ferroluz' }, { id: 'int', name: 'Hiberus Industria 5.0', internal: true }, { id: 'pb', name: 'Puerto de Bilbao' },
+                { id: 'acer', name: 'Aceros del Norte', archived: true }],
       pending: [{ id: 'sap', name: 'Integración SAP', rid: 412, members: '3 miembros.', client: 'ebro' },
-                { id: 'gru', name: 'Telemetría de grúas', rid: 431, members: '2 miembros. Cliente nuevo en Redmine: Puerto de Bilbao.', client: '' }],
+                { id: 'gru', name: 'Telemetría de grúas', rid: 431, members: '2 miembros.', client: '' }],
       projects: [
         { c: 'ebro', name: 'Portal de proveedores', open: 14, people: 4, use: 684.2 },
         { c: 'ferro', name: 'App de mantenimiento', open: 9, people: 3, use: 391.75 },
@@ -214,11 +256,29 @@ class Component extends DCLogic {
     const btn = 'display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border:0;border-radius:4px;font-weight:650;font-size:15px;cursor:pointer;';
     const primary = btn + 'background:' + c.ink + ';color:' + c.onInk;
     const off = btn + 'background:transparent;color:' + c.graph + ';box-shadow:inset 0 0 0 1px ' + c.rule + ';cursor:not-allowed';
-    const CL = [{ id: 'ebro', name: 'Talleres Ebro' }, { id: 'ferro', name: 'Ferroluz' }, { id: 'int', name: 'Hiberus Industria 5.0' }, { id: 'pb', name: 'Puerto de Bilbao', fresh: true }];
+    const CL = st.clients, tab = st.tab || this.props.tab || 'cli';
+    const norm = (x) => x.trim().toLocaleLowerCase('es-ES');
+    const taken = (name, id) => CL.some((k) => k.id !== id && norm(k.name) === norm(name));
+    const setK = (id, patch) => this.setState({ clients: CL.map((k) => k.id === id ? { ...k, ...patch } : k) });
+    const addClient = (e) => { e.preventDefault(); const name = (this.draft || '').trim();
+      if (!name) return this.setState({ addError: 'Escribe el nombre del cliente.' });
+      if (taken(name)) return this.setState({ addError: 'Ya hay un cliente con ese nombre.' });
+      this.draft = ''; this.setState({ addError: '', justAdded: name, clients: [...CL, { id: 'c' + Date.now(), name }] }); };
+    const clients = [...CL.filter((k) => !k.archived), ...CL.filter((k) => k.archived)].map((k) => {
+      const ps = st.projects.filter((p) => p.c === k.id), editing = st.editing === k.id;
+      return { name: k.name, projects: ps.length, use: eur.format(ps.reduce((a, p) => a + p.use, 0)), archived: !!k.archived,
+        editing, showName: !editing, canEdit: !k.archived && !editing, canArchive: !k.archived && !k.internal && ps.length === 0 && !editing,
+        note: k.internal ? 'interno' : k.archived ? 'archivado' : k.name === st.justAdded ? 'recién añadido' : '',
+        tr: 'display:grid;grid-template-columns:minmax(0,2fr) 96px 120px 180px;gap:12px;align-items:center;min-height:44px;padding:6px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule + ';background:' + (k.name === st.justAdded ? c.soft : 'transparent') + (k.archived ? ';color:' + c.graph : ''),
+        edit: () => { this.rename = k.name; this.setState({ editing: k.id }); },
+        typeName: (e) => { this.rename = e.target.value; },
+        saveName: (e) => { e.preventDefault(); const name = (this.rename || '').trim(); if (!name || taken(name, k.id)) return; this.setState({ editing: null, clients: CL.map((x) => x.id === k.id ? { ...x, name } : x) }); },
+        archive: () => setK(k.id, { archived: true }), restore: () => setK(k.id, { archived: false }) };
+    });
     const setP = (id, patch) => this.setState({ pending: st.pending.map((p) => p.id === id ? { ...p, ...patch } : p) });
     const pending = st.pending.map((p) => {
       const cl = CL.find((x) => x.id === p.client), blocked = !cl;
-      const hint = !cl ? (p.id === 'gru' ? 'Redmine lo asocia a Puerto de Bilbao, que aún no está en el catálogo: elígelo y se creará el cliente.' : 'Elige su cliente.') : 'Sus tareas de Redmine quedarán disponibles para imputar en «Mi día».';
+      const hint = !cl ? 'Elige su cliente.' : 'Sus tareas de Redmine quedarán disponibles para imputar en «Mi día».';
       return { ...p, blocked, hint, btn: blocked ? off : primary,
         hintStyle: 'flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:' + c.graph,
         setClient: (e) => setP(p.id, { client: e.target.value }),
@@ -236,14 +296,16 @@ class Component extends DCLogic {
       sugStyle: 'flex:1 1 220px;' + (a.st === 'open' ? "font-variation-settings:'CASL' 1;color:" + c.graph : "font-variation-settings:'CASL' 0;color:" + c.ink),
       ok: () => setA(i, 'ok'), none: () => setA(i, 'none') }));
     const nPend = st.pending.length, nAlias = st.aliases.filter((a) => a.st === 'open').length;
-    const TABS = [['proj', 'Proyectos', nPend], ['repo', 'Repositorios', 0], ['model', 'Modelos', nAlias]];
-    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: st.tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
-      style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (st.tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
+    const TABS = [['cli', 'Clientes', 0], ['proj', 'Proyectos', nPend], ['repo', 'Repositorios', 0], ['model', 'Modelos', nAlias]];
+    const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }),
+      style: 'display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 4px;margin-right:24px;border:0;background:transparent;cursor:pointer;font-size:16px;' + (tab === id ? 'font-weight:650;box-shadow:inset 0 -3px 0 ' + c.mark : 'color:' + c.graph),
       badge: "font-size:14px;font-variation-settings:'CASL' 1;color:" + c.red }));
     return {
-      tabs, atProj: st.tab === 'proj', atRepo: st.tab === 'repo', atModel: st.tab === 'model',
+      tabs, atCli: tab === 'cli', atProj: tab === 'proj', atRepo: tab === 'repo', atModel: tab === 'model',
+      clients, addClient, draftName: this.draft || '', typeName: (e) => { this.draft = e.target.value; }, addError: st.addError,
+      goClients: () => this.setState({ tab: 'cli' }),
       pending, hasPending: nPend > 0, pendTitle: nPend === 1 ? '1 proyecto de Redmine por completar' : nPend + ' proyectos de Redmine por completar',
-      clientOpts: CL.map((x) => ({ id: x.id, name: x.fresh && !st.projects.some((p) => p.c === x.id) ? x.name + ' (nuevo)' : x.name })), groups,
+      clientOpts: CL.filter((x) => !x.archived).map((x) => ({ id: x.id, name: x.name })), groups,
       repos, aliases,
       s: {
         root: 'min-height:100vh;display:flex;flex-wrap:wrap;font-size:16px;line-height:24px;background:' + c.paper + ';color:' + c.ink,
@@ -273,6 +335,12 @@ class Component extends DCLogic {
         repoRow: 'display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(200px,1.4fr) 120px;gap:12px;align-items:center;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid ' + c.rule,
         vh: 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)',
         primary, primarySm: primary + ';height:40px', secondarySm: btn + 'height:40px;background:transparent;color:' + c.ink + ';box-shadow:inset 0 0 0 1px ' + c.rule,
+        addRow: 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-top:16px;padding-bottom:16px;border-bottom:1px dashed ' + c.rule,
+        err: 'flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:' + c.red,
+        cliHead: 'display:grid;grid-template-columns:minmax(0,2fr) 96px 120px 180px;gap:12px;padding:8px 0;font-size:14px;line-height:20px;color:' + c.graph + ';border-bottom:1px solid ' + c.rule,
+        inputSm: 'width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;font-size:15px;border-radius:4px;border:1px solid ' + c.rule + ';background:' + c.paper,
+        link: 'min-height:44px;padding:0 2px;border:0;background:transparent;cursor:pointer;font-size:15px;text-decoration:underline;text-underline-offset:3px;color:' + c.ink,
+        linkInline: 'padding:0;border:0;background:transparent;cursor:pointer;font-size:inherit;text-decoration:underline;text-underline-offset:3px;color:' + c.ink,
         aliasRow: 'display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 0;border-bottom:1px solid ' + c.rule,
         sample: 'margin:32px 0 0;font-size:13px;line-height:20px;color:' + c.graph
       }

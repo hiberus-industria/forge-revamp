@@ -61,6 +61,7 @@ reporting    → todos (solo lectura)
 
 1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor en periodo abierto sustituye las medidas (auditado, D56).
 2. **Un Project pertenece a exactamente un Client**. Los proyectos internos de Redmine (Interno, Formación, I+D, Preventa…) pertenecen al cliente "Hiberus Industria 5.0" (D78).
+   Los clientes los crea un manager en Forge, sin origen externo (D86): nombre único, y solo se archiva un cliente sin proyectos; el interno no se archiva.
 3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en "Mi día" como "Sin tarea".
 4. **Partida obligatoria, work item opcional** (D35): `chargeCodeId` siempre en una imputación resuelta; `workItemId` si llegó por una issue.
 5. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, la imputación va a ese ChargeCode. Un WorkItem sin ChargeCode no resuelve el consumo.

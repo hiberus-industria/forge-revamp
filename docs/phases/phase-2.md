@@ -33,8 +33,9 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Entregables:**
 - Módulo `catalog`: `Client`, `Project` (con actividad Redmine por defecto), `Repository` (con ramas de larga vida, D75), `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
 - `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates` y `/activities`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
-- SPA `/catalog` (proyectos Redmine con su cliente y actividad, repos con ramas de larga vida).
-**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente.
+- API `/v1/clients` (alta, renombrar, archivar/recuperar; D86).
+- SPA `/catalog` (pestaña Clientes primero; proyectos Redmine con su cliente y actividad, repos con ramas de larga vida).
+**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
 **Fuera de alcance:** motor de imputación, "Mi día", GitHub.
 
 ## P2.3b · Motor de imputación

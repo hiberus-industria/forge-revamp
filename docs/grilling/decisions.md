@@ -41,7 +41,8 @@ Harnesses: opencode v2, Copilot CLI, Claude Code CLI, Kiro CLI, VS Code (Copilot
 | D19 | MVP harnesses | Claude Code, opencode v2 + LiteLLM, Copilot (CLI + VS Code). **Kiro → fase posterior.** |
 | D20 | Dashboards MVP | Tres decisiones: **rentabilidad de proyecto** (coste IA vs horas Redmine), **eficiencia de modelos/harness** (backlog, D69) e **informe mensual por cliente** para repercutir. |
 | D21 | Cierre | **Cierre mensual**: imputaciones y valoración congeladas; reapertura solo manager. |
-| D23 | Catálogo | Pre-rellenado desde **proyectos Redmine** del usuario; los managers completan cliente y gobiernan el catálogo (D63). |
+| D23 | Catálogo | Pre-rellenado desde **proyectos Redmine** del usuario; los managers completan cliente y gobiernan el catálogo (D63). Los clientes no vienen de Redmine (D86). |
+| D86 | Clientes | Los clientes son **de Forge**: Redmine no interviene. Un manager los gestiona en la **primera pestaña del Catálogo** (Clientes): alta por nombre (único), renombrar y archivar. Solo se archiva un cliente sin proyectos; uno archivado no se puede elegir para un proyecto, pero sigue en informes y periodos cerrados. El cliente interno "Hiberus Industria 5.0" (D78) viene de seed y no se archiva. Al dar de alta un proyecto Redmine solo se elige entre clientes existentes. (2026-12-08) |
 | D24 | Stack | CLI/daemon en **Go** (binario estático por SO; `curl \| bash` y `irm \| iex`), con **Bubble Tea** (Charm) donde aporte UX/microinteracciones "wow" (login, estado, asistente). Backend + SPA en **TypeScript**; Postgres; Keycloak OIDC. |
 | D25 | Backfill | Al instalar, importar desde el **día 1 del mes en curso**; lo no imputado aparece en "Mi día" (D62). |
 | D27 | Despliegue | **Todo el equipo (7) a la vez**, sin piloto, al terminar F2 (D69). Implica: instalador y "Mi día" muy pulidos antes del lanzamiento. |

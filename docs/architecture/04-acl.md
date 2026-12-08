@@ -244,7 +244,7 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | Redmine | Dominio | Notas |
 |---|---|---|
 | `GET /users/current.json` | `persons.redmine_user_id` | Al guardar la clave: la valida y fija el usuario Redmine de la persona |
-| `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager decide cliente y alta. No se usan subproyectos (D80): cada proyecto Redmine es independiente |
+| `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager les asigna uno de los clientes de Forge y los da de alta. Redmine no aporta el cliente (D86). No se usan subproyectos (D80): cada proyecto Redmine es independiente |
 | `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en "Mi día" |
 | `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado y asignado | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (aviso de jornada) | Solo lectura |

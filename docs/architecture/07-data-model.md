@@ -23,7 +23,7 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updat
 ## catalog
 
 ```sql
-clients(id, name, aliases text[], internal bool, archived_at)
+clients(id, name UNIQUE, aliases text[], internal bool, archived_at)   -- D86: solo se crean en Forge; internal no se archiva
 projects(id, client_id → clients, name, aliases text[], archived_at)
 repositories(id, canonical UNIQUE /*github.com/org/repo*/, default_branch,
         long_lived_branches text[] DEFAULT '{main,master,develop,release/*}')   -- D75; se crea al aparecer en un work item o en un uso

@@ -44,6 +44,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-08 · pre-P2.1 · Destino único: toda imputación va a una tarea Redmine; la issue GitHub es el camino automático y el desglose (D85). Se quitan reglas de carpeta y de repo, carpetas de trabajo (`~/forge/projects`, `forge folders`, `forge assign`), productos y claves de reparto, tarea por defecto y `attribution_splits`. Lo que no va por rama se asigna en "Mi día" (agrupado solo dentro del día, recientes primero). `forge use` sigue como contexto activo, ahora hacia una tarea o issue.
 - 2026-12-08 · pre-P2.1 · Nuevo paquete P2.3c (GitHub: issues, ramas y campo Redmine), adelantado de P3.1: sin reglas, la cadena rama → issue → tarea es la única imputación automática y debe estar antes del despliegue. P3.1 queda como «Coste por PR». Las issues entran en el selector de "Mi día" y en `forge use` ya en F2.
 - 2026-12-08 · pre-P2.1 · Ramas de integración detectadas solas (D75): rama por defecto, `main`/`master`/`develop`/`release/*` y todo destino de PR que no sea de una issue; sin importar PRs anteriores a la instalación. Se quitan la pestaña Repositorios del catálogo, `PATCH /repositories` y `repositories.long_lived_branches`; `change_requests` gana `base_branch`.
+- 2026-12-08 · pre-P2.1 · Sin actividad Redmine en Forge (D87): las entradas se envían sin `activity_id` y Redmine pone su predeterminada. Se quitan la actividad por proyecto del catálogo (`meta.activityId`), `GET /redmine/activities` y la lectura de `time_entry_activities`. Era un resto de D68 que sobrevivió a D85.
 
 ## Dudas abiertas
 
@@ -65,6 +66,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] Keycloak es accesible desde internet (2026-12-06).
 - [x] Redmine: no se usan subproyectos (2026-12-06).
 - [x] Plan · La lectura de GitHub (issues, ramas vinculadas, campo «Redmine») se adelanta a F2 como P2.3c, antes del despliegue; en F3, P3.1 queda solo con el coste por PR (2026-12-08).
+- [ ] P2.4a · Comprobar por API que `POST /time_entries.json` sin `activity_id` crea la entrada con la actividad predeterminada (en la web sale rellena; D87). Si la rechaza, leer la predeterminada de `/enumerations/time_entry_activities.json` (`is_default`) y enviarla.
 - [ ] P2.2 · models.dev: comprobar que publica precios > 0 para `github-copilot`; si no, el Copilot calculado por tokens usa `catalog_provider`.
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)

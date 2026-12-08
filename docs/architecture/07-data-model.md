@@ -38,7 +38,7 @@ change_requests(id, repository_id, number, title, head_branch, base_branch,
 change_request_work_items(change_request_id, work_item_id)
 external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
         UNIQUE(system, kind, external_id))
--- meta guarda datos propios del sistema externo, p. ej. la actividad Redmine por defecto de un proyecto
+-- meta guarda datos propios del sistema externo que el dominio no necesita (opacos)
 ```
 
 ## usage

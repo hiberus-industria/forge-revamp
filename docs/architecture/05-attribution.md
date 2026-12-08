@@ -74,7 +74,7 @@ Osiris SM · #880 Soporte             0,5 h   0,40 €   asignado a mano
 - Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea tiene usos. El total del día no supera el tiempo real de actividad (salvo redondeo).
 - Son una **pista**, no un cronómetro: la persona edita las horas antes de confirmar.
 - Aviso si la suma del día más lo ya imputado en Redmine supera la jornada del día (D84): 8,5 h de lunes a jueves, 7 h los viernes, igual para todos y fija en la configuración de `timesheets`.
-- Al confirmar: una `TimeEntry` por tarea-día → `POST /time_entries` con reconciliación (D70), con la actividad Redmine por defecto del proyecto.
+- Al confirmar: una `TimeEntry` por tarea-día → `POST /time_entries` con reconciliación (D70), sin actividad: Redmine pone su predeterminada (D87).
 
 ## Recálculo
 

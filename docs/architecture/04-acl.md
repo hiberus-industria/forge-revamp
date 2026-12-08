@@ -249,8 +249,7 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado y asignado | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (aviso de jornada) | Solo lectura |
 | `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
-| `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`, `activity_id`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Actividad por defecto del proyecto: en `ExternalRef(redmine, project).meta.activityId`, elegida por el manager en el catálogo |
-| `GET /enumerations/time_entry_activities.json` | actividades disponibles (para elegir la de cada proyecto) | Solo lectura |
+| `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Sin `activity_id`: Redmine pone la actividad predeterminada de la instancia (D87). El `PUT` no envía actividad, para no pisar la que la persona haya cambiado en Redmine |
 
 `comments` de la entrada: `"[Forge] #56 Cambiar color botón X; #57 …"` (títulos de work items — metadatos de GitHub, no contenido de prompts), recortado a 255 caracteres.
 

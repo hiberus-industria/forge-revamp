@@ -31,10 +31,10 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Objetivo:** catálogo prerrellenado desde Redmine (D68).
 **Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo).
 **Entregables:**
-- Módulo `catalog`: `Client`, `Project` (con actividad Redmine por defecto), `Repository`, `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
-- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates` y `/activities`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
+- Módulo `catalog`: `Client`, `Project`, `Repository`, `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
+- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas, horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
 - API `/v1/clients` (alta, renombrar, archivar/recuperar; D86).
-- SPA `/catalog` (pestaña Clientes primero; proyectos Redmine con su cliente y actividad).
+- SPA `/catalog` (pestaña Clientes primero; proyectos Redmine con su cliente).
 **Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
 **Fuera de alcance:** motor de imputación, "Mi día", GitHub.
 
@@ -64,7 +64,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ "Mi día", § horas), `07-data-model.md` (§ timesheets, `confirmed_days`), `09-api-spa.md` (§ Mi día, contexto activo), `04-acl.md` (§ Redmine, reconciliación).
 **Entregables:**
 - Módulo `timesheets`: ventanas por persona-día (D72), una línea por tarea con desglose por issue (D71), grupos "sin tarea" del día (repo y rama, o carpeta), recientes y tareas asignadas para el selector, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada fija de D84 + horas ya imputadas en Redmine).
-- Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por tarea-día, actividad por defecto del proyecto, reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
+- Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por tarea-día sin actividad (la pone Redmine, D87), reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
 - API `/v1/me/timesheets…` (líneas, "Sin tarea" agrupado, `assign`, `confirm`, `reopen`), `/v1/me/assign-targets` (tareas Redmine e issues de GitHub) y contexto activo.
 **Aceptación:** tests de ventanas (uso aislado = 0,25 h; alternar entre dos tareas no suma más que el tiempo real); dos issues con la misma tarea → una entrada; dos issues con tareas distintas → dos entradas; no se puede confirmar con usos sin tarea; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.
 **Fuera de alcance:** SPA.

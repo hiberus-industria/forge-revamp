@@ -12,7 +12,7 @@ Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 945
 | Yo | `GET /me`, `PUT /me/credentials/redmine` | persona |
 | Mi día | `GET /me/timesheets?from&to` (estado por día), `GET /me/timesheets/{date}` (líneas por tarea con desglose por issue + grupos "sin tarea" del día), `PATCH /me/timesheets/{date}/lines/{lineId}` `{minutes}` (D71), `GET /me/assign-targets?q` (tareas Redmine de mis proyectos e issues GitHub; vacío → recientes y mis tareas asignadas), `POST /me/timesheets/{date}/assign` `{usageEventIds \| groupKey, chargeCodeId \| workItemId}` (sin reglas: no se recuerda para otros días, D85), `POST /me/timesheets/{date}/confirm` (fija, congela la imputación y exporta horas, D70), `POST /me/timesheets/{date}/reopen` (descongela; al reconfirmar corrige o borra en Redmine solo las entradas de Forge) | persona |
 | Contexto activo | `POST /me/active-context` `{chargeCodeId \| workItemId, until?}`, `DELETE /me/active-context` | persona |
-| Catálogo | `GET/POST/PATCH /clients` (alta, nombre, archivar/recuperar, D86), `/projects`, `GET /charge-codes?projectId&q`, `GET /work-items?q`, `GET /redmine/candidates`, `GET /redmine/activities` | lectura: todos · escritura: manager |
+| Catálogo | `GET/POST/PATCH /clients` (alta, nombre, archivar/recuperar, D86), `/projects`, `GET /charge-codes?projectId&q`, `GET /work-items?q`, `GET /redmine/candidates` | lectura: todos · escritura: manager |
 | Modelos | `GET /model-aliases?status=pending`, `PATCH /model-aliases/{id}` | manager |
 | Canales | `GET/POST/PATCH/DELETE /channel-mappings` (herramienta + proveedor → suscripción, D58; incluye los descartados que llegan en los heartbeats), `GET /subscriptions`, `POST /subscriptions/{id}/unit-prices` (precio por crédito desde una fecha, D81) | manager |
 | Periodos | `GET /periods`, `GET /periods/{p}/checklist`, `POST /periods/{p}/close`, `POST /periods/{p}/reopen {reason}` | manager |
@@ -40,7 +40,7 @@ React + Vite, TanStack Router (rutas tipadas) + TanStack Query (cliente generado
 | `/models` | **Eficiencia** (backlog, D69) | todos | Mix de modelos/herramientas, coste por PR, tasa de caché, coste por 1k tokens de salida |
 | `/period-close` | **Cierre de mes** (D50) | manager | Checklist por persona, alias pendientes, botón cerrar/reabrir, historial |
 | `/reports` | **Informe cliente** (D49) | manager | Vista previa imprimible (PDF desde el navegador) + Excel |
-| `/catalog` | **Catálogo** | manager (escritura) | **Clientes** (primera pestaña: alta, renombrar, archivar; D86), proyectos Redmine con su cliente (prerrelleno Redmine; el cliente se elige entre los de Forge) y actividad por defecto, alias de modelos, **canales** (D58) y precio por crédito de cada suscripción (D81) |
+| `/catalog` | **Catálogo** | manager (escritura) | **Clientes** (primera pestaña: alta, renombrar, archivar; D86), proyectos Redmine con su cliente (prerrelleno Redmine; el cliente se elige entre los de Forge), alias de modelos, **canales** (D58) y precio por crédito de cada suscripción (D81) |
 | `/settings` | **Ajustes** | todos | Clave Redmine, dispositivos (estado, último envío, errores), **Privacidad** (D59: qué se recoge y para qué, qué no, quién ve qué, ejemplo de evento; en un equipo pequeño un proyecto o una herramienta puede delatar a la persona, D79) |
 
 ### Principios de UX

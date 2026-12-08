@@ -1,3 +1,6 @@
 # Skills de agentes: se restauran desde skills-lock.json con `npx skills install`
 .agents/
 .claude/skills/
+
+# macOS
+.DS_Store

@@ -10,18 +10,19 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `Makefile` (`dev`, `test`, `lint`, `gen`), `.editorconfig`, `.gitignore`, workspaces pnpm (`server`, `web`), módulo Go `cli`.
 - `contracts/usage-event.v1.schema.json` completo, con `initiator` y `effort` (D89), y ejemplos válidos e inválidos en `contracts/examples/`.
 - Tipos generados: TS (Zod) y Go (`cli/internal/event`), con test de equivalencia contra los ejemplos.
+- `event.ID(parts ...string)` en `cli/internal/event` con la serialización de D110 y vectores fijos en `contracts/fixtures/event-id.json` (incluido el caso `("a","bc")` ≠ `("ab","c")` y una parte con `\x1f` rechazada).
 - `contracts/openapi.yaml` con `/healthz`, `/v1/me`, `/v1/ingest/events` (el resto se añade por paquete).
 - CI GitHub Actions: lint + test de `server`, `web`, `cli`; validación de ejemplos contra el schema.
-**Aceptación:** `make gen && make test` en verde; un ejemplo inválido hace fallar CI.
+**Aceptación:** `make gen && make test` en verde; un ejemplo inválido hace fallar CI; un ejemplo válido con un campo desconocido pasa la validación del schema y la del Zod (D112).
 **Fuera de alcance:** lógica de negocio, UI.
 
 ## P1.2 · Servidor base, autenticación y despliegue
 
 **Objetivo:** API y worker desplegados en Hetzner, con Postgres, login Keycloak y alta de la persona en el primer acceso.
-**Lee:** `AGENTS.md`, `02-architecture.md`, `07-data-model.md` (§ identity), `10-cross-cutting.md` (§ seguridad, § despliegue), `04-acl.md` (§ Keycloak).
+**Lee:** `AGENTS.md`, `02-architecture.md`, `07-data-model.md` (§ shared, § identity), `10-cross-cutting.md` (§ seguridad, § despliegue), `04-acl.md` (§ Keycloak).
 **Entregables:**
 - `server/src/shared/kernel` (`Result`, `Money`, IDs uuid v7, `Clock`, `Period`); `server/src/main/{api.ts,worker.ts}` con Hono y pg-boss; logs pino.
-- Drizzle + migración inicial (esquemas por módulo, tablas de `identity`). `deploy/db/create.sql` (BD `forge` + usuario); comprobar que el Postgres es ≥ 15 (si no, actualizarlo: lo gestionamos nosotros).
+- Drizzle + migración inicial (esquemas por módulo, tablas de `identity` y `shared.audit_log` con el puerto `audit.record`, D116). `deploy/db/create.sql` (BD `forge` + usuario); comprobar que el Postgres es ≥ 15 (si no, actualizarlo: lo gestionamos nosotros).
 - `deploy/keycloak/`: realm como código (clientes `forge-web`, `forge-cli` con device flow y `offline_access`, `forge-api`; roles `forge-user`/`forge-manager`) e instrucciones de importación.
 - Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`.
 - `dependency-cruiser` con las reglas de dependencia en CI.
@@ -32,12 +33,13 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 ## P1.3a · Ingesta en el servidor
 
 **Objetivo:** el servidor registra dispositivos y acepta eventos de forma idempotente.
-**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `07-data-model.md` (§ identity, § usage, `pricing.subscriptions`), `09-api-spa.md` (§ ingesta, dispositivos), `06-valuation.md` (§ seed inicial de suscripciones).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `07-data-model.md` (§ shared, § identity, § usage, `pricing.subscriptions`), `09-api-spa.md` (§ ingesta, dispositivos), `06-valuation.md` (§ seed inicial de suscripciones).
 **Entregables:**
-- Módulo `usage`: `POST /v1/devices`, `POST /v1/devices/heartbeat` (guarda `device_status` con el estado de cada recolector, D104; la respuesta lleva `minCliVersion` y una lista de peticiones de relectura, vacía hasta P2.4d), `GET /v1/me/devices`, `DELETE /v1/me/devices/{id}` (revoca), `POST /v1/ingest/events` (upsert idempotente, sustitución de medidas por `parserRev` mayor en cualquier periodo, D56, D104, `deviceId` de la persona del token), `sessions`, cálculo de `period`.
+- Módulo `identity` (dueño de `devices` y `device_status`, D116): `POST /v1/devices` (idempotente por `deviceId` guardado o `machine_hash`, D123), `POST /v1/devices/heartbeat` (guarda `device_status` con el estado de cada recolector, D104; la respuesta lleva `minCliVersion` y una lista de peticiones de relectura, vacía hasta P2.4d), `GET /v1/me/devices`, `DELETE /v1/me/devices/{id}` (revoca).
+- Módulo `usage`: `POST /v1/ingest/events` (upsert idempotente, sustitución de medidas por `parserRev` mayor en cualquier periodo, D56, D104, `deviceId` de la persona del token), `sessions`, cálculo de `period`.
 - `pricing.subscriptions` mínima con su seed (D81; P2.1 completa el módulo) y `channel_mappings` (seed: `claude_code/*`→Claude Ent, `claude_code/github-copilot`→Copilot (D60), `copilot_cli/*` y `copilot_vscode/*`→Copilot, `opencode/litellm`→LiteLLM, `opencode/github-copilot`→Copilot; la entrada exacta gana al comodín), `GET /v1/ingest/channels` (D58).
 - Sin trabajos de imputación ni valoración: llegan como barridos en P2.2 y P2.3b y procesan también lo ingerido aquí (D102).
-**Aceptación:** tests (Testcontainers): mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n; dispositivo revocado o de otra persona → 403; `(claude_code, github-copilot)` resuelve Copilot y `(claude_code, anthropic)` Claude Ent.
+**Aceptación:** tests (Testcontainers): mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n y solo cambian las medidas de D114; `parserRev` mayor con otro `occurredAt` → `immutable_changed`; `eventId` existente de otra persona → `conflict` sin tocar el original; `occurredAt` a 2 h vista → `clock`; dispositivo revocado o de otra persona → 403; registrar dos veces el mismo dispositivo (mismo `deviceId` o mismo `machine_hash`) devuelve el mismo id, y uno revocado crea otro (D123); `(claude_code, github-copilot)` resuelve Copilot y `(claude_code, anthropic)` Claude Ent.
 **Fuera de alcance:** CLI.
 
 ## P1.3b · Núcleo CLI y centro `~/forge`

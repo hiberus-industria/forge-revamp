@@ -17,7 +17,7 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 | ACL | Lado | Dirección | Puerto(s) del dominio |
 |---|---|---|---|
 | Recolectores de harness | CLI (Go) | externo → `UsageEvent v1` | contrato de ingesta |
-| `channel_mappings` | Servidor (config) | `(tool, provider.raw)` → `Subscription` | `usage.SubscriptionResolver` |
+| `channel_mappings` | Servidor (config) | `(tool, provider.raw)` → `Subscription` | `usage.subscriptionFor`, que llama `valuation` al valorar (D117) |
 | `model_aliases` | Servidor | `model.raw` → `ModelRef` | `pricing.ModelResolver` |
 | models.dev | Servidor | precios → `PriceVersion` | `pricing.PriceFeed` |
 | BCE | Servidor | XML de tipos → `FxRate` | `pricing.FxFeed` |
@@ -45,7 +45,7 @@ type Collector interface {
 
 - `since` = inicio del mes en curso en el primer run (backfill D25); después, cursor incremental.
 - Cada recolector resuelve `context.repo` y `branch` con `gitctx` (cacheado por ruta; si la ruta ya no existe, `repo=null` y se conserva `path`).
-- **Repo canónico** desde `origin`: `host/owner/name`. Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
+- **Repo canónico** desde `origin`: `host/owner/name`. Tras renombrar o transferir el repo, el clon mantiene el `origin` viejo: el servidor lo casa por `repositories.aliases` (D118). Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
 - **Rama en el momento de la llamada** (D66): si la fuente no guarda la rama por llamada, `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o `t` anterior a la entrada más antigua → `branch = null` (el uso queda "Sin tarea" en «Horas», D85).
 - Normalización de ruta: sustituir home por `~`, separador `/`, eliminar nombre de usuario; `pathKind` indica el origen.
 
@@ -63,7 +63,7 @@ Los harnesses cambian sus ficheros y BD sin avisar, y en el equipo conviven vers
 
 - **Reintento**: un recolector en pausa se vuelve a probar al arrancar el daemon (p. ej. tras `forge update`) y cada hora. Si el formato se reconoce, sigue desde su cursor: **no hace falta `resync`**.
 - **Plazo**: la pausa no pierde nada mientras el harness conserve los datos. Claude Code borra a los ~30 días (`cleanupPeriodDays`), Copilot CLI y opencode no podan (salvo un *revert* de opencode), y el fichero de VS Code no se trunca en pausa. Ese es el plazo para publicar un CLI con el arreglo.
-- **Comprobaciones de sentido** comunes: tokens, créditos y coste no negativos; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024. Las propias de cada harness, y su señal de actividad, están en su apartado. Son fijas: sin detección estadística.
+- **Comprobaciones de sentido** comunes: tokens, créditos y coste no negativos; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114). Las propias de cada harness, y su señal de actividad, están en su apartado. Son fijas: sin detección estadística.
 - **Revisión de versión nueva**: cada versión marcada como no probada se revisa una vez (`forge debug schema` y `forge debug fixtures` en una máquina con esa versión), se añade su fixture y se amplía `Tested()`. Ahí es donde una persona detecta un **cambio de significado** (un campo que sigue existiendo pero cuenta otra cosa), que ninguna validación automática ve.
 - **Si un parser leyó mal sin dar error**: se corrige, se sube `parserRev` (D56) y un manager pide desde Salud (`/health`, D105) que los dispositivos afectados relean desde una fecha (respuesta del heartbeat, `09-api-spa.md`).
 - **Diagnóstico sin ver datos** (D4): `forge debug schema --tool X` vuelca en local solo la estructura de la fuente: tablas, columnas, claves JSON, tipos de línea y recuentos, sin ningún valor. La persona lo revisa y lo adjunta a la incidencia.
@@ -82,7 +82,8 @@ Traducción (líneas `type: "assistant"`):
 | Origen | Destino |
 |---|---|
 | `message.model` | `model.raw` |
-| `message.usage.input_tokens` / `output_tokens` | `tokens.input` / `tokens.output` |
+| `message.usage.input_tokens` / `output_tokens` | `tokens.input` / `tokens.output` = `output_tokens − thinking_tokens` (D111) |
+| `message.usage.output_tokens_details.thinking_tokens` (ausente → 0) | `tokens.reasoning`. Incluido en `output_tokens` (sonda 2026-12-09); `thinking_tokens > output_tokens` → malformado |
 | `message.usage.cache_read_input_tokens` | `tokens.cacheRead` |
 | `message.usage.cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens` (fallback `cache_creation_input_tokens` → 5m) | `tokens.cacheWrite5m` / `cacheWrite1h` |
 | `message.usage.speed` | `speed` (`standard`/`fast`; ausente → `standard`) |
@@ -103,7 +104,7 @@ Traducción (líneas `type: "assistant"`):
 
 **Lista blanca de líneas (principio 7).** El consumo sale de las líneas `assistant` y de las líneas `model_call` de `model-calls` (abajo). Para `initiator` (D89) se leen además, de las líneas `user`, **solo** `origin.kind`, `isMeta`, `isCompactSummary` y el **tipo** de los bloques (`tool_result` o no), nunca su texto; y de `system/compact_boundary`, solo `compactMetadata` (números).
 
-**Llamadas de `model-calls` (D107, verificado 2026-12-09 en 2.1.340 con una compactación manual).** Cada llamada son dos líneas `type: "attachment"` con `attachment.type = "model_call"` y el mismo `source`: la de envío (`attachment.sent`) y la de respuesta (`attachment.came`), unidas por la cadena de `parentUuid` (envío → una línea `user` con `isMeta` → respuesta). Se leen **solo** `attachment.source`, `attachment.sent.model`, `attachment.came.requestId`, `attachment.came.isAborted` y `attachment.came.usage` (mismas claves que `message.usage`), más `timestamp`, `sessionId` y `version`. **`attachment.sent.turns` es la conversación: no se lee nunca.** Traducción: como una línea `assistant`, con `model.raw = sent.model`, `eventId = hash("claude_code", "model_call", came.requestId)` e `initiator = compaction` si `source = compact` (otro `source` → `agent`, y se anota para revisarlo). Una respuesta sin `usage` o abortada sin tokens se descarta. La compactación deja además en el transcript principal `system/compact_boundary` con `compactMetadata.{trigger (manual\|auto), preTokens, postTokens, durationMs}`: no es una llamada y no se envía. Pendiente en P1.4: confirmarlo con una compactación automática y ver desde qué versión existe el fichero (antes, el coste de compactar se pierde).
+**Llamadas de `model-calls` (D107, verificado 2026-12-09 en 2.1.340 con una compactación manual y otra automática por sonda, D113).** Cada llamada son dos líneas `type: "attachment"` con `attachment.type = "model_call"` y el mismo `source`: la de envío (`attachment.sent`) y la de respuesta (`attachment.came`), unidas por la cadena de `parentUuid` (envío → una línea `user` con `isMeta` → respuesta). Se leen **solo** `attachment.source`, `attachment.sent.model`, `attachment.came.requestId`, `attachment.came.isAborted` y `attachment.came.usage` (mismas claves que `message.usage`), más `timestamp`, `sessionId` y `version`. **`attachment.sent.turns` es la conversación: no se lee nunca.** Traducción: como una línea `assistant`, con `model.raw = sent.model`, `eventId = hash("claude_code", "model_call", came.requestId)` e `initiator = compaction` si `source = compact` (otro `source` → `agent`, y se anota para revisarlo). Una respuesta sin `usage` o abortada sin tokens se descarta. La compactación deja además en el transcript principal `system/compact_boundary` con `compactMetadata.{trigger (manual\|auto), preTokens, postTokens, durationMs}`: no es una llamada y no se envía. La automática va igual (`trigger = auto`). En los datos locales el fichero aparece desde 2.1.339 y solo con `source = compact`; en versiones anteriores sin el fichero el coste de compactar se pierde (rango probado, D104).
 
 | Campo D89 | Regla |
 |---|---|
@@ -142,12 +143,12 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 - Sin poda automática (solo `/session prune` manual). La CLI sincroniza sesiones con la cuenta de GitHub por defecto (`remoteExport`): se explica en Ajustes › Privacidad.
 - Los logs locales muestran **OTel configurado por managed settings de la organización** (`exporter=otlp-http`, captura desactivada). Forge no usa el OTel de Copilot CLI, pero matiza D30: ver `progress.md` › Dudas abiertas.
 - Las filas se insertan **con la llamada ya terminada** (1742/1742 con `duration_ms` y tokens; ninguna a medias) → basta el cursor por `id`, sin ventana de reposo.
-- **Formato (D104).** Estructura esperada: tabla `assistant_usage_events` con `id`, `session_id`, `model`, `input_tokens`, `output_tokens`, `total_nano_aiu` y `created_at`, y tabla `sessions` con `id` y `cwd`; si falta alguna → formato no reconocido. Comprobaciones propias: `input_tokens ≥ cache_read_tokens + cache_write_tokens` (se restan) y `total_nano_aiu ≥ 0`. Señal de actividad: `max(sessions.updated_at)` ha avanzado.
+- **Formato (D104).** Estructura esperada: tabla `assistant_usage_events` con `id`, `session_id`, `model`, `input_tokens`, `output_tokens`, `total_nano_aiu` y `created_at`, y tabla `sessions` con `id` y `cwd`; si falta alguna → formato no reconocido. Comprobaciones propias: `input_tokens ≥ cache_read_tokens + cache_write_tokens` y `output_tokens ≥ reasoning_tokens` (se restan, D111) y `total_nano_aiu ≥ 0`. Señal de actividad: `max(sessions.updated_at)` ha avanzado.
 
 | Origen | Destino |
 |---|---|
 | `model` | `model.raw` |
-| `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens` | `tokens.*` (`cache_write` → `cacheWrite5m`). Nota: `input_tokens` **incluye** cache read/write; el contrato espera input **sin caché** → `tokens.input = input − cache_read − cache_write` (coincide con la facturación en 1739/1742 filas) |
+| `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens` | `tokens.*` (`cache_write` → `cacheWrite5m`). Nota: `input_tokens` **incluye** cache read/write; el contrato espera input **sin caché** → `tokens.input = input − cache_read − cache_write` (coincide con la facturación en 1739/1742 filas). `output_tokens` **incluye** `reasoning_tokens` (1.074/1.074 filas con razonamiento, 2026-12-09) → `tokens.output = output − reasoning` (D111) |
 | `total_nano_aiu` | `reported.credits` = nano / 1e9 — **coste exacto** (USD = nano / 1e11). La conversión se hace aquí: el contrato no conoce el nano AIU |
 | `id` | `eventId = hash("copilot_cli", session_id, id)` |
 | `created_at`, `session_id`, `duration_ms` | `occurredAt`, `session.externalId`, `durationMs` |
@@ -156,6 +157,7 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 | `branchAt(repo, timestamp)` (D66); fallback `sessions.branch` (es la rama **al empezar** la sesión) | `context.branch` |
 | `initiator` (`user`, `agent`, `sub-agent` → `subagent`, `compaction`; NULL → nulo) | `initiator` (D89) |
 | `reasoning_effort` | `effort` (D89) |
+| — (la BD no guarda versión; solo `events.jsonl`, que no se abre) | `tool.version` = la que detecta `Detect` al leer |
 | — | `contextLimit` nulo: la BD no lo guarda y `events.jsonl` (donde está `maxPromptTokens`) no se abre porque lleva mensajes. El servidor usa el último límite visto para el mismo proveedor y modelo (D107) |
 | — | `provider.raw = "github-copilot"` |
 
@@ -208,6 +210,7 @@ El recolector solo lee los atributos de la tabla siguiente.
 | `invoke_agent` (mismo trace): rama | `context.branch` |
 | carpeta del workspace (ver abajo) → `gitctx` | `context.path`, `context.repo` |
 | `copilot_chat.chat_session_id` | `session.externalId` |
+| `copilot_chat.parent_chat_session_id` (llamadas auxiliares) | `session.parentExternalId` (D109); nulo si no viene |
 | `traceId` + `spanId` | `eventId = hash("copilot_vscode", traceId, spanId)` |
 | `chat`: `gen_ai.agent.name` (nombre interno) y traza | `initiator` (D89): `summarizeConversationHistory*` → `compaction`; `tool/runSubagent-*`, o bajo un `invoke_agent` con `copilot_chat.parent_chat_session_id` → `subagent`; primer `chat` (no `retry-*`) bajo el `invoke_agent` raíz del turno → `user`; resto → `agent` |
 | `chat`: `copilot_chat.request.options` → **solo** las claves `reasoning_effort` / `reasoning.effort` | `effort` (D89). El resto del atributo puede llevar código (`prediction`): no se lee |
@@ -285,7 +288,9 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 | `session_v2.directory` (+ `project.worktree`) | `context.path` → `gitctx` |
 | `session_message.id` | `eventId = hash("opencode", id)` |
 | `session_message.session_id` | `session.externalId` |
-| `type = 'compaction'` → `compaction`; sesión con `parent_id` → `subagent`; primera fila `assistant` tras una fila `user` de una sesión raíz → `user`; resto → `agent` | `initiator` (D89). Las filas `user` de sesiones hijas las envía el subagente, no la persona |
+| `session_v2.parent_id` de esa sesión | `session.parentExternalId` (D109); nulo en sesiones raíz |
+| `session_v2.version` (versión de opencode al crear la sesión) | `tool.version` |
+| `type = 'compaction'` → `compaction`; sesión con `parent_id` → `subagent`; primera fila `assistant` tras una fila `user` de una sesión raíz → `user`; resto → `agent` | `initiator` (D89). Las filas `user` de sesiones hijas las envía el subagente, no la persona. Los avisos inyectados (trabajos en segundo plano, fin de un subagente) son filas `synthetic`: la llamada que sigue es `agent` (sonda 2.5.0, D113) |
 | `$.model.variant` (`low`, `high`…; `default` → nulo) | `effort` (D89) |
 | — | `contextLimit` nulo: opencode toma el límite de models.dev, el mismo que usa el servidor (D107) |
 | `$.content` | **nunca seleccionar** (texto) |
@@ -332,10 +337,10 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 
 | Redmine | Dominio | Notas |
 |---|---|---|
-| `GET /users/current.json` | `persons.redmine_user_id` | Al guardar la clave: la valida y fija el usuario Redmine de la persona |
+| `GET /users/current.json` | `persons.redmine_user_id` | Al guardar la clave: la valida, exige que `mail` coincida con el email de Keycloak (si no, 422) y fija el usuario Redmine de la persona; cambiar a otro usuario con entradas ya enviadas → 409 (D120) |
 | `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager les asigna uno de los clientes de Forge y los da de alta. Redmine no aporta el cliente (D86). No se usan subproyectos (D80): cada proyecto Redmine es independiente |
-| `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en «Horas» |
-| `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado, asignado y **horas estimadas** (`estimated_hours`, D90) | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46) |
+| `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en «Horas». Copia: el miembro que ya no aparece se borra (D119) |
+| `GET /issues.json?project_id=…&subproject_id=!*&status_id=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado, asignado y **horas estimadas** (`estimated_hours`, D90) | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46). La que deja de aparecer se consulta con `GET /issues/{id}.json`: 404 → borrada; en otro proyecto del catálogo → movida; en uno fuera → `unknown_project`. Borrada o cerrada → fuera del selector y sus work items con `charge_code_error` (D119) |
 | `GET /time_entries.json?user_id=me&from&to` | horas ya imputadas (aviso de jornada) | Solo lectura |
 | `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
 | `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Sin `activity_id`: Redmine pone la actividad predeterminada de la instancia (D87). El `PUT` no envía actividad, para no pisar la que la persona haya cambiado en Redmine |
@@ -346,15 +351,18 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 
 ## ACL de GitHub (servidor)
 
-GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
+GitHub App de la organización (D17/D28). **Webhooks (D121)**: se deduplican por `X-GitHub-Delivery` y solo disparan la relectura del recurso por API (último estado), así que el orden y la repetición no importan; la sincronización periódica cubre los perdidos. Excepción: `create` trae la fecha de creación de la rama, que la API no da; se guarda tal cual en `branches`, solo si no existe (D122). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
 
 | GitHub | Dominio |
 |---|---|
 | Issue | `WorkItem` (`ExternalRef(github, issue, owner/repo#n)`, título, estado, repo) |
-| Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47) |
+| Repo: `id`; webhooks `repository.renamed` / `repository.transferred` y sincronización periódica | `repositories.github_id`; nombre nuevo en `canonical` y el viejo en `aliases` (D118). `repository.default_branch` de cualquier payload → `default_branch` (rama de integración, D75) |
+| `issues.transferred` (`changes.new_issue`, `changes.new_repository`) | Mismo `WorkItem` con repo y número nuevos; la referencia vieja queda como alias en `external_refs` (D118) |
+| `issues.deleted` | `work_items.deleted_at`; sus usos siguen imputados (D118) |
+| Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47). Los vínculos no se borran: si la rama cambia de nombre, se añade el nuevo (D118) |
 | Número de issue al principio del nombre de la rama, con prefijo opcional (`56-…`, `feat/56-…`; nunca en `release/*`) | pista de `WorkItem` (fallback) |
 | PR | `ChangeRequest` (rama head y su creación, rama base, estado, fechas, issues que cierra `closingIssuesReferences`). Solo PRs creadas tras instalar Forge: sin importar historial (D75) |
-| Issue: tipo (`issueType`, webhook `typed`), `labels`, `issues.reopened`, `stateReason`, `closed_at` | Tipo, etiquetas, reaperturas y cierre del `WorkItem` (D90, D93) |
+| Issue: tipo (`issueType`, webhook `typed`), `labels`, `stateReason`, `closed_at`; eventos `reopened` de la *timeline* | Tipo, etiquetas y cierre del `WorkItem` (D90, D93); reaperturas en `work_item_events` (D121) |
 | PR: `additions`, `deletions`, `changed_files`, `commits` (de `GET /pulls/{n}`, no del listado), `draft` y `ready_for_review`, `merged` | Tamaño y etapas del `ChangeRequest` (D90) |
 | Revisiones: `GET /pulls/{n}/reviews` → `state`, `user.type`, `submitted_at`, `commit_id` | `change_request_reviews`; **ronda** = `commit_id` distinto con alguna revisión de `user.type = User` (bots fuera, también `copilot-pull-request-reviewer[bot]`). Cuerpos de revisión: nunca |
 | CI: `check_suite` / `workflow_run` completados (`conclusion`, `run_attempt`) por **SHA de la head** (`pull_requests[]` puede llegar vacío) | `change_request_checks`: en rojo antes del merge = alguna `failure` o `timed_out` en cualquier head de la PR; re-run = `run_attempt > 1`. Se excluye el check de Copilot y no cuentan `action_required`, `skipped` ni `neutral` |
@@ -371,7 +379,7 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 
 - **models.dev** (`https://models.dev/api.json`): `providers[p].models[m].cost.{input,output,cache_read,cache_write,reasoning,context_over_200k,tiers}` en USD/1M tokens → `PriceVersion(provider, model, components, validFrom)`. Solo se inserta versión nueva si cambia algún componente.
 - **BCE**: `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml` → `FxRate(USD→EUR, date)`. Fines de semana/festivos: último valor publicado. **Carga inicial**: `eurofxref-hist.xml` (histórico completo, mismo formato) desde la fecha del consumo más antiguo. **Relleno de huecos** (servidor parado unos días): `eurofxref-hist-90d.xml`.
-- **Carga inicial de precios**: el primer snapshot de models.dev se guarda con `valid_from` = fecha del consumo más antiguo en `usage_events` (F1 envía datos antes de que exista `pricing`; incluye el backfill D25). Si un precio cambió en ese intervalo, se corrige a mano en el alias/precio y se revalora (periodo abierto).
+- **Carga inicial de precios**: el primer snapshot de models.dev se guarda con `valid_from` = fecha del consumo más antiguo en `usage_events` (F1 envía datos antes de que exista `pricing`; incluye el backfill D25). Si un precio cambió en ese intervalo, se corrige con una migración que inserta la versión con su `valid_from` (como los canales, D96; sin endpoint) y el barrido revalora los periodos abiertos.
 
 ## ACL de Keycloak
 

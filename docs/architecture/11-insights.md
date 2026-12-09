@@ -33,8 +33,8 @@
 | Término | Definición | Datos |
 |---|---|---|
 | Llamada | Un evento de uso (una petición al modelo) | contrato `usage-event.v1` |
-| Sesión | Las llamadas con el mismo `sessionId` del harness. Los subagentes cuentan en la sesión padre. Reanudar una sesión (`--resume`) es la misma sesión | `sessionId` |
-| Turno | Desde una llamada `initiator = user` hasta la siguiente del mismo tipo. Si `initiator` es nulo, no hay turnos y las reglas que los usan no se evalúan | `initiator` (D89) |
+| Sesión | Las llamadas con el mismo `sessionId` del harness. Los subagentes cuentan en la sesión padre: si el harness les abre sesión propia, se agrupan en la raíz por `session.parentExternalId` (D109). Reanudar una sesión (`--resume`) es la misma sesión | `sessionId` |
+| Turno | Desde una llamada `initiator = user` hasta la siguiente del mismo tipo. Lo abre un mensaje que la persona envía con el agente parado o en cola; uno escrito durante el turno (*steering*) no abre otro (D113). Verificado por sondas en Claude Code, Copilot CLI y opencode. Si `initiator` es nulo, no hay turnos y las reglas que los usan no se evalúan | `initiator` (D89) |
 | Contexto de una llamada | `input + cacheRead + cacheWrite`, sobre el **límite efectivo** | tokens |
 | Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto para el mismo proveedor y modelo (así Copilot CLI aprovecha el de VS Code); `models.context_window` (models.dev). Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
 | **Sesión con contexto alto** | Sesión con **3 o más llamadas por encima del 70 %** sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
@@ -54,7 +54,7 @@ Qué reglas se pueden evaluar con cada harness. «—» significa que la regla i
 | Medida | Claude Code | Copilot CLI | Copilot VS Code | opencode v2 |
 |---|---|---|---|---|
 | Contexto por llamada | ✅ | ✅ (`assistant_usage_events`) | ✅ | ✅ |
-| Turnos (`initiator = user`) | ✅ desde 2.1.304, solo en interactivo (con `-p` no hay `origin`) | ✅ desde 2026-07-23 | ✅ | ✅ |
+| Turnos (`initiator = user`) | ✅ desde 2.1.304, solo en interactivo (con `-p` no hay `origin`) | ✅ desde 2026-07-23 (el *steering* no abre turno) | ✅ | ✅ (las filas `synthetic` no son turno) |
 | Esfuerzo (`effort`) | ✅ | ✅ | ⚠️ solo si va en `request.options` | ✅ (`variant`) |
 | Límite efectivo | models.dev | aprendido de VS Code, si no models.dev | ✅ `max_prompt_tokens` | models.dev |
 | Compactación | ✅ `model-calls` (manual verificada; automática, a confirmar en P1.4) | ✅ | ✅ (salvo modo `inline`) | ✅ |

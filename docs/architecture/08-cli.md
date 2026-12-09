@@ -7,7 +7,7 @@ Un único binario Go por SO/arquitectura (más `forge-daemon.exe` en Windows, ve
 | Comando | Qué hace | UX |
 |---|---|---|
 | `forge setup` | Asistente: login → crear `~/forge` → detectar harnesses → activar telemetría/statusline/plugin → clave Redmine → instalar servicio → backfill del mes con resumen | Bubble Tea + Huh; pasos con ✓ animados, barra de progreso del backfill, resumen "N imputados solos / M sin tarea" |
-| `forge login` / `logout` | Device flow Keycloak (abre navegador, muestra código) y registro de dispositivo | Spinner + código grande |
+| `forge login` / `logout` | Device flow Keycloak (abre navegador, muestra código) y registro de dispositivo, idempotente: reutiliza el `deviceId` de `state.db` o casa por el hash del id de máquina (D123) | Spinner + código grande |
 | `forge status` | Estado del daemon, último envío, cola pendiente, recolectores en pausa o con versión no probada (D104: «opencode 2.5: Forge aún no entiende esta versión. Lo que uses se guarda en opencode y se enviará al actualizar Forge.»), gasto del mes por suscripción; desde el día 25, días sin confirmar y días para la fecha objetivo de cierre (D50, D100). Lo lee de la caché de `GET /v1/me/context` | Tarjetas Lip Gloss, barras de gasto |
 | `forge timesheet [date]` | Resumen en texto de «Horas» (líneas por tarea, sin tarea, estado) y abre `/timesheet` en el navegador. Sin fecha: el día pendiente más antiguo. (TUI completa: backlog, D69) | Tarjetas Lip Gloss |
 | `forge use [<tarea Redmine \| issue>] [--until]` / `forge use --clear` | Contexto activo (override, D5): "ahora estoy con esta tarea o issue" hasta `--until` o `--clear`; la statusline lo muestra | Selector difuso |
@@ -50,7 +50,7 @@ Todo lo de Forge en el equipo vive en una carpeta visible del home: `~/forge` (W
 
 - **Regla de crecimiento**: todo lo nuevo que Forge necesite guardar en el equipo va en una carpeta de primer nivel con nombre en inglés y su línea en `README.md`. Nada fuera de `~/forge` salvo los binarios y la config de los harnesses.
 - **Binarios** en la ubicación estándar del SO (`~/.local/bin`; Windows `%LOCALAPPDATA%\Programs\forge`), no en `~/forge`: es lo que espera el antivirus para una app de usuario (D64) y lo que añade el PATH.
-- `state.db`: `cursors`, `collector_state` (estado `ok | untested | paused`, motivo, desde, última actividad y último evento; D104), `outbox`, `git_cache(path → repo, branch, ttl)`, `context_cache`, `dead_letter`, `settings`.
+- `state.db`: `device` (`deviceId` registrado, D123), `cursors`, `collector_state` (estado `ok | untested | paused`, motivo, desde, última actividad y último evento; D104), `outbox`, `git_cache(path → repo, branch, ttl)`, `context_cache`, `dead_letter`, `settings`.
 - **Token**: solo el daemon refresca el token (lock en `state/`), para evitar carreras si Keycloak rota el refresh token; los demás comandos usan el access token vigente y, si el daemon no corre, lo arrancan con `--ensure`.
 - `forge uninstall` conserva `~/forge`; `--purge` lo borra.
 

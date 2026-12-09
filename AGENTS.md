@@ -8,9 +8,10 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 
 1. **Una sesión = un paquete de trabajo** (`docs/phases/phase-N.md`, apartado `PN.x`). No encadenes paquetes en la misma sesión.
 2. Al empezar: lee `docs/progress.md` → el paquete asignado → **solo** los documentos listados en su "Lee". No explores el repo entero.
-3. Si algo no está decidido en los docs, **no inventes**: anótalo en `docs/progress.md` › *Dudas abiertas* y elige la opción más simple y reversible.
-4. Al terminar: tests en verde, actualiza `docs/progress.md` (estado, decisiones tomadas, siguiente paso) y haz un commit por paquete (Conventional Commits).
-5. Si el paquete crece más de lo previsto, para, divide y deja el resto documentado como nuevo paquete.
+3. Una duda sobre **cómo se comporta un harness** (Claude Code, Copilot CLI, opencode) no se pregunta ni se anota: se comprueba con `tools/harness-probe/probe.py` (añade un escenario si falta) y el resultado va a `docs/research/harness-probes.md` (D113).
+4. Si algo no está decidido en los docs, **no inventes**: anótalo en `docs/progress.md` › *Dudas abiertas* y elige la opción más simple y reversible.
+5. Al terminar: tests en verde, actualiza `docs/progress.md` (estado, decisiones tomadas, siguiente paso) y haz un commit por paquete (Conventional Commits).
+6. Si el paquete crece más de lo previsto, para, divide y deja el resto documentado como nuevo paquete.
 
 ## Mapa de documentación
 
@@ -34,6 +35,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/design/prototype/` | Prototipo interactivo de todas las pantallas (referencia, no código). Ver su `README.md`. |
 | `docs/architecture/adr.md` | Decisiones de arquitectura (ADR) resumidas. |
 | `docs/research/telemetry-feasibility.md` | Qué datos se pueden obtener de cada harness, GitHub, Redmine y git (evidencia, no decisión). |
+| `docs/research/harness-probes.md` | Sondas repetibles del comportamiento de cada harness: comprobaciones, versión y fecha. |
 | `docs/phases/README.md` | Plan por fases y paquetes. |
 | `docs/progress.md` | Estado vivo del proyecto (actualízalo siempre). |
 

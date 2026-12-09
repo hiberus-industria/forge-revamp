@@ -10,9 +10,9 @@
 | Secretos de terceros | Clave Redmine cifrada AES-256-GCM (clave maestra en variable de entorno del contenedor, rotación por `key_version`). Clave privada GitHub App y secreto webhook como secretos Docker |
 | Webhooks | Verificación HMAC `X-Hub-Signature-256` |
 | Transporte | HTTPS vía proxy inverso existente en Hetzner |
-| Entrada | Validación Zod de todo payload; límites de tamaño de lote; rate limit por dispositivo en ingesta |
+| Entrada | Validación Zod de todo payload (en la ingesta de `usage-event.v1`, `strip`: los campos desconocidos se ignoran y se registran, D112); límites de tamaño de lote; rate limit por dispositivo en ingesta |
 | Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge. Sin firma de código: ver § Distribución sin firma |
-| Auditoría | `audit_log` para cierres/reaperturas, cambios de precio por unidad, catálogo, revocaciones |
+| Auditoría | `audit_log` (`shared/audit`, una tabla que escriben todos los módulos con `audit.record`, D116) para cierres/reaperturas, medidas sustituidas por `parserRev`, cambios de precio por unidad, catálogo, revocaciones |
 
 ## Distribución sin firma (D64)
 
@@ -59,7 +59,7 @@ forge-worker  imagen server, entrypoint worker
 - Imagen única multi-stage para `server` (incluye `web` compilada como estáticos servidos por la API).
 - Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `ENCRYPTION_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=Europe/Madrid`.
 - Migraciones al arrancar `forge-api` (bloqueo advisory para no ejecutarlas dos veces).
-- CI (GitHub Actions): lint + tests + build imagen → push a registro (GHCR) → despliegue por SSH (`docker compose pull && up -d`) en tag `server-v*`.
+- CI (GitHub Actions): lint + tests + build imagen → push a registro (GHCR) → despliegue por SSH (`docker compose pull && up -d`) en tag `server-v*`. Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
 - Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/` (realm como código). Backups: verificar que incluyen la BD `forge`.
 
 ## Testing

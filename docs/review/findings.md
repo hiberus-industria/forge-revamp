@@ -1,0 +1,86 @@
+# Auditoría de la documentación · 2026-12-09
+
+Método: `docs/review/audit-method.md`. Fase 1 con `tools/doc-audit/extract.py` (54 ficheros), pasadas P1–P7 con un agente cada una y verificación adversaria en tres lotes. Informe generado con `tools/doc-audit/report.py`.
+
+- **196 hallazgos brutos → 161 confirmados**, 24 duplicados y 11 refutados (ya resueltos en otro documento o ya en *Dudas abiertas*).
+- Por severidad (coste de arreglar tras implementar): **S1 contrato 6 · S2 esquema 19 · S3 API 33 · S4 dominio 69 · S5 UI 12 · S6 redacción/plan 22**.
+- Por resolución: **84 piden una decisión**, 73 son correcciones de documento con la respuesta ya decidida y 4 son riesgos que se pueden aceptar.
+- Detalle de cada hallazgo (evidencia, impacto, propuesta y nota del verificador): `findings-detail.md`. Cobertura fichero × pasada: `coverage.md`. Matrices de cada pasada: `out/P1-crud.md` … `out/P7-nfr.md`.
+
+**Límites de cobertura.** La verificación se hizo por lotes ordenados por fichero, así que entre lotes pueden quedar duplicados; abajo se agrupan por tema. En la pasada P3 no se consultaron las pantallas del prototipo Issues, ficha de la issue, Equipo, informe ni Primeros pasos (sí `visual-direction.md`, que las describe). La fase 1 añade dos defectos mecánicos: `sweep_runs` está definida en dos esquemas (`07-data-model.md:113` y `:134`) y 15 referencias `§ …` de los paquetes no corresponden a ningún encabezado (`out/mechanical.md`).
+
+## Lo que hay que cerrar antes de P1.1
+
+Estos temas cambian el contrato, el esquema o las fronteras entre módulos, que son lo más caro de cambiar cuando haya datos en los equipos.
+
+### A · Contrato `UsageEvent v1` (S1)
+
+| Id | Problema | Propuesta |
+|---|---|---|
+| ✅ F020, F126 (D109) | «Los subagentes cuentan en la sesión padre» (11 § 1), pero el contrato no lleva la sesión padre; en opencode cada subagente es una sesión propia (`parent_id`) | Añadir `session.parentExternalId` (opcional) al contrato |
+| ✅ F007 (D110) | No está definida la serialización del hash de `eventId` (separador, codificación, orden) | Fijarla en el schema y en un test compartido Go/TS |
+| ✅ F009 (D111) | `input` excluye la caché, pero no se dice si `output` incluye `reasoning`; opencode lo da aparte y otros no | Definir `output` sin `reasoning` y traducir en cada ACL |
+| ✅ F002 (D112) | El contrato solo admite cambios aditivos, pero la validación Zod estricta rechazaría los campos nuevos: un CLI nuevo contra un servidor antiguo pierde eventos | Servidor: `passthrough`/ignorar campos desconocidos en v1 |
+| ✅ F132 (D113) | 11 § 2 da por fiables los turnos de Copilot CLI y opencode; la investigación los marca aproximados | Alinear 11 § 2 con `telemetry-feasibility.md` |
+| ✅ F157 | D4 habla de «hash opcional» de las rutas; el contrato envía la ruta en claro | Decidir: en claro (como ahora) y quitar la mención al hash |
+| ✅ F005, F006, F016 (D114) | Un `parserRev` mayor no define qué medidas sustituye (¿`occurredAt`?), la colisión de `eventId` no se acota a la persona y no se valida `occurredAt` frente al reloj del servidor | Lista cerrada de medidas sustituibles; `eventId` único por persona o 409; rechazar fechas futuras > 1 día |
+
+### B · Identidad de lo externo y claves de idempotencia (S2)
+
+| Id | Problema |
+|---|---|
+| ✅ F015 (D118) | Repo renombrado o transferido, issue transferida o borrada y rama renombrada rompen la imputación (las claves son nombres) |
+| ✅ F023, F060 (D119) | Tareas de Redmine borradas, movidas o cerradas después de enlazarlas, y miembros dados de baja, sin tratamiento |
+| ✅ F022 (D120) | Se acepta la clave de otro usuario de Redmine, y cambiar de usuario deja huérfanas las entradas ya enviadas |
+| ✅ F062, F065, F030 | Faltan claves únicas naturales para las sincronizaciones (`work_items`, `charge_codes`, checks sin la PR, snapshot diario de precios) |
+| ✅ F063 (D121) | `reopened_count` se incrementa por webhook: no es idempotente ni reconstruible |
+| ✅ F058, F040 (D122) | La rama por defecto del repo no tiene escritor, y la creación de una rama sin issue ni PR no tiene dónde guardarse (D75 la necesita) |
+| ✅ F085 (D123) | Registrar un dispositivo no es idempotente (reinstalar crea otro) y su estado está en dos tablas |
+
+### C · Fronteras entre módulos (S2/S4)
+
+| Id | Problema |
+|---|---|
+| ✅ F003, F181, F067 (D115) | `attribution` y `usage` necesitan saber si un periodo está cerrado, pero el periodo es de `valuation`, que depende de ellos: ciclo. Nadie marca `late_for_closed_period` |
+| ✅ F050, F179, F164 (D116) | Varias tablas las escribe un módulo que no es el dueño del esquema (`project_time_entries` desde `catalog.syncRedmine`, `audit_log` desde P1.3a…) |
+| ✅ F066, F011 (D117) | El evento «inmutable» guarda campos derivados y corregibles (`subscription_id`, `model_id`, `period`); cambiar un canal no tiene disparador de revaloración |
+
+Propuesta común: mover `periods` a un módulo base (o a `shared/kernel` como consulta) y una regla explícita «derivado ≠ evento».
+
+## Lo que hay que cerrar antes del paquete que lo usa
+
+### D · Cierre de mes y snapshot (S2/S4, P3.3)
+F075 (el snapshot no guarda horas, PR ni usos sin precio, y el informe de un mes cerrado los muestra) · F048 (la fórmula de ajustes recoge también cambios de catálogo y no fija su granularidad) · F049, F047 (guardas: orden de meses, mes en curso, cierre repetido, carreras con usos entrantes) · F074 (quién crea la fila del periodo) · F035 (día sin confirmar de un mes ya cerrado) · F051 (dónde se redondean los importes).
+
+### E · «Horas» y envío a Redmine (S3/S4, P2.4a)
+F079 (transiciones del export `pending|sent|failed|deleted`) · F036, F034 (carreras export en vuelo / reabrir / editar / cerrar mes) · F037 (usos nuevos, asignar y editar en un día confirmado) · F078 (ciclo de vida de las líneas; la confirmación se guarda en tres sitios) · F072 (deshacer una asignación manual) · F095, F151, F033, F032 (clave Redmine inválida, revocada o quitada; disparador para enviar las horas pendientes) · F038 (ventanas que cruzan medianoche; mínimo de 0,25 h frente al tope del día) · F039 («lo ya imputado» incluye las entradas de Forge del propio día).
+
+### F · Robustez CLI ↔ API (S3, P1.3a–P1.7)
+F088, F094 (qué hace el daemon con `duplicated`, `superseded`, 401, 403 de dispositivo revocado y 429) · F090 (rechazos a `dead_letter` sin reproceso: un error del servidor pierde usos) · F091 (de dónde salen `minCliVersion` y `latestCliVersion`) · F115, F116 (límite de ingesta sin cifras ni paquete, en conflicto con el backfill) · F111, F113 (caducidad de la sesión offline de Keycloak; revocar un dispositivo no revoca su token) · F165 (cómo conoce el CLI la URL del servidor, el issuer y el client id) · F086 (nadie envía los fallos de `doctor` ni implementa `doctor --fix`) · F017 (fichero que encoge o se sustituye con el cursor por offset) · F021 (`doctor` lee la config global de opencode, que puede tener claves de API).
+
+### G · Pantallas sin endpoint o sin paquete (S3)
+F098, F180 (alta, edición, archivo y asignación de cliente de proyectos) · F107, F146 (proyectos de Redmine sin cliente: sin tabla, pero se cuentan y llevan importe) · F147, F012 («Sincronizar» y la hora de la última sincronización) · F150 (Ajustes: quitar la clave, usuario de Redmine, estado por herramienta) · F152 (calendario laboral en Ajustes y Cierre) · F104, F153, F172 (estado de Primeros pasos y fin del backfill; resumen «N imputados solos» de `forge setup`) · F158 (cuenta atrás de cierre en Tu trabajo) · F102 (coste de PR «para todos», pero su consumidor es la Action del plan B, sin JWT) · F106 (Proyectos enlaza al informe, que es solo de manager) · F110, F101 (qué meses incluyen los filtros y el formato de semana) · F099, F185 (endpoints sin paquete; datos que la SPA de P2.4b necesita y nadie construye) · F119 (Salud no muestra el estado de GitHub, Redmine, models.dev ni BCE).
+
+### H · Definiciones de métricas y reglas (S4, P3.x)
+F105 (qué issues son «mías») · F109 (cómo se asigna una issue a una herramienta) · F130, F135 (sesión repartida entre varias issues o semanas) · F133 («días» de issue, sesión y mediana) · F134, F082 (horas por issue cuando Redmine solo las tiene por tarea) · F136 (cuándo un turno es de esfuerzo alto) · F137 («la media» del área) · F127 (> 70 % en las reglas frente a ≥ 70 % en la statusline) · F129 (medianas, horas y periodo anterior a 0) · F083 (fecha de despliegue de Forge sin configurar, y la necesita «issue entregada») · F044 (qué tokens cuentan para el tramo > 200k) · F045 (FX del día antes de que publique el BCE) · F081 (el «último `contextLimit` visto» cambia el % de llamadas pasadas) · F140 (motivos de «sin valorar») · F141 (fórmula de la previsión lineal) · F142 (umbral de R2 aplicado a H4) · F159 (cuenta atrás en días naturales o laborables) · F138 (48 h sin heartbeat salta cada fin de semana) · F041 (dos PRs con la misma rama head; PR reabierta).
+
+### I · Operación, seguridad y privacidad (S4, P1.2 y P2.x)
+F125 (copias y restauración sin RPO/RTO) · F124 (migraciones al arrancar sin marcha atrás) · F123 (zona horaria del contenedor y de la sesión Postgres) · F121 (sin preproducción para la GitHub App ni Redmine) · F114 (una sola `ENCRYPTION_KEY`, sin copia) · F117 (el SHA-256 lo sirve el mismo origen que el binario) · F118 (la auditoría no cubre asignaciones, reaperturas de día, claves ni accesos de managers al detalle ajeno) · F103 (token de la SPA y cabeceras de seguridad) · F080 (refresco de vistas materializadas) · F092 (almacenamiento de los artefactos del CLI) · F161 (base jurídica, retención, supresión y acceso a datos de empleados) · F156 (comentario de coste en repos públicos o con externos) · F014, F026 (timeouts y reintentos; paginación de Redmine que provoca borrados falsos) · F027 (cómo se descubre a tiempo el vínculo rama → issue: el webhook `create` no lo trae) · F055 (las relecturas no caducan ni se cancelan) · F029 (`valid_from` de un precio detectado tarde; modelos que desaparecen de models.dev).
+
+### J · Plan de paquetes (S6)
+- **«Lee» incompleto**: F162, F166, F171, F173, F177, F188, F190.
+- **No caben en una sesión**: P1.4 (F167), P2.1 (F175), P2.4a (F184), P3.4 (F195).
+- **Dependencias mal ordenadas**: F169 (P1.6 depende de P1.7), F178 (P2.2 usa tablas de P2.3b), F084 (P3.2 lee snapshots de P3.3, en paralelo).
+- **Duplicados o incoherentes**: F191 (recordatorios de cierre en P2.5 y P3.3), F196 (Remote-WSL en P1.5 o P1.6), F182 (sección inexistente).
+- **Prerrequisitos externos no anotados**: F163.
+
+### K · Correcciones menores (S5/S6)
+F008 (el ejemplo del contrato envía `costUsd` en Claude Code) · F013 (`syncRedmine` «por webhooks») · F043 (`tokens.speed` frente a `speed`) · F001 · F028 · F031 · F042 · F077 (`audit_log` sin lector) · F108 · F131 · F143 · F145 · F148 · F154 (respaldo de LiteLLM JSON sin arquitectura) · F160 (validación mensual de créditos sin pantalla).
+
+## Siguiente paso propuesto
+
+1. Decidir A y C (unas 10 decisiones) y aplicarlas como D109+ en `decisions.md` y en 03/07: es lo único que bloquea P1.1.
+2. Aplicar en bloque las correcciones de documento (73) por tema, una sesión por tema.
+3. Dejar D–I como decisiones del paquete que las usa, anotadas en su «Fuera de alcance» o en *Dudas abiertas*.
+4. Repartir de nuevo P1.4, P2.1, P2.4a y P3.4, y rehacer los «Lee» (J).
+5. Volver a ejecutar `extract.py` y las pasadas antes de empezar F2.

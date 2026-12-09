@@ -1,0 +1,380 @@
+[
+ {
+  "id": "F01",
+  "path": "AGENTS.md",
+  "kind": "doc",
+  "lines": 79,
+  "sha256": "4126d6d2be64"
+ },
+ {
+  "id": "F02",
+  "path": "DESIGN.md",
+  "kind": "doc",
+  "lines": 256,
+  "sha256": "9626299a5591"
+ },
+ {
+  "id": "F03",
+  "path": "docs/README.md",
+  "kind": "doc",
+  "lines": 26,
+  "sha256": "2399b08468ea"
+ },
+ {
+  "id": "F04",
+  "path": "docs/architecture/01-vision.md",
+  "kind": "doc",
+  "lines": 77,
+  "sha256": "8ff628f63acd"
+ },
+ {
+  "id": "F05",
+  "path": "docs/architecture/02-architecture.md",
+  "kind": "doc",
+  "lines": 122,
+  "sha256": "de3442c03d32"
+ },
+ {
+  "id": "F06",
+  "path": "docs/architecture/03-domain.md",
+  "kind": "doc",
+  "lines": 145,
+  "sha256": "99c8e2800d2f"
+ },
+ {
+  "id": "F07",
+  "path": "docs/architecture/04-acl.md",
+  "kind": "doc",
+  "lines": 386,
+  "sha256": "cc3810f0a571"
+ },
+ {
+  "id": "F08",
+  "path": "docs/architecture/05-attribution.md",
+  "kind": "doc",
+  "lines": 141,
+  "sha256": "ee19380669b2"
+ },
+ {
+  "id": "F09",
+  "path": "docs/architecture/06-valuation.md",
+  "kind": "doc",
+  "lines": 75,
+  "sha256": "1c8221d66a54"
+ },
+ {
+  "id": "F10",
+  "path": "docs/architecture/07-data-model.md",
+  "kind": "doc",
+  "lines": 202,
+  "sha256": "6648bb21f50a"
+ },
+ {
+  "id": "F11",
+  "path": "docs/architecture/08-cli.md",
+  "kind": "doc",
+  "lines": 102,
+  "sha256": "2d16bb6c1eea"
+ },
+ {
+  "id": "F12",
+  "path": "docs/architecture/09-api-spa.md",
+  "kind": "doc",
+  "lines": 106,
+  "sha256": "8e1cf2644e56"
+ },
+ {
+  "id": "F13",
+  "path": "docs/architecture/10-cross-cutting.md",
+  "kind": "doc",
+  "lines": 77,
+  "sha256": "414258a1f5f9"
+ },
+ {
+  "id": "F14",
+  "path": "docs/architecture/11-insights.md",
+  "kind": "doc",
+  "lines": 256,
+  "sha256": "adbbaee376ac"
+ },
+ {
+  "id": "F15",
+  "path": "docs/architecture/adr.md",
+  "kind": "doc",
+  "lines": 39,
+  "sha256": "681804dec697"
+ },
+ {
+  "id": "F16",
+  "path": "docs/design/prototype/Catalog.dc.html",
+  "kind": "prototype",
+  "lines": 539,
+  "sha256": "1e2a807c5f22"
+ },
+ {
+  "id": "F17",
+  "path": "docs/design/prototype/CatalogNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "d52aba8128a7"
+ },
+ {
+  "id": "F18",
+  "path": "docs/design/prototype/Efficiency.dc.html",
+  "kind": "prototype",
+  "lines": 560,
+  "sha256": "4763a0c8d19e"
+ },
+ {
+  "id": "F19",
+  "path": "docs/design/prototype/EfficiencyNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "74f73be28320"
+ },
+ {
+  "id": "F20",
+  "path": "docs/design/prototype/EmptyStates.dc.html",
+  "kind": "prototype",
+  "lines": 467,
+  "sha256": "f5cc03a3e072"
+ },
+ {
+  "id": "F21",
+  "path": "docs/design/prototype/EmptyStatesNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "2b5f57ee36c2"
+ },
+ {
+  "id": "F22",
+  "path": "docs/design/prototype/Health.dc.html",
+  "kind": "prototype",
+  "lines": 470,
+  "sha256": "ffea9cc36266"
+ },
+ {
+  "id": "F23",
+  "path": "docs/design/prototype/HealthNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "2390e7acbad3"
+ },
+ {
+  "id": "F24",
+  "path": "docs/design/prototype/Home.dc.html",
+  "kind": "prototype",
+  "lines": 451,
+  "sha256": "9b7a43b2c42d"
+ },
+ {
+  "id": "F25",
+  "path": "docs/design/prototype/HomeNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "bb4404f095f8"
+ },
+ {
+  "id": "F26",
+  "path": "docs/design/prototype/Issues.dc.html",
+  "kind": "prototype",
+  "lines": 427,
+  "sha256": "e4c58d265660"
+ },
+ {
+  "id": "F27",
+  "path": "docs/design/prototype/IssuesNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "3f8d7661e501"
+ },
+ {
+  "id": "F28",
+  "path": "docs/design/prototype/Main.dc.html",
+  "kind": "prototype",
+  "lines": 493,
+  "sha256": "5c1f538cb02d"
+ },
+ {
+  "id": "F29",
+  "path": "docs/design/prototype/MobileClose.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "e3ce8d975784"
+ },
+ {
+  "id": "F30",
+  "path": "docs/design/prototype/MobileDay.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "323ba4d03638"
+ },
+ {
+  "id": "F31",
+  "path": "docs/design/prototype/MobileHome.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "559759c04e7d"
+ },
+ {
+  "id": "F32",
+  "path": "docs/design/prototype/Night.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "f426949cbf70"
+ },
+ {
+  "id": "F33",
+  "path": "docs/design/prototype/Onboarding.dc.html",
+  "kind": "prototype",
+  "lines": 479,
+  "sha256": "1703d8dbd930"
+ },
+ {
+  "id": "F34",
+  "path": "docs/design/prototype/OnboardingNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "ee3d789a2a06"
+ },
+ {
+  "id": "F35",
+  "path": "docs/design/prototype/PeriodClose.dc.html",
+  "kind": "prototype",
+  "lines": 562,
+  "sha256": "2c9667e8d1f4"
+ },
+ {
+  "id": "F36",
+  "path": "docs/design/prototype/PeriodCloseNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "2a8a6c68f6ef"
+ },
+ {
+  "id": "F37",
+  "path": "docs/design/prototype/Profitability.dc.html",
+  "kind": "prototype",
+  "lines": 475,
+  "sha256": "c312779512a8"
+ },
+ {
+  "id": "F38",
+  "path": "docs/design/prototype/ProfitabilityNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "45624d0576c1"
+ },
+ {
+  "id": "F39",
+  "path": "docs/design/prototype/README.md",
+  "kind": "doc",
+  "lines": 47,
+  "sha256": "45b9289b9cbb"
+ },
+ {
+  "id": "F40",
+  "path": "docs/design/prototype/Reports.dc.html",
+  "kind": "prototype",
+  "lines": 492,
+  "sha256": "54f0ab1f01b7"
+ },
+ {
+  "id": "F41",
+  "path": "docs/design/prototype/ReportsNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "dfe35792b73d"
+ },
+ {
+  "id": "F42",
+  "path": "docs/design/prototype/Settings.dc.html",
+  "kind": "prototype",
+  "lines": 577,
+  "sha256": "f9a2b4ef7b6a"
+ },
+ {
+  "id": "F43",
+  "path": "docs/design/prototype/SettingsNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "9ba71e08619c"
+ },
+ {
+  "id": "F44",
+  "path": "docs/design/prototype/WorkItem.dc.html",
+  "kind": "prototype",
+  "lines": 557,
+  "sha256": "eb5bde1d45dc"
+ },
+ {
+  "id": "F45",
+  "path": "docs/design/prototype/WorkItemNight.dc.html",
+  "kind": "prototype-night",
+  "lines": 27,
+  "sha256": "5d35182045ef"
+ },
+ {
+  "id": "F46",
+  "path": "docs/design/tokens.md",
+  "kind": "doc",
+  "lines": 133,
+  "sha256": "fe0de7d2eaa8"
+ },
+ {
+  "id": "F47",
+  "path": "docs/design/visual-direction.md",
+  "kind": "doc",
+  "lines": 323,
+  "sha256": "8f41f6e3581a"
+ },
+ {
+  "id": "F48",
+  "path": "docs/grilling/decisions.md",
+  "kind": "doc",
+  "lines": 212,
+  "sha256": "39e8a5dc2f45"
+ },
+ {
+  "id": "F49",
+  "path": "docs/phases/README.md",
+  "kind": "doc",
+  "lines": 51,
+  "sha256": "74794dd4b7dc"
+ },
+ {
+  "id": "F50",
+  "path": "docs/phases/phase-1.md",
+  "kind": "doc",
+  "lines": 105,
+  "sha256": "8a64b6a59c76"
+ },
+ {
+  "id": "F51",
+  "path": "docs/phases/phase-2.md",
+  "kind": "doc",
+  "lines": 116,
+  "sha256": "a3fdb18db831"
+ },
+ {
+  "id": "F52",
+  "path": "docs/phases/phase-3.md",
+  "kind": "doc",
+  "lines": 49,
+  "sha256": "c353661b27fa"
+ },
+ {
+  "id": "F53",
+  "path": "docs/progress.md",
+  "kind": "doc",
+  "lines": 135,
+  "sha256": "40097ccd64e9"
+ },
+ {
+  "id": "F54",
+  "path": "docs/research/telemetry-feasibility.md",
+  "kind": "doc",
+  "lines": 320,
+  "sha256": "cbaeec8b1eae"
+ }
+]

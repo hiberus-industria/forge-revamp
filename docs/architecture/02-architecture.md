@@ -39,6 +39,7 @@
 forge/
 ├─ contracts/
 │  ├─ usage-event.v1.schema.json     # contrato canónico CLI → API (fuente de verdad)
+│  ├─ fixtures/event-id.json         # vectores de la serialización de eventId (D110)
 │  └─ openapi.yaml                    # API REST (genera cliente TS para web y tipos Go)
 ├─ cli/                               # módulo Go
 │  ├─ cmd/forge/                      # main
@@ -58,13 +59,15 @@ forge/
 │  ├─ config/work-calendar/        # calendario laboral, un YAML por año (D108)
 │  └─ src/
 │     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock, WorkCalendar
+│     ├─ shared/audit/                # audit_log de solo añadir, puerto audit.record (D116)
 │     ├─ modules/
 │     │  ├─ identity/                 # personas, dispositivos, permisos
 │     │  ├─ catalog/                  # clientes, proyectos, partidas, work items
 │     │  ├─ usage/                    # ingesta de UsageEvent, sesiones
 │     │  ├─ attribution/              # resolución, asignaciones manuales, congelado
 │     │  ├─ pricing/                  # modelos canónicos, precios fechados, FX, suscripciones
-│     │  ├─ valuation/                # valoración por evento, periodos/cierre
+│     │  ├─ periods/                  # estado abierto/cerrado de cada mes (D115)
+│     │  ├─ valuation/                # valoración por evento, cierre (snapshot y ajustes)
 │     │  ├─ timesheets/               # «Horas»: horas sugeridas, confirmación, exportación
 │     │  └─ reporting/                # read models, dashboards, informes
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
@@ -115,5 +118,5 @@ forge/
 
 - Añadir un harness = un paquete nuevo en `cli/internal/collect/` que implementa `Collector` + fixtures + fila en `channel_mappings` (migración, D96). El servidor no cambia de código de dominio (`tool.kind` es una cadena validada por patrón, no un enum).
 - Añadir una herramienta externa = un adaptador nuevo en `server/src/integrations/` que implementa puertos existentes.
-- El contrato `usage-event.v1` solo admite cambios **aditivos**; un cambio incompatible crea `v2` y el servidor acepta ambos durante la transición.
+- El contrato `usage-event.v1` solo admite cambios **aditivos**; un cambio incompatible crea `v2` y el servidor acepta ambos durante la transición. El servidor **ignora los campos desconocidos** (schema sin `additionalProperties: false`, Zod en `strip`, con log y métrica por campo ignorado) y un campo nuevo se publica antes en `server-v*` que en `cli-v*` (D112).
 - Versionado del CLI: el servidor publica `minCliVersion`; el daemon se auto-actualiza (`forge update`) si queda por debajo.

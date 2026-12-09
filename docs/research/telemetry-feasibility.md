@@ -26,7 +26,7 @@ Leyenda: ✅ viable y comprobado · ⚠️ parcial, no documentado o por verific
 | Tamaño de contexto por llamada | ✅ | ✅ | ✅ (con desglose en `chatSessions`) | ✅ |
 | Subagentes y su árbol | ✅ | ✅ | ✅ | ✅ |
 | Compactación | ✅ | ✅ | ✅ (salvo modo `inline`) | ✅ código · ⚠️ sin datos locales |
-| Turnos de la persona | ✅ (no documentado) | ⚠️ aproximado | ✅ | ⚠️ (hay filas `user` no humanas) |
+| Turnos de la persona | ✅ (no documentado) | ✅ sonda 1.0.124 (el *steering* no abre turno) | ✅ | ✅ sonda 2.5.0 (lo inyectado va en filas `synthetic`) |
 | Herramientas: nombre, MCP, éxito/error | ✅ | ✅ solo `events.jsonl` | ✅ | ✅ |
 | Herramienta aprobada o rechazada | ✅ (no documentado) | ✅ `events.jsonl` | ✅ solo `chatSessions` | ⚠️ solo `permission.rejected` como error |
 | Latencia por llamada | ⚠️ por turno (por llamada, solo OTel) | ✅ | ✅ | ✅ |

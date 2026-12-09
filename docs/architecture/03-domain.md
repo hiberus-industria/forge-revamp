@@ -43,30 +43,33 @@ Dependencias (solo hacia la API pública del otro módulo, sin ciclos):
 
 ```
 identity     ← lo usan todos (persona, permisos)
+periods      → identity (estado abierto/cerrado de cada mes, D115)
 pricing      → identity
 catalog      → identity
 usage        → identity, pricing (Subscription vía channel_mappings)
-attribution  → usage, catalog
-valuation    → usage, pricing, attribution
-timesheets   → attribution (lee usos imputados; registra el día confirmado con confirmDay/reopenDay), valuation, catalog
-reporting    → todos (solo lectura)
+attribution  → usage, catalog, periods
+valuation    → usage, pricing, attribution, periods
+timesheets   → attribution (lee usos imputados; registra el día confirmado con confirmDay/reopenDay), valuation, catalog, periods
+reporting    → todos (solo lectura; escribe solo su tabla pr_comments, D116)
 ```
 
 | Módulo | Agregados | Responsabilidad | Publica (API del módulo) |
 |---|---|---|---|
-| `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `getPerson`, `requireRole` |
-| `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch` |
-| `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente, resolución de `Subscription` (`channel_mappings`); el `ModelRef` lo resuelve `pricing` | `eventsByIds`, `eventsInPeriod` |
+| `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `getPerson`, `requireRole`, `setRedmineUser` |
+| `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch`, `ensureRepository`, `projectTimeEntries` (D116) |
+| `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente; guarda solo lo observado. Canales que paga Hiberus (`channel_mappings`) | `eventsByIds`, `eventsInPeriod`, `subscriptionFor(tool, provider)` |
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `unitPriceAt(subscription, date)` |
 | `attribution` | `Attribution`, `ManualAssignment` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)` |
-| `valuation` | `Valuation`, `Period` | Valorar consumos, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
+| `periods` | `Period` | Estado de cada mes (`open`/`closed`) y versión de su snapshot; sin otra lógica (D115) | `isClosed(period)`, `markClosed`, `reopen` |
+| `valuation` | `Valuation` | Valorar consumos, cierre/reapertura (snapshot y ajustes; el estado lo marca en `periods`) | `valuationsFor`, `closePeriod`, `reopenPeriod` |
 | `timesheets` | `DailyTimesheet`, `TimeEntry` | «Horas»: ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
+| `shared/audit` | — | Registro de auditoría único, de solo añadir (`audit_log`, D116) | `audit.record(actor, action, entity, payload)` |
 | `shared/kernel` | `WorkCalendar` (valor) | Jornada de cada día (D84, D108): `hoursOn(day)`, `isWorkingDay(day)`, `nthWorkingDay(month, n)`. Se construye en `main/` con los YAML de `server/config/work-calendar/`; lo usan `timesheets` (aviso de jornada), `valuation` (fecha objetivo de cierre, D100) y `reporting` (tira de Cierre de mes) | — |
 | `reporting` | (read models) | Dashboards (Tu trabajo, Proyectos, Equipo), lista de issues, ficha de la issue (`WorkUnitView`), notas de la semana (reglas fijas, D91), informes y coste por PR | consultas |
 
 ## Invariantes clave
 
-1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor sustituye las medidas (auditado, D56). En un periodo cerrado no cambia su snapshot: la diferencia se publica como ajuste en el siguiente cierre, como un consumo tardío (invariante 7, D55, D104).
+1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor sustituye las medidas (auditado, D56): solo `tokens`, `reported`, `speed`, `durationMs`, `model.raw`, `initiator`, `effort`, `contextLimit` y `estimated`; `occurredAt`, `deviceId`, `tool.kind`, `session`, `context` y `provider.raw` son inmutables (si cambian → rechazo `immutable_changed`). Un `eventId` existente de otra persona → rechazo `conflict`; `occurredAt` > ahora + 1 h → rechazo `clock` (D114). En un periodo cerrado no cambia su snapshot: la diferencia se publica como ajuste en el siguiente cierre, como un consumo tardío (invariante 7, D55, D104).
 2. **Un Project pertenece a exactamente un Client**. Los proyectos internos de Redmine (Interno, Formación, I+D, Preventa…) pertenecen al cliente "Hiberus Industria 5.0" (D78).
    Los clientes los crea un manager en Forge, sin origen externo (D86): nombre único, y solo se archiva un cliente sin proyectos; el interno no se archiva.
 3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en «Horas» como "Sin tarea".
@@ -86,12 +89,12 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
 ```jsonc
 {
   "schema": "forge.usage.v1",
-  "eventId": "sha256:…",              // hash(tool, sourceKey) — determinista
+  "eventId": "sha256:…",              // hash(tool, sourceKey) — determinista; serialización en D110
   "occurredAt": "2026-12-04T10:31:22.120Z",
   "deviceId": "0193f2a1-…",          // uuid v7 asignado en registro; la persona sale del JWT y el dispositivo debe ser suyo (si no, 403)
   "tool": { "kind": "claude_code", "version": "2.1.336" },  // versión del harness: cada daemon traduce la suya; /admin/health lista las que hay en uso (D104)
   "parserRev": 1,                     // revisión del recolector (D56)
-  "session": { "externalId": "8f1c…", "title": null },   // title: reservado (opt-in fuera del MVP)
+  "session": { "externalId": "8f1c…", "parentExternalId": null, "title": null },   // parentExternalId: sesión padre de un subagente (D109); title: reservado (opt-in fuera del MVP)
   "provider": { "raw": "anthropic" }, // proveedor tal como lo nombra la herramienta
   "model": { "raw": "claude-sonnet-5-5-20261015" },
   "tokens": { "input": 1200, "output": 830, "cacheRead": 54000,
@@ -114,15 +117,18 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
 
 Notas:
 
+- **`eventId`** (D110): `"sha256:"` + hex en minúsculas de sha256 sobre los bytes UTF-8 de las partes unidas por `\x1f` (primera parte, `tool.kind`; enteros en decimal sin ceros a la izquierda). Una parte con `\x1f` hace el registro malformado. Formato validado por el schema (`^sha256:[0-9a-f]{64}$`) y vectores fijos en `contracts/fixtures/event-id.json`.
+- **Campos desconocidos** (D112): el servidor los ignora (no hay `additionalProperties: false`); un campo nuevo se publica antes en el servidor que en el CLI.
 - `tool.kind` es una cadena (`^[a-z][a-z0-9_]*$`), no un enum: añadir un harness no cambia el contrato.
-- **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir.
+- **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir. Igual con la salida: `output` **excluye** `reasoning` (disjuntos; D111). Copilot CLI y Claude Code lo incluyen y restan; VS Code no lo desglosa y envía todo en `output` con `reasoning = 0`, que significa «sin desglose», no «sin razonamiento».
 - `tokens` siempre presente (ceros si la fuente no los da, con `estimated: true` y `reported` relleno).
 - **`initiator` y `effort`** (D89) son opcionales y nulos si la fuente no los da (versiones antiguas). `user` marca la primera llamada tras un mensaje de la persona: contar `user` = turnos de la persona. `effort` se normaliza a `low|medium|high|max`; "por defecto" o desconocido → nulo. Cómo los obtiene cada harness: `04-acl.md`.
+- **`session.parentExternalId`** (D109) es opcional: el id externo de la sesión padre cuando el harness abre una sesión propia para un subagente (opencode `parent_id`, VS Code `parent_chat_session_id`). Nulo en Claude Code y Copilot CLI, donde el subagente comparte la sesión. El CLI no calcula la raíz: la resuelve el servidor.
 - **`contextLimit`** (D107) es opcional: el prompt máximo que el harness permite para ese modelo, cuando es menor que la ventana del modelo (Copilot). Nulo si la fuente no lo da; el servidor usa entonces el último visto para el mismo proveedor y modelo y, si no hay, `models.context_window`.
 - Lo demás de la forma de trabajar **se deriva en el servidor** (reglas en `11-insights.md`): tamaño de contexto (`input + cacheRead + cacheWrite*`) sobre el límite efectivo, tasa de caché, subagentes, compactaciones, duración y número de llamadas de cada sesión.
 - **Solo canales que paga Hiberus** (D58): el CLI descarta en local los consumos de canales `(tool.kind, provider.raw)` que no estén en la lista que publica el servidor; solo envía un contador por canal descartado en el heartbeat.
-- La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (seed versionado: cambia con una migración del servidor, sin tocar el CLI; D96). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
-- El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`), creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA).
+- La **Subscription** no viaja en el evento ni se guarda en él: `valuation` la resuelve al valorar con `(tool.kind, provider.raw)` → `channel_mappings` y la guarda en `valuations` (D117) (seed versionado: cambia con una migración del servidor, sin tocar el CLI; D96). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
+- El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`) cuando `valuation` valora, creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA); se guarda en `valuations`, no en el evento (D117).
 
 ## Eventos internos (jobs pg-boss)
 
@@ -130,7 +136,7 @@ Notas:
 |---|---|---|---|
 | `attribution.resolve` | usage (tras ingesta, deduplicado) + cron 5 min | attribution | Barrido: resolver todo consumo sin imputación vigente (D102) |
 | `attribution.recompute` | catalog/attribution (asignación, rama vinculada, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
-| `valuation.value` | usage (tras ingesta, deduplicado) / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) + cron 5 min | valuation | Barrido: valorar todo consumo sin valoración vigente (también los de medidas sustituidas por `parserRev`, en cualquier periodo, D56) y revalorar los de periodos abiertos afectados (D102) |
+| `valuation.value` | usage (tras ingesta, deduplicado) / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) / worker al arrancar si cambió la huella de `channel_mappings` (D117) + cron 5 min | valuation | Barrido: valorar todo consumo sin valoración vigente (también los de medidas sustituidas por `parserRev`, en cualquier periodo, D56) y revalorar los de periodos abiertos afectados (D102) |
 | `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
 | `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
 | `reporting.prComment` | attribution/valuation (cambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |

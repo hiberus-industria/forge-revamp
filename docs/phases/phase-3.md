@@ -5,7 +5,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 ## P3.1 · PR: coste y resultado
 
 **Objetivo:** publicar el coste de cada PR, enlazarla con sus issues y su tarea, y guardar sus señales de resultado (D38, D46, D47, D75, D83, D90).
-**Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ coste por PR), `07-data-model.md` (§ catalog, § vistas de lectura), ADR-10.
+**Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ coste por PR), `07-data-model.md` (§ catalog, § reporting, § vistas de lectura), ADR-10.
 **Entregables:**
 - Webhooks `pull_request`, `pull_request_review`, `check_suite` y `workflow_run` en `integrations/github` (creado en P2.3c); permisos *Checks: read* y *Actions: read*. Sync de `ChangeRequest` (con rama base, tamaño y etapas) + issues de cierre + `change_request_reviews` y `change_request_checks`; sin importar PRs anteriores a la instalación (D75).
 - Detección de ramas de integración (`05` § ramas de integración) y recálculo del coste de las PRs afectadas cuando una rama entra o sale.
@@ -28,9 +28,9 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 ## P3.3 · Cierre mensual e informe cliente
 
 **Objetivo:** congelar el mes y generar el informe repercutible (D21, D49, D50).
-**Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes, pantallas Cierre e Informe), `07-data-model.md` (§ valuation).
+**Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes, pantallas Cierre e Informe), `07-data-model.md` (§ periods, § valuation).
 **Entregables:**
-- `closePeriod`/`reopenPeriod` (auditados; reabrir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión y recolectores en pausa, que no bloquean, D104), `period_snapshots` versionados, ingesta tardía y medidas corregidas por `parserRev` (D56, D104) como línea "Ajustes de meses anteriores" (D55), descontando los ajustes ya publicados.
+- `closePeriod`/`reopenPeriod` (auditados; marcan el estado en `periods` en la misma transacción, D115; reabrir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión y recolectores en pausa, que no bloquean, D104), `period_snapshots` versionados, ingesta tardía y medidas corregidas por `parserRev` (D56, D104) como línea "Ajustes de meses anteriores" (D55), descontando los ajustes ya publicados.
 - Recordatorios desde el día 25 en la statusline y en `forge status` (D50). Cierre con días sin confirmar: el manager confirma que cierra con ellos como están (no bloquean, D50).
 - SPA `/period-close` (`docs/design/visual-direction.md` § Cierre de mes) y `/reports` (fuera del menú: se abre desde los meses cerrados de Cierre y desde cada cliente en Proyectos): vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA, y la línea de usos sin precio (D103).
 **Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente, igual que un consumo de un mes cerrado cuyas medidas sustituye un `parserRev` mayor; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; con días sin confirmar se puede cerrar solo marcando que se entiende, y un modelo sin decidir lo impide; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots; un modelo `unpriced` en Claude Enterprise permite cerrar y aparece como «N usos sin precio» en el Cierre y en el informe.

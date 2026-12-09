@@ -1,0 +1,47 @@
+# Sondas de comportamiento de los harnesses
+
+> Registro vivo (D113). Una duda sobre cómo se comporta Claude Code, Copilot CLI u opencode se resuelve aquí con una sonda, no con una pregunta abierta. Las sondas lanzan sesiones reales con el modelo más barato y esfuerzo bajo, en un repo temporal, y leen **solo metadatos** (tipos, claves, contadores de tokens, ids), nunca texto (D4).
+
+## Cómo se usa
+
+```
+python3 tools/harness-probe/probe.py --list          # escenarios
+python3 tools/harness-probe/probe.py all             # todos (~1 min y céntimos)
+python3 tools/harness-probe/probe.py copilot turns   # uno
+```
+
+- **Duda nueva**: añadir un escenario en `probe.py` con sus comprobaciones (✅/❌), ejecutarlo y copiar el resultado a la tabla de abajo, con versión y fecha. Si contradice un documento, se corrige ese documento.
+- **Nueva versión de un harness** o subida del rango probado de un recolector (D104): volver a pasar `all` y actualizar la tabla.
+- **Modelos** (`CHEAP` en `probe.py`): Claude Code `haiku`, Copilot CLI `claude-haiku-4.5`, opencode `litellm/glm-5.3-flash`.
+- **VS Code** no se puede automatizar (necesita la interfaz): sus comprobaciones se hacen a mano y se anotan en esta misma tabla.
+- Las sondas crean sesiones reales en las BD y carpetas locales de cada harness (con el título o la carpeta `forge-probe-*`).
+
+## Resultados
+
+| Harness y versión | Escenario | Comprobación | Resultado | Fecha |
+|---|---|---|---|---|
+| Claude Code 2.1.340 | turns | Reanudar (`--resume`) mantiene el `sessionId` | ✅ | 2026-12-09 |
+| Claude Code 2.1.340 | turns | En `-p` las líneas `user` no traen `origin` → `initiator` nulo (D107) | ✅ | 2026-12-09 |
+| Claude Code 2.1.340 | turns | `usage.output_tokens_details.thinking_tokens` presente y ≤ `output_tokens`: `output` incluye el razonamiento (D111) | ✅ | 2026-12-09 |
+| Claude Code 2.1.340 | compaction | La compactación **automática** va a `subagents/model-calls/calls.jsonl.record` con `source = compact` y `usage`; el transcript marca `compact_boundary` con `trigger = auto` | ✅ | 2026-12-09 |
+| Copilot CLI 1.0.124 | turns | 3 turnos → 3 filas `initiator = user`, también en `-p` y al reanudar | ✅ | 2026-12-09 |
+| Copilot CLI 1.0.124 | turns | `reasoning_tokens ≤ output_tokens`: `output` incluye el razonamiento (D111) | ✅ | 2026-12-09 |
+| Copilot CLI 1.0.124 | turns | La BD no guarda la versión del CLI | ✅ | 2026-12-09 |
+| opencode 2.5.0 | turns | 3 turnos → 3 filas `user` y cada una abre una llamada | ✅ | 2026-12-09 |
+| opencode 2.5.0 | turns | `session_v2.version` = versión del CLI al crear la sesión | ✅ | 2026-12-09 |
+| opencode 2.5.0 | turns | Las filas `user` solo traen `text`, `time`, `files` y `agents`: sin marca de origen | ✅ | 2026-12-09 |
+
+## Comprobaciones sobre datos locales reales (sin sesión nueva)
+
+Leídas el 2026-12-09 en la máquina de desarrollo, solo con claves y contadores.
+
+| Harness | Comprobación | Resultado |
+|---|---|---|
+| Claude Code | Las líneas de `subagents/agent-*.jsonl` llevan el `sessionId` de la sesión padre (D109) | 4.931 de 4.931 |
+| Claude Code | `thinking_tokens` presente en las llamadas `assistant` | 14.589 de 14.591, nunca mayor que `output_tokens` |
+| Claude Code | El transcript no distingue la variante de contexto ampliado en `message.model` (F018) | Ningún `[1m]` ni marca en 14.580 llamadas |
+| Claude Code | `model-calls`: versiones y `source` vistos | Desde 2.1.339; solo `compact` |
+| Copilot CLI | Mensajes de la persona (`user.message` sin `source`) frente a filas `initiator = user` | 37 de 39; los 2 restantes son *steering* (mensaje escrito durante un turno) |
+| Copilot CLI | `reasoning_tokens ≤ output_tokens` | 1.074 de 1.074 filas con razonamiento |
+| opencode | Avisos inyectados (trabajos en segundo plano, fin de un subagente) | Filas `type = 'synthetic'`, no `user`; 25 llamadas siguen a una fila `synthetic` (son `agent`) |
+| opencode | `output` sin razonamiento (D111) | `tokens.output` y `tokens.reasoning` por separado (sonda: 3 frente a 50) |

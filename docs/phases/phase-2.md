@@ -17,8 +17,9 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 ## P2.2 · Valoración por consumo
 
 **Objetivo:** implementar las fórmulas de `06-valuation.md`.
-**Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes), `07-data-model.md` (§ valuation).
+**Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes, § Bounded contexts), `07-data-model.md` (§ periods, § valuation).
 **Entregables:**
+- Módulo `periods` (D115): tabla `periods` y `isClosed(period)`; todos los meses abiertos hasta P3.3.
 - Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), conversión EUR, flags `calculated/estimated`.
 - Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `api_price_provider` y anotarlo en `progress.md`.
 - Job `valuation.value` como **barrido** (D102): valora por lotes todo consumo sin valoración vigente; la ingesta lo despierta (deduplicado) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido desde F1. Vista `v_event_costs`.
@@ -32,16 +33,16 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo), `docs/design/visual-direction.md` (§ Catálogo).
 **Entregables:**
 - Módulo `catalog`: `Client`, `Project`, `Repository`, `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
-- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `redmine_user_id`), `GET /v1/redmine/candidates`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
+- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `identity.setRedmineUser`, D116; el email debe ser el de la persona, D120), `GET /v1/redmine/candidates`, job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
 - API `/v1/clients` (alta, renombrar, archivar/recuperar; D86).
 - SPA `/catalog`: «Por decidir» con los proyectos Redmine sin cliente; pestañas Clientes (primera) y Proyectos (por cliente).
-**Aceptación:** tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed`; entrada de horas borrada → `deleted_at`); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
+**Aceptación:** una clave cuyo email no es el de la persona → 422; tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed` y sus usos de días sin confirmar a «Sin tarea»; tarea borrada → `deleted_at`; tarea movida a otro proyecto del catálogo → `project_id` nuevo y recálculo; miembro que desaparece → se borra; entrada de horas borrada → `deleted_at`; D119); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
 **Fuera de alcance:** motor de imputación, «Horas», GitHub.
 
 ## P2.3b · Motor de imputación
 
 **Objetivo:** resolución determinista de cada consumo.
-**Lee:** `AGENTS.md`, `03-domain.md` (§ invariantes), `05-attribution.md` (§ destino único, cadena, algoritmo, recálculo), `07-data-model.md` (§ attribution).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ invariantes, § Bounded contexts), `05-attribution.md` (§ destino único, cadena, algoritmo, recálculo), `07-data-model.md` (§ attribution). Los periodos cerrados se consultan con `periods.isClosed` (D115).
 **Entregables:**
 - Módulo `attribution`: `resolve(event)` puro según `05`: congelado y dos partes independientes, issue (análisis) y tarea (contabilidad) (D98); una sola tarea por imputación, sin reglas ni repartos (D85); `assign` (a tarea o a work item), `confirmDay`/`reopenDay` (congelado D70); `attribution.resolve` como barrido (D102: todo consumo sin imputación vigente, también lo de F1) y `attribution.recompute` con ámbito mínimo; respeto de periodos cerrados y días confirmados.
 **Aceptación:** tests de dominio: rama vinculada a una issue con tarea → esa tarea y su issue; issue sin tarea → sin resolver con `workItemId`, y se resuelve al darle tarea; sin rama ni asignación → sin resolver; una asignación manual gana al contexto activo y a la rama; asignar a una issue sin tarea no resuelve; un uso de un día confirmado no se mueve al cambiar la tarea de su issue y sí tras reabrir el día; una asignación de hoy no afecta a usos de otros días del mismo repo; el recálculo solo toca lo afectado; asignar a mano una tarea a un uso de la rama `56-x` conserva la issue #56, y con `forge use` en una tarea el uso va a esa tarea y sigue contando en la issue (D98); `feat/152-x` resuelve la issue #152 y `release/2026-12` no.
@@ -52,10 +53,11 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Objetivo:** cerrar la cadena rama → issue → tarea para que la imputación sea automática desde el despliegue (D37, D67, D75, D85).
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ cadena, algoritmo paso 3, resolución tardía), `07-data-model.md` (§ catalog), ADR-10.
 **Entregables:**
-- `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC (`issues`, `create`, `projects_v2_item`), traductores con fixtures y sincronización periódica de respaldo.
-- Sync de `WorkItem` (con tipo, etiquetas, cierre, motivo y reaperturas, D90) y ramas vinculadas (`linkedBranches`, con fecha de creación de la rama).
+- `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC, deduplicados por `X-GitHub-Delivery` y que solo disparan la relectura del recurso (D121) (`issues`, incluidos `transferred` y `deleted`; `create`; `repository`, `renamed` y `transferred`; `projects_v2_item`; D118), traductores con fixtures y sincronización periódica de respaldo.
+- Repos: `github_id`, `aliases` y `default_branch` desde los payloads y la sync (D75, D118).
+- Sync de `WorkItem` (con tipo, etiquetas, cierre, motivo y reaperturas, D90) y ramas vinculadas (`linkedBranches`) y creación de ramas desde el webhook `create` en `branches` (D122).
 - Lectura del campo numérico "Redmine" (D67) → validación contra el catálogo → `WorkItem.chargeCodeId` → `attribution.recompute` (los usos pendientes de esa issue se resuelven solos si su día no está confirmado); valor inválido → aviso en «Horas» de quien trabajó en la issue y en `/admin/health`.
-**Aceptación:** tests de ACL con fixtures; una rama vinculada a una issue con campo "Redmine" válido resuelve sus usos a esa tarea y esa issue; cambiar el campo de una issue recalcula sus consumos no confirmados; rellenar el campo de una issue sin tarea resuelve sus usos pendientes; un id inexistente o de una tarea cerrada genera aviso y no imputa; un webhook repetido no duplica.
+**Aceptación:** tests de ACL con fixtures; un uso con el `origin` de antes de renombrar el repo se imputa igual, una issue transferida conserva su coste y una borrada conserva sus usos (D118); una rama vinculada a una issue con campo "Redmine" válido resuelve sus usos a esa tarea y esa issue; cambiar el campo de una issue recalcula sus consumos no confirmados; rellenar el campo de una issue sin tarea resuelve sus usos pendientes; un id inexistente o de una tarea cerrada genera aviso y no imputa; un webhook repetido no duplica.
 **Fuera de alcance:** PRs y coste por PR (P3.1), `forge branch` (backlog).
 
 ## P2.4a · «Horas» en el servidor y envío a Redmine

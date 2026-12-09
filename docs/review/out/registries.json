@@ -1,0 +1,6011 @@
+{
+ "api": {
+  "endpoints": {
+   "/admin/health": [
+    "docs/architecture/09-api-spa.md:25"
+   ],
+   "/admin/resync-requests": [
+    "docs/architecture/09-api-spa.md:25"
+   ],
+   "/change-requests/cost": [
+    "docs/architecture/09-api-spa.md:22"
+   ],
+   "/charge-codes": [
+    "docs/architecture/09-api-spa.md:15"
+   ],
+   "/cli/versions": [
+    "docs/architecture/09-api-spa.md:24"
+   ],
+   "/clients": [
+    "docs/architecture/09-api-spa.md:15"
+   ],
+   "/dashboards/home": [
+    "docs/architecture/09-api-spa.md:19"
+   ],
+   "/dashboards/projects": [
+    "docs/architecture/09-api-spa.md:19"
+   ],
+   "/dashboards/team": [
+    "docs/architecture/09-api-spa.md:19"
+   ],
+   "/dashboards/work-items": [
+    "docs/architecture/09-api-spa.md:20"
+   ],
+   "/devices": [
+    "docs/architecture/09-api-spa.md:10"
+   ],
+   "/devices/heartbeat": [
+    "docs/architecture/09-api-spa.md:10"
+   ],
+   "/downloads/*": [
+    "docs/architecture/09-api-spa.md:24"
+   ],
+   "/healthz": [
+    "docs/architecture/09-api-spa.md:25"
+   ],
+   "/ingest/channels": [
+    "docs/architecture/09-api-spa.md:9"
+   ],
+   "/ingest/events": [
+    "docs/architecture/09-api-spa.md:9"
+   ],
+   "/install.ps1": [
+    "docs/architecture/09-api-spa.md:24"
+   ],
+   "/install.sh": [
+    "docs/architecture/09-api-spa.md:24"
+   ],
+   "/me": [
+    "docs/architecture/09-api-spa.md:12"
+   ],
+   "/me/active-context": [
+    "docs/architecture/09-api-spa.md:14",
+    "docs/architecture/09-api-spa.md:14"
+   ],
+   "/me/assign-targets": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/me/context": [
+    "docs/architecture/09-api-spa.md:11"
+   ],
+   "/me/credentials/redmine": [
+    "docs/architecture/09-api-spa.md:12"
+   ],
+   "/me/devices": [
+    "docs/architecture/09-api-spa.md:10"
+   ],
+   "/me/devices/{}": [
+    "docs/architecture/09-api-spa.md:10"
+   ],
+   "/me/timesheets": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/me/timesheets/{}": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/me/timesheets/{}/assign": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/me/timesheets/{}/confirm": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/me/timesheets/{}/lines/{}": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/me/timesheets/{}/reopen": [
+    "docs/architecture/09-api-spa.md:13"
+   ],
+   "/model-aliases": [
+    "docs/architecture/09-api-spa.md:16"
+   ],
+   "/model-aliases/{}": [
+    "docs/architecture/09-api-spa.md:16"
+   ],
+   "/periods": [
+    "docs/architecture/09-api-spa.md:18"
+   ],
+   "/periods/{}/checklist": [
+    "docs/architecture/09-api-spa.md:18"
+   ],
+   "/periods/{}/close": [
+    "docs/architecture/09-api-spa.md:18"
+   ],
+   "/periods/{}/reopen": [
+    "docs/architecture/09-api-spa.md:18"
+   ],
+   "/projects": [
+    "docs/architecture/09-api-spa.md:15"
+   ],
+   "/redmine/candidates": [
+    "docs/architecture/09-api-spa.md:15"
+   ],
+   "/reports/clients/{}": [
+    "docs/architecture/09-api-spa.md:21"
+   ],
+   "/subscriptions": [
+    "docs/architecture/09-api-spa.md:17"
+   ],
+   "/subscriptions/{}/unit-prices": [
+    "docs/architecture/09-api-spa.md:17"
+   ],
+   "/webhooks/github": [
+    "docs/architecture/09-api-spa.md:23"
+   ],
+   "/work-items": [
+    "docs/architecture/09-api-spa.md:15"
+   ],
+   "/work-items/{}/unit": [
+    "docs/architecture/09-api-spa.md:20"
+   ]
+  }
+ },
+ "cli": {
+  "commands": {
+   "branch": [
+    "docs/architecture/08-cli.md:14"
+   ],
+   "context": [
+    "docs/architecture/08-cli.md:16"
+   ],
+   "daemon": [
+    "docs/architecture/08-cli.md:20"
+   ],
+   "debug fixtures": [
+    "docs/architecture/08-cli.md:22"
+   ],
+   "debug schema": [
+    "docs/architecture/08-cli.md:23"
+   ],
+   "doctor": [
+    "docs/architecture/08-cli.md:17"
+   ],
+   "login": [
+    "docs/architecture/08-cli.md:10"
+   ],
+   "resync": [
+    "docs/architecture/08-cli.md:19"
+   ],
+   "setup": [
+    "docs/architecture/08-cli.md:9"
+   ],
+   "status": [
+    "docs/architecture/08-cli.md:11"
+   ],
+   "statusline": [
+    "docs/architecture/08-cli.md:15"
+   ],
+   "timesheet": [
+    "docs/architecture/08-cli.md:12"
+   ],
+   "uninstall": [
+    "docs/architecture/08-cli.md:21"
+   ],
+   "update": [
+    "docs/architecture/08-cli.md:18"
+   ],
+   "use": [
+    "docs/architecture/08-cli.md:13"
+   ]
+  }
+ },
+ "counts": [
+  {
+   "at": "DESIGN.md:140",
+   "claim": "Cinco pasos"
+  },
+  {
+   "at": "DESIGN.md:143",
+   "claim": "4 cifras"
+  },
+  {
+   "at": "DESIGN.md:149",
+   "claim": "cuatro grupos"
+  },
+  {
+   "at": "docs/README.md:22",
+   "claim": "22 paquetes"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:5",
+   "claim": "7 personas"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:13",
+   "claim": "tres preguntas"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:113",
+   "claim": "7 personas"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:29",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:7",
+   "claim": "tres cifras"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:19",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:56",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:65",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:79",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:19",
+   "claim": "cuatro hallazgos"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:21",
+   "claim": "Dos reglas"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:88",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:133",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:138",
+   "claim": "dos grupos"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:224",
+   "claim": "7 personas"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:230",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:250",
+   "claim": "7 personas"
+  },
+  {
+   "at": "docs/architecture/adr.md:39",
+   "claim": "tres campos"
+  },
+  {
+   "at": "docs/architecture/adr.md:39",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/design/tokens.md:45",
+   "claim": "cinco pasos"
+  },
+  {
+   "at": "docs/design/tokens.md:60",
+   "claim": "4 cifras"
+  },
+  {
+   "at": "docs/design/visual-direction.md:10",
+   "claim": "tres preguntas"
+  },
+  {
+   "at": "docs/design/visual-direction.md:116",
+   "claim": "Cuatro grupos"
+  },
+  {
+   "at": "docs/design/visual-direction.md:147",
+   "claim": "cuatro cifras"
+  },
+  {
+   "at": "docs/design/visual-direction.md:147",
+   "claim": "dos grupos"
+  },
+  {
+   "at": "docs/design/visual-direction.md:153",
+   "claim": "tres patrones"
+  },
+  {
+   "at": "docs/design/visual-direction.md:158",
+   "claim": "dos hallazgos"
+  },
+  {
+   "at": "docs/design/visual-direction.md:160",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/design/visual-direction.md:196",
+   "claim": "dos reglas"
+  },
+  {
+   "at": "docs/design/visual-direction.md:232",
+   "claim": "tres pestañas"
+  },
+  {
+   "at": "docs/design/visual-direction.md:253",
+   "claim": "Tres pestañas"
+  },
+  {
+   "at": "docs/design/visual-direction.md:292",
+   "claim": "4 cifras"
+  },
+  {
+   "at": "docs/grilling/decisions.md:3",
+   "claim": "7 personas"
+  },
+  {
+   "at": "docs/grilling/decisions.md:42",
+   "claim": "Cuatro decisiones"
+  },
+  {
+   "at": "docs/grilling/decisions.md:89",
+   "claim": "Tres patrones"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "claim": "Dos niveles"
+  },
+  {
+   "at": "docs/grilling/decisions.md:140",
+   "claim": "cuatro herramientas"
+  },
+  {
+   "at": "docs/grilling/decisions.md:191",
+   "claim": "3 fases"
+  },
+  {
+   "at": "docs/grilling/decisions.md:191",
+   "claim": "22 paquetes"
+  },
+  {
+   "at": "docs/grilling/decisions.md:192",
+   "claim": "22 paquetes"
+  },
+  {
+   "at": "docs/grilling/decisions.md:200",
+   "claim": "tres preguntas"
+  },
+  {
+   "at": "docs/grilling/decisions.md:201",
+   "claim": "dos campos"
+  },
+  {
+   "at": "docs/grilling/decisions.md:203",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/grilling/decisions.md:203",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/grilling/decisions.md:205",
+   "claim": "tres patrones"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "claim": "22 paquetes"
+  },
+  {
+   "at": "docs/phases/README.md:3",
+   "claim": "3 fases"
+  },
+  {
+   "at": "docs/phases/README.md:3",
+   "claim": "22 paquetes"
+  },
+  {
+   "at": "docs/phases/README.md:48",
+   "claim": "7 pasos"
+  },
+  {
+   "at": "docs/phases/phase-2.md:78",
+   "claim": "7 estados"
+  },
+  {
+   "at": "docs/phases/phase-2.md:91",
+   "claim": "cuatro pasos"
+  },
+  {
+   "at": "docs/phases/phase-2.md:98",
+   "claim": "7 estados"
+  },
+  {
+   "at": "docs/phases/phase-2.md:100",
+   "claim": "cinco hojas"
+  },
+  {
+   "at": "docs/phases/phase-3.md:19",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/phases/phase-3.md:19",
+   "claim": "tres cifras"
+  },
+  {
+   "at": "docs/phases/phase-3.md:23",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/phases/phase-3.md:45",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/progress.md:13",
+   "claim": "4 Recolectores"
+  },
+  {
+   "at": "docs/progress.md:14",
+   "claim": "5 Recolectores"
+  },
+  {
+   "at": "docs/progress.md:37",
+   "claim": "7 pasos"
+  },
+  {
+   "at": "docs/progress.md:44",
+   "claim": "3 fases"
+  },
+  {
+   "at": "docs/progress.md:44",
+   "claim": "20 paquetes"
+  },
+  {
+   "at": "docs/progress.md:51",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/progress.md:51",
+   "claim": "cinco reglas"
+  },
+  {
+   "at": "docs/progress.md:51",
+   "claim": "20 paquetes"
+  },
+  {
+   "at": "docs/progress.md:54",
+   "claim": "cinco vistas"
+  },
+  {
+   "at": "docs/progress.md:58",
+   "claim": "21 paquetes"
+  },
+  {
+   "at": "docs/progress.md:63",
+   "claim": "22 paquetes"
+  },
+  {
+   "at": "docs/progress.md:65",
+   "claim": "cuatro hallazgos"
+  },
+  {
+   "at": "docs/progress.md:74",
+   "claim": "tres herramientas"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:59",
+   "claim": "7 personas"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:281",
+   "claim": "7 personas"
+  }
+ ],
+ "ids": {
+  "defs": {
+   "ADR-01": [
+    "docs/architecture/adr.md:5"
+   ],
+   "ADR-02": [
+    "docs/architecture/adr.md:8"
+   ],
+   "ADR-03": [
+    "docs/architecture/adr.md:11"
+   ],
+   "ADR-04": [
+    "docs/architecture/adr.md:14"
+   ],
+   "ADR-05": [
+    "docs/architecture/adr.md:17"
+   ],
+   "ADR-06": [
+    "docs/architecture/adr.md:20"
+   ],
+   "ADR-07": [
+    "docs/architecture/adr.md:23"
+   ],
+   "ADR-08": [
+    "docs/architecture/adr.md:26"
+   ],
+   "ADR-09": [
+    "docs/architecture/adr.md:29"
+   ],
+   "ADR-10": [
+    "docs/architecture/adr.md:32"
+   ],
+   "ADR-11": [
+    "docs/architecture/adr.md:35"
+   ],
+   "ADR-12": [
+    "docs/architecture/adr.md:38"
+   ],
+   "D1": [
+    "docs/grilling/decisions.md:23"
+   ],
+   "D10": [
+    "docs/grilling/decisions.md:32"
+   ],
+   "D100": [
+    "docs/grilling/decisions.md:109"
+   ],
+   "D101": [
+    "docs/grilling/decisions.md:133"
+   ],
+   "D102": [
+    "docs/grilling/decisions.md:192"
+   ],
+   "D103": [
+    "docs/grilling/decisions.md:118"
+   ],
+   "D104": [
+    "docs/grilling/decisions.md:134"
+   ],
+   "D105": [
+    "docs/grilling/decisions.md:209"
+   ],
+   "D106": [
+    "docs/grilling/decisions.md:212"
+   ],
+   "D107": [
+    "docs/grilling/decisions.md:135"
+   ],
+   "D108": [
+    "docs/grilling/decisions.md:184"
+   ],
+   "D109": [
+    "docs/grilling/decisions.md:136"
+   ],
+   "D11": [
+    "docs/grilling/decisions.md:33"
+   ],
+   "D110": [
+    "docs/grilling/decisions.md:137"
+   ],
+   "D111": [
+    "docs/grilling/decisions.md:138"
+   ],
+   "D112": [
+    "docs/grilling/decisions.md:139"
+   ],
+   "D113": [
+    "docs/grilling/decisions.md:140"
+   ],
+   "D114": [
+    "docs/grilling/decisions.md:141"
+   ],
+   "D115": [
+    "docs/grilling/decisions.md:142"
+   ],
+   "D116": [
+    "docs/grilling/decisions.md:143"
+   ],
+   "D117": [
+    "docs/grilling/decisions.md:144"
+   ],
+   "D118": [
+    "docs/grilling/decisions.md:145"
+   ],
+   "D119": [
+    "docs/grilling/decisions.md:146"
+   ],
+   "D12": [
+    "docs/grilling/decisions.md:34"
+   ],
+   "D120": [
+    "docs/grilling/decisions.md:147"
+   ],
+   "D121": [
+    "docs/grilling/decisions.md:148"
+   ],
+   "D122": [
+    "docs/grilling/decisions.md:149"
+   ],
+   "D123": [
+    "docs/grilling/decisions.md:150"
+   ],
+   "D13": [
+    "docs/grilling/decisions.md:35"
+   ],
+   "D14": [
+    "docs/grilling/decisions.md:36"
+   ],
+   "D15": [
+    "docs/grilling/decisions.md:37"
+   ],
+   "D16": [
+    "docs/grilling/decisions.md:38"
+   ],
+   "D17": [
+    "docs/grilling/decisions.md:39"
+   ],
+   "D18": [
+    "docs/grilling/decisions.md:40"
+   ],
+   "D19": [
+    "docs/grilling/decisions.md:41"
+   ],
+   "D2": [
+    "docs/grilling/decisions.md:24"
+   ],
+   "D20": [
+    "docs/grilling/decisions.md:42"
+   ],
+   "D21": [
+    "docs/grilling/decisions.md:43"
+   ],
+   "D23": [
+    "docs/grilling/decisions.md:44"
+   ],
+   "D24": [
+    "docs/grilling/decisions.md:46"
+   ],
+   "D25": [
+    "docs/grilling/decisions.md:47"
+   ],
+   "D27": [
+    "docs/grilling/decisions.md:48"
+   ],
+   "D28": [
+    "docs/grilling/decisions.md:49"
+   ],
+   "D29": [
+    "docs/grilling/decisions.md:50"
+   ],
+   "D3": [
+    "docs/grilling/decisions.md:25"
+   ],
+   "D30": [
+    "docs/grilling/decisions.md:51"
+   ],
+   "D31": [
+    "docs/grilling/decisions.md:77"
+   ],
+   "D33": [
+    "docs/grilling/decisions.md:78"
+   ],
+   "D34": [
+    "docs/grilling/decisions.md:79"
+   ],
+   "D35": [
+    "docs/grilling/decisions.md:80"
+   ],
+   "D36": [
+    "docs/grilling/decisions.md:81"
+   ],
+   "D37": [
+    "docs/grilling/decisions.md:87"
+   ],
+   "D38": [
+    "docs/grilling/decisions.md:88"
+   ],
+   "D39": [
+    "docs/grilling/decisions.md:89"
+   ],
+   "D4": [
+    "docs/grilling/decisions.md:26"
+   ],
+   "D40": [
+    "docs/grilling/decisions.md:90"
+   ],
+   "D41": [
+    "docs/grilling/decisions.md:91"
+   ],
+   "D42": [
+    "docs/grilling/decisions.md:97"
+   ],
+   "D43": [
+    "docs/grilling/decisions.md:98"
+   ],
+   "D44": [
+    "docs/grilling/decisions.md:99"
+   ],
+   "D46": [
+    "docs/grilling/decisions.md:100"
+   ],
+   "D47": [
+    "docs/grilling/decisions.md:101"
+   ],
+   "D49": [
+    "docs/grilling/decisions.md:107"
+   ],
+   "D5": [
+    "docs/grilling/decisions.md:27"
+   ],
+   "D50": [
+    "docs/grilling/decisions.md:108"
+   ],
+   "D52": [
+    "docs/grilling/decisions.md:156"
+   ],
+   "D55": [
+    "docs/grilling/decisions.md:115"
+   ],
+   "D56": [
+    "docs/grilling/decisions.md:126"
+   ],
+   "D57": [
+    "docs/grilling/decisions.md:127"
+   ],
+   "D58": [
+    "docs/grilling/decisions.md:116"
+   ],
+   "D59": [
+    "docs/grilling/decisions.md:173"
+   ],
+   "D6": [
+    "docs/grilling/decisions.md:28"
+   ],
+   "D60": [
+    "docs/grilling/decisions.md:128"
+   ],
+   "D61": [
+    "docs/grilling/decisions.md:117"
+   ],
+   "D62": [
+    "docs/grilling/decisions.md:157"
+   ],
+   "D63": [
+    "docs/grilling/decisions.md:181"
+   ],
+   "D64": [
+    "docs/grilling/decisions.md:129"
+   ],
+   "D65": [
+    "docs/grilling/decisions.md:130"
+   ],
+   "D66": [
+    "docs/grilling/decisions.md:131"
+   ],
+   "D67": [
+    "docs/grilling/decisions.md:158"
+   ],
+   "D68": [
+    "docs/grilling/decisions.md:159"
+   ],
+   "D69": [
+    "docs/grilling/decisions.md:191"
+   ],
+   "D7": [
+    "docs/grilling/decisions.md:29"
+   ],
+   "D70": [
+    "docs/grilling/decisions.md:160"
+   ],
+   "D71": [
+    "docs/grilling/decisions.md:161"
+   ],
+   "D72": [
+    "docs/grilling/decisions.md:162"
+   ],
+   "D73": [
+    "docs/grilling/decisions.md:119"
+   ],
+   "D75": [
+    "docs/grilling/decisions.md:174"
+   ],
+   "D76": [
+    "docs/grilling/decisions.md:132"
+   ],
+   "D78": [
+    "docs/grilling/decisions.md:163"
+   ],
+   "D79": [
+    "docs/grilling/decisions.md:175"
+   ],
+   "D8": [
+    "docs/grilling/decisions.md:30"
+   ],
+   "D80": [
+    "docs/grilling/decisions.md:164"
+   ],
+   "D81": [
+    "docs/grilling/decisions.md:120"
+   ],
+   "D82": [
+    "docs/grilling/decisions.md:182"
+   ],
+   "D83": [
+    "docs/grilling/decisions.md:185"
+   ],
+   "D84": [
+    "docs/grilling/decisions.md:183"
+   ],
+   "D85": [
+    "docs/grilling/decisions.md:165"
+   ],
+   "D86": [
+    "docs/grilling/decisions.md:45"
+   ],
+   "D87": [
+    "docs/grilling/decisions.md:166"
+   ],
+   "D88": [
+    "docs/grilling/decisions.md:200"
+   ],
+   "D89": [
+    "docs/grilling/decisions.md:201"
+   ],
+   "D9": [
+    "docs/grilling/decisions.md:31"
+   ],
+   "D90": [
+    "docs/grilling/decisions.md:202"
+   ],
+   "D91": [
+    "docs/grilling/decisions.md:203"
+   ],
+   "D92": [
+    "docs/grilling/decisions.md:204"
+   ],
+   "D93": [
+    "docs/grilling/decisions.md:205"
+   ],
+   "D94": [
+    "docs/grilling/decisions.md:206"
+   ],
+   "D95": [
+    "docs/grilling/decisions.md:207"
+   ],
+   "D96": [
+    "docs/grilling/decisions.md:208"
+   ],
+   "D97": [
+    "docs/grilling/decisions.md:210"
+   ],
+   "D98": [
+    "docs/grilling/decisions.md:167"
+   ],
+   "D99": [
+    "docs/grilling/decisions.md:211"
+   ],
+   "H1": [
+    "docs/architecture/11-insights.md:142"
+   ],
+   "H2": [
+    "docs/architecture/11-insights.md:143"
+   ],
+   "H3": [
+    "docs/architecture/11-insights.md:144"
+   ],
+   "H4": [
+    "docs/architecture/11-insights.md:145"
+   ],
+   "I1": [
+    "docs/architecture/11-insights.md:15"
+   ],
+   "I10": [
+    "docs/architecture/11-insights.md:24"
+   ],
+   "I11": [
+    "docs/architecture/11-insights.md:25"
+   ],
+   "I12": [
+    "docs/architecture/11-insights.md:26"
+   ],
+   "I13": [
+    "docs/architecture/11-insights.md:27"
+   ],
+   "I14": [
+    "docs/architecture/11-insights.md:28"
+   ],
+   "I15": [
+    "docs/architecture/11-insights.md:29"
+   ],
+   "I2": [
+    "docs/architecture/11-insights.md:16"
+   ],
+   "I3": [
+    "docs/architecture/11-insights.md:17"
+   ],
+   "I4": [
+    "docs/architecture/11-insights.md:18"
+   ],
+   "I5": [
+    "docs/architecture/11-insights.md:19"
+   ],
+   "I6": [
+    "docs/architecture/11-insights.md:20"
+   ],
+   "I7": [
+    "docs/architecture/11-insights.md:21"
+   ],
+   "I8": [
+    "docs/architecture/11-insights.md:22"
+   ],
+   "I9": [
+    "docs/architecture/11-insights.md:23"
+   ],
+   "P1.1": [
+    "docs/phases/phase-1.md:5"
+   ],
+   "P1.2": [
+    "docs/phases/phase-1.md:19"
+   ],
+   "P1.3a": [
+    "docs/phases/phase-1.md:33"
+   ],
+   "P1.3b": [
+    "docs/phases/phase-1.md:45"
+   ],
+   "P1.4": [
+    "docs/phases/phase-1.md:58"
+   ],
+   "P1.5": [
+    "docs/phases/phase-1.md:72"
+   ],
+   "P1.6": [
+    "docs/phases/phase-1.md:84"
+   ],
+   "P1.7": [
+    "docs/phases/phase-1.md:96"
+   ],
+   "P2.1": [
+    "docs/phases/phase-2.md:5"
+   ],
+   "P2.2": [
+    "docs/phases/phase-2.md:17"
+   ],
+   "P2.3a": [
+    "docs/phases/phase-2.md:30"
+   ],
+   "P2.3b": [
+    "docs/phases/phase-2.md:42"
+   ],
+   "P2.3c": [
+    "docs/phases/phase-2.md:51"
+   ],
+   "P2.4a": [
+    "docs/phases/phase-2.md:63"
+   ],
+   "P2.4b": [
+    "docs/phases/phase-2.md:75"
+   ],
+   "P2.4c": [
+    "docs/phases/phase-2.md:86"
+   ],
+   "P2.4d": [
+    "docs/phases/phase-2.md:95"
+   ],
+   "P2.5": [
+    "docs/phases/phase-2.md:107"
+   ],
+   "P3.1": [
+    "docs/phases/phase-3.md:5"
+   ],
+   "P3.2": [
+    "docs/phases/phase-3.md:16"
+   ],
+   "P3.3": [
+    "docs/phases/phase-3.md:28"
+   ],
+   "P3.4": [
+    "docs/phases/phase-3.md:39"
+   ],
+   "R1": [
+    "docs/architecture/11-insights.md:96"
+   ],
+   "R2": [
+    "docs/architecture/11-insights.md:97"
+   ],
+   "R3": [
+    "docs/architecture/11-insights.md:98"
+   ],
+   "R4": [
+    "docs/architecture/11-insights.md:99"
+   ],
+   "R5": [
+    "docs/architecture/11-insights.md:100"
+   ]
+  },
+  "mentions": {
+   "ADR-01": [
+    "docs/architecture/adr.md:5",
+    "docs/progress.md:61"
+   ],
+   "ADR-02": [
+    "docs/architecture/adr.md:8",
+    "docs/grilling/decisions.md:206"
+   ],
+   "ADR-03": [
+    "docs/architecture/adr.md:11"
+   ],
+   "ADR-04": [
+    "docs/architecture/adr.md:14"
+   ],
+   "ADR-05": [
+    "docs/architecture/adr.md:17"
+   ],
+   "ADR-06": [
+    "docs/architecture/adr.md:20"
+   ],
+   "ADR-07": [
+    "docs/architecture/adr.md:23"
+   ],
+   "ADR-08": [
+    "docs/architecture/05-attribution.md:96",
+    "docs/architecture/adr.md:26"
+   ],
+   "ADR-09": [
+    "docs/architecture/adr.md:29"
+   ],
+   "ADR-10": [
+    "docs/architecture/adr.md:32",
+    "docs/phases/phase-2.md:54",
+    "docs/phases/phase-3.md:8"
+   ],
+   "ADR-11": [
+    "docs/architecture/adr.md:35"
+   ],
+   "ADR-12": [
+    "docs/architecture/adr.md:38",
+    "docs/progress.md:51",
+    "docs/progress.md:65"
+   ],
+   "D1": [
+    "AGENTS.md:20",
+    "docs/README.md:9",
+    "docs/grilling/decisions.md:23"
+   ],
+   "D10": [
+    "docs/architecture/09-api-spa.md:27",
+    "docs/architecture/10-cross-cutting.md:31",
+    "docs/architecture/10-cross-cutting.md:39",
+    "docs/design/visual-direction.md:199",
+    "docs/design/visual-direction.md:220",
+    "docs/grilling/decisions.md:32",
+    "docs/grilling/decisions.md:173",
+    "docs/grilling/decisions.md:204",
+    "docs/phases/phase-3.md:22"
+   ],
+   "D100": [
+    "docs/architecture/03-domain.md:67",
+    "docs/architecture/05-attribution.md:141",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/08-cli.md:11",
+    "docs/architecture/08-cli.md:15",
+    "docs/architecture/09-api-spa.md:11",
+    "docs/grilling/decisions.md:108",
+    "docs/grilling/decisions.md:109",
+    "docs/grilling/decisions.md:184",
+    "docs/phases/phase-2.md:112",
+    "docs/progress.md:58",
+    "docs/progress.md:67",
+    "docs/progress.md:115"
+   ],
+   "D101": [
+    "docs/architecture/04-acl.md:265",
+    "docs/architecture/04-acl.md:286",
+    "docs/architecture/04-acl.md:286",
+    "docs/architecture/04-acl.md:304",
+    "docs/architecture/06-valuation.md:57",
+    "docs/architecture/08-cli.md:17",
+    "docs/grilling/decisions.md:50",
+    "docs/grilling/decisions.md:133",
+    "docs/phases/phase-1.md:65",
+    "docs/phases/phase-1.md:102",
+    "docs/progress.md:58",
+    "docs/progress.md:106",
+    "docs/progress.md:124"
+   ],
+   "D102": [
+    "docs/architecture/02-architecture.md:103",
+    "docs/architecture/03-domain.md:137",
+    "docs/architecture/03-domain.md:139",
+    "docs/architecture/07-data-model.md:132",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/10-cross-cutting.md:45",
+    "docs/grilling/decisions.md:191",
+    "docs/grilling/decisions.md:191",
+    "docs/grilling/decisions.md:192",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/README.md:3",
+    "docs/phases/README.md:24",
+    "docs/phases/README.md:26",
+    "docs/phases/phase-1.md:41",
+    "docs/phases/phase-2.md:7",
+    "docs/phases/phase-2.md:25",
+    "docs/phases/phase-2.md:47",
+    "docs/phases/phase-2.md:88",
+    "docs/phases/phase-2.md:97",
+    "docs/progress.md:17",
+    "docs/progress.md:24",
+    "docs/progress.md:58",
+    "docs/progress.md:58",
+    "docs/progress.md:63"
+   ],
+   "D103": [
+    "docs/README.md:9",
+    "docs/architecture/06-valuation.md:59",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/architecture/09-api-spa.md:60",
+    "docs/design/visual-direction.md:210",
+    "docs/design/visual-direction.md:219",
+    "docs/grilling/decisions.md:118",
+    "docs/phases/phase-3.md:35",
+    "docs/progress.md:60"
+   ],
+   "D104": [
+    "docs/architecture/03-domain.md:72",
+    "docs/architecture/03-domain.md:79",
+    "docs/architecture/03-domain.md:95",
+    "docs/architecture/04-acl.md:10",
+    "docs/architecture/04-acl.md:12",
+    "docs/architecture/04-acl.md:38",
+    "docs/architecture/04-acl.md:39",
+    "docs/architecture/04-acl.md:52",
+    "docs/architecture/04-acl.md:101",
+    "docs/architecture/04-acl.md:103",
+    "docs/architecture/04-acl.md:107",
+    "docs/architecture/04-acl.md:146",
+    "docs/architecture/04-acl.md:181",
+    "docs/architecture/04-acl.md:188",
+    "docs/architecture/04-acl.md:322",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/06-valuation.md:74",
+    "docs/architecture/07-data-model.md:24",
+    "docs/architecture/07-data-model.md:28",
+    "docs/architecture/08-cli.md:11",
+    "docs/architecture/08-cli.md:15",
+    "docs/architecture/08-cli.md:16",
+    "docs/architecture/08-cli.md:17",
+    "docs/architecture/08-cli.md:19",
+    "docs/architecture/08-cli.md:23",
+    "docs/architecture/08-cli.md:30",
+    "docs/architecture/08-cli.md:34",
+    "docs/architecture/08-cli.md:46",
+    "docs/architecture/08-cli.md:53",
+    "docs/architecture/08-cli.md:76",
+    "docs/architecture/09-api-spa.md:10",
+    "docs/architecture/09-api-spa.md:12",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/architecture/09-api-spa.md:63",
+    "docs/architecture/10-cross-cutting.md:38",
+    "docs/architecture/10-cross-cutting.md:45",
+    "docs/architecture/10-cross-cutting.md:46",
+    "docs/architecture/10-cross-cutting.md:72",
+    "docs/architecture/11-insights.md:171",
+    "docs/architecture/11-insights.md:186",
+    "docs/architecture/11-insights.md:217",
+    "docs/architecture/adr.md:6",
+    "docs/design/visual-direction.md:42",
+    "docs/design/visual-direction.md:208",
+    "docs/design/visual-direction.md:260",
+    "docs/design/visual-direction.md:287",
+    "docs/grilling/decisions.md:65",
+    "docs/grilling/decisions.md:78",
+    "docs/grilling/decisions.md:115",
+    "docs/grilling/decisions.md:126",
+    "docs/grilling/decisions.md:126",
+    "docs/grilling/decisions.md:130",
+    "docs/grilling/decisions.md:130",
+    "docs/grilling/decisions.md:134",
+    "docs/grilling/decisions.md:137",
+    "docs/grilling/decisions.md:138",
+    "docs/grilling/decisions.md:140",
+    "docs/grilling/decisions.md:141",
+    "docs/grilling/decisions.md:207",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/phase-1.md:38",
+    "docs/phases/phase-1.md:39",
+    "docs/phases/phase-1.md:61",
+    "docs/phases/phase-1.md:63",
+    "docs/phases/phase-1.md:68",
+    "docs/phases/phase-1.md:69",
+    "docs/phases/phase-1.md:79",
+    "docs/phases/phase-1.md:80",
+    "docs/phases/phase-1.md:89",
+    "docs/phases/phase-1.md:102",
+    "docs/phases/phase-2.md:82",
+    "docs/phases/phase-2.md:97",
+    "docs/phases/phase-2.md:101",
+    "docs/phases/phase-2.md:114",
+    "docs/phases/phase-2.md:114",
+    "docs/phases/phase-3.md:33",
+    "docs/phases/phase-3.md:33",
+    "docs/progress.md:61",
+    "docs/progress.md:118"
+   ],
+   "D105": [
+    "docs/architecture/04-acl.md:68",
+    "docs/architecture/07-data-model.md:132",
+    "docs/architecture/07-data-model.md:161",
+    "docs/architecture/09-api-spa.md:12",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/09-api-spa.md:46",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/architecture/09-api-spa.md:62",
+    "docs/architecture/10-cross-cutting.md:45",
+    "docs/architecture/11-insights.md:177",
+    "docs/design/prototype/README.md:41",
+    "docs/design/visual-direction.md:116",
+    "docs/design/visual-direction.md:117",
+    "docs/design/visual-direction.md:208",
+    "docs/design/visual-direction.md:238",
+    "docs/grilling/decisions.md:191",
+    "docs/grilling/decisions.md:192",
+    "docs/grilling/decisions.md:207",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/README.md:3",
+    "docs/phases/phase-2.md:97",
+    "docs/phases/phase-2.md:100",
+    "docs/progress.md:25",
+    "docs/progress.md:63",
+    "docs/progress.md:65"
+   ],
+   "D106": [
+    "docs/architecture/03-domain.md:29",
+    "docs/architecture/07-data-model.md:191",
+    "docs/architecture/07-data-model.md:192",
+    "docs/architecture/07-data-model.md:194",
+    "docs/architecture/09-api-spa.md:77",
+    "docs/architecture/09-api-spa.md:91",
+    "docs/architecture/11-insights.md:3",
+    "docs/architecture/adr.md:39",
+    "docs/design/visual-direction.md:43",
+    "docs/design/visual-direction.md:88",
+    "docs/design/visual-direction.md:91",
+    "docs/design/visual-direction.md:155",
+    "docs/design/visual-direction.md:259",
+    "docs/grilling/decisions.md:209",
+    "docs/grilling/decisions.md:209",
+    "docs/grilling/decisions.md:212",
+    "docs/phases/phase-3.md:23",
+    "docs/progress.md:65"
+   ],
+   "D107": [
+    "docs/architecture/03-domain.md:113",
+    "docs/architecture/03-domain.md:127",
+    "docs/architecture/04-acl.md:77",
+    "docs/architecture/04-acl.md:107",
+    "docs/architecture/04-acl.md:111",
+    "docs/architecture/04-acl.md:112",
+    "docs/architecture/04-acl.md:161",
+    "docs/architecture/04-acl.md:217",
+    "docs/architecture/04-acl.md:295",
+    "docs/architecture/07-data-model.md:97",
+    "docs/architecture/07-data-model.md:111",
+    "docs/architecture/07-data-model.md:190",
+    "docs/architecture/09-api-spa.md:71",
+    "docs/architecture/09-api-spa.md:83",
+    "docs/architecture/09-api-spa.md:84",
+    "docs/architecture/10-cross-cutting.md:33",
+    "docs/architecture/11-insights.md:3",
+    "docs/architecture/11-insights.md:26",
+    "docs/architecture/11-insights.md:27",
+    "docs/architecture/11-insights.md:28",
+    "docs/architecture/11-insights.md:39",
+    "docs/architecture/adr.md:39",
+    "docs/grilling/decisions.md:135",
+    "docs/grilling/decisions.md:140",
+    "docs/phases/phase-1.md:61",
+    "docs/phases/phase-1.md:64",
+    "docs/phases/phase-1.md:66",
+    "docs/phases/phase-1.md:75",
+    "docs/phases/phase-1.md:80",
+    "docs/phases/phase-3.md:45",
+    "docs/progress.md:65",
+    "docs/progress.md:119",
+    "docs/progress.md:121",
+    "docs/research/telemetry-feasibility.md:287",
+    "docs/research/telemetry-feasibility.md:310"
+   ],
+   "D108": [
+    "docs/architecture/02-architecture.md:59",
+    "docs/architecture/03-domain.md:67",
+    "docs/architecture/05-attribution.md:81",
+    "docs/architecture/05-attribution.md:90",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/07-data-model.md:166",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/09-api-spa.md:63",
+    "docs/architecture/11-insights.md:177",
+    "docs/architecture/11-insights.md:188",
+    "docs/architecture/11-insights.md:216",
+    "docs/design/visual-direction.md:189",
+    "docs/design/visual-direction.md:256",
+    "docs/grilling/decisions.md:109",
+    "docs/grilling/decisions.md:109",
+    "docs/grilling/decisions.md:183",
+    "docs/grilling/decisions.md:184",
+    "docs/phases/phase-2.md:66",
+    "docs/phases/phase-2.md:68",
+    "docs/phases/phase-2.md:69",
+    "docs/phases/phase-2.md:100",
+    "docs/progress.md:67",
+    "docs/progress.md:114"
+   ],
+   "D109": [
+    "docs/architecture/03-domain.md:97",
+    "docs/architecture/03-domain.md:126",
+    "docs/architecture/04-acl.md:213",
+    "docs/architecture/04-acl.md:291",
+    "docs/architecture/07-data-model.md:83",
+    "docs/architecture/07-data-model.md:191",
+    "docs/architecture/11-insights.md:36",
+    "docs/grilling/decisions.md:136",
+    "docs/progress.md:70",
+    "docs/progress.md:74",
+    "docs/progress.md:91"
+   ],
+   "D11": [
+    "docs/grilling/decisions.md:33",
+    "docs/grilling/decisions.md:158",
+    "docs/progress.md:58"
+   ],
+   "D110": [
+    "docs/architecture/02-architecture.md:42",
+    "docs/architecture/03-domain.md:92",
+    "docs/architecture/03-domain.md:120",
+    "docs/grilling/decisions.md:137",
+    "docs/phases/phase-1.md:13",
+    "docs/progress.md:71"
+   ],
+   "D111": [
+    "docs/architecture/03-domain.md:123",
+    "docs/architecture/04-acl.md:85",
+    "docs/architecture/04-acl.md:146",
+    "docs/architecture/04-acl.md:151",
+    "docs/architecture/06-valuation.md:48",
+    "docs/grilling/decisions.md:138",
+    "docs/progress.md:72",
+    "docs/progress.md:74"
+   ],
+   "D112": [
+    "docs/architecture/02-architecture.md:121",
+    "docs/architecture/03-domain.md:121",
+    "docs/architecture/10-cross-cutting.md:13",
+    "docs/architecture/10-cross-cutting.md:62",
+    "docs/grilling/decisions.md:139",
+    "docs/phases/phase-1.md:16",
+    "docs/progress.md:73"
+   ],
+   "D113": [
+    "AGENTS.md:11",
+    "docs/architecture/04-acl.md:107",
+    "docs/architecture/04-acl.md:293",
+    "docs/architecture/11-insights.md:37",
+    "docs/grilling/decisions.md:140",
+    "docs/progress.md:74",
+    "docs/progress.md:120"
+   ],
+   "D114": [
+    "docs/architecture/03-domain.md:72",
+    "docs/architecture/04-acl.md:66",
+    "docs/architecture/09-api-spa.md:9",
+    "docs/grilling/decisions.md:141",
+    "docs/phases/phase-1.md:42",
+    "docs/progress.md:76"
+   ],
+   "D115": [
+    "docs/architecture/02-architecture.md:69",
+    "docs/architecture/03-domain.md:46",
+    "docs/architecture/03-domain.md:63",
+    "docs/architecture/07-data-model.md:143",
+    "docs/grilling/decisions.md:142",
+    "docs/phases/phase-2.md:22",
+    "docs/phases/phase-2.md:45",
+    "docs/phases/phase-3.md:33",
+    "docs/progress.md:77"
+   ],
+   "D116": [
+    "docs/architecture/02-architecture.md:62",
+    "docs/architecture/03-domain.md:53",
+    "docs/architecture/03-domain.md:59",
+    "docs/architecture/03-domain.md:66",
+    "docs/architecture/07-data-model.md:3",
+    "docs/architecture/07-data-model.md:10",
+    "docs/architecture/07-data-model.md:17",
+    "docs/architecture/07-data-model.md:44",
+    "docs/architecture/07-data-model.md:59",
+    "docs/architecture/07-data-model.md:75",
+    "docs/architecture/07-data-model.md:182",
+    "docs/architecture/10-cross-cutting.md:15",
+    "docs/grilling/decisions.md:143",
+    "docs/grilling/decisions.md:150",
+    "docs/phases/phase-1.md:25",
+    "docs/phases/phase-1.md:38",
+    "docs/phases/phase-2.md:36",
+    "docs/progress.md:78"
+   ],
+   "D117": [
+    "docs/architecture/03-domain.md:130",
+    "docs/architecture/03-domain.md:131",
+    "docs/architecture/03-domain.md:139",
+    "docs/architecture/04-acl.md:20",
+    "docs/architecture/07-data-model.md:89",
+    "docs/architecture/07-data-model.md:149",
+    "docs/architecture/07-data-model.md:161",
+    "docs/architecture/07-data-model.md:190",
+    "docs/grilling/decisions.md:144",
+    "docs/progress.md:79",
+    "docs/progress.md:91"
+   ],
+   "D118": [
+    "docs/architecture/04-acl.md:48",
+    "docs/architecture/04-acl.md:359",
+    "docs/architecture/04-acl.md:360",
+    "docs/architecture/04-acl.md:361",
+    "docs/architecture/04-acl.md:362",
+    "docs/architecture/07-data-model.md:42",
+    "docs/architecture/07-data-model.md:43",
+    "docs/architecture/07-data-model.md:53",
+    "docs/architecture/07-data-model.md:55",
+    "docs/architecture/07-data-model.md:72",
+    "docs/grilling/decisions.md:145",
+    "docs/phases/phase-2.md:56",
+    "docs/phases/phase-2.md:57",
+    "docs/phases/phase-2.md:60",
+    "docs/progress.md:80"
+   ],
+   "D119": [
+    "docs/architecture/04-acl.md:342",
+    "docs/architecture/04-acl.md:343",
+    "docs/architecture/07-data-model.md:46",
+    "docs/architecture/07-data-model.md:48",
+    "docs/grilling/decisions.md:146",
+    "docs/phases/phase-2.md:39",
+    "docs/progress.md:81"
+   ],
+   "D12": [
+    "docs/grilling/decisions.md:34"
+   ],
+   "D120": [
+    "docs/architecture/04-acl.md:340",
+    "docs/architecture/09-api-spa.md:12",
+    "docs/grilling/decisions.md:147",
+    "docs/phases/phase-2.md:36",
+    "docs/progress.md:82"
+   ],
+   "D121": [
+    "docs/architecture/04-acl.md:354",
+    "docs/architecture/04-acl.md:365",
+    "docs/architecture/07-data-model.md:65",
+    "docs/architecture/07-data-model.md:67",
+    "docs/grilling/decisions.md:148",
+    "docs/grilling/decisions.md:149",
+    "docs/phases/phase-2.md:56",
+    "docs/progress.md:85"
+   ],
+   "D122": [
+    "docs/architecture/04-acl.md:354",
+    "docs/architecture/05-attribution.md:107",
+    "docs/architecture/07-data-model.md:66",
+    "docs/grilling/decisions.md:149",
+    "docs/grilling/decisions.md:174",
+    "docs/phases/phase-2.md:58",
+    "docs/progress.md:86"
+   ],
+   "D123": [
+    "docs/architecture/07-data-model.md:21",
+    "docs/architecture/08-cli.md:10",
+    "docs/architecture/08-cli.md:53",
+    "docs/architecture/09-api-spa.md:10",
+    "docs/grilling/decisions.md:150",
+    "docs/phases/phase-1.md:38",
+    "docs/phases/phase-1.md:42",
+    "docs/progress.md:87"
+   ],
+   "D13": [
+    "docs/architecture/01-vision.md:57",
+    "docs/grilling/decisions.md:35"
+   ],
+   "D14": [
+    "docs/architecture/04-acl.md:253",
+    "docs/architecture/08-cli.md:57",
+    "docs/grilling/decisions.md:36",
+    "docs/grilling/decisions.md:132"
+   ],
+   "D15": [
+    "docs/architecture/06-valuation.md:3",
+    "docs/grilling/decisions.md:31",
+    "docs/grilling/decisions.md:37"
+   ],
+   "D16": [
+    "docs/grilling/decisions.md:38"
+   ],
+   "D17": [
+    "docs/architecture/04-acl.md:354",
+    "docs/grilling/decisions.md:39"
+   ],
+   "D18": [
+    "docs/architecture/04-acl.md:336",
+    "docs/architecture/05-attribution.md:78",
+    "docs/grilling/decisions.md:40"
+   ],
+   "D19": [
+    "docs/architecture/01-vision.md:49",
+    "docs/grilling/decisions.md:41"
+   ],
+   "D2": [
+    "docs/grilling/decisions.md:24"
+   ],
+   "D20": [
+    "docs/architecture/01-vision.md:29",
+    "docs/architecture/09-api-spa.md:58",
+    "docs/grilling/decisions.md:42",
+    "docs/phases/phase-3.md:18"
+   ],
+   "D21": [
+    "docs/architecture/06-valuation.md:70",
+    "docs/grilling/decisions.md:43",
+    "docs/grilling/decisions.md:109",
+    "docs/phases/phase-3.md:30"
+   ],
+   "D23": [
+    "docs/architecture/04-acl.md:341",
+    "docs/grilling/decisions.md:44"
+   ],
+   "D24": [
+    "docs/architecture/adr.md:30",
+    "docs/grilling/decisions.md:46"
+   ],
+   "D25": [
+    "docs/architecture/04-acl.md:46",
+    "docs/architecture/04-acl.md:140",
+    "docs/architecture/04-acl.md:382",
+    "docs/grilling/decisions.md:47"
+   ],
+   "D27": [
+    "docs/grilling/decisions.md:48",
+    "docs/phases/README.md:11",
+    "docs/phases/phase-2.md:3",
+    "docs/phases/phase-2.md:88"
+   ],
+   "D28": [
+    "docs/architecture/04-acl.md:354",
+    "docs/architecture/05-attribution.md:14",
+    "docs/grilling/decisions.md:39",
+    "docs/grilling/decisions.md:49",
+    "docs/progress.md:60"
+   ],
+   "D29": [
+    "docs/architecture/03-domain.md:131",
+    "docs/architecture/04-acl.md:266",
+    "docs/architecture/04-acl.md:286",
+    "docs/architecture/04-acl.md:304",
+    "docs/architecture/06-valuation.md:32",
+    "docs/architecture/06-valuation.md:57",
+    "docs/architecture/adr.md:36",
+    "docs/grilling/decisions.md:50",
+    "docs/grilling/decisions.md:66"
+   ],
+   "D3": [
+    "docs/architecture/06-valuation.md:3",
+    "docs/grilling/decisions.md:25",
+    "docs/grilling/decisions.md:210"
+   ],
+   "D30": [
+    "docs/architecture/04-acl.md:76",
+    "docs/architecture/04-acl.md:144",
+    "docs/architecture/08-cli.md:17",
+    "docs/architecture/adr.md:9",
+    "docs/grilling/decisions.md:51",
+    "docs/grilling/decisions.md:67",
+    "docs/phases/phase-1.md:102",
+    "docs/progress.md:125",
+    "docs/progress.md:125"
+   ],
+   "D31": [
+    "docs/grilling/decisions.md:77"
+   ],
+   "D33": [
+    "docs/architecture/07-data-model.md:182",
+    "docs/architecture/08-cli.md:84",
+    "docs/architecture/11-insights.md:186",
+    "docs/architecture/11-insights.md:186",
+    "docs/design/visual-direction.md:287",
+    "docs/grilling/decisions.md:78",
+    "docs/phases/phase-2.md:109",
+    "docs/progress.md:55",
+    "docs/progress.md:61"
+   ],
+   "D34": [
+    "docs/architecture/05-attribution.md:84",
+    "docs/grilling/decisions.md:79"
+   ],
+   "D35": [
+    "docs/architecture/03-domain.md:76",
+    "docs/grilling/decisions.md:80"
+   ],
+   "D36": [
+    "docs/architecture/09-api-spa.md:52",
+    "docs/design/visual-direction.md:129",
+    "docs/grilling/decisions.md:81",
+    "docs/grilling/decisions.md:182",
+    "docs/grilling/decisions.md:207",
+    "docs/progress.md:54"
+   ],
+   "D37": [
+    "docs/architecture/05-attribution.md:103",
+    "docs/architecture/05-attribution.md:136",
+    "docs/design/visual-direction.md:288",
+    "docs/grilling/decisions.md:87",
+    "docs/grilling/decisions.md:185",
+    "docs/phases/phase-2.md:53",
+    "docs/phases/phase-3.md:47",
+    "docs/progress.md:55"
+   ],
+   "D38": [
+    "docs/architecture/05-attribution.md:137",
+    "docs/grilling/decisions.md:88",
+    "docs/phases/phase-3.md:7"
+   ],
+   "D39": [
+    "docs/grilling/decisions.md:89"
+   ],
+   "D4": [
+    "AGENTS.md:57",
+    "docs/architecture/01-vision.md:23",
+    "docs/architecture/03-domain.md:81",
+    "docs/architecture/04-acl.md:13",
+    "docs/architecture/04-acl.md:69",
+    "docs/architecture/08-cli.md:23",
+    "docs/architecture/10-cross-cutting.md:31",
+    "docs/architecture/10-cross-cutting.md:33",
+    "docs/architecture/10-cross-cutting.md:35",
+    "docs/grilling/decisions.md:26",
+    "docs/grilling/decisions.md:59",
+    "docs/grilling/decisions.md:134",
+    "docs/grilling/decisions.md:164",
+    "docs/progress.md:51",
+    "docs/progress.md:117",
+    "docs/research/telemetry-feasibility.md:68"
+   ],
+   "D40": [
+    "docs/architecture/05-attribution.md:15",
+    "docs/grilling/decisions.md:90"
+   ],
+   "D41": [
+    "docs/grilling/decisions.md:91"
+   ],
+   "D42": [
+    "docs/grilling/decisions.md:97"
+   ],
+   "D43": [
+    "docs/architecture/05-attribution.md:99",
+    "docs/grilling/decisions.md:98"
+   ],
+   "D44": [
+    "docs/grilling/decisions.md:99"
+   ],
+   "D46": [
+    "docs/architecture/04-acl.md:343",
+    "docs/grilling/decisions.md:100",
+    "docs/grilling/decisions.md:157",
+    "docs/phases/phase-3.md:7"
+   ],
+   "D47": [
+    "docs/architecture/04-acl.md:362",
+    "docs/grilling/decisions.md:33",
+    "docs/grilling/decisions.md:101",
+    "docs/phases/phase-3.md:7"
+   ],
+   "D49": [
+    "docs/architecture/09-api-spa.md:60",
+    "docs/design/visual-direction.md:217",
+    "docs/grilling/decisions.md:107",
+    "docs/phases/phase-3.md:30"
+   ],
+   "D5": [
+    "docs/architecture/05-attribution.md:49",
+    "docs/architecture/08-cli.md:13",
+    "docs/grilling/decisions.md:27"
+   ],
+   "D50": [
+    "docs/architecture/05-attribution.md:82",
+    "docs/architecture/05-attribution.md:141",
+    "docs/architecture/06-valuation.md:70",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/08-cli.md:11",
+    "docs/architecture/08-cli.md:15",
+    "docs/architecture/09-api-spa.md:11",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/architecture/09-api-spa.md:105",
+    "docs/architecture/10-cross-cutting.md:46",
+    "docs/architecture/11-insights.md:186",
+    "docs/design/visual-direction.md:209",
+    "docs/grilling/decisions.md:78",
+    "docs/grilling/decisions.md:108",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/phase-3.md:30",
+    "docs/phases/phase-3.md:34",
+    "docs/phases/phase-3.md:34",
+    "docs/progress.md:55",
+    "docs/progress.md:103"
+   ],
+   "D52": [
+    "docs/architecture/04-acl.md:342",
+    "docs/architecture/04-acl.md:345",
+    "docs/architecture/07-data-model.md:46",
+    "docs/architecture/07-data-model.md:75",
+    "docs/architecture/09-api-spa.md:58",
+    "docs/grilling/decisions.md:156",
+    "docs/phases/phase-2.md:36",
+    "docs/progress.md:97"
+   ],
+   "D55": [
+    "docs/architecture/03-domain.md:72",
+    "docs/architecture/03-domain.md:79",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/06-valuation.md:74",
+    "docs/architecture/07-data-model.md:153",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/architecture/09-api-spa.md:59",
+    "docs/design/visual-direction.md:210",
+    "docs/grilling/decisions.md:115",
+    "docs/grilling/decisions.md:126",
+    "docs/grilling/decisions.md:134",
+    "docs/grilling/decisions.md:146",
+    "docs/phases/phase-3.md:33",
+    "docs/progress.md:61",
+    "docs/progress.md:61"
+   ],
+   "D56": [
+    "docs/architecture/03-domain.md:72",
+    "docs/architecture/03-domain.md:79",
+    "docs/architecture/03-domain.md:96",
+    "docs/architecture/03-domain.md:139",
+    "docs/architecture/04-acl.md:68",
+    "docs/architecture/06-valuation.md:74",
+    "docs/architecture/07-data-model.md:94",
+    "docs/architecture/07-data-model.md:98",
+    "docs/architecture/08-cli.md:19",
+    "docs/grilling/decisions.md:65",
+    "docs/grilling/decisions.md:115",
+    "docs/grilling/decisions.md:126",
+    "docs/grilling/decisions.md:134",
+    "docs/phases/phase-1.md:39",
+    "docs/phases/phase-1.md:68",
+    "docs/phases/phase-3.md:33",
+    "docs/progress.md:61"
+   ],
+   "D57": [
+    "docs/architecture/03-domain.md:102",
+    "docs/architecture/04-acl.md:94",
+    "docs/architecture/06-valuation.md:50",
+    "docs/architecture/07-data-model.md:94",
+    "docs/grilling/decisions.md:127",
+    "docs/phases/phase-1.md:64",
+    "docs/phases/phase-2.md:27"
+   ],
+   "D58": [
+    "docs/architecture/03-domain.md:129",
+    "docs/architecture/04-acl.md:155",
+    "docs/architecture/04-acl.md:195",
+    "docs/architecture/04-acl.md:304",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/07-data-model.md:25",
+    "docs/architecture/08-cli.md:19",
+    "docs/architecture/08-cli.md:30",
+    "docs/architecture/09-api-spa.md:9",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/11-insights.md:175",
+    "docs/grilling/decisions.md:116",
+    "docs/grilling/decisions.md:118",
+    "docs/grilling/decisions.md:208",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/phase-1.md:40",
+    "docs/phases/phase-1.md:54",
+    "docs/phases/phase-2.md:11"
+   ],
+   "D59": [
+    "docs/architecture/05-attribution.md:137",
+    "docs/architecture/09-api-spa.md:58",
+    "docs/architecture/09-api-spa.md:63",
+    "docs/design/visual-direction.md:199",
+    "docs/design/visual-direction.md:220",
+    "docs/design/visual-direction.md:262",
+    "docs/design/visual-direction.md:288",
+    "docs/grilling/decisions.md:87",
+    "docs/grilling/decisions.md:173",
+    "docs/phases/phase-2.md:82",
+    "docs/phases/phase-3.md:13"
+   ],
+   "D6": [
+    "docs/architecture/08-cli.md:57",
+    "docs/grilling/decisions.md:28"
+   ],
+   "D60": [
+    "docs/architecture/04-acl.md:172",
+    "docs/architecture/04-acl.md:222",
+    "docs/architecture/08-cli.md:85",
+    "docs/grilling/decisions.md:128",
+    "docs/phases/phase-1.md:40",
+    "docs/phases/phase-1.md:64"
+   ],
+   "D61": [
+    "docs/architecture/05-attribution.md:137",
+    "docs/architecture/06-valuation.md:61",
+    "docs/grilling/decisions.md:25",
+    "docs/grilling/decisions.md:107",
+    "docs/grilling/decisions.md:117"
+   ],
+   "D62": [
+    "docs/architecture/01-vision.md:25",
+    "docs/architecture/01-vision.md:40",
+    "docs/architecture/02-architecture.md:105",
+    "docs/architecture/03-domain.md:36",
+    "docs/architecture/05-attribution.md:3",
+    "docs/architecture/05-attribution.md:57",
+    "docs/architecture/06-valuation.md:72",
+    "docs/architecture/07-data-model.md:169",
+    "docs/architecture/09-api-spa.md:57",
+    "docs/architecture/adr.md:27",
+    "docs/design/visual-direction.md:166",
+    "docs/grilling/decisions.md:27",
+    "docs/grilling/decisions.md:47",
+    "docs/grilling/decisions.md:56",
+    "docs/grilling/decisions.md:79",
+    "docs/grilling/decisions.md:108",
+    "docs/grilling/decisions.md:157",
+    "docs/grilling/decisions.md:165",
+    "docs/grilling/decisions.md:200",
+    "docs/grilling/decisions.md:207",
+    "docs/phases/phase-2.md:65",
+    "docs/phases/phase-2.md:109"
+   ],
+   "D63": [
+    "docs/architecture/04-acl.md:386",
+    "docs/architecture/07-data-model.md:16",
+    "docs/architecture/09-api-spa.md:27",
+    "docs/grilling/decisions.md:44",
+    "docs/grilling/decisions.md:181",
+    "docs/grilling/decisions.md:183",
+    "docs/grilling/decisions.md:185",
+    "docs/grilling/decisions.md:204",
+    "docs/phases/phase-3.md:22"
+   ],
+   "D64": [
+    "docs/architecture/08-cli.md:52",
+    "docs/architecture/08-cli.md:98",
+    "docs/architecture/10-cross-cutting.md:8",
+    "docs/architecture/10-cross-cutting.md:17",
+    "docs/grilling/decisions.md:36",
+    "docs/grilling/decisions.md:68",
+    "docs/grilling/decisions.md:129",
+    "docs/phases/README.md:32",
+    "docs/phases/phase-1.md:50",
+    "docs/phases/phase-1.md:103",
+    "docs/progress.md:102"
+   ],
+   "D65": [
+    "docs/architecture/04-acl.md:180",
+    "docs/architecture/08-cli.md:36",
+    "docs/grilling/decisions.md:130",
+    "docs/phases/phase-1.md:51",
+    "docs/phases/phase-1.md:80",
+    "docs/progress.md:61"
+   ],
+   "D66": [
+    "docs/architecture/04-acl.md:48",
+    "docs/architecture/04-acl.md:49",
+    "docs/architecture/04-acl.md:157",
+    "docs/architecture/04-acl.md:326",
+    "docs/grilling/decisions.md:131",
+    "docs/phases/phase-1.md:53",
+    "docs/phases/phase-1.md:53",
+    "docs/progress.md:95"
+   ],
+   "D67": [
+    "docs/architecture/04-acl.md:343",
+    "docs/architecture/04-acl.md:354",
+    "docs/architecture/04-acl.md:369",
+    "docs/architecture/04-acl.md:372",
+    "docs/architecture/05-attribution.md:50",
+    "docs/architecture/05-attribution.md:51",
+    "docs/architecture/07-data-model.md:50",
+    "docs/architecture/09-api-spa.md:25",
+    "docs/architecture/adr.md:33",
+    "docs/grilling/decisions.md:146",
+    "docs/grilling/decisions.md:157",
+    "docs/grilling/decisions.md:158",
+    "docs/grilling/decisions.md:165",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/phase-2.md:53",
+    "docs/phases/phase-2.md:59",
+    "docs/progress.md:81",
+    "docs/progress.md:107",
+    "docs/progress.md:109",
+    "docs/research/telemetry-feasibility.md:254"
+   ],
+   "D68": [
+    "docs/architecture/07-data-model.md:46",
+    "docs/grilling/decisions.md:159",
+    "docs/phases/phase-2.md:32",
+    "docs/progress.md:50"
+   ],
+   "D69": [
+    "docs/architecture/04-acl.md:354",
+    "docs/architecture/05-attribution.md:59",
+    "docs/architecture/08-cli.md:12",
+    "docs/architecture/08-cli.md:14",
+    "docs/architecture/09-api-spa.md:21",
+    "docs/architecture/09-api-spa.md:60",
+    "docs/design/visual-direction.md:217",
+    "docs/grilling/decisions.md:48",
+    "docs/grilling/decisions.md:101",
+    "docs/grilling/decisions.md:107",
+    "docs/grilling/decisions.md:191",
+    "docs/phases/README.md:3",
+    "docs/progress.md:63"
+   ],
+   "D7": [
+    "docs/grilling/decisions.md:29"
+   ],
+   "D70": [
+    "docs/architecture/03-domain.md:36",
+    "docs/architecture/03-domain.md:62",
+    "docs/architecture/03-domain.md:82",
+    "docs/architecture/03-domain.md:138",
+    "docs/architecture/03-domain.md:144",
+    "docs/architecture/04-acl.md:350",
+    "docs/architecture/05-attribution.md:33",
+    "docs/architecture/05-attribution.md:48",
+    "docs/architecture/05-attribution.md:78",
+    "docs/architecture/05-attribution.md:91",
+    "docs/architecture/05-attribution.md:95",
+    "docs/architecture/07-data-model.md:130",
+    "docs/architecture/07-data-model.md:136",
+    "docs/architecture/07-data-model.md:176",
+    "docs/architecture/09-api-spa.md:13",
+    "docs/architecture/adr.md:27",
+    "docs/grilling/decisions.md:158",
+    "docs/grilling/decisions.md:160",
+    "docs/grilling/decisions.md:167",
+    "docs/phases/phase-2.md:47",
+    "docs/phases/phase-2.md:65"
+   ],
+   "D71": [
+    "docs/architecture/03-domain.md:36",
+    "docs/architecture/03-domain.md:37",
+    "docs/architecture/05-attribution.md:75",
+    "docs/architecture/07-data-model.md:169",
+    "docs/architecture/09-api-spa.md:13",
+    "docs/grilling/decisions.md:161",
+    "docs/phases/phase-2.md:68"
+   ],
+   "D72": [
+    "docs/architecture/05-attribution.md:84",
+    "docs/grilling/decisions.md:79",
+    "docs/grilling/decisions.md:162",
+    "docs/phases/phase-2.md:65",
+    "docs/phases/phase-2.md:68"
+   ],
+   "D73": [
+    "docs/architecture/01-vision.md:56",
+    "docs/architecture/01-vision.md:77",
+    "docs/grilling/decisions.md:119"
+   ],
+   "D75": [
+    "docs/architecture/03-domain.md:31",
+    "docs/architecture/04-acl.md:359",
+    "docs/architecture/04-acl.md:364",
+    "docs/architecture/05-attribution.md:103",
+    "docs/architecture/05-attribution.md:111",
+    "docs/architecture/07-data-model.md:59",
+    "docs/architecture/07-data-model.md:189",
+    "docs/design/visual-direction.md:236",
+    "docs/grilling/decisions.md:149",
+    "docs/grilling/decisions.md:174",
+    "docs/grilling/decisions.md:202",
+    "docs/phases/phase-2.md:53",
+    "docs/phases/phase-2.md:57",
+    "docs/phases/phase-3.md:7",
+    "docs/phases/phase-3.md:10",
+    "docs/phases/phase-3.md:12",
+    "docs/progress.md:49",
+    "docs/progress.md:86",
+    "docs/research/telemetry-feasibility.md:246"
+   ],
+   "D76": [
+    "docs/architecture/01-vision.md:56",
+    "docs/architecture/04-acl.md:253",
+    "docs/architecture/04-acl.md:255",
+    "docs/architecture/08-cli.md:17",
+    "docs/architecture/08-cli.md:17",
+    "docs/grilling/decisions.md:132",
+    "docs/phases/README.md:32",
+    "docs/phases/phase-1.md:77",
+    "docs/phases/phase-1.md:102",
+    "docs/progress.md:60",
+    "docs/progress.md:101"
+   ],
+   "D78": [
+    "docs/architecture/03-domain.md:73",
+    "docs/architecture/05-attribution.md:7",
+    "docs/grilling/decisions.md:45",
+    "docs/grilling/decisions.md:56",
+    "docs/grilling/decisions.md:99",
+    "docs/grilling/decisions.md:163",
+    "docs/phases/phase-2.md:35"
+   ],
+   "D79": [
+    "docs/architecture/05-attribution.md:137",
+    "docs/architecture/09-api-spa.md:63",
+    "docs/architecture/10-cross-cutting.md:36",
+    "docs/design/visual-direction.md:265",
+    "docs/grilling/decisions.md:175",
+    "docs/phases/phase-2.md:82"
+   ],
+   "D8": [
+    "docs/architecture/10-cross-cutting.md:49",
+    "docs/grilling/decisions.md:30"
+   ],
+   "D80": [
+    "docs/architecture/03-domain.md:81",
+    "docs/architecture/04-acl.md:341",
+    "docs/architecture/07-data-model.md:85",
+    "docs/architecture/10-cross-cutting.md:35",
+    "docs/grilling/decisions.md:26",
+    "docs/grilling/decisions.md:164",
+    "docs/phases/README.md:32"
+   ],
+   "D81": [
+    "docs/architecture/01-vision.md:24",
+    "docs/architecture/01-vision.md:60",
+    "docs/architecture/03-domain.md:12",
+    "docs/architecture/05-attribution.md:137",
+    "docs/architecture/06-valuation.md:5",
+    "docs/architecture/06-valuation.md:15",
+    "docs/architecture/06-valuation.md:61",
+    "docs/architecture/07-data-model.md:109",
+    "docs/architecture/07-data-model.md:150",
+    "docs/architecture/09-api-spa.md:17",
+    "docs/architecture/09-api-spa.md:61",
+    "docs/design/visual-direction.md:235",
+    "docs/grilling/decisions.md:12",
+    "docs/grilling/decisions.md:14",
+    "docs/grilling/decisions.md:37",
+    "docs/grilling/decisions.md:117",
+    "docs/grilling/decisions.md:120",
+    "docs/grilling/decisions.md:133",
+    "docs/phases/phase-1.md:40",
+    "docs/phases/phase-2.md:11",
+    "docs/phases/phase-2.md:23"
+   ],
+   "D82": [
+    "docs/architecture/09-api-spa.md:52",
+    "docs/architecture/11-insights.md:25",
+    "docs/architecture/11-insights.md:25",
+    "docs/architecture/11-insights.md:189",
+    "docs/design/visual-direction.md:133",
+    "docs/grilling/decisions.md:81",
+    "docs/grilling/decisions.md:182",
+    "docs/grilling/decisions.md:212",
+    "docs/phases/phase-2.md:26",
+    "docs/progress.md:54"
+   ],
+   "D83": [
+    "docs/architecture/04-acl.md:386",
+    "docs/architecture/05-attribution.md:103",
+    "docs/architecture/05-attribution.md:126",
+    "docs/architecture/07-data-model.md:189",
+    "docs/grilling/decisions.md:185",
+    "docs/phases/phase-3.md:7"
+   ],
+   "D84": [
+    "docs/architecture/03-domain.md:67",
+    "docs/architecture/05-attribution.md:90",
+    "docs/architecture/09-api-spa.md:57",
+    "docs/architecture/09-api-spa.md:63",
+    "docs/design/visual-direction.md:120",
+    "docs/design/visual-direction.md:189",
+    "docs/design/visual-direction.md:256",
+    "docs/grilling/decisions.md:79",
+    "docs/grilling/decisions.md:109",
+    "docs/grilling/decisions.md:159",
+    "docs/grilling/decisions.md:183",
+    "docs/grilling/decisions.md:184",
+    "docs/grilling/decisions.md:184",
+    "docs/phases/phase-2.md:68",
+    "docs/progress.md:46",
+    "docs/progress.md:67"
+   ],
+   "D85": [
+    "docs/architecture/01-vision.md:40",
+    "docs/architecture/02-architecture.md:105",
+    "docs/architecture/03-domain.md:22",
+    "docs/architecture/03-domain.md:75",
+    "docs/architecture/03-domain.md:78",
+    "docs/architecture/04-acl.md:49",
+    "docs/architecture/05-attribution.md:3",
+    "docs/architecture/05-attribution.md:5",
+    "docs/architecture/06-valuation.md:61",
+    "docs/architecture/07-data-model.md:123",
+    "docs/architecture/09-api-spa.md:13",
+    "docs/architecture/adr.md:27",
+    "docs/design/visual-direction.md:186",
+    "docs/design/visual-direction.md:236",
+    "docs/grilling/decisions.md:24",
+    "docs/grilling/decisions.md:27",
+    "docs/grilling/decisions.md:49",
+    "docs/grilling/decisions.md:80",
+    "docs/grilling/decisions.md:89",
+    "docs/grilling/decisions.md:157",
+    "docs/grilling/decisions.md:165",
+    "docs/grilling/decisions.md:167",
+    "docs/grilling/decisions.md:200",
+    "docs/phases/README.md:27",
+    "docs/phases/phase-2.md:3",
+    "docs/phases/phase-2.md:47",
+    "docs/phases/phase-2.md:53",
+    "docs/progress.md:21",
+    "docs/progress.md:47",
+    "docs/progress.md:50"
+   ],
+   "D86": [
+    "docs/architecture/03-domain.md:74",
+    "docs/architecture/04-acl.md:341",
+    "docs/architecture/07-data-model.md:40",
+    "docs/architecture/09-api-spa.md:15",
+    "docs/architecture/09-api-spa.md:61",
+    "docs/design/visual-direction.md:233",
+    "docs/grilling/decisions.md:44",
+    "docs/grilling/decisions.md:45",
+    "docs/phases/phase-2.md:37"
+   ],
+   "D87": [
+    "docs/architecture/04-acl.md:346",
+    "docs/architecture/05-attribution.md:91",
+    "docs/grilling/decisions.md:159",
+    "docs/grilling/decisions.md:166",
+    "docs/phases/phase-2.md:70",
+    "docs/progress.md:50",
+    "docs/progress.md:113"
+   ],
+   "D88": [
+    "docs/architecture/01-vision.md:13",
+    "docs/architecture/01-vision.md:52",
+    "docs/architecture/01-vision.md:66",
+    "docs/architecture/03-domain.md:23",
+    "docs/architecture/07-data-model.md:192",
+    "docs/architecture/09-api-spa.md:35",
+    "docs/architecture/adr.md:39",
+    "docs/design/visual-direction.md:10",
+    "docs/grilling/decisions.md:4",
+    "docs/grilling/decisions.md:167",
+    "docs/grilling/decisions.md:200",
+    "docs/grilling/decisions.md:207",
+    "docs/phases/phase-3.md:41",
+    "docs/progress.md:51",
+    "docs/progress.md:54",
+    "docs/progress.md:117",
+    "docs/research/telemetry-feasibility.md:3"
+   ],
+   "D89": [
+    "docs/architecture/01-vision.md:26",
+    "docs/architecture/03-domain.md:27",
+    "docs/architecture/03-domain.md:111",
+    "docs/architecture/03-domain.md:112",
+    "docs/architecture/03-domain.md:125",
+    "docs/architecture/04-acl.md:105",
+    "docs/architecture/04-acl.md:109",
+    "docs/architecture/04-acl.md:158",
+    "docs/architecture/04-acl.md:159",
+    "docs/architecture/04-acl.md:215",
+    "docs/architecture/04-acl.md:216",
+    "docs/architecture/04-acl.md:293",
+    "docs/architecture/04-acl.md:294",
+    "docs/architecture/07-data-model.md:96",
+    "docs/architecture/07-data-model.md:191",
+    "docs/architecture/10-cross-cutting.md:33",
+    "docs/architecture/11-insights.md:37",
+    "docs/architecture/11-insights.md:253",
+    "docs/grilling/decisions.md:135",
+    "docs/grilling/decisions.md:201",
+    "docs/phases/phase-1.md:11",
+    "docs/phases/phase-1.md:66",
+    "docs/phases/phase-1.md:78",
+    "docs/phases/phase-1.md:80",
+    "docs/phases/phase-3.md:41"
+   ],
+   "D9": [
+    "docs/grilling/decisions.md:31"
+   ],
+   "D90": [
+    "docs/architecture/01-vision.md:26",
+    "docs/architecture/03-domain.md:25",
+    "docs/architecture/03-domain.md:141",
+    "docs/architecture/04-acl.md:343",
+    "docs/architecture/04-acl.md:354",
+    "docs/architecture/04-acl.md:365",
+    "docs/architecture/04-acl.md:366",
+    "docs/architecture/07-data-model.md:48",
+    "docs/architecture/07-data-model.md:59",
+    "docs/architecture/07-data-model.md:63",
+    "docs/architecture/07-data-model.md:192",
+    "docs/architecture/10-cross-cutting.md:34",
+    "docs/architecture/11-insights.md:67",
+    "docs/architecture/11-insights.md:77",
+    "docs/architecture/11-insights.md:256",
+    "docs/grilling/decisions.md:202",
+    "docs/grilling/decisions.md:211",
+    "docs/phases/phase-2.md:36",
+    "docs/phases/phase-2.md:58",
+    "docs/phases/phase-3.md:7",
+    "docs/progress.md:109"
+   ],
+   "D91": [
+    "docs/architecture/01-vision.md:27",
+    "docs/architecture/01-vision.md:45",
+    "docs/architecture/03-domain.md:28",
+    "docs/architecture/03-domain.md:29",
+    "docs/architecture/03-domain.md:68",
+    "docs/architecture/03-domain.md:83",
+    "docs/architecture/05-attribution.md:136",
+    "docs/architecture/07-data-model.md:111",
+    "docs/architecture/08-cli.md:15",
+    "docs/architecture/09-api-spa.md:19",
+    "docs/architecture/09-api-spa.md:54",
+    "docs/architecture/09-api-spa.md:55",
+    "docs/architecture/09-api-spa.md:56",
+    "docs/architecture/09-api-spa.md:65",
+    "docs/architecture/09-api-spa.md:77",
+    "docs/design/visual-direction.md:91",
+    "docs/design/visual-direction.md:151",
+    "docs/design/visual-direction.md:287",
+    "docs/grilling/decisions.md:42",
+    "docs/grilling/decisions.md:78",
+    "docs/grilling/decisions.md:81",
+    "docs/grilling/decisions.md:87",
+    "docs/grilling/decisions.md:203",
+    "docs/grilling/decisions.md:211",
+    "docs/phases/phase-2.md:11",
+    "docs/phases/phase-2.md:114",
+    "docs/phases/phase-3.md:18",
+    "docs/phases/phase-3.md:41",
+    "docs/phases/phase-3.md:47"
+   ],
+   "D92": [
+    "docs/architecture/01-vision.md:43",
+    "docs/architecture/09-api-spa.md:19",
+    "docs/architecture/09-api-spa.md:20",
+    "docs/architecture/09-api-spa.md:54",
+    "docs/architecture/09-api-spa.md:56",
+    "docs/architecture/10-cross-cutting.md:39",
+    "docs/architecture/11-insights.md:147",
+    "docs/design/visual-direction.md:134",
+    "docs/design/visual-direction.md:141",
+    "docs/design/visual-direction.md:162",
+    "docs/grilling/decisions.md:32",
+    "docs/grilling/decisions.md:204",
+    "docs/phases/phase-3.md:18",
+    "docs/phases/phase-3.md:22",
+    "docs/phases/phase-3.md:41",
+    "docs/progress.md:51"
+   ],
+   "D93": [
+    "docs/architecture/01-vision.md:34",
+    "docs/architecture/01-vision.md:45",
+    "docs/architecture/01-vision.md:69",
+    "docs/architecture/04-acl.md:365",
+    "docs/architecture/07-data-model.md:51",
+    "docs/architecture/09-api-spa.md:56",
+    "docs/architecture/09-api-spa.md:67",
+    "docs/architecture/11-insights.md:138",
+    "docs/architecture/11-insights.md:250",
+    "docs/architecture/11-insights.md:251",
+    "docs/design/visual-direction.md:151",
+    "docs/grilling/decisions.md:42",
+    "docs/grilling/decisions.md:203",
+    "docs/grilling/decisions.md:205",
+    "docs/phases/phase-3.md:18",
+    "docs/progress.md:51",
+    "docs/progress.md:108"
+   ],
+   "D94": [
+    "docs/architecture/01-vision.md:62",
+    "docs/architecture/11-insights.md:9",
+    "docs/architecture/11-insights.md:25",
+    "docs/architecture/11-insights.md:25",
+    "docs/architecture/11-insights.md:249",
+    "docs/architecture/11-insights.md:256",
+    "docs/architecture/adr.md:9",
+    "docs/architecture/adr.md:39",
+    "docs/grilling/decisions.md:206",
+    "docs/grilling/decisions.md:212",
+    "docs/phases/phase-3.md:26",
+    "docs/phases/phase-3.md:49",
+    "docs/progress.md:51",
+    "docs/progress.md:51",
+    "docs/progress.md:58",
+    "docs/progress.md:117",
+    "docs/research/telemetry-feasibility.md:3",
+    "docs/research/telemetry-feasibility.md:3"
+   ],
+   "D95": [
+    "DESIGN.md:149",
+    "docs/architecture/01-vision.md:27",
+    "docs/architecture/01-vision.md:52",
+    "docs/architecture/09-api-spa.md:12",
+    "docs/architecture/09-api-spa.md:33",
+    "docs/design/prototype/README.md:22",
+    "docs/design/visual-direction.md:10",
+    "docs/design/visual-direction.md:97",
+    "docs/grilling/decisions.md:42",
+    "docs/grilling/decisions.md:81",
+    "docs/grilling/decisions.md:207",
+    "docs/phases/phase-2.md:10",
+    "docs/progress.md:54",
+    "docs/progress.md:61",
+    "docs/progress.md:63",
+    "docs/progress.md:65",
+    "docs/progress.md:126"
+   ],
+   "D96": [
+    "docs/architecture/02-architecture.md:119",
+    "docs/architecture/03-domain.md:130",
+    "docs/architecture/04-acl.md:382",
+    "docs/architecture/07-data-model.md:81",
+    "docs/architecture/09-api-spa.md:61",
+    "docs/design/visual-direction.md:235",
+    "docs/grilling/decisions.md:116",
+    "docs/grilling/decisions.md:208",
+    "docs/phases/phase-2.md:13",
+    "docs/progress.md:56",
+    "docs/progress.md:79"
+   ],
+   "D97": [
+    "docs/grilling/decisions.md:210",
+    "docs/progress.md:57"
+   ],
+   "D98": [
+    "docs/architecture/02-architecture.md:105",
+    "docs/architecture/03-domain.md:33",
+    "docs/architecture/03-domain.md:76",
+    "docs/architecture/03-domain.md:78",
+    "docs/architecture/05-attribution.md:21",
+    "docs/architecture/05-attribution.md:35",
+    "docs/architecture/05-attribution.md:53",
+    "docs/architecture/05-attribution.md:77",
+    "docs/architecture/07-data-model.md:129",
+    "docs/architecture/11-insights.md:43",
+    "docs/architecture/adr.md:27",
+    "docs/grilling/decisions.md:167",
+    "docs/grilling/decisions.md:211",
+    "docs/phases/phase-2.md:47",
+    "docs/phases/phase-2.md:48",
+    "docs/progress.md:58",
+    "docs/progress.md:58"
+   ],
+   "D99": [
+    "docs/architecture/01-vision.md:68",
+    "docs/architecture/03-domain.md:24",
+    "docs/architecture/03-domain.md:83",
+    "docs/architecture/07-data-model.md:192",
+    "docs/architecture/09-api-spa.md:54",
+    "docs/architecture/09-api-spa.md:67",
+    "docs/architecture/11-insights.md:44",
+    "docs/architecture/11-insights.md:76",
+    "docs/grilling/decisions.md:211",
+    "docs/phases/phase-3.md:44",
+    "docs/phases/phase-3.md:48",
+    "docs/progress.md:58"
+   ],
+   "H1": [
+    "docs/architecture/11-insights.md:142",
+    "docs/architecture/11-insights.md:230"
+   ],
+   "H2": [
+    "docs/architecture/11-insights.md:143",
+    "docs/architecture/11-insights.md:230"
+   ],
+   "H3": [
+    "docs/architecture/11-insights.md:144",
+    "docs/architecture/11-insights.md:230"
+   ],
+   "H4": [
+    "docs/architecture/11-insights.md:145",
+    "docs/architecture/11-insights.md:199"
+   ],
+   "I1": [
+    "docs/architecture/11-insights.md:15"
+   ],
+   "I10": [
+    "docs/architecture/11-insights.md:24"
+   ],
+   "I11": [
+    "docs/architecture/11-insights.md:25"
+   ],
+   "I12": [
+    "docs/architecture/11-insights.md:26"
+   ],
+   "I13": [
+    "docs/architecture/11-insights.md:27",
+    "docs/architecture/11-insights.md:252"
+   ],
+   "I14": [
+    "docs/architecture/11-insights.md:28"
+   ],
+   "I15": [
+    "docs/architecture/11-insights.md:29"
+   ],
+   "I2": [
+    "docs/architecture/11-insights.md:16"
+   ],
+   "I3": [
+    "docs/architecture/11-insights.md:17"
+   ],
+   "I4": [
+    "docs/architecture/11-insights.md:18"
+   ],
+   "I5": [
+    "docs/architecture/11-insights.md:19"
+   ],
+   "I6": [
+    "docs/architecture/11-insights.md:20"
+   ],
+   "I7": [
+    "docs/architecture/11-insights.md:21"
+   ],
+   "I8": [
+    "docs/architecture/11-insights.md:22"
+   ],
+   "I9": [
+    "docs/architecture/11-insights.md:23"
+   ],
+   "P1.1": [
+    "AGENTS.md:70",
+    "docs/phases/README.md:7",
+    "docs/phases/README.md:16",
+    "docs/phases/phase-1.md:5",
+    "docs/progress.md:9",
+    "docs/progress.md:44",
+    "docs/progress.md:51",
+    "docs/progress.md:58",
+    "docs/progress.md:60",
+    "docs/progress.md:61",
+    "docs/progress.md:63",
+    "docs/progress.md:65",
+    "docs/progress.md:67",
+    "docs/progress.md:69",
+    "docs/progress.md:70",
+    "docs/progress.md:71",
+    "docs/progress.md:71",
+    "docs/progress.md:72",
+    "docs/progress.md:73",
+    "docs/progress.md:74",
+    "docs/progress.md:75",
+    "docs/progress.md:76",
+    "docs/progress.md:77",
+    "docs/progress.md:78",
+    "docs/progress.md:79",
+    "docs/progress.md:79",
+    "docs/progress.md:80",
+    "docs/progress.md:81",
+    "docs/progress.md:82",
+    "docs/progress.md:83",
+    "docs/progress.md:84",
+    "docs/progress.md:85",
+    "docs/progress.md:86",
+    "docs/progress.md:87",
+    "docs/progress.md:91"
+   ],
+   "P1.2": [
+    "docs/architecture/07-data-model.md:3",
+    "docs/architecture/07-data-model.md:10",
+    "docs/grilling/decisions.md:143",
+    "docs/grilling/decisions.md:191",
+    "docs/phases/README.md:7",
+    "docs/phases/README.md:16",
+    "docs/phases/phase-1.md:19",
+    "docs/progress.md:10",
+    "docs/progress.md:78",
+    "docs/progress.md:105"
+   ],
+   "P1.3a": [
+    "docs/architecture/07-data-model.md:107",
+    "docs/grilling/decisions.md:191",
+    "docs/grilling/decisions.md:192",
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:7",
+    "docs/phases/README.md:16",
+    "docs/phases/README.md:24",
+    "docs/phases/README.md:24",
+    "docs/phases/phase-1.md:33",
+    "docs/phases/phase-2.md:7",
+    "docs/phases/phase-2.md:11",
+    "docs/phases/phase-2.md:13",
+    "docs/progress.md:11",
+    "docs/progress.md:17",
+    "docs/progress.md:58",
+    "docs/progress.md:87"
+   ],
+   "P1.3b": [
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:7",
+    "docs/phases/README.md:16",
+    "docs/phases/README.md:24",
+    "docs/phases/phase-1.md:45",
+    "docs/progress.md:12",
+    "docs/progress.md:17"
+   ],
+   "P1.4": [
+    "docs/architecture/11-insights.md:60",
+    "docs/architecture/11-insights.md:237",
+    "docs/phases/README.md:7",
+    "docs/phases/README.md:16",
+    "docs/phases/phase-1.md:58",
+    "docs/progress.md:13",
+    "docs/progress.md:52",
+    "docs/progress.md:95",
+    "docs/progress.md:106",
+    "docs/progress.md:117",
+    "docs/progress.md:119",
+    "docs/progress.md:120",
+    "docs/progress.md:124",
+    "docs/research/telemetry-feasibility.md:75",
+    "docs/research/telemetry-feasibility.md:295",
+    "docs/research/telemetry-feasibility.md:303"
+   ],
+   "P1.5": [
+    "docs/architecture/04-acl.md:181",
+    "docs/architecture/04-acl.md:195",
+    "docs/architecture/04-acl.md:209",
+    "docs/architecture/04-acl.md:217",
+    "docs/architecture/04-acl.md:249",
+    "docs/architecture/04-acl.md:253",
+    "docs/architecture/04-acl.md:255",
+    "docs/architecture/04-acl.md:257",
+    "docs/architecture/11-insights.md:238",
+    "docs/grilling/decisions.md:132",
+    "docs/phases/README.md:16",
+    "docs/phases/phase-1.md:72",
+    "docs/progress.md:14",
+    "docs/progress.md:93",
+    "docs/progress.md:94",
+    "docs/progress.md:100",
+    "docs/progress.md:121"
+   ],
+   "P1.6": [
+    "docs/phases/README.md:16",
+    "docs/phases/phase-1.md:84",
+    "docs/progress.md:15",
+    "docs/progress.md:101"
+   ],
+   "P1.7": [
+    "docs/architecture/10-cross-cutting.md:25",
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:7",
+    "docs/phases/README.md:16",
+    "docs/phases/README.md:24",
+    "docs/phases/phase-1.md:94",
+    "docs/phases/phase-1.md:96",
+    "docs/progress.md:16",
+    "docs/progress.md:17",
+    "docs/progress.md:102",
+    "docs/progress.md:128"
+   ],
+   "P2.1": [
+    "DESIGN.md:234",
+    "DESIGN.md:236",
+    "docs/architecture/07-data-model.md:107",
+    "docs/design/prototype/README.md:3",
+    "docs/design/tokens.md:3",
+    "docs/design/tokens.md:93",
+    "docs/design/visual-direction.md:3",
+    "docs/grilling/decisions.md:192",
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:18",
+    "docs/phases/README.md:24",
+    "docs/phases/README.md:24",
+    "docs/phases/phase-1.md:31",
+    "docs/phases/phase-1.md:40",
+    "docs/phases/phase-2.md:5",
+    "docs/progress.md:17",
+    "docs/progress.md:45",
+    "docs/progress.md:45",
+    "docs/progress.md:46",
+    "docs/progress.md:47",
+    "docs/progress.md:48",
+    "docs/progress.md:49",
+    "docs/progress.md:50",
+    "docs/progress.md:53",
+    "docs/progress.md:54",
+    "docs/progress.md:55",
+    "docs/progress.md:56",
+    "docs/progress.md:57",
+    "docs/progress.md:58"
+   ],
+   "P2.2": [
+    "docs/architecture/06-valuation.md:54",
+    "docs/grilling/decisions.md:142",
+    "docs/grilling/decisions.md:192",
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:18",
+    "docs/phases/README.md:24",
+    "docs/phases/README.md:26",
+    "docs/phases/phase-1.md:41",
+    "docs/phases/phase-2.md:17",
+    "docs/progress.md:18",
+    "docs/progress.md:77",
+    "docs/progress.md:116"
+   ],
+   "P2.3a": [
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/phase-2.md:30",
+    "docs/progress.md:19",
+    "docs/progress.md:81",
+    "docs/progress.md:82",
+    "docs/progress.md:97"
+   ],
+   "P2.3b": [
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/README.md:26",
+    "docs/phases/phase-1.md:41",
+    "docs/phases/phase-2.md:42",
+    "docs/progress.md:20"
+   ],
+   "P2.3c": [
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/README.md:27",
+    "docs/phases/phase-2.md:51",
+    "docs/phases/phase-3.md:3",
+    "docs/phases/phase-3.md:10",
+    "docs/progress.md:21",
+    "docs/progress.md:48",
+    "docs/progress.md:80",
+    "docs/progress.md:84",
+    "docs/progress.md:85",
+    "docs/progress.md:86",
+    "docs/progress.md:107",
+    "docs/progress.md:109",
+    "docs/progress.md:112"
+   ],
+   "P2.4a": [
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/phase-2.md:63",
+    "docs/progress.md:22",
+    "docs/progress.md:67",
+    "docs/progress.md:113",
+    "docs/progress.md:114"
+   ],
+   "P2.4b": [
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/phase-2.md:75",
+    "docs/progress.md:23"
+   ],
+   "P2.4c": [
+    "docs/grilling/decisions.md:192",
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/phase-2.md:84",
+    "docs/phases/phase-2.md:86",
+    "docs/progress.md:24",
+    "docs/progress.md:58",
+    "docs/progress.md:63"
+   ],
+   "P2.4d": [
+    "docs/grilling/decisions.md:192",
+    "docs/grilling/decisions.md:209",
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/phase-1.md:38",
+    "docs/phases/phase-2.md:84",
+    "docs/phases/phase-2.md:93",
+    "docs/phases/phase-2.md:95",
+    "docs/progress.md:25",
+    "docs/progress.md:63",
+    "docs/progress.md:67"
+   ],
+   "P2.5": [
+    "docs/phases/README.md:8",
+    "docs/phases/README.md:17",
+    "docs/phases/phase-1.md:105",
+    "docs/phases/phase-2.md:107",
+    "docs/progress.md:26"
+   ],
+   "P3.1": [
+    "docs/grilling/decisions.md:191",
+    "docs/phases/README.md:9",
+    "docs/phases/README.md:20",
+    "docs/phases/README.md:28",
+    "docs/phases/phase-2.md:61",
+    "docs/phases/phase-3.md:3",
+    "docs/phases/phase-3.md:5",
+    "docs/progress.md:27",
+    "docs/progress.md:29",
+    "docs/progress.md:30",
+    "docs/progress.md:48",
+    "docs/progress.md:48",
+    "docs/progress.md:51",
+    "docs/progress.md:112"
+   ],
+   "P3.2": [
+    "docs/grilling/decisions.md:191",
+    "docs/phases/README.md:20",
+    "docs/phases/README.md:28",
+    "docs/phases/phase-3.md:3",
+    "docs/phases/phase-3.md:16",
+    "docs/progress.md:28",
+    "docs/progress.md:29",
+    "docs/progress.md:123"
+   ],
+   "P3.3": [
+    "docs/grilling/decisions.md:142",
+    "docs/grilling/decisions.md:191",
+    "docs/phases/README.md:21",
+    "docs/phases/README.md:28",
+    "docs/phases/phase-2.md:22",
+    "docs/phases/phase-2.md:103",
+    "docs/phases/phase-3.md:3",
+    "docs/phases/phase-3.md:28",
+    "docs/progress.md:29"
+   ],
+   "P3.4": [
+    "docs/grilling/decisions.md:191",
+    "docs/phases/README.md:9",
+    "docs/phases/README.md:20",
+    "docs/phases/README.md:28",
+    "docs/phases/phase-2.md:81",
+    "docs/phases/phase-3.md:3",
+    "docs/phases/phase-3.md:12",
+    "docs/phases/phase-3.md:23",
+    "docs/phases/phase-3.md:39",
+    "docs/progress.md:28",
+    "docs/progress.md:29",
+    "docs/progress.md:30",
+    "docs/progress.md:51",
+    "docs/progress.md:108",
+    "docs/progress.md:123"
+   ],
+   "R1": [
+    "docs/architecture/11-insights.md:26",
+    "docs/architecture/11-insights.md:96",
+    "docs/architecture/11-insights.md:123",
+    "docs/architecture/11-insights.md:197",
+    "docs/architecture/11-insights.md:244"
+   ],
+   "R2": [
+    "docs/architecture/11-insights.md:97",
+    "docs/architecture/11-insights.md:123",
+    "docs/architecture/11-insights.md:199"
+   ],
+   "R3": [
+    "docs/architecture/11-insights.md:98",
+    "docs/architecture/11-insights.md:200",
+    "docs/architecture/11-insights.md:201",
+    "docs/progress.md:65"
+   ],
+   "R4": [
+    "docs/architecture/11-insights.md:99",
+    "docs/architecture/11-insights.md:123",
+    "docs/architecture/11-insights.md:202"
+   ],
+   "R5": [
+    "docs/architecture/11-insights.md:100",
+    "docs/architecture/11-insights.md:102",
+    "docs/architecture/11-insights.md:203",
+    "docs/architecture/11-insights.md:229"
+   ]
+  }
+ },
+ "jobs": {
+  "jobs": {
+   "attribution.recompute": [
+    "docs/architecture/03-domain.md:138"
+   ],
+   "attribution.resolve": [
+    "docs/architecture/03-domain.md:137"
+   ],
+   "catalog.syncGithub": [
+    "docs/architecture/03-domain.md:141"
+   ],
+   "catalog.syncRedmine": [
+    "docs/architecture/03-domain.md:141"
+   ],
+   "pricing.snapshot": [
+    "docs/architecture/03-domain.md:140"
+   ],
+   "reporting.prComment": [
+    "docs/architecture/03-domain.md:142"
+   ],
+   "reporting.refresh": [
+    "docs/architecture/03-domain.md:145"
+   ],
+   "timesheets.export": [
+    "docs/architecture/03-domain.md:144"
+   ],
+   "valuation.closePeriod": [
+    "docs/architecture/03-domain.md:143"
+   ],
+   "valuation.value": [
+    "docs/architecture/03-domain.md:139"
+   ]
+  }
+ },
+ "numbers": [
+  {
+   "at": "AGENTS.md:64",
+   "context": "s en inglés. Documentación y UI en **español** (es-ES, formato `1.234,56 €`).",
+   "unit": "€",
+   "value": "56"
+  },
+  {
+   "at": "DESIGN.md:77",
+   "context": "nav-active:       { weight: 650, mark: \"linear-gradient(transparent 58%, highlighter 58% 92%, transparent 92%)\"",
+   "unit": "%",
+   "value": "58"
+  },
+  {
+   "at": "DESIGN.md:77",
+   "context": "{ weight: 650, mark: \"linear-gradient(transparent 58%, highlighter 58% 92%, transparent 92%)\" }",
+   "unit": "%",
+   "value": "58"
+  },
+  {
+   "at": "DESIGN.md:77",
+   "context": "weight: 650, mark: \"linear-gradient(transparent 58%, highlighter 58% 92%, transparent 92%)\" }",
+   "unit": "%",
+   "value": "92"
+  },
+  {
+   "at": "DESIGN.md:77",
+   "context": "k: \"linear-gradient(transparent 58%, highlighter 58% 92%, transparent 92%)\" }",
+   "unit": "%",
+   "value": "92"
+  },
+  {
+   "at": "DESIGN.md:94",
+   "context": "- Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.",
+   "unit": "€",
+   "value": "56"
+  },
+  {
+   "at": "DESIGN.md:94",
+   "context": "- Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.",
+   "unit": "$",
+   "value": "56"
+  },
+  {
+   "at": "DESIGN.md:94",
+   "context": "- Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.",
+   "unit": "h",
+   "value": "3"
+  },
+  {
+   "at": "DESIGN.md:94",
+   "context": "- Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.",
+   "unit": "%",
+   "value": "64"
+  },
+  {
+   "at": "DESIGN.md:105",
+   "context": "positivo sin enviar, herramienta en pausa, campo inválido; contexto ≥ 70 %, CI en rojo, una issue > 2× lo normal d",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "DESIGN.md:115",
+   "context": "- Gráficos: tintas (`ink` al 100 / 62 / 34 % y `graphite`), nunca un color por categ",
+   "unit": "%",
+   "value": "34"
+  },
+  {
+   "at": "DESIGN.md:141",
+   "context": "- `figure` es para cifras grandes («6 h 30») y para los títulos de sección (`se",
+   "unit": "h",
+   "value": "6"
+  },
+  {
+   "at": "DESIGN.md:193",
+   "context": "de la issue | Sesiones como barras (altura según coste; rojo desde el 70 % de contexto), hitos bajo la línea base",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "DESIGN.md:199",
+   "context": ".5s ease, background-color .6s ease`, con un retardo escalonado de 6–12 ms por celda o fila al confirmar el día o",
+   "unit": "ms",
+   "value": "12"
+  },
+  {
+   "at": "DESIGN.md:205",
+   "context": "el borde derecho difuminado (`mask-image: linear-gradient(90deg, #000 82%, transparent)`). Se oculta la etiqueta",
+   "unit": "%",
+   "value": "82"
+  },
+  {
+   "at": "DESIGN.md:234",
+   "context": "-offset: 2px` para el foco y, en filas pulsables, un velo de tinta al 3,5 % (`--hov` en `forge.css`), sin token pro",
+   "unit": "%",
+   "value": "3,5"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:69",
+   "context": "- ≥ 80 % de las issues entregadas con tipo y PR",
+   "unit": "%",
+   "value": "80"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:74",
+   "context": "- ≥ 95 % del gasto de cada mes imputado a proyec",
+   "unit": "%",
+   "value": "95"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:75",
+   "context": "- Mediana de tiempo de imputación por persona ≈ 1 min/día (confirmar el día en «Horas»).",
+   "unit": "min",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:76",
+   "context": "- Instalación en una máquina nueva < 5 min con un solo comando.",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:77",
+   "context": "- Diferencia < 5 % entre los **créditos/unidades** que cal",
+   "unit": "%",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:113",
+   "context": "- Volumen estimado: 7 personas × ~1.500 llamadas/día ≈ 10k eventos/día ≈ 4M/año. Postgre",
+   "unit": "llamadas",
+   "value": "1.500"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:114",
+   "context": "models: vistas SQL y vistas materializadas refrescadas por job (cada 5 min y al cerrar mes). Sin almacén analítico",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:12",
+   "context": "por crédito fechado) o `usd` (medidos) (D81). | Copilot (1 crédito = 0,01 $) |",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:13",
+   "context": "dad | Precio en USD de un crédito de una suscripción, con vigencia. | 0,01 $ desde 2026-06-01 |",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:29",
+   "context": "margen de esa issue en Tu trabajo (D91). | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:29",
+   "context": "rabajo (D91). | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.» |",
+   "unit": "%",
+   "value": "88"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:29",
+   "context": "esiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.» |",
+   "unit": "%",
+   "value": "44"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:72",
+   "context": "xistente de otra persona → rechazo `conflict`; `occurredAt` > ahora + 1 h → rechazo `clock` (D114). En un periodo",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:83",
+   "context": "a** (D91): una mediana por tipo de issue solo se muestra con al menos 10 issues entregadas (D99) de ese tipo en la mues",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:137",
+   "context": "| `attribution.resolve` | usage (tras ingesta, deduplicado) + cron 5 min | attribution | Barrido: resolver todo",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:139",
+   "context": "r al arrancar si cambió la huella de `channel_mappings` (D117) + cron 5 min | valuation | Barrido: valorar todo con",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:142",
+   "context": "ambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:145",
+   "context": "| `reporting.refresh` | cron 5 min + cierre | reporting | Refrescar vistas",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:59",
+   "context": "da (tabla, columna, tipo de línea, ruta JSON clave). O fallan más del 20 % de los registros de una pasada con al m",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:60",
+   "context": "| **Fuente activa sin datos** | Durante 24 h la fuente muestra actividad de uso (`Ac",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:65",
+   "context": "nada mientras el harness conserve los datos. Claude Code borra a los ~30 días (`cleanupPeriodDays`), Copilot CLI y op",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:66",
+   "context": ", créditos y coste no negativos; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024. El servidor repite",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:70",
+   "context": "- Umbrales (20 %, 20 registros, 24 h, 1 h) en la configu",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:70",
+   "context": "- Umbrales (20 %, 20 registros, 24 h, 1 h) en la configuración del CLI",
+   "unit": "registros",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:70",
+   "context": "- Umbrales (20 %, 20 registros, 24 h, 1 h) en la configuración del CLI, revi",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:70",
+   "context": "- Umbrales (20 %, 20 registros, 24 h, 1 h) en la configuración del CLI, revisable",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:95",
+   "context": "das llevan el mismo `usage` final y `stop_reason` (0 discrepancias en 3.883 llamadas multilínea). Da igual qué línea se lea",
+   "unit": "llamadas",
+   "value": "3.883"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:101",
+   "context": "tests con fixtures de varias versiones. Retención local por defecto ~30 días (`cleanupPeriodDays`) → el daemon debe",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:164",
+   "context": "**Conversión verificada (confianza alta):** 1 AIU = 1 crédito = 0,01 $; 1 AIU = 1e9 nano AIU. Fuentes: [OTEL r",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:181",
+   "context": "ta. El recolector lo **trunca** cuando lo ha consumido entero, supera 20 MB, lleva 5 min sin escribirse, **no está",
+   "unit": "MB",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:181",
+   "context": "ctor lo **trunca** cuando lo ha consumido entero, supera 20 MB, lleva 5 min sin escribirse, **no está en pausa y la",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:181",
+   "context": "fichero crece hasta que llega el arreglo y `doctor` avisa a partir de 200 MB): VS Code escribe en modo *append*, así",
+   "unit": "MB",
+   "value": "200"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:181",
+   "context": "o; si no, truncar solo con VS Code cerrado. `doctor` avisa si pasa de 200 MB.",
+   "unit": "MB",
+   "value": "200"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:249",
+   "context": "la terminal, donde todas las líneas reales traen `requestId` (✅ 5.457/5.457 llamadas locales, salvo los mensajes `<synthetic",
+   "unit": "llamadas",
+   "value": "5.457"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:265",
+   "context": "de 187 sesiones difieren de la suma de sus mensajes, pero solo en el 0,05 % del coste (0,04 $ de 81,39 $), y nunca",
+   "unit": "%",
+   "value": "0,05"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:265",
+   "context": "ifieren de la suma de sus mensajes, pero solo en el 0,05 % del coste (0,04 $ de 81,39 $), y nunca hacia abajo. **No",
+   "unit": "$",
+   "value": "0,04"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:265",
+   "context": "la suma de sus mensajes, pero solo en el 0,05 % del coste (0,04 $ de 81,39 $), y nunca hacia abajo. **No se recupera",
+   "unit": "$",
+   "value": "81,39"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:299",
+   "context": "ación). Filas abandonadas sin completar y sin tokens → descartar tras 24 h.",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:300",
+   "context": "- Cursor por `time_created` (indexado) con **ventana de 24 h hacia atrás** y upsert idempotente por",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:303",
+   "context": "ado en BD local (2026-12): la fila `assistant` se crea al empezar con 0 tokens y `time.completed` nulo y se actualiza",
+   "unit": "tokens",
+   "value": "0"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:381",
+   "context": "o. **Relleno de huecos** (servidor parado unos días): `eurofxref-hist-90d.xml`.",
+   "unit": "d",
+   "value": "90"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:64",
+   "context": "Forge (Interno)              #4902 Diseño de la SPA           4 h 00   6,20 €",
+   "unit": "h",
+   "value": "4"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:64",
+   "context": "orge (Interno)              #4902 Diseño de la SPA           4 h 00   6,20 €",
+   "unit": "€",
+   "value": "6,20"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:66",
+   "context": "App de mantenimiento         #4797 Exportar órdenes a CSV     2 h 00   3,20 €",
+   "unit": "h",
+   "value": "2"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:66",
+   "context": "pp de mantenimiento         #4797 Exportar órdenes a CSV     2 h 00   3,20 €",
+   "unit": "€",
+   "value": "3,20"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:69",
+   "context": "~/Descargas               opencode, 14 llamadas  [Asignar a una tarea o issue ▾]  0,85",
+   "unit": "llamadas",
+   "value": "14"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:69",
+   "context": "opencode, 14 llamadas  [Asignar a una tarea o issue ▾]  0,85 €",
+   "unit": "€",
+   "value": "0,85"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:70",
+   "context": "spike/mqtt-pruebas        Copilot CLI, 5 llamadas [Asignar a una tarea o issue ▾] 0,35 €",
+   "unit": "llamadas",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:70",
+   "context": "ruebas        Copilot CLI, 5 llamadas [Asignar a una tarea o issue ▾] 0,35 €",
+   "unit": "€",
+   "value": "0,35"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:72",
+   "context": "Te faltan 1 h 00 para tu jornada de 8 h 30.        [",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:72",
+   "context": "Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmi",
+   "unit": "h",
+   "value": "8"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:86",
+   "context": "ersona-día, **sin mirar el proyecto**: usos consecutivos con huecos ≤ 30 min forman una ventana. Duración = último u",
+   "unit": "min",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:86",
+   "context": "cos ≤ 30 min forman una ventana. Duración = último uso − primer uso + 15 min (un uso aislado = 0,25 h).",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:86",
+   "context": "entana. Duración = último uso − primer uso + 15 min (un uso aislado = 0,25 h).",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:88",
+   "context": "- Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:88",
+   "context": "- Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea tiene usos. El total del dí",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:90",
+   "context": "ne supera la jornada del día según el calendario laboral (D84, D108): 8,5 h de lunes a jueves y 7 h los viernes, sa",
+   "unit": "h",
+   "value": "8,5"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:90",
+   "context": "ía según el calendario laboral (D84, D108): 8,5 h de lunes a jueves y 7 h los viernes, salvo festivos (0 h) y día",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:90",
+   "context": "84, D108): 8,5 h de lunes a jueves y 7 h los viernes, salvo festivos (0 h) y días de jornada reducida (7 h: julio",
+   "unit": "h",
+   "value": "0"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:90",
+   "context": "s y 7 h los viernes, salvo festivos (0 h) y días de jornada reducida (7 h: julio y agosto, semana del Pilar…). Ig",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:101",
+   "context": "momento. Da igual que sea una pregunta de 10 segundos o una sesión de 2 horas: cada uso va donde se hizo.",
+   "unit": "horas",
+   "value": "2"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:128",
+   "context": "Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge):",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:131",
+   "context": "**Coste de IA de esta PR: 31,40 €**",
+   "unit": "€",
+   "value": "31,40"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:132",
+   "context": "Claude Code 24,50 €, opencode 6,90 €",
+   "unit": "€",
+   "value": "24,50"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:132",
+   "context": "Claude Code 24,50 €, opencode 6,90 €",
+   "unit": "€",
+   "value": "6,90"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:134",
+   "context": "Una Feature normal: 9,80 € y 4 días. [Ver en Forge]",
+   "unit": "€",
+   "value": "9,80"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:134",
+   "context": "Una Feature normal: 9,80 € y 4 días. [Ver en Forge]",
+   "unit": "días",
+   "value": "4"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:136",
+   "context": "po de la issue: mediana de coste y de días) solo aparece con al menos 10 issues entregadas de ese tipo (D91) y enlaza a",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:141",
+   "context": "etivo de cierre (D50, D100). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda e",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:141",
+   "context": "por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.",
+   "unit": "ms",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:19",
+   "context": "**precio fechado** (`subscription_unit_prices`). Copilot: 1 crédito = 0,01 $.",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:40",
+   "context": "| Copilot | `credits` | 0,01 $/crédito |",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:50",
+   "context": "ción oficial de Anthropic (2026-12-06): fast mode = 2× en Opus 5.5 (8/40 $ frente a 4/20 $), Opus 5, Fable 5.2 y M",
+   "unit": "$",
+   "value": "40"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:50",
+   "context": "Anthropic (2026-12-06): fast mode = 2× en Opus 5.5 (8/40 $ frente a 4/20 $), Opus 5, Fable 5.2 y Mythos 5.2; se ap",
+   "unit": "$",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:54",
+   "context": "car en P2.2) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:59",
+   "context": "(«n/d»); en una suscripción `usd` sin coste reportado, el uso vale **0 €** y se cuenta como «uso sin precio», vi",
+   "unit": "€",
+   "value": "0"
+  },
+  {
+   "at": "docs/architecture/07-data-model.md:188",
+   "context": "- `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/07-data-model.md:191",
+   "context": "_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas por encima del 70 %) y su coste, compac",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/07-data-model.md:191",
+   "context": "sión con contexto alto** (`high_context`, ≥ 3 llamadas por encima del 70 %) y su coste, compactaciones, % de coste",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:15",
+   "context": "ne previa si existía y añade al final el segmento Forge (`◆ #4821 hoy 11,30 €` con la tarea resuelta, `◇ sin tarea`,",
+   "unit": "€",
+   "value": "11,30"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:15",
+   "context": "resuelta, `◇ sin tarea`, `◇ ayer sin confirmar`; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`, conta",
+   "unit": "días",
+   "value": "2"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:15",
+   "context": "r sin confirmar`; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`, contados hasta la fecha objetivo de c",
+   "unit": "días",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:15",
+   "context": "objetivo de cierre, D50, D100). Si `context_window.used_percentage` ≥ 70 %, añade `▲ contexto 78 %` (D91; el dato",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:15",
+   "context": "D100). Si `context_window.used_percentage` ≥ 70 %, añade `▲ contexto 78 %` (D91; el dato llega en el JSON, sin le",
+   "unit": "%",
+   "value": "78"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:15",
+   "context": "pencode 2.5` (D104; de cualquier harness, también de Claude Code) | < 50 ms, sin red (caché local) |",
+   "unit": "ms",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:16",
+   "context": "la caché del daemon). Lo usa el plugin de opencode para el toast | < 50 ms, sin red |",
+   "unit": "ms",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:17",
+   "context": "ro escrito recientemente si hay sesiones de chat más nuevas, tamaño < 200 MB, en WSL `server-env-setup` presente; av",
+   "unit": "MB",
+   "value": "200"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:29",
+   "context": "Bucle cada 60 s (y al arrancar):",
+   "unit": "s",
+   "value": "60"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:30",
+   "context": "04 (`04-acl.md` § Cambios de formato): formato no reconocido, más del 20 % de malformados (≥ 20 registros) o fuent",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:30",
+   "context": "os de formato): formato no reconocido, más del 20 % de malformados (≥ 20 registros) o fuente activa sin datos 24 h → **pau",
+   "unit": "registros",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:30",
+   "context": "ás del 20 % de malformados (≥ 20 registros) o fuente activa sin datos 24 h → **pausa** sin guardar el cursor ni en",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:32",
+   "context": "s`; borrar de la cola al recibir `accepted`; backoff exponencial (máx 15 min) si falla. Los `rejected` pasan a `dead",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:45",
+   "context": "├─ logs/                logs del daemon (rotación diaria, 7 días)",
+   "unit": "días",
+   "value": "7"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:63",
+   "context": "emote) y desde cualquier comando `forge`. El daemon **se detiene tras 30 min sin cambios** en las fuentes de los har",
+   "unit": "min",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:64",
+   "context": "nimo: lanza `forge.exe daemon` oculto y lo relanza si termina (espera 1 s → 5 min, exponencial). Segunda red: `--",
+   "unit": "s",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:64",
+   "context": "lanza `forge.exe daemon` oculto y lo relanza si termina (espera 1 s → 5 min, exponencial). Segunda red: `--ensure`",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:25",
+   "context": "os; peticiones de relectura y su avance; dispositivos sin heartbeat > 48 h, con CLI por debajo de `minCliVersion`,",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:40",
+   "context": "Horas  1 día                        ← la revisión di",
+   "unit": "día",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:46",
+   "context": "dor de Salud suma recolectores en pausa, dispositivos sin heartbeat > 48 h, trabajos fallidos y barridos atrasados",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:58",
+   "context": "enta, D59) y, solo managers, por persona. Periodo: mes, mes anterior, 3 meses; Coste / Tarifa API |",
+   "unit": "meses",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:67",
+   "context": "), sobre issues entregadas (D99) y con medianas; un tipo con menos de 10 issues entregadas en el periodo no tiene refer",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:75",
+   "context": "Filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo",
+   "unit": "meses",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:75",
+   "context": "Filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo managers",
+   "unit": "meses",
+   "value": "6"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:83",
+   "context": "ssue es **sesión con contexto alto**: 3 o más llamadas por encima del 70 % del límite efectivo (D107) sin compacta",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:85",
+   "context": "| Esfuerzo alto en turnos cortos | Más del 30 % del coste de la issue en la semana va a",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:85",
+   "context": "os | Más del 30 % del coste de la issue en la semana va a turnos de ≤ 3 llamadas con esfuerzo `high` o `max` | Nota al m",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:86",
+   "context": "| Caché baja | Sesiones de 10 o más llamadas con tasa de caché < 50 % | Nota al margen |",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:94",
+   "context": "lleno, esfuerzo, evolución, compactaciones), cada grupo con al menos 10 issues entregadas; los dos siguientes ocupan s",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:95",
+   "context": "- **Proyectos**: nota de variación (IA por hora ±25 % frente al periodo anterior) y de concen",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:95",
+   "context": "±25 % frente al periodo anterior) y de concentración (una tarea con ≥ 50 % del gasto) (`11-insights.md` § 6).",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:96",
+   "context": "- **Dispositivos** (Ajustes y Salud): sin conexión (sin heartbeat > 48 h, rojo), sin uso (con heartbeat, grafito",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:45",
+   "context": "pendientes, avisos del campo «Redmine», dispositivos sin heartbeat > 48 h o con CLI antiguo.",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:46",
+   "context": "zo para publicar el arreglo es la retención del harness (Claude Code ~30 días).",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:72",
+   "context": "istro malformado avanza el cursor, formato no reconocido y umbral del 20 % pausan sin moverlo, fuente activa sin d",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:72",
+   "context": "onocido y umbral del 20 % pausan sin moverlo, fuente activa sin datos 24 h pausa, el primer evento saca de la paus",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:15",
+   "context": "| I1 | Las notas del prototipo hablan del **80 %** de contexto; la regla, la leyenda, la",
+   "unit": "%",
+   "value": "80"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:15",
+   "context": "%** de contexto; la regla, la leyenda, la statusline y el rojo, del **70 %** | **70 %** en todo. La nota da el pic",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:15",
+   "context": "exto; la regla, la leyenda, la statusline y el rojo, del **70 %** | **70 %** en todo. La nota da el pico real («ha",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:15",
+   "context": ", del **70 %** | **70 %** en todo. La nota da el pico real («hasta el 84 %»), no otro umbral |",
+   "unit": "%",
+   "value": "84"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:17",
+   "context": "deos libres | Cifras exactas: «3,8 veces lo normal» (un decimal), «el 46 % del coste» |",
+   "unit": "%",
+   "value": "46"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:21",
+   "context": "| I7 | Notas de Proyectos («Sube un 26 %… La mitad es el modelo de simulación»,",
+   "unit": "%",
+   "value": "26"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:23",
+   "context": "| I9 | «Sin envíos > 48 h» marca en rojo a quien está de vacacion",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:24",
+   "context": "| I10 | Sesión en rojo «desde el 70 %» en la tabla de la ficha, frente a la r",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:24",
+   "context": "en rojo «desde el 70 %» en la tabla de la ficha, frente a la regla de 3 llamadas | Una sola definición de **sesión con c",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:27",
+   "context": "| I13 | La compactación por «caída del contexto > 50 %» no detecta compactaciones en sesiones",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:27",
+   "context": "iones pequeñas: tras compactar, el system prompt y las herramientas (~25.000 tokens) dominan y el contexto no baja (prueba",
+   "unit": "tokens",
+   "value": "25.000"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:40",
+   "context": "ón con contexto alto** | Sesión con **3 o más llamadas por encima del 70 %** sin compactar ni empezar sesión nueva",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:46",
+   "context": "a medida en las issues **entregadas del mismo tipo** en los **últimos 6 meses** cerrados en el momento del cálculo, c",
+   "unit": "meses",
+   "value": "6"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:48",
+   "context": "a regla sobre el coste de la issue, en % entero. Se dice solo si es ≥ 30 % | — |",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:96",
+   "context": "1) | «{Una sesión \\| N sesiones}{ de D días \\| de H h} por encima del 70 % de contexto, hasta el {pico} %.{ Ahí se",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:98",
+   "context": "| R3 | **Esfuerzo alto en turnos cortos** | > 30 % del coste de la issue en la semana va a",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:98",
+   "context": "cortos** | > 30 % del coste de la issue en la semana va a turnos de ≤ 3 llamadas con `effort` `high` o `max` | «Esfuerzo",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:99",
+   "context": "| R4 | **Caché baja** | Una sesión de ≥ 10 llamadas con tasa de caché < 50 % | «{Una sesión",
+   "unit": "llamadas",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:99",
+   "context": "R4 | **Caché baja** | Una sesión de ≥ 10 llamadas con tasa de caché < 50 % | «{Una sesión \\| N sesiones} con el {t",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:108",
+   "context": "| «Dos días seguidos por encima del 80 % de contexto. Ahí se fue casi la mitad.»",
+   "unit": "%",
+   "value": "80"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:108",
+   "context": "de contexto. Ahí se fue casi la mitad.» | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:108",
+   "context": "si la mitad.» | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste. Una sesi",
+   "unit": "%",
+   "value": "88"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:108",
+   "context": "esiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste. Una sesión nueva con un resu",
+   "unit": "%",
+   "value": "44"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:109",
+   "context": "| «Una sesión de dos días sin reiniciar: 27 € antes de abrir la PR.» | «Una sesión de",
+   "unit": "€",
+   "value": "27"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:109",
+   "context": "dos días sin reiniciar: 27 € antes de abrir la PR.» | «Una sesión de 2 días por encima del 70 % de contexto, hasta",
+   "unit": "días",
+   "value": "2"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:109",
+   "context": "r: 27 € antes de abrir la PR.» | «Una sesión de 2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:109",
+   "context": "R.» | «Una sesión de 2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue el 80 % del coste. Una sesi",
+   "unit": "%",
+   "value": "76"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:109",
+   "context": "2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue el 80 % del coste. Una sesión nueva con un resu",
+   "unit": "%",
+   "value": "80"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:110",
+   "context": "| «El jueves, una hora al 84 %. Una sesión nueva con un resumen sale m",
+   "unit": "%",
+   "value": "84"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:110",
+   "context": "%. Una sesión nueva con un resumen sale más barata.» | «Una sesión de 1 h por encima del 70 % de contexto, hasta",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:110",
+   "context": "con un resumen sale más barata.» | «Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %. Una sesión",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:110",
+   "context": "rata.» | «Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %. Una sesión nueva con un resumen sale m",
+   "unit": "%",
+   "value": "84"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:110",
+   "context": "el 84 %. Una sesión nueva con un resumen sale más barata.» (peso del 16 %: no se dice) |",
+   "unit": "%",
+   "value": "16"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:111",
+   "context": "medio basta.» | «Esfuerzo máximo en 6 turnos de una a tres llamadas: 1,10 €, el 46 % de su coste esta semana. Para",
+   "unit": "€",
+   "value": "1,10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:111",
+   "context": "a.» | «Esfuerzo máximo en 6 turnos de una a tres llamadas: 1,10 €, el 46 % de su coste esta semana. Para preguntas",
+   "unit": "%",
+   "value": "46"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:113",
+   "context": "sesiones largas con el contexto lleno.» | «3 sesiones por encima del 70 % de contexto, hasta el 86 %. Ahí se fue",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:113",
+   "context": "texto lleno.» | «3 sesiones por encima del 70 % de contexto, hasta el 86 %. Ahí se fue el 45 % del coste.» |",
+   "unit": "%",
+   "value": "86"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:113",
+   "context": "esiones por encima del 70 % de contexto, hasta el 86 %. Ahí se fue el 45 % del coste.» |",
+   "unit": "%",
+   "value": "45"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:134",
+   "context": "a). En Equipo la muestra es la del periodo filtrado, no la ventana de 6 meses de § 1. Rojo: subidas ≥ 25 % frente al",
+   "unit": "meses",
+   "value": "6"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:134",
+   "context": "el periodo filtrado, no la ventana de 6 meses de § 1. Rojo: subidas ≥ 25 % frente al periodo anterior; reaperturas",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:134",
+   "context": "subidas ≥ 25 % frente al periodo anterior; reaperturas o CI en rojo ≥ 10 %. Cada vista acaba con la nota que defin",
+   "unit": "%",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:138",
+   "context": "o tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues**. Se elige como titular el de mayor ef",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:138",
+   "context": "ocupan las otras hojas. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y",
+   "unit": "%",
+   "value": "18"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:153",
+   "context": "s, sesiones con contexto alto y % del coste con esfuerzo `max`, con ≥ 10 issues de la persona. Rojo: coste mediano > 1,",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:157",
+   "context": "sto en IA ÷ horas de Redmine del periodo. Rojo si supera en más de un 30 % la media del área.",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:159",
+   "context": "- **P1 Variación**: cambio ≥ 25 % de la IA por hora frente al periodo ant",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:160",
+   "context": "oyecto tiene al menos dos tareas de Redmine con gasto y una acumula ≥ 50 % del gasto («Sin tarea» no cuenta como t",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:169",
+   "context": "| **Sin conexión** | Sin heartbeat > 48 h | rojo | «Tu {dispositivo} no se conect",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:170",
+   "context": "| **Sin uso** | Heartbeat al día, sin usos > 48 h y ningún recolector en pausa | grafito",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:177",
+   "context": "tarea que no vale y servidor (barrido atrasado: sin terminar bien en 15 min, o con pendientes sin motivo conocido >",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:177",
+   "context": ": sin terminar bien en 15 min, o con pendientes sin motivo conocido > 1 h; desde el 1 de noviembre, calendario la",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:185",
+   "context": "| Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no es",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:185",
+   "context": "**instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:185",
+   "context": "tatusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |",
+   "unit": "%",
+   "value": "78"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:197",
+   "context": "| Contexto alto (llamada) | 70 % | R1, trazo, tabla, Equipo, statusline",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:200",
+   "context": "| Turno corto | ≤ 3 llamadas | R3 |",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:201",
+   "context": "| Esfuerzo alto en turnos cortos | > 30 % del coste de la issue en la semana | R3",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:202",
+   "context": "| Caché baja | < 50 % en sesiones de ≥ 10 llamadas | R4 |",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:202",
+   "context": "| Caché baja | < 50 % en sesiones de ≥ 10 llamadas | R4 |",
+   "unit": "llamadas",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:204",
+   "context": "| Peso en el coste que se menciona | ≥ 30 % | notas |",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:205",
+   "context": "| Muestra mínima | 10 issues | lo normal, hallazgos, por persona |",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:206",
+   "context": "| Ventana de lo normal | 6 meses | lo normal |",
+   "unit": "meses",
+   "value": "6"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:207",
+   "context": "| Proyectos: IA por hora | > 30 % sobre la media | rojo |",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:208",
+   "context": "| Proyectos: variación | ≥ 25 % | P1 |",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:209",
+   "context": "| Proyectos: concentración | ≥ 50 % | P2 |",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:210",
+   "context": "| Equipo: subida | ≥ 25 % | rojo |",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:211",
+   "context": "| Equipo: reaperturas / CI en rojo | ≥ 10 % | rojo |",
+   "unit": "%",
+   "value": "10"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:214",
+   "context": "| Dispositivo sin conexión | 48 h sin heartbeat | Salud, Ajustes |",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:215",
+   "context": "| Barrido atrasado | 15 min / 1 h | Salud |",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:215",
+   "context": "| Barrido atrasado | 15 min / 1 h | Salud |",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:217",
+   "context": "| Formato no reconocido (CLI) | 20 % de ≥ 20 registros; 24 h sin eventos con",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:217",
+   "context": "| Formato no reconocido (CLI) | 20 % de ≥ 20 registros; 24 h sin eventos con actividad | D104",
+   "unit": "registros",
+   "value": "20"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:217",
+   "context": "| Formato no reconocido (CLI) | 20 % de ≥ 20 registros; 24 h sin eventos con actividad | D104 |",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:228",
+   "context": "1. **Tu trabajo, Issues y la ficha**: notas según § 4 (70 %, pico, peso en %, consejo fijo en Tu tr",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:236",
+   "context": "cord` (`attachment.type = model_call`, `source = compact`); fueron el 10 % del coste de la sesión. `/clear` abre u",
+   "unit": "%",
+   "value": "10"
+  },
+  {
+   "at": "docs/design/tokens.md:30",
+   "context": "| Subrayador de texto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, tran",
+   "unit": "%",
+   "value": "58"
+  },
+  {
+   "at": "docs/design/tokens.md:30",
+   "context": "| Subrayador de texto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | E",
+   "unit": "%",
+   "value": "58"
+  },
+  {
+   "at": "docs/design/tokens.md:30",
+   "context": "exto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | Etiqueta del eleme",
+   "unit": "%",
+   "value": "92"
+  },
+  {
+   "at": "docs/design/tokens.md:30",
+   "context": "adient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | Etiqueta del elemento activo de la",
+   "unit": "%",
+   "value": "92"
+  },
+  {
+   "at": "docs/design/tokens.md:50",
+   "context": "| 28 / 36 | 650 | Cifras grandes («6 h 30») |",
+   "unit": "h",
+   "value": "6"
+  },
+  {
+   "at": "docs/design/tokens.md:60",
+   "context": "ción, los números de 4 cifras no llevan punto de millar. Euros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`,",
+   "unit": "€",
+   "value": "56"
+  },
+  {
+   "at": "docs/design/tokens.md:60",
+   "context": "cifras no llevan punto de millar. Euros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`, porcentajes `64 %`.",
+   "unit": "$",
+   "value": "56"
+  },
+  {
+   "at": "docs/design/tokens.md:60",
+   "context": "van punto de millar. Euros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`, porcentajes `64 %`.",
+   "unit": "h",
+   "value": "3"
+  },
+  {
+   "at": "docs/design/tokens.md:60",
+   "context": "uros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`, porcentajes `64 %`.",
+   "unit": "%",
+   "value": "64"
+  },
+  {
+   "at": "docs/design/tokens.md:74",
+   "context": "de nota al margen + 28 px de relleno de hoja), botón a todo su ancho; 100 % en móvil |",
+   "unit": "%",
+   "value": "100"
+  },
+  {
+   "at": "docs/design/tokens.md:85",
+   "context": "(confirmar el día en Horas, cerrar el mes) | `transition-delay` de 6–12 ms por celda |",
+   "unit": "ms",
+   "value": "12"
+  },
+  {
+   "at": "docs/design/tokens.md:91",
+   "context": "desplazamiento horizontal y `mask-image: linear-gradient(90deg, #000 82%, transparent)`.",
+   "unit": "%",
+   "value": "82"
+  },
+  {
+   "at": "docs/design/visual-direction.md:23",
+   "context": "ón**: el `h1` es el hallazgo, con cifras («Entregaste tres issues por 68,30 €.»), y la entradilla da el matiz. Las pr",
+   "unit": "€",
+   "value": "68,30"
+  },
+  {
+   "at": "docs/design/visual-direction.md:43",
+   "context": "- sesiones con contexto alto (3 o más llamadas por encima del 70 %, D106) y el CI en rojo en el trazo;",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:45",
+   "context": "- en Proyectos, la IA por hora más de un 30 % sobre la media del área;",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/design/visual-direction.md:46",
+   "context": "- en Equipo, subidas ≥ 25 % frente al periodo anterior, reaperturas",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/design/visual-direction.md:46",
+   "context": "subidas ≥ 25 % frente al periodo anterior, reaperturas o CI en rojo ≥ 10 %, y en «Feature por persona» un coste me",
+   "unit": "%",
+   "value": "10"
+  },
+  {
+   "at": "docs/design/visual-direction.md:53",
+   "context": "a UI; cifras tabulares, alineadas a la derecha, formato es-ES (`1.234,56 €`, `3 h 20`).",
+   "unit": "€",
+   "value": "56"
+  },
+  {
+   "at": "docs/design/visual-direction.md:53",
+   "context": "fras tabulares, alineadas a la derecha, formato es-ES (`1.234,56 €`, `3 h 20`).",
+   "unit": "h",
+   "value": "3"
+  },
+  {
+   "at": "docs/design/visual-direction.md:78",
+   "context": "Entregadas 68,30 €",
+   "unit": "€",
+   "value": "68,30"
+  },
+  {
+   "at": "docs/design/visual-direction.md:79",
+   "context": "tenticación a OIDC   ▮▮ █▮ █▮   ▮  ▮▮●      2 sesiones por encima del 70 %",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:80",
+   "context": "l-proveedores #142,        ░░░░░░░░             de contexto, hasta el 88 %. Ahí",
+   "unit": "%",
+   "value": "88"
+  },
+  {
+   "at": "docs/design/visual-direction.md:81",
+   "context": "Feature  31,40 €, 3,2 veces lo normal               se f",
+   "unit": "€",
+   "value": "31,40"
+  },
+  {
+   "at": "docs/design/visual-direction.md:81",
+   "context": "Feature  31,40 €, 3,2 veces lo normal               se fue el 44 % del coste. Una",
+   "unit": "%",
+   "value": "44"
+  },
+  {
+   "at": "docs/design/visual-direction.md:88",
+   "context": "es una **sesión con contexto alto** (3 o más llamadas por encima del 70 %, D106);",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:92",
+   "context": "tes del dibujo: «sesión, alta si costó más», «contexto por encima del 70 %», «merge», «lo normal de su tipo».",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:105",
+   "context": "Horas  1 día",
+   "unit": "día",
+   "value": "1"
+  },
+  {
+   "at": "docs/design/visual-direction.md:117",
+   "context": "o que falla en Salud (recolectores en pausa, dispositivos sin señal > 48 h, trabajos fallidos y barridos atrasados",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/design/visual-direction.md:131",
+   "context": "mbre», el `h1` con lo que dice la semana («Entregaste tres issues por 68,30 €.») y la entradilla con el matiz («Dos c",
+   "unit": "€",
+   "value": "68,30"
+  },
+  {
+   "at": "docs/design/visual-direction.md:131",
+   "context": "principal es «Confirmar el jueves 17», con lo que queda sin enviar («7 h 30 y 12,70 € sin enviar a Redmine.»).",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/design/visual-direction.md:131",
+   "context": "l es «Confirmar el jueves 17», con lo que queda sin enviar («7 h 30 y 12,70 € sin enviar a Redmine.»).",
+   "unit": "€",
+   "value": "12,70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:133",
+   "context": "- **Hoja «Tu gasto en diciembre, 175,94 €»** (D82): una columna por día (confirma",
+   "unit": "€",
+   "value": "175,94"
+  },
+  {
+   "at": "docs/design/visual-direction.md:133",
+   "context": "ío), la previsión en la cabecera («A este ritmo, diciembre acabará en 284,21 €.») y el coste de cada suscripción en un",
+   "unit": "€",
+   "value": "284,21"
+  },
+  {
+   "at": "docs/design/visual-direction.md:138",
+   "context": "- Cabecera con el recuento del periodo («Llevas 9 issues en diciembre: 3 en curso y 6 entregadas",
+   "unit": "issues",
+   "value": "9"
+  },
+  {
+   "at": "docs/design/visual-direction.md:145",
+   "context": ". `h1` con el título de la issue; la entradilla compara con su tipo («31,40 € en 7 días. Una Feature normal cuesta 9,",
+   "unit": "€",
+   "value": "31,40"
+  },
+  {
+   "at": "docs/design/visual-direction.md:145",
+   "context": "el título de la issue; la entradilla compara con su tipo («31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tar",
+   "unit": "días",
+   "value": "7"
+  },
+  {
+   "at": "docs/design/visual-direction.md:145",
+   "context": "la compara con su tipo («31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4.») y sigue con el hecho de su",
+   "unit": "€",
+   "value": "9,80"
+  },
+  {
+   "at": "docs/design/visual-direction.md:148",
+   "context": "os, contexto, coste), sincronizada con el trazo. El contexto desde el 70 % en rojo.",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:149",
+   "context": "ve para preguntarse por qué, no para juzgar. Sin referencia (menos de 10 issues entregadas del tipo) o sin tipo, la fic",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/design/visual-direction.md:155",
+   "context": "- Contexto «De septiembre a noviembre, 82 issues entregadas». El `h1` es el hallazgo de",
+   "unit": "issues",
+   "value": "82"
+  },
+  {
+   "at": "docs/design/visual-direction.md:156",
+   "context": "- Barra de filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo",
+   "unit": "meses",
+   "value": "3"
+  },
+  {
+   "at": "docs/design/visual-direction.md:156",
+   "context": "- Barra de filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo managers",
+   "unit": "meses",
+   "value": "6"
+  },
+  {
+   "at": "docs/design/visual-direction.md:157",
+   "context": "u grupo, uno al lado del otro sobre un eje relativo, con su resumen («9,80 €, 4 días y una ronda de revisión»).",
+   "unit": "€",
+   "value": "9,80"
+  },
+  {
+   "at": "docs/design/visual-direction.md:157",
+   "context": "uno al lado del otro sobre un eje relativo, con su resumen («9,80 €, 4 días y una ronda de revisión»).",
+   "unit": "días",
+   "value": "4"
+  },
+  {
+   "at": "docs/design/visual-direction.md:162",
+   "context": ", sesiones con contexto alto y coste en esfuerzo máximo; con menos de 10 issues, «sin referencia». Cada nombre abre su",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/design/visual-direction.md:174",
+   "context": "│ 7 h 30 en 4 tareas",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/design/visual-direction.md:174",
+   "context": "│ 7 h 30 en 4 tareas                                            12,70 € en IA │",
+   "unit": "€",
+   "value": "12,70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:175",
+   "context": "│ Forge            #4902 Diseño de la SPA            − 4 h 00 +      6,20 €  │  ← a lápiz",
+   "unit": "h",
+   "value": "4"
+  },
+  {
+   "at": "docs/design/visual-direction.md:175",
+   "context": "│ Forge            #4902 Diseño de la SPA            − 4 h 00 +      6,20 €  │  ← a lápiz",
+   "unit": "€",
+   "value": "6,20"
+  },
+  {
+   "at": "docs/design/visual-direction.md:178",
+   "context": "│   ~/Descargas    opencode, 14 llamadas  [Asignar a una tarea o issue…] 0,85 €",
+   "unit": "llamadas",
+   "value": "14"
+  },
+  {
+   "at": "docs/design/visual-direction.md:178",
+   "context": "~/Descargas    opencode, 14 llamadas  [Asignar a una tarea o issue…] 0,85 € │",
+   "unit": "€",
+   "value": "0,85"
+  },
+  {
+   "at": "docs/design/visual-direction.md:179",
+   "context": "│ Te faltan 1 h 00 para tu jornada de 8 h 30.  [Confirm",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/design/visual-direction.md:179",
+   "context": "│ Te faltan 1 h 00 para tu jornada de 8 h 30.  [Confirmar y enviar a Redmine]│",
+   "unit": "h",
+   "value": "8"
+  },
+  {
+   "at": "docs/design/visual-direction.md:181",
+   "context": "Diciembre  12 días confirmados. Falta confirmar el 17.   ■",
+   "unit": "días",
+   "value": "12"
+  },
+  {
+   "at": "docs/design/visual-direction.md:184",
+   "context": "» en rojo), unidas a la hoja del día. Debajo, la hoja del mes con sus 31 días.",
+   "unit": "días",
+   "value": "31"
+  },
+  {
+   "at": "docs/design/visual-direction.md:185",
+   "context": "o la revisión de una PR). Las horas sugeridas se ajustan con − / + de 15 min. La pauta (líneas de renglón) es visibl",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/design/visual-direction.md:188",
+   "context": "as cifras pasan de lápiz a tinta fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellen",
+   "unit": "ms",
+   "value": "500"
+  },
+  {
+   "at": "docs/design/visual-direction.md:189",
+   "context": "- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 00 para tu jornada de 8 h 30»). La jorn",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/design/visual-direction.md:189",
+   "context": "jornada en grafito, sin alarma («Te faltan 1 h 00 para tu jornada de 8 h 30»). La jornada del día sale del calen",
+   "unit": "h",
+   "value": "8"
+  },
+  {
+   "at": "docs/design/visual-direction.md:189",
+   "context": "8 h 30»). La jornada del día sale del calendario laboral (D84, D108): 8 h 30 de lunes a jueves y 7 h los viernes,",
+   "unit": "h",
+   "value": "8"
+  },
+  {
+   "at": "docs/design/visual-direction.md:189",
+   "context": "a sale del calendario laboral (D84, D108): 8 h 30 de lunes a jueves y 7 h los viernes, salvo festivos y días de j",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/design/visual-direction.md:189",
+   "context": "jueves y 7 h los viernes, salvo festivos y días de jornada reducida (7 h: julio y agosto, semana del Pilar…).",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/design/visual-direction.md:190",
+   "context": "- Teclado: `j`/`k` moverse, `+`/`−` 15 min, `⌘↵` confirmar. Sin fila de leyenda en",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/design/visual-direction.md:194",
+   "context": ". El `h1` es el hallazgo, calculado («Gemelo digital de planta usa un 56 % más de IA por hora que la media.»); la",
+   "unit": "%",
+   "value": "56"
+  },
+  {
+   "at": "docs/design/visual-direction.md:195",
+   "context": "- Barra de filtros: periodo (mes, mes anterior, últimos 3 meses) y Coste / Tarifa API.",
+   "unit": "meses",
+   "value": "3"
+  },
+  {
+   "at": "docs/design/visual-direction.md:196",
+   "context": "n solo si cumple una de sus dos reglas: variación de la IA por hora ≥ 25 % frente al periodo anterior o una tarea",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/design/visual-direction.md:196",
+   "context": "de la IA por hora ≥ 25 % frente al periodo anterior o una tarea con ≥ 50 % del gasto (`architecture/11-insights.md",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/design/visual-direction.md:198",
+   "context": "lápiz; periodo cerrado: tinta. En rojo, solo la IA por hora más de un 30 % sobre la media.",
+   "unit": "%",
+   "value": "30"
+  },
+  {
+   "at": "docs/design/visual-direction.md:208",
+   "context": "s confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si ti",
+   "unit": "días",
+   "value": "31"
+  },
+  {
+   "at": "docs/design/visual-direction.md:208",
+   "context": "laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» e",
+   "unit": "días",
+   "value": "19"
+  },
+  {
+   "at": "docs/design/visual-direction.md:210",
+   "context": "- **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y co",
+   "unit": "€",
+   "value": "90"
+  },
+  {
+   "at": "docs/design/visual-direction.md:210",
+   "context": "erre (D55) y, si los hay, los usos sin precio («38 usos sin precio, a 0 €», D103).",
+   "unit": "€",
+   "value": "0"
+  },
+  {
+   "at": "docs/design/visual-direction.md:229",
+   "context": "- el efecto al margen, a lápiz («96,40 € sin cliente.», «41 usos sin valorar.»).",
+   "unit": "€",
+   "value": "96,40"
+  },
+  {
+   "at": "docs/design/visual-direction.md:242",
+   "context": "lazo: «Forge no lee Claude Code 2.2 en el portátil de Javier.» / «Hay 28 días para arreglarlo antes de que Claude Cod",
+   "unit": "días",
+   "value": "28"
+  },
+  {
+   "at": "docs/design/visual-direction.md:243",
+   "context": "la derecha): en pausa en rojo, con el plazo al margen («Se pierde en 28 días.» en rojo, «opencode no borra nada.» en",
+   "unit": "días",
+   "value": "28"
+  },
+  {
+   "at": "docs/design/visual-direction.md:245",
+   "context": "- **«4 dispositivos con problemas»**: sin conexión (sin heartbeat > 48 h, rojo), Forge antiguo, VS Code sin conf",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/design/visual-direction.md:246",
+   "context": "- **«2 issues con una tarea de Redmine que no vale»**",
+   "unit": "issues",
+   "value": "2"
+  },
+  {
+   "at": "docs/design/visual-direction.md:259",
+   "context": "- El dispositivo sin conexión (sin heartbeat > 48 h) sale en rojo y desplegado, con la últi",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/design/visual-direction.md:287",
+   "context": "line**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar`",
+   "unit": "€",
+   "value": "11,30"
+  },
+  {
+   "at": "docs/design/visual-direction.md:287",
+   "context": "#4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/design/visual-direction.md:287",
+   "context": "ea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91). Con una herr",
+   "unit": "%",
+   "value": "78"
+  },
+  {
+   "at": "docs/design/visual-direction.md:292",
+   "context": "uping: 'always'`: por defecto `Intl` no agrupa los de 4 cifras («1877,15 €»). Espacio de no separación entre cifra",
+   "unit": "€",
+   "value": "15"
+  },
+  {
+   "at": "docs/design/visual-direction.md:292",
+   "context": "cifras («1877,15 €»). Espacio de no separación entre cifra y unidad («2 €», «88 %»).",
+   "unit": "€",
+   "value": "2"
+  },
+  {
+   "at": "docs/design/visual-direction.md:292",
+   "context": "(«1877,15 €»). Espacio de no separación entre cifra y unidad («2 €», «88 %»).",
+   "unit": "%",
+   "value": "88"
+  },
+  {
+   "at": "docs/design/visual-direction.md:297",
+   "context": "ap` en importes y carpetas. Así no se rompen «portal-proveedores» ni «684,20 €».",
+   "unit": "€",
+   "value": "684,20"
+  },
+  {
+   "at": "docs/design/visual-direction.md:301",
+   "context": "- Un estado confirmado cambia también el texto, no solo el color: «6 h 30 enviadas a Redmine en 3 proyectos».",
+   "unit": "h",
+   "value": "6"
+  },
+  {
+   "at": "docs/grilling/decisions.md:12",
+   "context": "| GitHub Copilot | Uso en **AI Credits** (1 crédito = 0,01 $). Asiento, cuota incluida y límites: he",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/grilling/decisions.md:50",
+   "context": "oste/tokens que exponga el harness (opencode v2). Si opencode reporta 0 $ (proveedor custom sin precio), Forge va",
+   "unit": "$",
+   "value": "0"
+  },
+  {
+   "at": "docs/grilling/decisions.md:66",
+   "context": "2. **Coste LiteLLM vía opencode** puede venir a 0 $ → fallback D29 (models.dev `tensorx`).",
+   "unit": "$",
+   "value": "0"
+  },
+  {
+   "at": "docs/grilling/decisions.md:78",
+   "context": "mento de Forge va al final de la statusline del usuario (`◆ #4821 hoy 11,30 €` con la tarea resuelta, `◇ sin tarea`,",
+   "unit": "€",
+   "value": "11,30"
+  },
+  {
+   "at": "docs/grilling/decisions.md:78",
+   "context": "firmar`; desde el día 25, el recordatorio de cierre, D50) y, desde el 70 % de contexto, `▲ contexto 78 %` (D91); s",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/grilling/decisions.md:78",
+   "context": "ecordatorio de cierre, D50) y, desde el 70 % de contexto, `▲ contexto 78 %` (D91); si un recolector del equipo est",
+   "unit": "%",
+   "value": "78"
+  },
+  {
+   "at": "docs/grilling/decisions.md:79",
+   "context": "geridas **por día** a partir de ventanas de actividad (D72), redondeo 0,25 h, aviso si se supera la jornada (D84) co",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/grilling/decisions.md:81",
+   "context": "sues. Cabecera con lo que dice la semana («Entregaste tres issues por 68,30 €…») y, si hay un día sin confirmar, la a",
+   "unit": "€",
+   "value": "68,30"
+  },
+  {
+   "at": "docs/grilling/decisions.md:87",
+   "context": "herramienta** (sin nombres, D59) y la **tarea Redmine**. Con al menos 10 issues entregadas del mismo tipo, una línea co",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/grilling/decisions.md:118",
+   "context": "rtado (p. ej. Claude Code con Claude Enterprise), sus usos quedan a **0 €**: el Cierre de mes y el informe de cli",
+   "unit": "€",
+   "value": "0"
+  },
+  {
+   "at": "docs/grilling/decisions.md:118",
+   "context": "cto, y en el informe una nota en «Cómo leer este informe». Así ningún 0 € pasa en silencio y el mes se puede cerr",
+   "unit": "€",
+   "value": "0"
+  },
+  {
+   "at": "docs/grilling/decisions.md:120",
+   "context": "*unidad**: `credits`, con un **precio por crédito fechado** (Copilot: 0,01 $), o `usd` medidos (Claude Enterprise y",
+   "unit": "$",
+   "value": "0,01"
+  },
+  {
+   "at": "docs/grilling/decisions.md:133",
+   "context": "kens × el precio de la **configuración global de opencode** (4.528 de 4.528 llamadas con tokens): se usa tal cual. Solo las",
+   "unit": "llamadas",
+   "value": "4.528"
+  },
+  {
+   "at": "docs/grilling/decisions.md:133",
+   "context": "`generate`, que suma al total de la sesión sin crear mensaje, es el **0,05 %** del coste (0,04 $ de 81,39 $; nunca n",
+   "unit": "%",
+   "value": "0,05"
+  },
+  {
+   "at": "docs/grilling/decisions.md:133",
+   "context": "al total de la sesión sin crear mensaje, es el **0,05 %** del coste (0,04 $ de 81,39 $; nunca negativo): **no se re",
+   "unit": "$",
+   "value": "0,04"
+  },
+  {
+   "at": "docs/grilling/decisions.md:133",
+   "context": "de la sesión sin crear mensaje, es el **0,05 %** del coste (0,04 $ de 81,39 $; nunca negativo): **no se recupera**, s",
+   "unit": "$",
+   "value": "81,39"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "context": "rmato no reconocido** (falta la estructura esperada, o fallan más del 20 % de los registros de una pasada con al m",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "context": "e se quedó, sin `resync`. (2) **Fuente activa sin datos**: si durante 24 h la fuente muestra actividad de uso (una",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "context": "zo para publicar un arreglo es la retención del harness (Claude Code ~30 días). Umbrales (20 %, 20 registros, 24 h) e",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "context": "arreglo es la retención del harness (Claude Code ~30 días). Umbrales (20 %, 20 registros, 24 h) en la configuració",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "context": "o es la retención del harness (Claude Code ~30 días). Umbrales (20 %, 20 registros, 24 h) en la configuración del CLI, rev",
+   "unit": "registros",
+   "value": "20"
+  },
+  {
+   "at": "docs/grilling/decisions.md:134",
+   "context": "ión del harness (Claude Code ~30 días). Umbrales (20 %, 20 registros, 24 h) en la configuración del CLI, revisable",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/grilling/decisions.md:135",
+   "context": "amada más con `initiator = compaction` y así se recupera su coste (el 10 % de la sesión de prueba). De ese fichero",
+   "unit": "%",
+   "value": "10"
+  },
+  {
+   "at": "docs/grilling/decisions.md:135",
+   "context": "**Sin heurística de compactación**: se quita la «caída del contexto > 50 %», que no detecta compactaciones en sesi",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/grilling/decisions.md:138",
+   "context": "eal el 2026-12-09: `reasoning_tokens ≤ output_tokens` en las 1.074 de 1.744 llamadas con razonamiento) y resta antes de emit",
+   "unit": "llamadas",
+   "value": "1.744"
+  },
+  {
+   "at": "docs/grilling/decisions.md:138",
+   "context": "desglosa en `usage.output_tokens_details.thinking_tokens` (14.589 de 14.591 llamadas locales, nunca mayor que `output_tokens",
+   "unit": "llamadas",
+   "value": "14.591"
+  },
+  {
+   "at": "docs/grilling/decisions.md:140",
+   "context": "das (`tools/harness-probe`, 2026-12-09): 3 mensajes de la persona dan 3 llamadas `initiator = user` en Claude Code (salv",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/grilling/decisions.md:141",
+   "context": "rvidor rechaza con motivo `clock` todo evento con `occurredAt` más de 1 h por delante de su reloj (el CLI ya lo c",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/grilling/decisions.md:162",
+   "context": "geridas | Ventanas por **persona-día sin mirar la tarea** (un hueco > 30 min corta). Duración de una ventana = últim",
+   "unit": "min",
+   "value": "30"
+  },
+  {
+   "at": "docs/grilling/decisions.md:162",
+   "context": "30 min corta). Duración de una ventana = último uso − primer uso **+ 15 min** (un uso aislado = 0,25 h). La duració",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/grilling/decisions.md:162",
+   "context": "una ventana = último uso − primer uso **+ 15 min** (un uso aislado = 0,25 h). La duración de cada ventana se repart",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/grilling/decisions.md:162",
+   "context": "tre las líneas **en proporción al nº de usos**. Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si hubo uso.",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/grilling/decisions.md:162",
+   "context": "ión al nº de usos**. Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si hubo uso. El total del día no supera",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/grilling/decisions.md:183",
+   "context": "| En la primera versión la **jornada es la misma para todos y fija**: 8,5 h de lunes a jueves y 7 h los viernes (fi",
+   "unit": "h",
+   "value": "8,5"
+  },
+  {
+   "at": "docs/grilling/decisions.md:183",
+   "context": "**jornada es la misma para todos y fija**: 8,5 h de lunes a jueves y 7 h los viernes (fines de semana, 0). Es co",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/grilling/decisions.md:184",
+   "context": "orio (`server/config/work-calendar/AAAA.yaml`): regla general de D84 (8,5 h de lunes a jueves, 7 h los viernes, 0 h",
+   "unit": "h",
+   "value": "8,5"
+  },
+  {
+   "at": "docs/grilling/decisions.md:184",
+   "context": "-calendar/AAAA.yaml`): regla general de D84 (8,5 h de lunes a jueves, 7 h los viernes, 0 h el fin de semana), **f",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/grilling/decisions.md:184",
+   "context": "ml`): regla general de D84 (8,5 h de lunes a jueves, 7 h los viernes, 0 h el fin de semana), **festivos** (0 h, c",
+   "unit": "h",
+   "value": "0"
+  },
+  {
+   "at": "docs/grilling/decisions.md:184",
+   "context": "lunes a jueves, 7 h los viernes, 0 h el fin de semana), **festivos** (0 h, con su nombre y con los traslados tal",
+   "unit": "h",
+   "value": "0"
+  },
+  {
+   "at": "docs/grilling/decisions.md:184",
+   "context": "omo los publica RRHH; no se calculan) y **días de jornada reducida** (7 h: julio y agosto, la semana del Pilar, N",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/grilling/decisions.md:192",
+   "context": "la ingesta solo los despierta (deduplicado) y un cron los lanza cada 5 min como red. Así lo ingerido en F1 se valo",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/grilling/decisions.md:203",
+   "context": "o normal en el comentario de la PR. Las comparaciones exigen al menos 10 issues entregadas del mismo tipo; con menos, n",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/grilling/decisions.md:205",
+   "context": "ta en la cohorte \"Sin tipo\" y la ficha lo avisa. **Retro mensual** de 30 min con Equipo: tres patrones y un experime",
+   "unit": "min",
+   "value": "30"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "context": "s** (retención del harness, configurable por herramienta; Claude Code 30 días; sin límite si no borra), y sin probar;",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "context": "cción que escribe; (3) **dispositivos con problemas**: sin conexión > 48 h (sin heartbeat, D106), Forge por debajo",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "context": "ador** en el menú: recolectores en pausa, dispositivos sin conexión > 48 h (sin heartbeat, D106), trabajos fallido",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "context": ", D106), trabajos fallidos y barridos atrasados (sin terminar bien en 15 min, o con pendientes sin motivo conocido d",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "context": "rminar bien en 15 min, o con pendientes sin motivo conocido de más de 1 h). Cierre de mes enlaza a Salud. Fuera:",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "ra): **lo normal** (mediana por tipo de las entregadas en los últimos 6 meses, ≥ 10 por medida), las **cinco notas de",
+   "unit": "meses",
+   "value": "6"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "ijo de cuatro (contexto lleno, esfuerzo, evolución, compactaciones; ≥ 10 issues en cada grupo; gana el de mayor efecto;",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "más cerca de la mediana de coste, **notas de Proyectos** (variación ≥ 25 % y concentración ≥ 50 % en una tarea) y",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "de coste, **notas de Proyectos** (variación ≥ 25 % y concentración ≥ 50 % en una tarea) y **estados de dispositiv",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "ositivo** desde el heartbeat. Resuelve: un solo umbral de contexto, **70 %** (la nota dice el pico); una sola defi",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "dice el pico); una sola definición de **sesión con contexto alto** (≥ 3 llamadas por encima del 70 %) para regla, trazo,",
+   "unit": "llamadas",
+   "value": "3"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "finición de **sesión con contexto alto** (≥ 3 llamadas por encima del 70 %) para regla, trazo, tabla y Equipo; la",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "ntexto alto, no una sexta; cifras exactas («3,8 veces lo normal», «el 46 % del coste») en vez de redondeos verbale",
+   "unit": "%",
+   "value": "46"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "ondeos verbales; un dispositivo solo sale en rojo **sin heartbeat** > 48 h (con heartbeat y sin uso, «Sin uso desd",
+   "unit": "h",
+   "value": "48"
+  },
+  {
+   "at": "docs/phases/phase-1.md:42",
+   "context": "te de otra persona → `conflict` sin tocar el original; `occurredAt` a 2 h vista → `clock`; dispositivo revocado o",
+   "unit": "h",
+   "value": "2"
+  },
+  {
+   "at": "docs/phases/phase-1.md:63",
+   "context": "istro malformado → se cuenta y el cursor avanza; `ErrFormat`, más del 20 % malformados (≥ 20) o fuente activa sin",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/phases/phase-1.md:63",
+   "context": "ErrFormat`, más del 20 % malformados (≥ 20) o fuente activa sin datos 24 h (`Activity`) → pausa sin guardar el cur",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/phases/phase-1.md:65",
+   "context": "(v2 + v1 solo-lectura, completitud, cursor `time_created` con ventana 24 h, rama con `branchAt`, glob `opencode*.d",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/phases/phase-1.md:69",
+   "context": "ake`: un registro malformado avanza el cursor; una tabla ausente o un 25 % de malformados pausa sin mover el curso",
+   "unit": "%",
+   "value": "25"
+  },
+  {
+   "at": "docs/phases/phase-1.md:69",
+   "context": "nte o un 25 % de malformados pausa sin mover el cursor y sin encolar; 24 h de actividad sin eventos pausa; un pars",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/phases/phase-1.md:77",
+   "context": "- **Primero (≤ 15 % de la sesión), comprobaciones con fiche",
+   "unit": "%",
+   "value": "15"
+  },
+  {
+   "at": "docs/phases/phase-1.md:89",
+   "context": "- `forge daemon` (bucle 60 s, heartbeat con el estado de cada recole",
+   "unit": "s",
+   "value": "60"
+  },
+  {
+   "at": "docs/phases/phase-1.md:93",
+   "context": "**Aceptación:** matar el proceso del daemon → vuelve en < 1 min (Windows y macOS); `forge update` con e",
+   "unit": "min",
+   "value": "1"
+  },
+  {
+   "at": "docs/phases/phase-1.md:93",
+   "context": "systemd, abrir un terminal o VS Code Remote arranca el daemon y tras 30 min sin actividad se detiene; una petición",
+   "unit": "min",
+   "value": "30"
+  },
+  {
+   "at": "docs/phases/phase-2.md:12",
+   "context": "on `eurofxref-hist.xml` desde esa fecha y relleno de huecos con el de 90 días).",
+   "unit": "días",
+   "value": "90"
+  },
+  {
+   "at": "docs/phases/phase-2.md:25",
+   "context": "igente; la ingesta lo despierta (deduplicado) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/phases/phase-2.md:72",
+   "context": ".yaml`, las horas de cada mes coinciden con `expected_monthly_hours` (1.976 h al año), el 15 de agosto (sábado festiv",
+   "unit": "h",
+   "value": "1.976"
+  },
+  {
+   "at": "docs/phases/phase-2.md:72",
+   "context": "de agosto (sábado festivo) y el 4 de julio (sábado en intensiva) dan 0 h, el 13 de octubre da 7 h y el 2.º día l",
+   "unit": "h",
+   "value": "0"
+  },
+  {
+   "at": "docs/phases/phase-2.md:72",
+   "context": "o) y el 4 de julio (sábado en intensiva) dan 0 h, el 13 de octubre da 7 h y el 2.º día laborable de enero de 2026",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/phases/phase-2.md:72",
+   "context": "laborable de enero de 2026 es el 5; tests de ventanas (uso aislado = 0,25 h; alternar entre dos tareas no suma más",
+   "unit": "h",
+   "value": "0,25"
+  },
+  {
+   "at": "docs/phases/phase-2.md:104",
+   "context": "h`: sin rol de manager → 403; un dispositivo sin heartbeat desde hace 49 h, un trabajo fallido, un recolector en p",
+   "unit": "h",
+   "value": "49"
+  },
+  {
+   "at": "docs/phases/phase-2.md:104",
+   "context": "s) y una versión no probada aparecen; un barrido sin terminar bien en 20 min sale atrasado y suma al contador, y un",
+   "unit": "min",
+   "value": "20"
+  },
+  {
+   "at": "docs/phases/phase-2.md:115",
+   "context": "**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ #4821 hoy 11,30 €`,",
+   "unit": "ms",
+   "value": "50"
+  },
+  {
+   "at": "docs/phases/phase-2.md:115",
+   "context": "ceptación:** `forge statusline` < 50 ms sin red; muestra `◆ #4821 hoy 11,30 €`, `◇ sin tarea` o `◇ ayer sin confirmar",
+   "unit": "€",
+   "value": "11,30"
+  },
+  {
+   "at": "docs/phases/phase-2.md:115",
+   "context": "confirmar` al final de la statusline del usuario; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`; una s",
+   "unit": "días",
+   "value": "2"
+  },
+  {
+   "at": "docs/phases/phase-2.md:115",
+   "context": "line del usuario; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`; una statusline previa sigue aparecien",
+   "unit": "días",
+   "value": "3"
+  },
+  {
+   "at": "docs/phases/phase-2.md:115",
+   "context": "use` activo muestra esa tarea; con `context_window.used_percentage` ≥ 70 % añade el aviso de contexto; con un reco",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/phases/phase-3.md:12",
+   "context": ", `GET /v1/change-requests/cost`, job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<",
+   "unit": "min",
+   "value": "15"
+  },
+  {
+   "at": "docs/phases/phase-3.md:21",
+   "context": "- Vista `mv_daily_person_project` (refresco 5 min).",
+   "unit": "min",
+   "value": "5"
+  },
+  {
+   "at": "docs/phases/phase-3.md:25",
+   "context": "detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra \"sin referencia\"; un",
+   "unit": "issues",
+   "value": "10"
+  },
+  {
+   "at": "docs/phases/phase-3.md:25",
+   "context": "sues entregadas muestra \"sin referencia\"; un hallazgo con un grupo de 9 issues no se evalúa y, entre dos válidos, gana",
+   "unit": "issues",
+   "value": "9"
+  },
+  {
+   "at": "docs/phases/phase-3.md:48",
+   "context": "ción da los recuentos correctos en `mv_session_stats`; una sesión con 2 llamadas por encima del 70 % no es de contexto a",
+   "unit": "llamadas",
+   "value": "2"
+  },
+  {
+   "at": "docs/phases/phase-3.md:48",
+   "context": "ectos en `mv_session_stats`; una sesión con 2 llamadas por encima del 70 % no es de contexto alto y con 3 sí; un u",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/phases/phase-3.md:48",
+   "context": "suma el coste de sus usos y muestra rondas, CI y etapas de su PR; con 9 issues del tipo no hay mediana y con 10 sí; un",
+   "unit": "issues",
+   "value": "9"
+  },
+  {
+   "at": "docs/progress.md:46",
+   "context": "in pantalla Personas y jornada fija para todos en la primera versión: 8,5 h de lunes a jueves, 7 h los viernes (D84",
+   "unit": "h",
+   "value": "8,5"
+  },
+  {
+   "at": "docs/progress.md:46",
+   "context": "rnada fija para todos en la primera versión: 8,5 h de lunes a jueves, 7 h los viernes (D84). Se quitan `persons.d",
+   "unit": "h",
+   "value": "7"
+  },
+  {
+   "at": "docs/progress.md:55",
+   "context": "usline y comentario de la PR con menos texto (D33, D37): `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar`",
+   "unit": "€",
+   "value": "11,30"
+  },
+  {
+   "at": "docs/progress.md:55",
+   "context": "4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar`, `▲ contexto 78 %`; el comentario lleva total, desglose p",
+   "unit": "%",
+   "value": "78"
+  },
+  {
+   "at": "docs/progress.md:58",
+   "context": "de la configuración global de opencode, el gasto de títulos sin fila (0,05 %) no se recupera y con `github-copilot`",
+   "unit": "%",
+   "value": "0,05"
+  },
+  {
+   "at": "docs/progress.md:60",
+   "context": "a `server-env-setup` (D76); modelos sin precio en suscripciones USD a 0 € pero visibles en Cierre e informe (D103",
+   "unit": "€",
+   "value": "0"
+  },
+  {
+   "at": "docs/progress.md:61",
+   "context": "o malformado → se cuenta y el cursor avanza; formato no reconocido, > 20 % malformados (≥ 20) o fuente activa sin",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/progress.md:61",
+   "context": "to no reconocido, > 20 % malformados (≥ 20) o fuente activa sin datos 24 h → recolector en pausa sin mover el curs",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/progress.md:65",
+   "context": "os»), todos los umbrales y lo descartado. Un solo umbral de contexto (70 %) y una sola definición de sesión con co",
+   "unit": "%",
+   "value": "70"
+  },
+  {
+   "at": "docs/progress.md:76",
+   "context": "`); un `eventId` de otra persona → `conflict`; `occurredAt` > ahora + 1 h → `clock`. Motivo: sin lista, una corre",
+   "unit": "h",
+   "value": "1"
+  },
+  {
+   "at": "docs/progress.md:118",
+   "context": "- [ ] Tras el primer mes de uso · Revisar los umbrales de D104 (20 % de malformados con ≥ 20 registros, 24 h",
+   "unit": "%",
+   "value": "20"
+  },
+  {
+   "at": "docs/progress.md:118",
+   "context": "mes de uso · Revisar los umbrales de D104 (20 % de malformados con ≥ 20 registros, 24 h de fuente activa sin datos) con l",
+   "unit": "registros",
+   "value": "20"
+  },
+  {
+   "at": "docs/progress.md:118",
+   "context": "Revisar los umbrales de D104 (20 % de malformados con ≥ 20 registros, 24 h de fuente activa sin datos) con los fal",
+   "unit": "h",
+   "value": "24"
+  },
+  {
+   "at": "docs/progress.md:124",
+   "context": "opencode: gasto de títulos y `generate` sin fila de mensaje. Medido: 0,05 % del coste; no se recupera (D101, 2026-1",
+   "unit": "%",
+   "value": "0,05"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:41",
+   "context": "| Retención local | ⚠️ 30 días | ✅ sin poda | ✅ sin caducidad | ⚠️ sin",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:75",
+   "context": "que no se lea pronto se pierde**: Claude Code borra transcripts a los 30 días y en opencode un *revert* borra mensaje",
+   "unit": "días",
+   "value": "30"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:95",
+   "context": "`tool_result.is_error` (ausente = éxito; solo Bash escribe `false`) | 6.727 llamadas, 140 errores | ✅ |",
+   "unit": "llamadas",
+   "value": "6.727"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:140",
+   "context": "lete.{success, error.code}` por `toolCallId`. **No están en la BD** | 5.659 llamadas, 184 fallos | ✅ |",
+   "unit": "llamadas",
+   "value": "5.659"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:142",
+   "context": "en_latency_ms`, `output_ttft_ms`; `finish_reason` ∈ tool_calls/stop | 100 % `duration_ms` | ✅ |",
+   "unit": "%",
+   "value": "100"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:146",
+   "context": "; `session.shutdown.codeChanges` (acumulado, se repite al reanudar) | 762 llamadas | ✅ |",
+   "unit": "llamadas",
+   "value": "762"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:267",
+   "context": "El reflog incluye el asunto de cada commit (contenido) y caduca a los 90 días.",
+   "unit": "días",
+   "value": "90"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:278",
+   "context": "- rework (LinearB: cambios sobre código de menos de 21 días);",
+   "unit": "días",
+   "value": "21"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:289",
+   "context": "Haiku en modo `-p` (mensaje, mensaje, `/compact`, mensaje, `/clear`; 0,009 $), leyendo solo la estructura:",
+   "unit": "$",
+   "value": "0,009"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:290",
+   "context": "`isAborted`, `isAnswered`, `stop_reason`, `usage` completo). Costó el 10 % de la sesión (por la diferencia de `cos",
+   "unit": "%",
+   "value": "10"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:291",
+   "context": "contexto no la delata**: la llamada siguiente a la compactación envió 26.166 tokens, más que antes (25.317), porque el syst",
+   "unit": "tokens",
+   "value": "26.166"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:291",
+   "context": "ystem prompt y las herramientas pesan ~25.000. La heurística «caída > 50 %» no sirve en sesiones pequeñas.",
+   "unit": "%",
+   "value": "50"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:297",
+   "context": "art.tokenLimit` son **fijos por modelo** (Claude Opus 5.5: 200.000 en 95 registros; gpt-6-luna: 272.000 en 160), por debaj",
+   "unit": "registros",
+   "value": "95"
+  }
+ ],
+ "open_markers": [
+  {
+   "at": "AGENTS.md:59",
+   "context": "- **Idempotencia**: todo import/ingesta debe poder repetirse sin duplicar (claves deterministas).",
+   "marker": "todo"
+  },
+  {
+   "at": "DESIGN.md:105",
+   "context": "error o umbral de aviso fijo**: días sin confirmar, consumos sin tarea, modelo sin decidir, dispositivo sin enviar, herramienta en pausa, campo inválido; contexto ≥ 70 %,",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "DESIGN.md:110",
+   "context": "- Solo dos colores tienen significado: el lápiz rojo y el subrayador. Todo lo demás es tinta y grafito.",
+   "marker": "Todo"
+  },
+  {
+   "at": "DESIGN.md:112",
+   "context": "- Contraste: todo el texto ≥ 5:1 en ambos modos (el mínimo es el grafito sobre `paper` en claro,",
+   "marker": "todo"
+  },
+  {
+   "at": "DESIGN.md:151",
+   "context": "hoja), de modo que empieza en la misma vertical que esas notas. El botón ocupa todo el ancho de la columna y su nota va debajo, en grafito, ajustada al mismo ancho",
+   "marker": "todo"
+  },
+  {
+   "at": "DESIGN.md:180",
+   "context": "| Fila de decisión | «Por decidir» (Catálogo) y modelos sin decidir (Cierre de mes): qué es · `select` + «Asignar",
+   "marker": "Por decidir"
+  },
+  {
+   "at": "DESIGN.md:180",
+   "context": "| Fila de decisión | «Por decidir» (Catálogo) y modelos sin decidir (Cierre de mes): qué es · `select` + «Asignar» (secundario) en una línea · efec",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "DESIGN.md:180",
+   "context": "arece …»); resuelta, la respuesta en tinta en su sitio. En móvil, el `select` a todo el ancho y el botón debajo |",
+   "marker": "todo"
+  },
+  {
+   "at": "DESIGN.md:233",
+   "context": "- **Ejes de Recursive en Fontsource**: hay que verificar `CASL` y `MONO`.",
+   "marker": "verificar"
+  },
+  {
+   "at": "docs/architecture/01-vision.md:9",
+   "context": "Y, sobre todo, no se sabe **si se trabaja bien con IA**: qué produjo cada gasto, cómo se trab",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:98",
+   "context": "4. `main/` es el único que conoce todo (composición manual, sin contenedor DI).",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:103",
+   "context": "despierta los barridos `attribution.resolve` y `valuation.value`, que procesan todo consumo sin imputación o valoración vigente (D102).",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:109",
+   "context": "icos y webhooks pasan por ACL: Redmine (proyectos, miembros, partidas, horas de todo el proyecto, exportación de horas), GitHub (issues con tipo y etiquetas, ramas",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/02-architecture.md:115",
+   "context": "- Escalar a más equipos: el modelo admite añadir `team_id` más adelante; no se implementa ahora.",
+   "marker": "más adelante"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:123",
+   "context": "Copilot CLI y Claude Code lo incluyen y restan; VS Code no lo desglosa y envía todo en `output` con `reasoning = 0`, que significa «sin desglose», no «sin razonami",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:137",
+   "context": "sage (tras ingesta, deduplicado) + cron 5 min | attribution | Barrido: resolver todo consumo sin imputación vigente (D102) |",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/03-domain.md:139",
+   "context": "huella de `channel_mappings` (D117) + cron 5 min | valuation | Barrido: valorar todo consumo sin valoración vigente (también los de medidas sustituidas por `parserR",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:168",
+   "context": "⚠️ Verificar en F1 la conversión `nano_aiu` → créditos con un caso real contrastado con gith",
+   "marker": "Verificar"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:181",
+   "context": "ambió desde la última lectura (si cambió, no truncar y reintentar). En Windows, verificar en P1.5 que se puede truncar con VS Code abierto; si no, truncar solo con VS Co",
+   "marker": "verificar"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:209",
+   "context": "digo (`chatMLFetcher.ts` L1056-1075) → restar `cache_read` como en Copilot CLI; confirmar con un fichero real en P1.5. No afecta al coste, que es el nano AIU exacto, solo al",
+   "marker": "confirmar con"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:241",
+   "context": "- La web de VS Code llama a todo el modo `native` \"BYOK\" (\"use a Claude API key or another supported Claude BYOK",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:253",
+   "context": "rage` y traduce las URIs `vscode-remote://wsl+<distro>/…` a rutas de la distro (verificar en P1.5). **Remote-SSH queda fuera del MVP** (D76): el fichero se escribiría en",
+   "marker": "verificar"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:257",
+   "context": "️ Pendientes para P1.5: (c) que `server-env-setup` se aplica en Remote-WSL; (d) confirmar con fichero real que `input_tokens` incluye la caché (el código dice que sí; afecta",
+   "marker": "confirmar con"
+  },
+  {
+   "at": "docs/architecture/04-acl.md:345",
+   "context": "| `GET /time_entries.json?project_id=…&from&to` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembr",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/05-attribution.md:113",
+   "context": "En una rama de integración trabaja todo el equipo (conflictos de una release, hotfixes, pruebas), y Forge no puede sabe",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:43",
+   "context": "| Kiro (fase posterior) | `credits` | a fijar al incorporarlo |",
+   "marker": "a fijar"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:50",
+   "context": "Opus 5.5 (8/40 $ frente a 4/20 $), Opus 5, Fable 5.2 y Mythos 5.2; se aplica en todo el contexto (también > 200k) y los multiplicadores de caché van encima. En Clau",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:54",
+   "context": "els.dev no tiene precio > 0 para ese proveedor y modelo → `api_price_provider` (verificar en P2.2) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |",
+   "marker": "verificar"
+  },
+  {
+   "at": "docs/architecture/06-valuation.md:72",
+   "context": "del mes siguiente según el calendario laboral, D100, D108): alias de modelos **sin decidir** = 0 (un alias `unpriced` cuenta como decidido, D58) y consumos sin valorar =",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/architecture/07-data-model.md:75",
+   "context": "hours numeric(6,2), synced_at, deleted_at NULL)   -- horas de todo el proyecto (D52); la escribe catalog.syncRedmine y timesheets la lee con catal",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/07-data-model.md:187",
+   "context": "imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:38",
+   "context": "Todo lo de Forge en el equipo vive en una carpeta visible del home: `~/forge` (Windo",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:51",
+   "context": "- **Regla de crecimiento**: todo lo nuevo que Forge necesite guardar en el equipo va en una carpeta de primer ni",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/08-cli.md:72",
+   "context": "1. Descargar la versión nueva, verificar SHA-256.",
+   "marker": "verificar"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:12",
+   "context": "| Yo | `GET /me` (persona, rol y contadores del menú: días sin confirmar, cosas por decidir en Catálogo y lo que falla en Salud si es manager (D105), dispositivos sin cone",
+   "marker": "por decidir"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:42",
+   "context": "Proyectos · Cierre de mes · Catálogo  4 · Salud  2   (contadores: cosas por decidir; lo que falla en Salud)",
+   "marker": "por decidir"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:54",
+   "context": "| `/work-items` | **Issues** (D91) | todos | Mías / Todo el equipo, filtros de tipo y proyecto. Las issues en curso y las entregadas (D9",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:54",
+   "context": "rso y las entregadas (D99) en el periodo, con la misma fila que Tu trabajo. En «Todo el equipo», quien no es manager ve «Otra persona» en lugar del nombre (D92). Ca",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:59",
+   "context": "es>» en la cabecera (desactivado con el motivo si hay bloqueos). Hojas: modelos sin decidir (bloquean), días confirmados por persona (no bloquean, D50; con el aviso de dis",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/architecture/09-api-spa.md:61",
+   "context": "| `/catalog` | **Catálogo** | manager (escritura) | Primero «Por decidir»: proyectos de Redmine sin cliente y modelos sin identificar, cada uno con su e",
+   "marker": "Por decidir"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:13",
+   "context": "| Entrada | Validación Zod de todo payload (en la ingesta de `usage-event.v1`, `strip`: los campos desconocidos se",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:25",
+   "context": "La instalación es por PowerShell y el daemon lo arranca Forge, no el usuario. **Verificar en P1.7** que no aparece |",
+   "marker": "Verificar"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:39",
+   "context": "sus notas de la semana y los agregados del equipo sin nombres; los managers ven todo, incluidas las comparaciones entre personas y el Tu trabajo de cualquiera. Ajus",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/10-cross-cutting.md:63",
+   "context": "b/create.sql` (BD y usuario) y `deploy/keycloak/` (realm como código). Backups: verificar que incluyen la BD `forge`.",
+   "marker": "verificar"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:5",
+   "context": "> Reúne **todo texto o color que Forge calcula** a partir de los datos: qué regla lo produce,",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:9",
+   "context": "**Principio.** Ningún texto se escribe con IA (D94). Todo sale de una regla con umbral fijo y una plantilla de texto. Los umbrales están",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:15",
+   "context": "exto; la regla, la leyenda, la statusline y el rojo, del **70 %** | **70 %** en todo. La nota da el pico real («hasta el 84 %»), no otro umbral |",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:60",
+   "context": "| Compactación | ✅ `model-calls` (manual verificada; automática, a confirmar en P1.4) | ✅ | ✅ (salvo modo `inline`) | ✅ |",
+   "marker": "a confirmar"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:129",
+   "context": "| «{N} cosas esperan a que decidas para imputar bien {mes}.» · sin nada: «Nada por decidir.» | — |",
+   "marker": "por decidir"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:130",
+   "context": "| Salud | Lo más urgente (§ 7) o «Todo llega.» | El plazo |",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:131",
+   "context": "| Ajustes | Lo que no funciona (§ 7) o «Todo al día.» | Qué pasa con los datos |",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/architecture/11-insights.md:237",
+   "context": "- **Pendiente (P1.4):** confirmar con una compactación **automática** que también va a `model-calls`, desde qué versi",
+   "marker": "confirmar con"
+  },
+  {
+   "at": "docs/architecture/adr.md:39",
+   "context": "n medianas y muestra mínima de 10; observaciones de cinco reglas fijas, sin IA; todo texto calculado (notas, titulares, hallazgos de un catálogo fijo, estados) sale",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/prototype/README.md:15",
+   "context": "nager) o `&props={\"tab\":\"privacy\"}` en Ajustes o `&props={\"ok\":true}` en Salud (todo en orden). Los enlaces de la navegación saltan entre pantallas. Para ver la ver",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/tokens.md:74",
+   "context": "abecera | 268 px (240 px de nota al margen + 28 px de relleno de hoja), botón a todo su ancho; 100 % en móvil |",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:19",
+   "context": "nta**. Confirmar el día es pasar el lápiz a tinta; cerrar el mes, pasar a tinta todo el mes. La metáfora codifica la naturaleza de cada cifra (provisional, estimada",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:39",
+   "context": "- Contraste validado: todo el texto ≥ 5:1 (AA) en ambos modos (mínimo: grafito sobre `paper` en claro, 5,0",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:42",
+   "context": "- pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin conexión, herramientas en pausa (D104), campos inválidos;",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/design/visual-direction.md:47",
+   "context": "otas que leen un dato van en grafito, aunque hablen de algo marcado en rojo: si todo es alarma, nada lo es. Gastar no es un error: el gasto del mes nunca va en rojo",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:62",
+   "context": "Sin superficies, todo queda en el mismo plano y la pantalla se lee como una masa: el ojo no sabe dónd",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:93",
+   "context": "- En el eje, «hoy» lleva el subrayador y un día pendiente de confirmar va en rojo.",
+   "marker": "pendiente de"
+  },
+  {
+   "at": "docs/design/visual-direction.md:117",
+   "context": "- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, lo que falla en Salud (recolectores en pausa, dispositivos sin señ",
+   "marker": "por decidir"
+  },
+  {
+   "at": "docs/design/visual-direction.md:139",
+   "context": "- Barra de filtros: Mías / Todo el equipo, tipo y proyecto.",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:141",
+   "context": "- En «Todo el equipo», la persona de cada issue va en la línea de metadatos: el nombre par",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:203",
+   "context": "El momento en que **todo el mes pasa de lápiz a tinta**.",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:207",
+   "context": "- **Modelos sin decidir** («1 modelo sin decidir»): la misma fila de decisión que en Catálogo, con «Imp",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/design/visual-direction.md:207",
+   "context": "- **Modelos sin decidir** («1 modelo sin decidir»): la misma fila de decisión que en Catálogo, con «Impide cerrar diciembre.» en",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/design/visual-direction.md:226",
+   "context": "- **«Por decidir»**, primero, agrupado como cualquier tabla: «Proyectos de Redmine sin cliente»",
+   "marker": "Por decidir"
+  },
+  {
+   "at": "docs/design/visual-direction.md:242",
+   "context": "as para arreglarlo antes de que Claude Code borre esos datos.». Sin problemas: «Todo llega.».",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:252",
+   "context": "asa con los datos («Lo que uses en él llegará cuando vuelva.»). Sin problemas: «Todo al día.».",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:265",
+   "context": "- «Quién ve qué» (tú, todo el área, managers, quien vea la PR) y la advertencia del equipo pequeño (D79).",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/design/visual-direction.md:294",
+   "context": "yado a lápiz es para «una parte sin confirmar dentro de algo en tinta», no para todo un periodo abierto.",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:27",
+   "context": "ión | **Automática por rama** (rama → issue → tarea Redmine) + **«Horas»** para todo lo demás (D62, D85); contexto activo como override opcional. Sin reglas. |",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:32",
+   "context": "a persona ve su detalle; todos ven agregados por cliente/proyecto; managers ven todo, incluidas las comparaciones entre personas (D92). |",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:48",
+   "context": "| D27 | Despliegue | **Todo el equipo (7) a la vez**, sin piloto, al terminar F2 (D69). Implica: instalador",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:99",
+   "context": "| D44 | Uso no facturable | Todo uso se registra (es gasto de empresa); lo no facturable va a tareas de los **pr",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:108",
+   "context": "por rama o como \"Sin imputar\" y sin horas en Redmine. Solo bloquean los modelos sin decidir y los usos sin valorar. Sin email ni Teams en MVP. |",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/grilling/decisions.md:120",
+   "context": "a en que Hiberus paga el uso: Copilot, Claude Enterprise, LiteLLM/TensorX; Kiro más adelante) tiene una **unidad**: `credits`, con un **precio por crédito fechado** (Copilo",
+   "marker": "más adelante"
+  },
+  {
+   "at": "docs/grilling/decisions.md:138",
+   "context": "utput_tokens`; sonda del 2026-12-09) y resta igual; **VS Code** no lo desglosa: todo va en `output` con `reasoning = 0`. `reasoning = 0` significa «sin desglose», n",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:141",
+   "context": "l `eventId`, es decir, un evento nuevo). El servidor rechaza con motivo `clock` todo evento con `occurredAt` más de 1 h por delante de su reloj (el CLI ya lo compru",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:156",
+   "context": "ne del proyecto | Proyectos (IA por hora) e informe cliente usan las **horas de todo el proyecto**, no solo las exportadas desde Forge. El job `catalog.syncRedmine`",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:174",
+   "context": ". Las **ramas de integración** **nunca** aportan uso por rama: en ellas trabaja todo el equipo y Forge no puede saber qué uso es de la PR, así que se prefiere un co",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:181",
+   "context": "isos | Los permisos los da **solo Keycloak**: `forge-user` y `forge-manager`. **Todo manager gestiona todos los proyectos** (catálogo, cierre) y ve el detalle por p",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:184",
+   "context": "cada día sale del **calendario laboral de Zaragoza** que publica RRHH, común a todo el equipo. Se guarda como **un fichero por año** en el repositorio (`server/con",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:192",
+   "context": ") La valoración y la imputación son **trabajos de barrido**: procesan por lotes todo consumo sin valoración o imputación vigente; la ingesta solo los despierta (ded",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:200",
+   "context": "tarea Redmine es el destino contable (D85) y «Horas», la revisión diaria (D62). Todo entra en la primera versión. (2026-12-08) |",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:204",
+   "context": "bres (en Issues, el trabajo de otros sale como «Otra persona»). El **manager ve todo**, incluidas las comparaciones entre personas y el Tu trabajo de cualquiera, pa",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/grilling/decisions.md:207",
+   "context": "s. Lo pendiente se cuenta en el propio menú: días sin confirmar en Horas, cosas por decidir en Catálogo y dispositivos sin conexión, recolectores en pausa (D104) o falta d",
+   "marker": "por decidir"
+  },
+  {
+   "at": "docs/grilling/decisions.md:209",
+   "context": "o** de valoración e imputación (D102) con lo pendiente y su motivo (los modelos sin decidir enlazan a Catálogo) y los trabajos fallidos. **Contador** en el menú: recolecto",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/grilling/decisions.md:212",
+   "context": "| D106 | Reglas de lectura | Todo texto o color que Forge calcula sale de una regla con umbral fijo y una plantil",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/phases/README.md:26",
+   "context": "son **trabajos de barrido** (D102): al desplegar P2.2 y P2.3b procesan también todo lo ingerido en F1, sin pasos manuales.",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/phases/README.md:28",
+   "context": "- En F3, **P3.1 va primero** (sus PRs y señales de resultado alimentan todo lo demás); después P3.4 (vistas de la unidad de trabajo: Issues, ficha y notas",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/phases/phase-1.md:66",
+   "context": "`model-calls` (D107); sin `origin` (modo `-p`) → `initiator` nulo. Al empezar, confirmar con una compactación automática real que su llamada también va a `model-calls`, des",
+   "marker": "confirmar con"
+  },
+  {
+   "at": "docs/phases/phase-1.md:80",
+   "context": "t` (D89) y `contextLimit` desde `copilot_chat.request.max_prompt_tokens` (D107; confirmar con un fichero real; lista blanca de atributos, principio 7), descarte de spans de",
+   "marker": "confirmar con"
+  },
+  {
+   "at": "docs/phases/phase-2.md:13",
+   "context": "ptions` (+ `unit-prices`) + seed. SPA, en Catálogo: modelos sin identificar en «Por decidir»; pestaña Suscripciones con el precio por crédito. Los canales siguen siendo el",
+   "marker": "Por decidir"
+  },
+  {
+   "at": "docs/phases/phase-2.md:25",
+   "context": "- Job `valuation.value` como **barrido** (D102): valora por lotes todo consumo sin valoración vigente; la ingesta lo despierta (deduplicado) y un cron",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/phases/phase-2.md:25",
+   "context": "lo despierta (deduplicado) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido desde F1. Vista `v_event_costs`.",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/phases/phase-2.md:36",
+   "context": "s, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52). Paso \"clave Redmine\" en `forge setup`.",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/phases/phase-2.md:38",
+   "context": "- SPA `/catalog`: «Por decidir» con los proyectos Redmine sin cliente; pestañas Clientes (primera) y Proyectos",
+   "marker": "Por decidir"
+  },
+  {
+   "at": "docs/phases/phase-2.md:47",
+   "context": "firmDay`/`reopenDay` (congelado D70); `attribution.resolve` como barrido (D102: todo consumo sin imputación vigente, también lo de F1) y `attribution.recompute` con",
+   "marker": "todo"
+  },
+  {
+   "at": "docs/phases/phase-2.md:72",
+   "context": "area → una entrada; dos issues con tareas distintas → dos entradas; no se puede confirmar con usos sin tarea; confirmar dos veces no duplica en Redmine; un fallo sin respues",
+   "marker": "confirmar con"
+  },
+  {
+   "at": "docs/phases/phase-2.md:104",
+   "context": "terminar bien en 20 min sale atrasado y suma al contador, y un uso de un modelo sin decidir sale pendiente con ese motivo sin sumar; una petición de relectura de opencode",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/phases/phase-3.md:33",
+   "context": "rir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión y recolectores en pausa, que n",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/phases/phase-3.md:36",
+   "context": "n días sin confirmar se puede cerrar solo marcando que se entiende, y un modelo sin decidir lo impide; un segundo lote tardío del mismo mes solo publica la diferencia nuev",
+   "marker": "sin decidir"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:20",
+   "context": "Leyenda: ✅ viable y comprobado · ⚠️ parcial, no documentado o por verificar con datos reales · ❌ no viable.",
+   "marker": "por verificar"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:100",
+   "context": "`assistant.effort`, `usage.speed`, `message.model` frente a `requestedModel` | Todo `auto`/`medium`/`standard` | ✅ (plan y fast sin observar) |",
+   "marker": "Todo"
+  },
+  {
+   "at": "docs/research/telemetry-feasibility.md:171",
+   "context": "orge | Opt-in | Metadatos, con excepciones (abajo) | Consumo (ya en uso) y casi todo «cómo se hizo» |",
+   "marker": "todo"
+  }
+ ],
+ "routes": {
+  "routes": {
+   "/": [
+    "docs/architecture/09-api-spa.md:52"
+   ],
+   "/catalog": [
+    "docs/architecture/09-api-spa.md:61"
+   ],
+   "/health": [
+    "docs/architecture/09-api-spa.md:62"
+   ],
+   "/onboarding": [
+    "docs/architecture/09-api-spa.md:53"
+   ],
+   "/period-close": [
+    "docs/architecture/09-api-spa.md:59"
+   ],
+   "/projects": [
+    "docs/architecture/09-api-spa.md:58"
+   ],
+   "/reports": [
+    "docs/architecture/09-api-spa.md:60"
+   ],
+   "/settings": [
+    "docs/architecture/09-api-spa.md:63"
+   ],
+   "/team": [
+    "docs/architecture/09-api-spa.md:56"
+   ],
+   "/timesheet": [
+    "docs/architecture/09-api-spa.md:57"
+   ],
+   "/work-items": [
+    "docs/architecture/09-api-spa.md:54"
+   ],
+   "/work-items/:id": [
+    "docs/architecture/09-api-spa.md:55"
+   ]
+  }
+ },
+ "schema": {
+  "tables": {
+   "active_contexts": [
+    "docs/architecture/07-data-model.md:124"
+   ],
+   "attributions": [
+    "docs/architecture/07-data-model.md:126"
+   ],
+   "audit_log": [
+    "docs/architecture/07-data-model.md:10"
+   ],
+   "branches": [
+    "docs/architecture/07-data-model.md:66"
+   ],
+   "change_request_checks": [
+    "docs/architecture/07-data-model.md:62"
+   ],
+   "change_request_reviews": [
+    "docs/architecture/07-data-model.md:60"
+   ],
+   "change_request_work_items": [
+    "docs/architecture/07-data-model.md:68"
+   ],
+   "change_requests": [
+    "docs/architecture/07-data-model.md:56"
+   ],
+   "channel_mappings": [
+    "docs/architecture/07-data-model.md:81"
+   ],
+   "charge_codes": [
+    "docs/architecture/07-data-model.md:47"
+   ],
+   "clients": [
+    "docs/architecture/07-data-model.md:40"
+   ],
+   "confirmed_days": [
+    "docs/architecture/07-data-model.md:136"
+   ],
+   "credentials": [
+    "docs/architecture/07-data-model.md:33"
+   ],
+   "daily_timesheets": [
+    "docs/architecture/07-data-model.md:170"
+   ],
+   "device_status": [
+    "docs/architecture/07-data-model.md:22"
+   ],
+   "devices": [
+    "docs/architecture/07-data-model.md:19"
+   ],
+   "external_refs": [
+    "docs/architecture/07-data-model.md:69"
+   ],
+   "fx_rates": [
+    "docs/architecture/07-data-model.md:117"
+   ],
+   "manual_assignments": [
+    "docs/architecture/07-data-model.md:134"
+   ],
+   "model_aliases": [
+    "docs/architecture/07-data-model.md:112"
+   ],
+   "models": [
+    "docs/architecture/07-data-model.md:110"
+   ],
+   "mv_change_request_costs": [
+    "docs/architecture/07-data-model.md:189"
+   ],
+   "mv_daily_person_project": [
+    "docs/architecture/07-data-model.md:188"
+   ],
+   "mv_session_stats": [
+    "docs/architecture/07-data-model.md:191"
+   ],
+   "mv_work_units": [
+    "docs/architecture/07-data-model.md:192"
+   ],
+   "period_snapshots": [
+    "docs/architecture/07-data-model.md:153"
+   ],
+   "periods": [
+    "docs/architecture/07-data-model.md:142"
+   ],
+   "persons": [
+    "docs/architecture/07-data-model.md:16"
+   ],
+   "pr_comments": [
+    "docs/architecture/07-data-model.md:182"
+   ],
+   "price_versions": [
+    "docs/architecture/07-data-model.md:114"
+   ],
+   "project_members": [
+    "docs/architecture/07-data-model.md:45"
+   ],
+   "project_time_entries": [
+    "docs/architecture/07-data-model.md:73"
+   ],
+   "projects": [
+    "docs/architecture/07-data-model.md:41"
+   ],
+   "repositories": [
+    "docs/architecture/07-data-model.md:42"
+   ],
+   "resync_request_devices": [
+    "docs/architecture/07-data-model.md:29"
+   ],
+   "resync_requests": [
+    "docs/architecture/07-data-model.md:27"
+   ],
+   "sessions": [
+    "docs/architecture/07-data-model.md:83"
+   ],
+   "subscription_unit_prices": [
+    "docs/architecture/07-data-model.md:108"
+   ],
+   "subscriptions": [
+    "docs/architecture/07-data-model.md:105"
+   ],
+   "sweep_runs": [
+    "docs/architecture/07-data-model.md:131",
+    "docs/architecture/07-data-model.md:159"
+   ],
+   "time_entry_exports": [
+    "docs/architecture/07-data-model.md:174"
+   ],
+   "timesheet_lines": [
+    "docs/architecture/07-data-model.md:172"
+   ],
+   "usage_events": [
+    "docs/architecture/07-data-model.md:86"
+   ],
+   "v_context_limits": [
+    "docs/architecture/07-data-model.md:190"
+   ],
+   "v_event_costs": [
+    "docs/architecture/07-data-model.md:187"
+   ],
+   "valuations": [
+    "docs/architecture/07-data-model.md:149"
+   ],
+   "webhook_deliveries": [
+    "docs/architecture/07-data-model.md:67"
+   ],
+   "work_item_branches": [
+    "docs/architecture/07-data-model.md:54"
+   ],
+   "work_item_events": [
+    "docs/architecture/07-data-model.md:64"
+   ],
+   "work_items": [
+    "docs/architecture/07-data-model.md:49"
+   ]
+  }
+ }
+}

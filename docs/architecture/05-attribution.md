@@ -104,7 +104,7 @@ Se resuelve **por consumo**, con la rama de ese momento. Da igual que sea una pr
 
 `ChangeRequest` agrega:
 - los consumos cuyo `workItemId` está en sus issues de cierre, y
-- los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`; si no se conoce, desde la creación de la PR) **hasta el merge o cierre**, salvo que la head sea una **rama de integración**.
+- los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`, `catalog.branches`; si no se conoce, desde el primer uso en esa rama, D122) **hasta el merge o cierre**, salvo que la head sea una **rama de integración**.
 
 Cada uso cuenta una sola vez aunque entre por las dos vías.
 

@@ -13,7 +13,7 @@
 | SPA | Tokens solo en memoria (`oidc-client-ts` con renovación silenciosa; sin `localStorage`). Mismo origen que la API, sin CORS. La API sirve las cabeceras `Content-Security-Policy` restrictiva (`default-src 'self'`; `connect-src` solo la propia API y Keycloak), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` y `frame-ancestors 'none'`. Los títulos de GitHub y Redmine se muestran como texto, nunca como HTML |
 | Entrada | Validación Zod de todo payload (en la ingesta de `usage-event.v1`, `strip`: los campos desconocidos se ignoran y se registran, D112); límites de ingesta: lote ≤ 500 eventos, cuerpo ≤ 1 MB comprimido y ≤ 10 MB descomprimido (se corta al pasar, sin descomprimir más), 60 lotes/min por dispositivo (30.000 eventos/min: el backfill de un mes cabe de sobra) con 429 y `Retry-After`, `collectors` y `doctor` del heartbeat ≤ 64 KB; el heartbeat también exige que el dispositivo sea de la persona (403) |
 | Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge. Sin firma de código: ver § Distribución sin firma |
-| Auditoría | `audit_log` (`shared/audit`, una tabla que escriben todos los módulos con `audit.record`, D116) para cierres/reaperturas, medidas sustituidas por `parserRev`, cambios de precio por unidad, catálogo, revocaciones |
+| Auditoría | `audit_log` (`shared/audit`, una tabla que escriben todos los módulos con `audit.record`, D116) para cierres/reaperturas de mes, medidas sustituidas por `parserRev`, cambios de precio por unidad, catálogo, revocaciones, asignar/reasignar usos, confirmar/reabrir día, guardar/quitar la clave de Redmine (sin el secreto), decidir alias, pedir relectura y la lectura por un manager del detalle de otra persona (una fila por persona y día) (D124) |
 
 ## Distribución sin firma (D64)
 
@@ -47,22 +47,23 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 - **Cambios de formato de los harnesses** (D104): un recolector en pausa avisa a la persona afectada (`forge status`, statusline, toast, contador de Ajustes) y a los managers (Salud con su contador en el menú, checklist de cierre). Sin email ni Teams en el MVP (D50). El plazo para publicar el arreglo es la retención del harness (Claude Code ~30 días).
 - Métricas mínimas en logs; sin stack de observabilidad adicional en MVP.
 
-## Despliegue (Hetzner, D8)
+## Despliegue (Hetzner, D8, D126)
 
-`deploy/docker-compose.yml` (añade a la infraestructura existente, no la sustituye):
+`deploy/docker-compose.yml` (añade a la infraestructura existente, no la sustituye; runbook en `deploy/README.md`):
 
 ```
-forge-api     imagen server, entrypoint api      → puerto interno 8080 (detrás del proxy)
-forge-worker  imagen server, entrypoint worker
-(volumen /srv/forge/downloads montado en forge-api: artefactos del CLI que sube el workflow cli-v* por SSH y sirve /downloads)
-(Postgres y Keycloak existentes: se conecta por red Docker/variables)
+forge-api     imagen registry.devhi.com.es/forge/server, `node src/main/api.ts`    → puerto interno 8080 (Traefik, labels)
+forge-worker  misma imagen, `node src/main/worker.ts`
+(Postgres, Keycloak y Traefik existentes: redes Docker externas y variables en forge.env)
 ```
 
-- Imagen única multi-stage para `server` (incluye `web` compilada como estáticos servidos por la API).
-- Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC`. **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
-- Migraciones al arrancar `forge-api` (bloqueo advisory para no ejecutarlas dos veces).
-- CI (GitHub Actions): lint + tests + build imagen → push a registro (GHCR) → despliegue por SSH (`docker compose pull && up -d`) en tag `server-v*`. Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
-- Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/` (realm como código). Backups: verificar que incluyen la BD `forge`.
+- Imagen única multi-stage para `server` (incluirá `web` compilada como estáticos servidos por la API, P2.1a). Node 22 ejecuta el TypeScript directamente (*type stripping*): sin paso de compilación.
+- Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_JWKS_URL` (opcional, red interna), `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC` (cada paquete añade las suyas; se validan con Zod al arrancar). **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
+- **Migraciones (D125)**: solo hacia delante y compatibles con la versión anterior del código (expandir/contraer). Las aplica `forge-api` al arrancar, con bloqueo advisory; `forge-worker` espera a que el esquema tenga las migraciones de su imagen. Volver atrás = desplegar la imagen anterior (`FORGE_TAG`).
+- `forge-api` comprueba al arrancar que el Postgres es ≥ 15 y no arranca si no lo es.
+- CI (GitHub Actions): lint + tests + build de la imagen → push al **Harbor del área** (`registry.devhi.com.es/forge/server:<versión>` y `:latest`) en tag `server-v*`. Sin SSH: el automatismo del servidor trae la versión nueva (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
+- Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/forge-clients.json` (clientes y roles de Forge, importados en el realm existente).
+- **Copias (D127)**: las diarias del Postgres existente (RPO 24 h; comprobar que incluyen la BD `forge`). Restauración con relectura de los dispositivos desde la fecha de la copia y reconciliación `[Forge]` de Redmine; prueba trimestral. Procedimiento en `deploy/README.md`.
 
 ## Testing
 

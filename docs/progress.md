@@ -7,7 +7,7 @@
 | Paquete | Estado | Fecha | Notas |
 |---|---|---|---|
 | P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI en verde en GitHub |
-| P1.2 Servidor base, autenticación y despliegue | ⏳ | | |
+| P1.2 Servidor base, autenticación y despliegue | 🔨 | 2026-12-09 | código y tests ✅; falta el alta inicial en el servidor y comprobar `https://forge.devhi.com.es/healthz` (`deploy/README.md`) |
 | P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
@@ -38,9 +38,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: — (P1.1 cerrado)
-- Plan (3-7 pasos):
-- Siguiente paso concreto: P1.2 (servidor base, autenticación y despliegue). Antes, resolver la duda de accesos a Hetzner.
+- Paquete: P1.2 (código cerrado; pendiente el primer despliegue)
+- Plan (3-7 pasos): hecho salvo el despliegue real.
+- Siguiente paso concreto: seguir `deploy/README.md` § Alta inicial (BD, partial import en Keycloak, proyecto y robot de Harbor, secretos `REGISTRY_*`, `forge.env`), etiquetar `server-v0.1.0` y comprobar `/healthz`. Después, P1.3a.
 
 ## Decisiones tomadas durante la implementación
 
@@ -97,11 +97,21 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-09 · P1.1 · Monorepo: workspaces pnpm (`server`, `web`) y módulo Go `github.com/hiberus-industria/forge/cli` (ruta elegida por el nombre final del repo, no por `forge-revamp`). Go 1.25+ (lo exigen las dependencias; 02 decía 1.23+). Lint TS con **Biome** (formato + lint; excluye YAML y desactiva el lint en `*.gen.ts`), Go con golangci-lint v2 (sin `misspell`: los comentarios van en español). `web` es un placeholder hasta P2.1a. `make dev` sale con error hasta P1.2.
 - 2026-12-09 · P1.1 · Generación del contrato con librerías: **json-schema-to-zod** (TS, `z.object` en `strip`, D112) y **go-jsonschema** como `go tool`, envuelto en `cli/internal/event/gen` (`go generate`). go-jsonschema no comprueba `format` (uuid, date-time) ni `minimum`, así que el CLI valida con el **propio schema embebido** (`event.Validate`, santhosh-tekuri/jsonschema): el mismo veredicto que Ajv en el servidor. Los enums que admiten `null` salen envueltos (`Value interface{}`): constructores `NewInitiator`/`NewEffort`/`NewPathKind`, y el generador pasa su `MarshalJSON` a receptor valor (con puntero, un valor serializaba `{"Value":…}`). `anyOf` + `$ref` rompe go-jsonschema (métodos duplicados); quicktype no se probó. `make check-gen` en CI exige lo generado al día.
 - 2026-12-09 · P1.1 · Forma del contrato: obligatorios todos salvo `session.parentExternalId`, `session.title` (solo `null`), `initiator`, `effort` y `contextLimit` (ausente = `null`); `tool.version`, `reported.*`, `context.*` y `durationMs` obligatorios pero nulables; `occurredAt` RFC 3339 con cualquier desfase. Ingesta: cuerpo `{events: [...]}` y un evento inválido va a `rejected[]` (motivo `invalid`) sin rechazar el lote. Actualizados 03 y 09. El log y la métrica por campo ignorado (D112) quedan para la ingesta (P1.3a).
+- 2026-12-09 · P1.2 · Decididos F118, F124 y F125 de la auditoría (D124 alcance de la auditoría, D125 migraciones compatibles y vuelta atrás por imagen, D127 copias diarias del Postgres existente) y el despliegue en Harbor + Traefik sin SSH (D126). Actualizado 10 § Despliegue y § Auditoría.
+- 2026-12-09 · P1.2 · **Sin paso de compilación en el servidor**: Node 22 ejecuta el TypeScript directamente (*type stripping*; imports con extensión `.ts`, `allowImportingTsExtensions` y `erasableSyntaxOnly` en tsconfig). La imagen copia `src/` y `node --watch` sirve para `make dev`. Si hiciera falta sintaxis no borrable (enums, decoradores), se añadiría un build.
+- 2026-12-09 · P1.2 · `main/api.ts` y `main/worker.ts` son entrypoints mínimos; el arranque está en `main/start-api.ts` / `start-worker.ts` para reutilizarlo en `main/dev.ts` (API + worker en un proceso, solo local). `main/app.ts` compone las rutas sin I/O, lo que permite el test de integración con un JWKS local.
+- 2026-12-09 · P1.2 · Roles: el dominio usa `user`/`manager`; la ACL de Keycloak lee los **roles de cliente de `forge-api`** (`resource_access.forge-api.roles`) y la API los devuelve como `forge-user`/`forge-manager`. Un token válido sin rol de Forge, o de una persona desactivada, recibe **403** (añadido a `openapi.yaml`); sin email no hay persona (401). El email se guarda en minúsculas y el email y el nombre se copian de Keycloak cuando cambian.
+- 2026-12-09 · P1.2 · Migración inicial con Drizzle Kit (`server/drizzle/0000_init.sql`): esquemas `shared` (`audit_log`, `sweep_runs`) e `identity` (las seis tablas de 07). `audit_log.actor_person_id` sin FK, para que `shared` no dependa de `identity`. `credentials.system` con `CHECK IN ('redmine')`. pg-boss usa su propio esquema `pgboss`.
+- 2026-12-09 · P1.2 · dependency-cruiser analiza con **swc** (typescript 7.0 no expone la API que necesita; avisa con `missing-tsc-transpiler`, sin efecto). Reglas en `server/.dependency-cruiser.cjs`; `make lint-ts` las ejecuta y un test con fixtures (`server/test/fixtures/depcruise`) demuestra que una violación hace fallar la comprobación.
+- 2026-12-09 · P1.2 · Keycloak como código: `deploy/keycloak/forge-clients.json` (importación parcial en el realm existente, D126) y `deploy/keycloak/dev/forge-dev-realm.json` (realm local con usuarios `ana`, `marta`, `sinrol` y un cliente `forge-dev-tests` con password grant solo para dev). Un test exige que ambos declaren los mismos clientes y roles. Los clientes no fijan *client scopes*: usan los del realm, para no depender de la versión de Keycloak. Probado en local con Keycloak 26.4: token real → `/v1/me` 200, `sinrol` → 403 y device flow de `forge-cli` activo.
+- 2026-12-09 · P1.2 · Tests de integración con Testcontainers sobre **Postgres 15** (la versión mínima); en local, `docker-compose.dev.yml` usa también 15.
 
 ## Dudas abiertas
 
 - [x] **Antes de P1.1** · Temas A (contrato `UsageEvent v1`) y C (fronteras entre módulos y periodo cerrado) de `docs/review/findings.md` resueltos (D109–D117, 2026-12-09).
-- [ ] Antes de P1.2 · Accesos para desplegar en Hetzner: clave SSH de despliegue como secreto de Actions, acceso del servidor a GHCR, y ruta y TLS de `forge.devhi.com.es` en el proxy existente.
+- [x] Antes de P1.2 · Accesos para desplegar en Hetzner: imagen en Harbor (`registry.devhi.com.es/forge/server`, secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD`), sin SSH (el servidor trae las versiones con su automatismo) y Traefik con labels (D126, 2026-12-09).
+- [ ] P1.2 · Alta inicial en el servidor (`deploy/README.md`): versión del Postgres (≥ 15), que las copias diarias incluyen la BD `forge`, nombre del realm y URL de Keycloak, nombres de la red de Traefik, del entrypoint y del certresolver y de la red del Postgres (el compose trae `proxy`, `websecure`, `letsencrypt` y `postgres` por defecto). Confirmar **qué etiqueta sigue el automatismo** del servidor: el workflow publica `:<versión>` y `:latest`, y el compose usa `${FORGE_TAG:-latest}`.
+- [ ] Antes de P1.7 · Sin SSH (D126), los artefactos del CLI ya no pueden subirse por SSH a `/srv/forge/downloads` (08 § Distribución). Decidir cómo llegan al servidor (p. ej. una imagen `registry.devhi.com.es/forge/downloads` o servirlos desde la propia imagen del servidor).
 - [ ] Auditoría · Temas D–I (53 decisiones y 3 riesgos): repartidos en la línea «Decide al empezar» de cada paquete; se deciden al empezarlo. Antes de F2, repetir las pasadas P1–P7 de la auditoría sobre los documentos ya corregidos.
 - [x] P1.5 · Conversión `nano_aiu` → créditos: créditos = nano/1e9, USD = nano/1e11 (verificado: docs GitHub + opencode + 1742/1742 filas locales). Ver 04-acl.
 - [x] P1.5 · VS Code: repo/rama en span `invoke_agent`; fallback `workspaceStorage`; WSL vía `server-env-setup`. Ver 04-acl. Quedan 4 comprobaciones con ficheros reales (listadas en 04-acl).

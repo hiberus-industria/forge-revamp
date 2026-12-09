@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import { describe, expect, it } from "vitest";
-import { usageEventV1Schema } from "../src/shared/contracts/usage-event.v1.gen.js";
+import { usageEventV1Schema } from "../src/shared/contracts/usage-event.v1.gen.ts";
 
 const contracts = resolve(import.meta.dirname, "../../contracts");
 const schema: unknown = JSON.parse(

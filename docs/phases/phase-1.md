@@ -27,7 +27,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `deploy/keycloak/`: realm como código (clientes `forge-web`, `forge-cli` con device flow y `offline_access`, `forge-api`; roles `forge-user`/`forge-manager`) e instrucciones de importación.
 - Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`.
 - `dependency-cruiser` con las reglas de dependencia en CI.
-- `docker-compose.dev.yml` (Postgres + Keycloak con el realm importado y usuarios de prueba con cada rol, para tests e2e); imagen Docker multi-stage, `deploy/docker-compose.yml`, workflow de despliegue por SSH en tag `server-v*`.
+- `docker-compose.dev.yml` (Postgres + Keycloak con el realm importado y usuarios de prueba con cada rol, para tests e2e); imagen Docker multi-stage, `deploy/docker-compose.yml`, workflow que publica la imagen en Harbor en tag `server-v*` (D126).
 **Aceptación:** test de integración (Testcontainers): un JWT de prueba crea la persona y `GET /v1/me` la devuelve; sin token → 401; regla de dependencias violada → CI falla; `https://forge.devhi.com.es/healthz` responde tras desplegar.
 **Fuera de alcance:** SPA (P2.1a), módulos de negocio.
 

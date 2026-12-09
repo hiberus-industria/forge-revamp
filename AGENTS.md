@@ -76,7 +76,7 @@ make install    # pnpm install + go mod download
 make gen        # genera Zod (server) y tipos Go (cli) desde contracts/; commitea el resultado
 make test       # todos los tests (server, web, cli)
 make lint       # biome, tsc, redocly, golangci-lint
-make dev        # postgres + keycloak + server + web en local (llega en P1.2)
+make dev        # postgres + keycloak (docker) + api + worker en local (la web llega en P2.1a)
 cd cli && go test ./...
 ```
 

@@ -1,0 +1,9 @@
+**/node_modules
+**/.env*
+.git
+cli
+docs
+tools
+deploy
+server/test
+**/*.test.ts

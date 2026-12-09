@@ -2,7 +2,7 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev gen check-gen test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev dev-down gen check-gen test test-ts test-go lint lint-ts lint-go format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
@@ -11,15 +11,21 @@ help:
 	@echo "make test       tests de server, web y cli"
 	@echo "make lint       biome, tsc, redocly, golangci-lint"
 	@echo "make format     formatea TS/JSON y Go"
-	@echo "make dev        entorno local (llega en P1.2)"
+	@echo "make dev        Postgres + Keycloak (docker) y API + worker en local"
+	@echo "make dev-down   para el entorno local"
 
 install:
 	pnpm install --frozen-lockfile
 	cd cli && go mod download
 
+# Postgres + Keycloak con el realm de desarrollo; API (http://localhost:3000) y worker con recarga.
+# La SPA se añade en P2.1a.
 dev:
-	@echo "make dev llega en P1.2 (docker-compose con Postgres + Keycloak, server y web)." >&2
-	@exit 1
+	docker compose -f deploy/docker-compose.dev.yml up -d --wait
+	pnpm --filter @forge/server dev
+
+dev-down:
+	docker compose -f deploy/docker-compose.dev.yml down
 
 gen:
 	pnpm -r run gen
@@ -44,6 +50,7 @@ lint: lint-ts lint-go
 lint-ts:
 	pnpm exec biome ci .
 	pnpm -r run typecheck
+	pnpm --filter @forge/server run lint:deps
 	pnpm exec redocly lint contracts/openapi.yaml
 
 lint-go:

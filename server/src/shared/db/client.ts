@@ -1,0 +1,95 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
+
+export type Database = NodePgDatabase;
+
+/** Carpeta de migraciones SQL generadas por Drizzle Kit (`server/drizzle`). */
+export const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../../../drizzle");
+
+/** Postgres mínimo: `UNIQUE NULLS NOT DISTINCT` (07-data-model). */
+const MIN_SERVER_VERSION = 150000;
+
+/** Clave del bloqueo advisory de las migraciones (constante arbitraria, propia de Forge). */
+const MIGRATION_LOCK_KEY = 4_216_100_001;
+
+/** Pool con la sesión en UTC: nada depende de la zona del Postgres compartido (10 § Despliegue). */
+export const createPool = (connectionString: string): pg.Pool =>
+  new pg.Pool({ connectionString, options: "-c TimeZone=UTC", max: 10 });
+
+export const createDatabase = (pool: pg.Pool): Database => drizzle({ client: pool });
+
+export const assertServerVersion = async (pool: pg.Pool): Promise<void> => {
+  const { rows } = await pool.query<{ server_version_num: string }>("SHOW server_version_num");
+  const version = Number(rows[0]?.server_version_num);
+  if (!(version >= MIN_SERVER_VERSION)) {
+    throw new Error(`Forge necesita Postgres ≥ 15 y el servidor es ${version}`);
+  }
+};
+
+/**
+ * Aplica las migraciones pendientes con un bloqueo advisory, para que dos arranques a la vez no
+ * las ejecuten dos veces. Solo lo hace forge-api; las migraciones son compatibles con la versión
+ * anterior del código (expandir/contraer, D125).
+ */
+export const runMigrations = async (pool: pg.Pool, folder = MIGRATIONS_FOLDER): Promise<void> => {
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_KEY]);
+    try {
+      await migrate(drizzle({ client }), { migrationsFolder: folder });
+    } finally {
+      await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_KEY]);
+    }
+  } finally {
+    client.release();
+  }
+};
+
+/** Número de migraciones que trae esta imagen (según el journal de Drizzle Kit). */
+export const expectedMigrations = (folder = MIGRATIONS_FOLDER): number => {
+  const journal = JSON.parse(readFileSync(resolve(folder, "meta/_journal.json"), "utf8")) as {
+    entries: unknown[];
+  };
+  return journal.entries.length;
+};
+
+const appliedMigrations = async (pool: pg.Pool): Promise<number> => {
+  const { rows } = await pool.query<{ n: string | null }>(
+    "SELECT to_regclass('drizzle.__drizzle_migrations')::text AS n",
+  );
+  if (!rows[0]?.n) return 0;
+  const count = await pool.query<{ c: string }>(
+    "SELECT count(*)::text AS c FROM drizzle.__drizzle_migrations",
+  );
+  return Number(count.rows[0]?.c ?? 0);
+};
+
+/**
+ * forge-worker no migra: espera a que forge-api haya aplicado las migraciones de su misma imagen
+ * (D125). Si no llegan a tiempo, falla y Docker lo reinicia.
+ */
+export const waitForSchema = async (
+  pool: pg.Pool,
+  {
+    timeoutMs,
+    pollMs = 2000,
+    folder = MIGRATIONS_FOLDER,
+  }: { timeoutMs: number; pollMs?: number; folder?: string },
+): Promise<void> => {
+  const expected = expectedMigrations(folder);
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const applied = await appliedMigrations(pool);
+    if (applied >= expected) return;
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `El esquema tiene ${applied} de ${expected} migraciones tras esperar ${timeoutMs} ms`,
+      );
+    }
+    await sleep(pollMs);
+  }
+};

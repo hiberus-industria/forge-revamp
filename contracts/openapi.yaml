@@ -60,6 +60,8 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ingest/events:
@@ -127,6 +129,14 @@ components:
   responses:
     Unauthorized:
       description: Sin token o token no válido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: |
+        Token válido, pero la cuenta no tiene ningún rol de Forge
+        (`forge-user`, `forge-manager`) o la persona está desactivada.
       content:
         application/problem+json:
           schema:

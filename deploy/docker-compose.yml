@@ -1,0 +1,45 @@
+# Forge en el servidor Hetzner (10 § Despliegue, D126). Se añade a la infraestructura existente:
+# usa el Postgres, el Keycloak y el Traefik que ya hay. Variables en `forge.env` (ver forge.env.example).
+# La imagen la publica el workflow `server-release` en Harbor; el automatismo del servidor trae las
+# versiones nuevas. Volver atrás = fijar FORGE_TAG a la versión anterior (D125).
+name: forge
+
+x-server: &server
+  image: registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}
+  restart: unless-stopped
+  env_file: forge.env
+  environment:
+    TZ: UTC
+  networks: [proxy, db]
+
+services:
+  forge-api:
+    <<: *server
+    command: ["node", "src/main/api.ts"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-proxy}
+      traefik.http.routers.forge.rule: Host(`forge.devhi.com.es`)
+      traefik.http.routers.forge.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.forge.tls: "true"
+      traefik.http.routers.forge.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.services.forge.loadbalancer.server.port: "8080"
+
+  forge-worker:
+    <<: *server
+    # No migra: espera a que forge-api aplique las migraciones de su misma imagen (D125).
+    command: ["node", "src/main/worker.ts"]
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:-proxy}
+    external: true
+  db:
+    name: ${DB_NETWORK:-postgres}
+    external: true

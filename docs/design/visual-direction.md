@@ -36,10 +36,10 @@ El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo osc
 | `highlighter` | `#E9DD62` | `rgba(217,204,90,.38)` | «Hoy», selección, elemento activo |
 | `rule` | `#D3DACD` | `#2C3650` | Pautas y bordes |
 
-- Contraste validado: todo el texto ≥ 5:1 (AA) en ambos modos.
+- Contraste validado: todo el texto ≥ 5:1 (AA) en ambos modos (mínimo: grafito sobre `paper` en claro, 5,03:1).
 - Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tintas (escala azul-tinta → grafito), nunca con un color por categoría (tampoco el rojo).
 - **El rojo marca solo lo que pide acción o se sale de lo normal**, y siempre con un umbral fijo:
-  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, equipos sin envíos, campos inválidos;
+  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin envíos, herramientas en pausa (D104), campos inválidos;
   - sesiones con el contexto desde el 70 % y el CI en rojo en el trazo;
   - una issue por encima de 2× lo normal de su tipo («3,2 veces lo normal») y, en la ficha, cada medida por encima del doble de lo normal;
   - en Proyectos, la IA por hora más de un 30 % sobre la media del área;
@@ -106,12 +106,13 @@ Gestión
 Proyectos
 Cierre de mes
 Catálogo  4
+Salud  5
 
 Ajustes  1
 ```
 
-- Cuatro grupos por propósito: lo que se aprende (Tu trabajo, Issues, Equipo), la tarea diaria (Horas), la gestión del área y los ajustes. La etiqueta «Gestión» en grafito, sin mayúsculas. Sin rol de manager, Gestión solo tiene Proyectos.
-- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, equipos sin envíos o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
+- Cuatro grupos por propósito: lo que se aprende (Tu trabajo, Issues, Equipo), la tarea diaria (Horas), la gestión del área y los ajustes. La etiqueta «Gestión» en grafito, sin mayúsculas. Sin rol de manager, Gestión solo tiene Proyectos (Salud incluida, D105).
+- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, lo que falla en Salud (recolectores en pausa, dispositivos sin señal > 48 h, trabajos fallidos y barridos atrasados; D105), dispositivos sin envíos, herramientas en pausa o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
 - La pantalla activa lleva el subrayador en su etiqueta (no en el contador). Las de detalle marcan su sección: la ficha marca Issues y el informe de cliente marca Cierre de mes, como su miga.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes. Se abre desde «Meses cerrados» en Cierre de mes y desde cada cliente en Proyectos.
 - No hay pantalla Personas (D84).
@@ -202,9 +203,9 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Contexto «Cierre de diciembre, sábado 2 de enero». El `h1` dice qué falta para cerrar («Diciembre se puede cerrar en cuanto decidas un modelo.») y la entradilla, quién tiene días sin confirmar.
 - **«Cerrar diciembre»** es la acción principal, en la cabecera: desactivada mientras haya bloqueos, con el motivo debajo («Primero, el modelo de abajo.»).
 - **Modelos sin decidir** («1 modelo sin decidir»): la misma fila de decisión que en Catálogo, con «Impide cerrar diciembre.» en rojo en la cabecera de la hoja. Los usos sin valorar, igual.
-- **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un equipo sin envíos en grafito. El manager no confirma por nadie.
+- **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un dispositivo sin envíos o de una herramienta en pausa en grafito («opencode en pausa desde el 28: llegará como ajuste», D104), con enlace a Salud para el detalle (D105). El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: si quedan días sin confirmar, **«Cerrar diciembre» primero enseña cómo quedará el mes** («Antes de cerrar, verás cómo queda.»). El `h1` pasa a «Así quedará diciembre si lo cierras ahora.», la entradilla dice de quién son y qué les pasa («Los tres días de Pablo y Javier se quedan como están, sin horas en Redmine.»), las filas afectadas se subrayan con su nota al margen en tinta («Se cierra sin el 22 y el 23.») y sus días pasan ya a cuadro hueco. En la cabecera quedan «Cerrar así» (cierra) y «Esperar» (vuelve atrás sin cambiar nada). La consecuencia se ve en los datos y no en un texto legal. Sin días pendientes, «Cerrar diciembre» cierra directamente. Al cerrar, esos días quedan como cuadro hueco en tinta, distintos de los confirmados.
-- **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y coste de cada suscripción en euros y en dólares (cada uso al cambio del BCE de su día) y, como una fila más, los ajustes de meses anteriores que se publican con este cierre (D55).
+- **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y coste de cada suscripción en euros y en dólares (cada uso al cambio del BCE de su día) y, como una fila más, los ajustes de meses anteriores que se publican con este cierre (D55) y, si los hay, los usos sin precio («38 usos sin precio, a 0 €», D103).
 - **«Meses cerrados»**: cada mes con su versión, quién lo cerró y, si se reabrió, el motivo; y el enlace a sus informes de cliente.
 - Al cerrar, las tiras pasan a tinta persona a persona y aparece la hoja «Informes de diciembre», lista para preparar cada informe. **Reabrir** pide un motivo y solo vale para el último mes cerrado.
 
@@ -213,7 +214,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Se abre desde Cierre de mes o desde Proyectos; la miga lo dice («Cierre de mes › Informe de cliente»). El `h1` nombra el informe («Informe de Ferroluz, noviembre.») y la entradilla, su estado («Cerrado y listo para enviar, sin nombres de personas.»).
 - La pantalla es **una vista previa del documento tal y como se imprime**: una hoja de papel (ancho A4). Acciones en la cabecera: «Descargar PDF», que abre el diálogo de impresión del navegador con estilos que dejan solo la hoja (D69), y «Excel». Barra de filtros: cliente, mes y nivel de detalle (Proyectos, Tareas, o Tareas, PR y modelos; D49).
 - **La hoja siempre va en claro**, también con la app en oscuro: es papel.
-- **El documento**: arriba, el emisor y la fecha; luego el cliente en grande, el mes y una frase con el total (coste de IA, horas, IA por hora, número de proyectos y la cifra a tarifa API); una tabla por proyecto con su total; después, por proyecto, sus tareas de Redmine, con las PR y los modelos debajo según el nivel; al pie, «Cómo leer este informe» y la fecha de cierre.
+- **El documento**: arriba, el emisor y la fecha; luego el cliente en grande, el mes y una frase con el total (coste de IA, horas, IA por hora, número de proyectos y la cifra a tarifa API); una tabla por proyecto con su total; después, por proyecto, sus tareas de Redmine, con las PR y los modelos debajo según el nivel; al pie, «Cómo leer este informe» (con la nota de los usos sin precio si los hay, D103) y la fecha de cierre.
 - **Sin nombres de personas** (D10, D59).
 - **Mes abierto = borrador**: «Borrador para Ferroluz, diciembre.», el documento a lápiz con «Borrador: las cifras pueden cambiar hasta el cierre.» y la acción «Imprimir borrador».
 
@@ -229,28 +230,41 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - **«El catálogo»**, como título de sección, con la hora de la última sincronización con Redmine y «Sincronizar» a la derecha, y tres pestañas unidas a su hoja:
   - **Clientes** (D86): son de Forge, Redmine no interviene. Tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar». Alta por nombre al pie (nombre duplicado: error en línea).
   - **Proyectos**: agrupados por cliente, tipo libro mayor (tareas abiertas, personas, uso del mes).
-  - **Suscripciones**: unidad, precio y su origen (el precio por crédito se cambia como versión nueva desde una fecha, D81; «Cambiar un precio revalora los meses abiertos, no los cerrados.»). Sin canales: son un seed (D96); los usos descartados se ven en Ajustes › Equipos.
+  - **Suscripciones**: unidad, precio y su origen (el precio por crédito se cambia como versión nueva desde una fecha, D81; «Cambiar un precio revalora los meses abiertos, no los cerrados.»). Sin canales: son un seed (D96); los usos descartados se ven en Ajustes › Dispositivos.
 - Sin pestaña de repositorios: las ramas de integración se detectan solas (D75) y no hay reglas por repo; el destino siempre sale de la tarea (D85).
+
+## Salud (`/health`, manager; Gestión; D105)
+
+¿Estamos perdiendo datos? Es la vista de equipo de Ajustes › Dispositivos y usa la misma fila: qué es (con quién debajo), su estado y una nota al margen.
+
+- `h1` con lo más urgente y la entradilla con el plazo: «Forge no lee Claude Code 2.2 en el portátil de Javier.» / «Hay 28 días para arreglarlo antes de que Claude Code borre esos datos.». Sin problemas: «Todo llega.».
+- **«3 versiones por revisar»** («2 en pausa» en rojo a la derecha): en pausa en rojo, con el plazo al margen («Se pierde en 28 días.» en rojo, «opencode no borra nada.» en grafito); «Sin probar» en grafito. Debajo, una línea con las versiones al día.
+- **Relecturas**: «Pedir relectura» en la cabecera de la hoja abre el formulario en una línea (herramienta, versión, desde, Forge mínimo, qué se arregla). Cada petición: «5 de 6» y quién falta al margen. Copilot en VS Code no se puede elegir.
+- **«4 dispositivos con problemas»**: sin envíos (rojo), Forge antiguo, VS Code sin configurar, usos descartados.
+- **«2 issues con una tarea de Redmine que no vale»**: solo si las hay; la issue abre su ficha.
+- **Servidor**: valoración e imputación con su última pasada y lo pendiente («50 usos pendientes», «Faltan 2 modelos en Catálogo.» como enlace) y los trabajos fallidos en rojo («Redmine no responde (503)»).
+- Sin gráficas ni «Reintentar».
 
 ## Ajustes (`/settings`, todos)
 
 - El `h1` abre con lo que no funciona, si lo hay («Tu portátil Windows no envía desde el martes 15.», «Forge no puede enviar tus horas a Redmine.»), y la entradilla dice qué pasa con los datos («Lo que uses en él llegará cuando vuelva.»). Sin problemas: «Todo al día.».
-- Tres pestañas, como en Catálogo: **Cuenta**, **Equipos** y **Privacidad**. Un número en lápiz rojo en la pestaña avisa de algo por resolver. Abre en la pestaña del problema.
+- Tres pestañas, como en Catálogo: **Cuenta**, **Dispositivos** y **Privacidad**. Un número en lápiz rojo en la pestaña avisa de algo por resolver. Abre en la pestaña del problema.
 - **Cuenta**:
   - Redmine: con qué usuario estás conectado, la clave enmascarada y el último envío; «Cambiar clave», con validación en línea, o «Quitar». Sin clave, los días se confirman igual y las horas quedan pendientes.
   - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
-- **Equipos** («Tus equipos», con «Añadir un equipo», que muestra el comando de instalación):
-  - Una fila por equipo con su estado; se despliega para ver sus herramientas, qué lee de cada una y su estado, y cuántos usos se descartaron por ser de canales que no paga Hiberus.
-  - El equipo sin envíos sale en rojo y desplegado, con la última señal y el diagnóstico («Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta `forge doctor` en una terminal de Windows.»).
-  - «Quitar equipo» pide confirmar en línea y dice qué consecuencias tiene.
+- **Dispositivos** («Tus dispositivos», con «Añadir un dispositivo», que muestra el comando de instalación):
+  - Una fila por dispositivo con su estado; se despliega para ver sus herramientas, qué lee de cada una y su estado, y cuántos usos se descartaron por ser de canales que no paga Hiberus.
+  - El dispositivo sin envíos sale en rojo y desplegado, con la última señal y el diagnóstico («Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta `forge doctor` en una terminal de Windows.»).
+  - Cada herramienta lleva su versión y su estado: «Leyendo» en grafito; «Versión no probada» en grafito, sin rojo (se lee con normalidad); **«En pausa desde el 14»** en rojo, que pone el dispositivo en rojo y suma al contador. Debajo, qué pasa con los datos y qué hacer (D104): «Forge aún no entiende opencode 2.5. Lo que uses se queda guardado en opencode y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.» Si la persona puede ayudar, la línea siguiente propone `forge debug schema --tool opencode` («solo guarda nombres de campos, ningún dato»). Un dispositivo con una herramienta en pausa sigue enviando el resto: su estado dice «opencode en pausa», no «sin envíos».
+  - «Quitar dispositivo» pide confirmar en línea y dice qué consecuencias tiene.
 - **Privacidad** (D59):
   - «Qué recoge Forge»: lo que recoge y lo que nunca lee ni envía.
-  - «Un uso de IA, tal cual sale de tu equipo»: cada campo en una línea con su valor en monoespaciada y, al lado, una nota a lápiz que explica para qué sirve. «Ver el JSON» muestra el evento completo. Cierra con «No hay ningún campo para el texto de la conversación».
+  - «Un uso de IA, tal cual sale de tu dispositivo»: cada campo en una línea con su valor en monoespaciada y, al lado, una nota a lápiz que explica para qué sirve. «Ver el JSON» muestra el evento completo. Cierra con «No hay ningún campo para el texto de la conversación».
   - «Quién ve qué» (tú, todo el área, managers, quien vea la PR) y la advertencia del equipo pequeño (D79).
 
 ## Primeros pasos (`/onboarding`)
 
-- **Ruta propia**, sin las pantallas de la app en la navegación: la instalación no vive en Tu trabajo. Se abre en el primer acceso de una persona sin equipos conectados; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos pasos faltan.
+- **Ruta propia**, sin las pantallas de la app en la navegación: la instalación no vive en Tu trabajo. Se abre en el primer acceso de una persona sin dispositivos conectados; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos pasos faltan.
 - La columna de navegación lista los pasos (hechos en tinta con ✓, el actual subrayado, los futuros a lápiz y bloqueados) y la página del paso usa la misma anatomía que el resto: contexto «Primeros pasos, paso N de 4», `h1`, una hoja y la acción en su pie.
 - Pasos (secuencia real, por eso numerados):
   1. **Antes de empezar**: qué recoge, qué no lee nunca y quién ve qué. La confianza se gana antes de instalar.
@@ -263,12 +277,12 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Estados vacíos y avisos
 
 - Patrón: dentro de la hoja que estaría llena, una frase de 20 px con lo que ha pasado, una línea en grafito con el siguiente paso y, si hay arreglo, el control **en el mismo sitio** (p. ej. la clave de Redmine se pega en Horas, no en Ajustes).
-- Errores sin disculpas ni vaguedad: qué falla y qué pasa con los datos («El servidor no responde. Tus equipos guardan el uso y lo enviarán cuando vuelva.»).
-- Casos del prototipo: Tu trabajo con los primeros pasos sin terminar; Horas sin nada pendiente, en un día sin uso y sin clave de Redmine; Ajustes con un equipo que dejó de enviar; Tu trabajo el primer día del mes; Catálogo vacío (la acción es importar de Redmine); error al cargar; Proyectos sin uso; Tu trabajo en una semana sin nada que anotar («Nada que anotar al margen.»); la ficha sin referencia de su tipo y sin tipo.
+- Errores sin disculpas ni vaguedad: qué falla y qué pasa con los datos («El servidor no responde. Tus dispositivos guardan el uso y lo enviarán cuando vuelva.»).
+- Casos del prototipo: Tu trabajo con los primeros pasos sin terminar; Horas sin nada pendiente, en un día sin uso y sin clave de Redmine; Ajustes con un dispositivo que dejó de enviar y otro con una herramienta en pausa; Tu trabajo el primer día del mes; Catálogo vacío (la acción es importar de Redmine); error al cargar; Proyectos sin uso; Tu trabajo en una semana sin nada que anotar («Nada que anotar al margen.»); la ficha sin referencia de su tipo y sin tipo.
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91).
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91). Con una herramienta del equipo en pausa, `◇ Forge no lee opencode 2.5` en lápiz rojo (D104); el toast de opencode dice lo mismo.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, lo normal de su tipo con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle

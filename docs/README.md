@@ -6,7 +6,7 @@ Para agentes de IA: empezar siempre por `/AGENTS.md`, que indica qué leer en ca
 
 ```
 docs/
-├─ grilling/decisions.md     requisitos y decisiones de producto (D1…D95)
+├─ grilling/decisions.md     requisitos y decisiones de producto (D1…D103)
 ├─ architecture/
 │  ├─ 01-vision.md            problema, alcance, perfiles, no-objetivos, métricas
 │  ├─ 02-architecture.md      contenedores, stack, repo, hexagonal, flujos
@@ -19,7 +19,7 @@ docs/
 │  ├─ 09-api-spa.md           API REST, navegación, pantallas, Equipo y notas de la semana
 │  ├─ 10-cross-cutting.md       seguridad, privacidad, despliegue, testing
 │  └─ adr.md                  decisiones de arquitectura
-├─ phases/                     plan F1–F3, 20 paquetes de una sesión cada uno
+├─ phases/                     plan F1–F3, 22 paquetes de una sesión cada uno
 ├─ research/
 │  └─ telemetry-feasibility.md  qué datos se pueden obtener por harness, GitHub, Redmine y git
 └─ progress.md                estado vivo

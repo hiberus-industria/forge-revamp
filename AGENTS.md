@@ -64,7 +64,7 @@ docs/       Documentación
 - Migraciones SQL versionadas y solo hacia delante.
 - Fechas en UTC en almacenamiento; zona `Europe/Madrid` en presentación y para "día" en horas/cierre.
 
-## Comandos (se completan en Fase 0)
+## Comandos (se completan en P1.1)
 
 ```
 make dev        # levanta postgres + keycloak + server + web en local

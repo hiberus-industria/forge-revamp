@@ -318,7 +318,7 @@ a.tr { text-decoration: none; color: inherit }
 <div class="sheet-head"><h2>Qué recoge Forge</h2></div>
 <div class="cols">
 <div><h3 class="sub" style="margin-top:0">Lo que recoge</h3>
-<ul><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li></ul></div>
+<ul><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y dispositivo</li></ul></div>
 <div><h3 class="sub" style="margin-top:0">Lo que nunca lee ni envía</h3>
 <ul><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código y tus documentos</li></ul></div>
 </div>
@@ -342,12 +342,12 @@ a.tr { text-decoration: none; color: inherit }
 <div role="status" aria-live="polite" style="margin-top:24px">
 <p class="{{deviceClass}}">{{device}}</p>
 <sc-if value="{{hasTools}}" hint-placeholder-val="{{ false }}">
-<p class="t14 graph" style="margin-top:12px">Herramientas detectadas en este equipo:</p>
+<p class="t14 graph" style="margin-top:12px">Herramientas detectadas en este dispositivo:</p>
 <ul class="tags"><sc-for list="{{tools}}" as="t" hint-placeholder-count="4"><li>{{t}}</li></sc-for></ul>
 </sc-if>
 </div>
 <div class="sheet-foot">
-<p class="t14 graph">¿Más equipos? Repite el comando en cada uno.</p>
+<p class="t14 graph">¿Más dispositivos? Repite el comando en cada uno.</p>
 <button class="btn primary lg" onClick="{{next}}" disabled="{{waiting}}">{{installCta}}</button>
 </div>
 </section>
@@ -450,9 +450,9 @@ class Component extends DCLogic {
       pickUnix: () => this.setState({ os: 'unix', copied: false }), pickWin: () => this.setState({ os: 'win', copied: false }),
       cmd, copyLabel: st.copied ? 'Copiado' : 'Copiar',
       copy: () => { try { navigator.clipboard.writeText(cmd).catch(() => {}); } catch (e) {} if (!st.copied && !st.conn) this.connect(); this.setState({ copied: true }); },
-      device: st.conn ? 'MacBook Pro de trabajo conectado.' : st.copied ? 'Esperando a tu equipo…' : 'Ningún equipo conectado todavía.',
+      device: st.conn ? 'MacBook Pro de trabajo conectado.' : st.copied ? 'Esperando a tu dispositivo…' : 'Ningún dispositivo conectado todavía.',
       hasTools: st.tools > 0, tools: TOOLS.slice(0, st.tools),
-      waiting: !st.conn, installCta: st.conn ? 'Continuar' : 'Esperando a tu equipo…',
+      waiting: !st.conn, installCta: st.conn ? 'Continuar' : 'Esperando a tu dispositivo…',
       key: st.key, noKey: !st.saved,
       typeKey: (e) => this.setState({ key: e.target.value, err: false }),
       saveKey: (e) => { e.preventDefault(); if (st.key.trim().length < 20) this.setState({ err: true }); else this.setState({ saved: true, err: false }); },
@@ -464,7 +464,7 @@ class Component extends DCLogic {
       p5: done ? '13 días con actividad recuperados.' : st.filled + ' de 13 días con actividad',
       theme: dark ? 'dark' : 'light',
       stepOf: 'paso ' + st.step + ' de 4',
-      h1: [null, 'Antes de empezar', 'Instala Forge en tu equipo', 'Conecta Redmine', done ? 'Tu mes, listo para revisar' : 'Recuperando tu mes'][st.step],
+      h1: [null, 'Antes de empezar', 'Instala Forge en tu dispositivo', 'Conecta Redmine', done ? 'Tu mes, listo para revisar' : 'Recuperando tu mes'][st.step],
       lead: [null, 'Forge anota cuánto cuesta tu uso de IA y a qué tarea va, para que no tengas que apuntarlo.', 'Un comando en una terminal. No pide permisos de administrador.', 'Con tu clave, Forge envía a Redmine las horas que confirmas.', done ? '10 días se imputaron solos. En 3 hay consumos sin tarea: te los pediremos en Horas.' : 'Leyendo lo que tus herramientas guardaron este mes.'][st.step],
       copyClass: 'btn' + (st.copied ? '' : ' primary'),
       deviceClass: 't20 ' + (st.conn ? 'ink' : 'pencil graph'),

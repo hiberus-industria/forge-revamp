@@ -8,7 +8,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 |---|---|---|---|
 | `Person` | Persona | Miembro del equipo. Identidad = sujeto Keycloak. | usuario Keycloak |
 | `Device` | Dispositivo | Instalación del daemon vinculada a una persona (cada distro WSL es uno). | — |
-| `Tool` | Herramienta IA | Harness que origina el uso. Valor de una lista cerrada (`claude_code`, `opencode`…), sin lógica específica en dominio. | Claude Code |
+| `Tool` | Herramienta IA | Harness que origina el uso. Cadena validada por patrón (`claude_code`, `opencode`…), no un enum; sin lógica específica en dominio. | Claude Code |
 | `Subscription` | Suscripción | Forma en que Hiberus paga el uso de modelos. Tiene una unidad: `credits` (con precio por crédito fechado) o `usd` (medidos) (D81). | Copilot (1 crédito = 0,01 $) |
 | `UnitPrice` | Precio por unidad | Precio en USD de un crédito de una suscripción, con vigencia. | 0,01 $ desde 2026-06-01 |
 | `UsageEvent` | Consumo | Una llamada a un modelo (o la unidad mínima que reporte la herramienta). Inmutable. | línea `assistant` de JSONL |
@@ -21,6 +21,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `Project` | Proyecto | Proyecto de un cliente (o interno). Siempre pertenece a un cliente. | VW › Picking |
 | `ChargeCode` | Partida | Saco de imputación de gasto y horas de un proyecto. **Destino de toda imputación** (D85). | tarea Redmine "UI/UX" |
 | `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. Es la **unidad de análisis** (D88): tiene tipo, etiquetas, estado y reaperturas. | issue GitHub #56 (tipo Bug) |
+| `WorkItem.deliveredAt` | Issue entregada | Work item cerrado como completado tras el despliegue de Forge y con al menos un uso; pertenece al periodo de su cierre (D99). Base de las medianas por tipo. | issue cerrada con `state_reason = completed` |
 | `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. Guarda sus **señales de resultado** (D90): tamaño, etapas, revisiones y CI. | PR #88 |
 | `ReviewRound` | Ronda de revisión | Commit distinto de un cambio revisado por al menos una persona (los bots no cuentan). | 2 rondas en PR #88 |
 | `Initiator` | Origen de la llamada | VO del consumo: `user` (primera llamada tras un mensaje de la persona), `agent`, `subagent` o `compaction` (D89). | `initiator = 'sub-agent'` |
@@ -29,7 +30,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
 | `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
 | `ManualAssignment` | Asignación manual | Decisión de la persona en «Horas» sobre un consumo sin tarea: una partida o un work item. | — |
-| `Attribution` | Imputación | Resultado de resolver un consumo: partida (y work item, si lo hay) + origen + versión. | — |
+| `Attribution` | Imputación | Resultado de resolver un consumo en dos partes independientes (D98): la partida (contabilidad) y el work item (análisis), cada una con su origen, + versión. | — |
 | `Valuation` | Valoración | Unidades, coste y tarifa API de un consumo. | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
 | `DailyTimesheet` | Día (pantalla «Horas») | Revisión diaria de una persona: una línea por partida con horas sugeridas y coste, más lo "sin tarea"; al confirmar fija horas y congela la imputación del día (D62, D70, D71). | — |
@@ -64,18 +65,18 @@ reporting    → todos (solo lectura)
 
 ## Invariantes clave
 
-1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor en periodo abierto sustituye las medidas (auditado, D56).
+1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de recolector: mismo `eventId` con `parserRev` mayor sustituye las medidas (auditado, D56). En un periodo cerrado no cambia su snapshot: la diferencia se publica como ajuste en el siguiente cierre, como un consumo tardío (invariante 7, D55, D104).
 2. **Un Project pertenece a exactamente un Client**. Los proyectos internos de Redmine (Interno, Formación, I+D, Preventa…) pertenecen al cliente "Hiberus Industria 5.0" (D78).
    Los clientes los crea un manager en Forge, sin origen externo (D86): nombre único, y solo se archiva un cliente sin proyectos; el interno no se archiva.
 3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en «Horas» como "Sin tarea".
-4. **Partida obligatoria, work item opcional** (D35): `chargeCodeId` siempre en una imputación resuelta; `workItemId` si llegó por una issue.
-5. **ChargeCode pertenece a un Project**; si un WorkItem apunta a un ChargeCode, la imputación va a ese ChargeCode. Un WorkItem sin ChargeCode no resuelve el consumo.
-6. **Sin reglas**: la imputación solo depende de asignaciones manuales, contexto activo y vínculos rama → work item → partida (D85).
-7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de vínculos y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55). Reapertura solo `manager`, auditada.
+4. **Partida obligatoria, work item opcional** (D35, D98): `chargeCodeId` siempre en una imputación resuelta. `workItemId` sale de la rama, o de una decisión explícita hacia una issue, **con independencia de cómo se resolvió la partida**: una asignación manual a otra partida no borra la issue.
+5. **ChargeCode pertenece a un Project**. Sin asignación manual ni contexto activo, la partida es la del WorkItem. Un WorkItem sin ChargeCode no resuelve la partida, pero el consumo conserva su `workItemId`.
+6. **Sin reglas**: la imputación solo depende de asignaciones manuales, contexto activo y vínculos rama → work item → partida (D85, D98).
+7. **Periodo cerrado = congelado**: su snapshot no cambia; los cambios de vínculos y precios solo afectan a periodos abiertos. Los consumos que llegan tarde a un periodo cerrado, y las medidas corregidas por un `parserRev` mayor (D56), sí se imputan y valoran, y su diferencia se reporta como ajuste en el siguiente cierre (D55, D104). Reapertura solo `manager`, auditada.
 8. **Valoración reproducible**: toda valoración referencia la versión de precio, el precio por unidad y el FX usados.
 9. **Privacidad**: ningún agregado contiene texto de prompts, respuestas o código; los recolectores leen con lista blanca de campos (D4). `Session.title` queda reservado (títulos opt-in fuera del MVP, D80).
 10. **Día confirmado = imputación congelada** (D70): los usos de un día confirmado no cambian de destino hasta que se reabre el día.
-11. **Comparaciones con muestra mínima** (D91): una mediana por tipo de issue solo se muestra con al menos 10 issues entregadas de ese tipo; con menos, se indica que no hay referencia.
+11. **Comparaciones con muestra mínima** (D91): una mediana por tipo de issue solo se muestra con al menos 10 issues entregadas (D99) de ese tipo en la muestra de esa medida; con menos, se indica que no hay referencia.
 
 ## Contrato canónico de ingesta: `UsageEvent v1`
 
@@ -86,8 +87,8 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "schema": "forge.usage.v1",
   "eventId": "sha256:…",              // hash(tool, sourceKey) — determinista
   "occurredAt": "2026-12-04T10:31:22.120Z",
-  "deviceId": "dev_01J…",            // asignado en registro; la persona sale del JWT y el dispositivo debe ser suyo (si no, 403)
-  "tool": { "kind": "claude_code", "version": "2.1.336" },
+  "deviceId": "0193f2a1-…",          // uuid v7 asignado en registro; la persona sale del JWT y el dispositivo debe ser suyo (si no, 403)
+  "tool": { "kind": "claude_code", "version": "2.1.336" },  // versión del harness: cada daemon traduce la suya; /admin/health lista las que hay en uso (D104)
   "parserRev": 1,                     // revisión del recolector (D56)
   "session": { "externalId": "8f1c…", "title": null },   // title: reservado (opt-in fuera del MVP)
   "provider": { "raw": "anthropic" }, // proveedor tal como lo nombra la herramienta
@@ -117,16 +118,16 @@ Notas:
 - **`initiator` y `effort`** (D89) son opcionales y nulos si la fuente no los da (versiones antiguas). `user` marca la primera llamada tras un mensaje de la persona: contar `user` = turnos de la persona. `effort` se normaliza a `low|medium|high|max`; "por defecto" o desconocido → nulo. Cómo los obtiene cada harness: `04-acl.md`.
 - Lo demás de la forma de trabajar **se deriva en el servidor**: tamaño de contexto (`input + cacheRead + cacheWrite*`), tasa de caché, subagentes, compactaciones, duración y número de llamadas de cada sesión.
 - **Solo canales que paga Hiberus** (D58): el CLI descarta en local los consumos de canales `(tool.kind, provider.raw)` que no estén en la lista que publica el servidor; solo envía un contador por canal descartado en el heartbeat.
-- La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (configurable sin redeploy del CLI). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
+- La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (seed versionado: cambia con una migración del servidor, sin tocar el CLI; D96). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
 - El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`), creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA).
 
 ## Eventos internos (jobs pg-boss)
 
 | Job | Emisor | Consumidor | Efecto |
 |---|---|---|---|
-| `attribution.resolve` | usage (tras ingesta) | attribution | Resolver consumos nuevos |
+| `attribution.resolve` | usage (tras ingesta, deduplicado) + cron 5 min | attribution | Barrido: resolver todo consumo sin imputación vigente (D102) |
 | `attribution.recompute` | catalog/attribution (asignación, rama vinculada, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
-| `valuation.value` | usage / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) | valuation | Valorar o revalorar consumos de periodos abiertos |
+| `valuation.value` | usage (tras ingesta, deduplicado) / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) + cron 5 min | valuation | Barrido: valorar todo consumo sin valoración vigente (también los de medidas sustituidas por `parserRev`, en cualquier periodo, D56) y revalorar los de periodos abiertos afectados (D102) |
 | `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
 | `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
 | `reporting.prComment` | attribution/valuation (cambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |

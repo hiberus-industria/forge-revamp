@@ -23,9 +23,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `server/src/shared/kernel` (`Result`, `Money`, IDs uuid v7, `Clock`, `Period`); `server/src/main/{api.ts,worker.ts}` con Hono y pg-boss; logs pino.
 - Drizzle + migración inicial (esquemas por módulo, tablas de `identity`). `deploy/db/create.sql` (BD `forge` + usuario); comprobar que el Postgres es ≥ 15 (si no, actualizarlo: lo gestionamos nosotros).
 - `deploy/keycloak/`: realm como código (clientes `forge-web`, `forge-cli` con device flow y `offline_access`, `forge-api`; roles `forge-user`/`forge-manager`) e instrucciones de importación.
-- Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`, `PATCH /v1/me`.
+- Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`.
 - `dependency-cruiser` con las reglas de dependencia en CI.
-- `docker-compose.dev.yml` (Postgres + Keycloak con el realm importado); imagen Docker multi-stage, `deploy/docker-compose.yml`, workflow de despliegue por SSH en tag `server-v*`.
+- `docker-compose.dev.yml` (Postgres + Keycloak con el realm importado y usuarios de prueba con cada rol, para tests e2e); imagen Docker multi-stage, `deploy/docker-compose.yml`, workflow de despliegue por SSH en tag `server-v*`.
 **Aceptación:** test de integración (Testcontainers): un JWT de prueba crea la persona y `GET /v1/me` la devuelve; sin token → 401; regla de dependencias violada → CI falla; `https://forge.devhi.com.es/healthz` responde tras desplegar.
 **Fuera de alcance:** SPA (P2.1), módulos de negocio.
 
@@ -34,9 +34,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Objetivo:** el servidor registra dispositivos y acepta eventos de forma idempotente.
 **Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `07-data-model.md` (§ identity, § usage, `pricing.subscriptions`), `09-api-spa.md` (§ ingesta, dispositivos), `06-valuation.md` (§ seed inicial de suscripciones).
 **Entregables:**
-- Módulo `usage`: `POST /v1/devices`, `POST /v1/devices/heartbeat` (guarda `device_status`), `POST /v1/ingest/events` (upsert idempotente, sustitución por `parserRev` mayor en periodo abierto D56, `deviceId` de la persona del token), `sessions`, cálculo de `period`.
+- Módulo `usage`: `POST /v1/devices`, `POST /v1/devices/heartbeat` (guarda `device_status` con el estado de cada recolector, D104; la respuesta lleva `minCliVersion` y una lista de peticiones de relectura, vacía hasta P2.4d), `GET /v1/me/devices`, `DELETE /v1/me/devices/{id}` (revoca), `POST /v1/ingest/events` (upsert idempotente, sustitución de medidas por `parserRev` mayor en cualquier periodo, D56, D104, `deviceId` de la persona del token), `sessions`, cálculo de `period`.
 - `pricing.subscriptions` mínima con su seed (D81; P2.1 completa el módulo) y `channel_mappings` (seed: `claude_code/*`→Claude Ent, `claude_code/github-copilot`→Copilot (D60), `copilot_cli/*` y `copilot_vscode/*`→Copilot, `opencode/litellm`→LiteLLM, `opencode/github-copilot`→Copilot; la entrada exacta gana al comodín), `GET /v1/ingest/channels` (D58).
-- Jobs `attribution.resolve` y `valuation.value` encolados (handlers vacíos).
+- Sin trabajos de imputación ni valoración: llegan como barridos en P2.2 y P2.3b y procesan también lo ingerido aquí (D102).
 **Aceptación:** tests (Testcontainers): mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n; dispositivo revocado o de otra persona → 403; `(claude_code, github-copilot)` resuelve Copilot y `(claude_code, anthropic)` Claude Ent.
 **Fuera de alcance:** CLI.
 
@@ -56,37 +56,39 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 ## P1.4 · Recolectores Claude Code y opencode v2
 
 **Objetivo:** traducir sus fuentes locales a `UsageEvent v1`.
-**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ principios, § Claude Code, § opencode v2, § Doble conteo), `08-cli.md` (§ `forge debug fixtures`).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ principios, § Cambios de formato, § Claude Code, § opencode v2, § Doble conteo), `08-cli.md` (§ `forge debug fixtures` y `forge debug schema`), `grilling/decisions.md` (D104).
 **Entregables:**
-- `internal/collect/collector.go` (interfaz + registro).
-- `collect/claudecode` (D57): JSONL de sesión **y** `subagents/agent-*.jsonl`; `eventId` por `message.id`, siempre sin `sessionId` (sin `message.id` → descartar y contar); descartar `<synthetic>`; `speed`; `entrypoint = sdk-ts` sin `requestId` → `provider.raw = github-copilot`, con `requestId` → `anthropic` (D60); cursor por fichero/offset hasta el último `\n`.
-- `collect/opencode`: según esquema verificado en `04-acl.md` (v2 + v1 solo-lectura, completitud, cursor `time_created` con ventana 24 h, rama con `branchAt`, glob `opencode*.db`; coste tal cual, con `github-copilot` además créditos = coste × 100 — verificar con datos reales).
+- `internal/collect/collector.go` (interfaz + registro) y el **ejecutor común con la política de D104**: registro malformado → se cuenta y el cursor avanza; `ErrFormat`, más del 20 % malformados (≥ 20) o fuente activa sin datos 24 h (`Activity`) → pausa sin guardar el cursor; reintento al arrancar y cada hora; estado en `collector_state`; comprobaciones de sentido comunes; umbrales en `config.toml`.
+- `collect/claudecode` (D57; por sesión, el transcript principal antes que los de `subagents/`): JSONL de sesión **y** `subagents/agent-*.jsonl`; `eventId` por `message.id`, siempre sin `sessionId` (sin `message.id` → descartar y contar); descartar `<synthetic>`; `speed`; `entrypoint = sdk-ts` sin `requestId` → `provider.raw = github-copilot`, con `requestId` → `anthropic` (D60); cursor por fichero/offset hasta el último `\n`.
+- `collect/opencode`: según esquema verificado en `04-acl.md` (v2 + v1 solo-lectura, completitud, cursor `time_created` con ventana 24 h, rama con `branchAt`, glob `opencode*.db`; coste tal cual; con `github-copilot` y coste > 0, además créditos = coste × 100, y con coste 0 sin créditos (D101); el gasto de títulos sin fila no se recupera).
 - `initiator` y `effort` en ambos (D89, reglas en `04-acl.md`). Claude Code: lista blanca de líneas y campos (principio 7); al empezar, comprobar con los `compact_boundary` locales si la llamada de compactación aparece como línea `assistant` y anotarlo en `progress.md`.
-- `forge resync --tool X --since` (D56); `forge debug fixtures` y fixtures anonimizados en `testdata/`.
-**Aceptación:** tests con fixtures: tokens exactos, `initiator` correcto (primera llamada tras un mensaje humano = `user`, subagente, compactación de opencode), una línea `api-request` o un `attachment` no se leen, `eventId` estable entre ejecuciones, la misma respuesta en dos transcripts genera un solo `eventId`, una última línea sin `\n` no se procesa, rutas sin usuario, ningún campo de contenido leído (test que falla si el struct incluye `content`/`text`).
+- En ambos recolectores: `Tested()` con el rango de sus fixtures, estructura esperada, comprobaciones de sentido y señal de actividad propias (`04-acl.md`).
+- `forge resync --tool X --since` (D56); `forge debug fixtures`, `forge debug schema` (solo estructura, D104) y fixtures anonimizados en `testdata/`.
+**Aceptación:** tests con fixtures: tokens exactos, `initiator` correcto (primera llamada tras un mensaje humano = `user`, subagente, compactación de opencode), una línea `api-request` o un `attachment` no se leen, `eventId` estable entre ejecuciones, la misma respuesta en dos transcripts genera un solo `eventId`, una última línea sin `\n` no se procesa, rutas sin usuario, ningún campo de contenido leído (test que falla si el struct incluye `content`/`text`). Política D104 con un recolector `fake`: un registro malformado avanza el cursor; una tabla ausente o un 25 % de malformados pausa sin mover el cursor y sin encolar; 24 h de actividad sin eventos pausa; un parser que entiende la fuente saca de la pausa y lee desde el cursor sin perder eventos; en opencode, renombrar `$.time.completed` en un fixture termina en pausa por fuente activa sin datos; `forge debug schema` sobre los fixtures no contiene ningún valor.
 **Fuera de alcance:** Copilot, servicio de SO.
 
 ## P1.5 · Recolectores Copilot CLI y VS Code
 
 **Objetivo:** cubrir Copilot en terminal y en VS Code.
-**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ Copilot CLI, § Copilot en VS Code, § Doble conteo), `08-cli.md` (§ centro Forge, § configuración de harnesses).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ contrato), `04-acl.md` (§ Cambios de formato, § Copilot CLI, § Copilot en VS Code, § Doble conteo), `08-cli.md` (§ centro Forge, § configuración de harnesses).
 **Entregables:**
-- **Primero (≤ 15 % de la sesión), comprobaciones con ficheros reales** pendientes en `04-acl.md`: (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto, sesión *native* con `requestId`.
+- **Primero (≤ 15 % de la sesión), comprobaciones con ficheros reales** pendientes en `04-acl.md`: (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto, sesión *native* con `requestId`. Si (c) falla, aplicar el plan de D76 (`~/.profile` y, si tampoco, Remote-WSL fuera del MVP con aviso en `doctor`) y anotarlo en `progress.md`.
 - `collect/copilotcli` (SQLite solo lectura, tolerante a WAL, columnas por nombre (esquema 10); rama con `branchAt`, fallback `sessions.branch`; descarta filas con nano AIU = 0; reinicia el cursor si la BD se recrea; `initiator` y `effort` de sus columnas, D89).
-- `collect/copilotvscode`: lee `~/forge/telemetry/vscode/copilot-chat.jsonl` (solo spans `chat *`; ignorar logs y métricas), descarta nano AIU = 0, repo desde la carpeta del workspace, unión `chat`↔`invoke_agent` por trace, `initiator` y `effort` (D89; lista blanca de atributos, principio 7), descarte de spans de NES sin coste, **truncado** tras consumirlo (D65); `harnesscfg/vscode` (solo pipeline del extension host, `hujson`, backup, idempotente; `server-env-setup` en WSL).
-**Aceptación:** tests con fixtures; editar settings dos veces no duplica claves y conserva comentarios; una sesión Copilot CLI lanzada desde VS Code se cuenta una sola vez; el truncado no pierde líneas escritas durante la lectura (test con escritor concurrente).
+- En ambos: `Tested()`, estructura esperada, comprobaciones de sentido y señal de actividad (`04-acl.md`, D104).
+- `collect/copilotvscode`: lee `~/forge/telemetry/vscode/copilot-chat.jsonl` (solo spans `chat *`; ignorar logs y métricas), descarta nano AIU = 0, repo desde la carpeta del workspace, unión `chat`↔`invoke_agent` por trace, `initiator` y `effort` (D89; lista blanca de atributos, principio 7), descarte de spans de NES sin coste, **truncado** tras consumirlo (D65) **solo si no está en pausa y la última pasada no tuvo malformados** (D104); `harnesscfg/vscode` (solo pipeline del extension host, `hujson`, backup, idempotente; `server-env-setup` en WSL).
+**Aceptación:** tests con fixtures; editar settings dos veces no duplica claves y conserva comentarios; una sesión Copilot CLI lanzada desde VS Code se cuenta una sola vez; el truncado no pierde líneas escritas durante la lectura (test con escritor concurrente); con el recolector en pausa o con líneas malformadas en la última pasada, el fichero no se trunca; Copilot CLI sin la columna `total_nano_aiu` pausa; una fila con `input_tokens` menor que la caché cuenta como malformada.
 **Fuera de alcance:** Kiro.
 
 ## P1.6 · Daemon y servicio en los cuatro SO
 
 **Objetivo:** funcionamiento desatendido y autorrecuperable en macOS, Linux, WSL2 y Windows, sin admin.
-**Lee:** `AGENTS.md`, `08-cli.md` (§ daemon, § servicio sin administrador, § actualización).
+**Lee:** `AGENTS.md`, `08-cli.md` (§ daemon, § servicio sin administrador, § actualización), `04-acl.md` (§ Cambios de formato).
 **Entregables:**
-- `forge daemon` (bucle 60 s, heartbeat, logs en `~/forge/logs/` rotados), `forge daemon --ensure` (lockfile en `~/forge/state/`).
+- `forge daemon` (bucle 60 s, heartbeat con el estado de cada recolector, D104, ejecución de las peticiones de relectura que llegan en su respuesta (actualizándose antes si piden un CLI más nuevo) y confirmación en el heartbeat siguiente, logs en `~/forge/logs/` rotados), `forge daemon --ensure` (lockfile en `~/forge/state/`).
 - `internal/service`: LaunchAgent (`KeepAlive`), `systemd --user` (`Restart=on-failure`), WSL (systemd o arranque bajo demanda + salida por inactividad), Windows (`HKCU\…\Run` → supervisor `forge-daemon.exe`).
 - `--ensure` desde cualquier comando `forge` (incluida la statusline) como segunda red.
 - `forge update` (sustitución por renombrado en Windows) y `forge uninstall [--purge]`.
-**Aceptación:** matar el proceso del daemon → vuelve en < 1 min (Windows y macOS); `forge update` con el daemon corriendo en Windows termina sin errores y el daemon queda en la versión nueva; en WSL sin systemd, abrir un terminal o VS Code Remote arranca el daemon y tras 30 min sin actividad se detiene.
+**Aceptación:** matar el proceso del daemon → vuelve en < 1 min (Windows y macOS); `forge update` con el daemon corriendo en Windows termina sin errores y el daemon queda en la versión nueva; en WSL sin systemd, abrir un terminal o VS Code Remote arranca el daemon y tras 30 min sin actividad se detiene; una petición de relectura en la respuesta del heartbeat se ejecuta una sola vez y se confirma; tras `forge update`, un recolector en pausa se reintenta al arrancar.
 **Fuera de alcance:** instalador y setup (P1.7).
 
 ## P1.7 · Instalador, setup, doctor y releases
@@ -95,7 +97,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos setup/doctor, § instalación, § distribución), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución).
 **Entregables:**
 - `forge setup` (Bubble Tea/Huh): login → crear `~/forge` → detección → activar config de harnesses → servicio → backfill desde día 1 del mes con progreso y resumen.
-- `forge doctor` con las comprobaciones de `08-cli.md` (incluidas las de VS Code, D30, y el aviso de workspaces `ssh-remote`, D76).
+- `forge doctor` con las comprobaciones de `08-cli.md` (incluidas las de VS Code, D30, el aviso de workspaces `ssh-remote`, D76, y los modelos de LiteLLM sin precio en la configuración de opencode, D101; el estado de cada recolector: versión frente a su rango probado, en pausa con motivo, malformados, D104).
 - GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64) que sube los artefactos al servidor por SSH (sin GitHub App); servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `/cli/versions`.
-**Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`); `doctor` detecta servicio parado y telemetría de VS Code desactivada; reinicio de máquina → daemon vuelve a correr.
+**Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`); `doctor` detecta servicio parado, telemetría de VS Code desactivada, un recolector en pausa y una versión de harness no probada; reinicio de máquina → daemon vuelve a correr.
 **Fuera de alcance:** statusline (P2.5).

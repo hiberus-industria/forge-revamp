@@ -59,13 +59,13 @@ Todas las personas: Tu trabajo con sus notas de la semana, Issues y su ficha, Eq
 - Integración directa con LiteLLM o APIs administrativas de vendors.
 - Gestión de licencias, asientos, cuotas incluidas, límites de uso o dimensionamiento de planes (herramientas corporativas, D81).
 - Multi-tenant u otras áreas de Hiberus (el diseño no lo impide, pero no se construye).
-- Lo descartado en D94 por complejidad o poco valor: OpenTelemetry, ficheros de conversación de VS Code, herramientas por categoría, inventario de configuración, reverts, previsión de coste, líneas de código por harness, reintentos, bug → PR causante, "% de código hecho por IA", observaciones generadas con IA, funcionalidad de experimentos.
+- Lo descartado en D94 por complejidad o poco valor: OpenTelemetry (salvo el fichero de VS Code), ficheros de conversación de VS Code, herramientas por categoría, inventario de configuración, reverts, previsión de coste, líneas de código por harness, reintentos, bug → PR causante, "% de código hecho por IA", observaciones generadas con IA, funcionalidad de experimentos.
 
 ## Métricas de éxito
 
 De aprendizaje (D88):
 
-- Coste y ciclo **medianos por issue entregada**, según su tipo, con tendencia a la baja mes a mes.
+- Coste y ciclo **medianos por issue entregada** (D99), según su tipo, con tendencia a la baja mes a mes.
 - ≥ 80 % de las issues entregadas con tipo y PR enlazada (sin eso no hay comparación posible, D93).
 - Una retro al mes con un experimento acordado, y su efecto revisado al mes siguiente.
 

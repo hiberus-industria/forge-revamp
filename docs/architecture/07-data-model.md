@@ -13,9 +13,16 @@ persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
         cli_version, last_seen_at, created_at, revoked_at)
 device_status(device_id PRIMARY KEY → devices, at, cli_version,
-        collectors jsonb          /*por recolector: detectado, versión, último evento, errores de parseo*/,
+        collectors jsonb          /*por recolector: detectado, versión del harness, rango probado, estado ok|untested|paused,
+                                    motivo y desde cuándo, registros malformados por motivo, último evento (D104)*/,
         discarded_channels jsonb  /*D58: contador por herramienta + proveedor*/,
         doctor jsonb)             -- último heartbeat; alimenta /admin/health y Ajustes › Dispositivos
+resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since date,
+        min_cli_version, reason, requested_by → persons, requested_at)   -- D104: relectura pedida por un manager
+resync_request_devices(request_id → resync_requests, device_id → devices,
+        delivered_at NULL, done_at NULL, PRIMARY KEY(request_id, device_id))
+        -- se crea una fila por dispositivo que tenga ese harness (y versión) en su último heartbeat;
+        -- la respuesta del heartbeat lleva las pendientes y el siguiente heartbeat las confirma
 credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updated_at,
         PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con clave de entorno
 ```
@@ -98,9 +105,12 @@ fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source)
 active_contexts(id, person_id, device_id NULL, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
         starts_at, ends_at NULL)
 attributions(usage_event_id PRIMARY KEY, status /*resolved|unresolved*/,
-        source /*manual|active_context|work_item*/ NULL,
-        charge_code_id NULL /*obligatoria si resolved*/, work_item_id NULL,
+        source /*de la partida: manual|active_context|work_item*/ NULL,
+        charge_code_id NULL /*obligatoria si resolved*/,
+        work_item_id NULL, work_item_source NULL /*manual|active_context|branch; independiente de la partida, D98*/,
         frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
+sweep_runs(job PRIMARY KEY /*attribution.resolve*/, last_started_at, last_finished_at NULL,
+        last_succeeded_at NULL, processed int, error text NULL)   -- D102, D105: última pasada del barrido; los pendientes se cuentan al consultar
 -- índices: (charge_code_id), (work_item_id)
 manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
         by_person_id, at)   -- «Horas», sin tarea
@@ -120,6 +130,8 @@ period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de aj
         work_item_id NULL, subscription_id, model_id, tool_kind,
         units, cost_eur, api_cost_eur, events int)
 audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)
+sweep_runs(job PRIMARY KEY /*valuation.value*/, last_started_at, last_finished_at NULL,
+        last_succeeded_at NULL, processed int, error text NULL)   -- igual que en attribution: cada módulo escribe la suya (D105)
 ```
 
 ## timesheets
@@ -144,7 +156,7 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
 - `mv_session_stats` (D89): por sesión, llamadas, turnos de la persona (`initiator = user`), contexto máximo y % de la ventana del modelo, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
-- `mv_work_units` (D88, D90): por work item, tipo, coste, sesiones, personas, mezcla de modelo y esfuerzo, horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
+- `mv_work_units` (D88, D90, D99): por work item, con su fecha de entrega (cerrada `completed` tras el despliegue y con usos), tipo, coste, sesiones, personas, mezcla de modelo y esfuerzo, horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
 
 Las notas de la semana no se guardan: se calculan al pedir Tu trabajo, con las reglas de `09-api-spa.md` sobre estas vistas.
 

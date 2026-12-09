@@ -7,9 +7,9 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 1. **Puerto en `application`, adaptador fuera.** `application` declara el puerto con tipos del dominio (p. ej. `ChargeCodeSource.listFor(person): ChargeCodeCandidate[]`). La ACL lo implementa.
 2. **Traducción explícita y testeada.** Cada ACL tiene un `translator` puro (sin I/O) con tests sobre **fixtures reales anonimizados** (`testdata/` en Go, `__fixtures__/` en TS) y un `client` fino de I/O.
 3. **Validación en el borde.** Toda respuesta externa se parsea con Zod (TS) o structs estrictas (Go). Si el formato cambia, la ACL falla con error claro y métrica, nunca propaga datos corruptos.
-4. **Tolerancia a campos desconocidos, intolerancia a semántica dudosa.** Campos nuevos se ignoran; si falta un campo obligatorio, el registro se descarta y se cuenta (`forge doctor` y `/admin/health` lo muestran).
+4. **Tolerancia a campos desconocidos, intolerancia a semántica dudosa.** Campos nuevos se ignoran. Si falta un campo obligatorio o falla una comprobación de sentido, el registro se descarta y se cuenta (`forge doctor` y `/admin/health` lo muestran). Si lo que falla es el **formato** (estructura ausente o demasiados registros malformados), el recolector se pausa sin perder datos (D104, ver § Cambios de formato).
 5. **Identidad externa opaca.** Los IDs externos se guardan como `ExternalRef(system, kind, externalId)`; el dominio nunca interpreta su formato.
-6. **Versionado de formatos no documentados.** Los recolectores detectan versión de la herramienta y eligen parser; un formato desconocido se reporta y no rompe el resto.
+6. **Versionado de formatos no documentados.** Los recolectores detectan la versión de la herramienta, eligen parser y declaran el rango de versiones probado (el de sus fixtures). Un formato desconocido pausa solo ese recolector, se reporta y no rompe el resto (D104).
 7. **Lista blanca de campos en fuentes con contenido (D4).** Todas las fuentes locales de los harnesses mezclan metadatos con texto de prompts, respuestas, comandos o código, incluso en registros "de metadatos" (y el OTEL de VS Code con `captureContent=false`). Los recolectores leen **solo** los tipos de registro y campos de una lista blanca; nunca vuelcan un registro entero ni lo pasan a logs. Tests con fixtures que comprueban que ningún texto llega al contrato. Detalle por harness en `docs/research/telemetry-feasibility.md`.
 
 ## Mapa de ACL
@@ -35,8 +35,12 @@ Interfaz común (`cli/internal/collect/collector.go`):
 type Collector interface {
     Kind() string                                   // "claude_code", "opencode", …
     Detect(env Env) Detection                       // instalado? versión? rutas? telemetría activa?
-    Collect(ctx context.Context, cur Cursor, since time.Time) ([]event.UsageEvent, Cursor, error)
+    Tested() VersionRange                           // rango con fixtures (D104)
+    Activity(env Env, since time.Time) bool         // ¿hubo actividad de uso en la fuente? Barato, sin leer contenido (D104)
+    Collect(ctx context.Context, cur Cursor, since time.Time) (Batch, Cursor, error)
 }
+// Batch = eventos + registros malformados (por motivo) + registros leídos.
+// error ErrFormat = formato no reconocido: el ejecutor pausa el recolector y no guarda el cursor.
 ```
 
 - `since` = inicio del mes en curso en el primer run (backfill D25); después, cursor incremental.
@@ -44,6 +48,26 @@ type Collector interface {
 - **Repo canónico** desde `origin`: `host/owner/name`. Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
 - **Rama en el momento de la llamada** (D66): si la fuente no guarda la rama por llamada, `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o `t` anterior a la entrada más antigua → `branch = null` (el uso queda "Sin tarea" en «Horas», D85).
 - Normalización de ruta: sustituir home por `~`, separador `/`, eliminar nombre de usuario; `pathKind` indica el origen.
+
+### Cambios de formato (D104)
+
+Los harnesses cambian sus ficheros y BD sin avisar, y en el equipo conviven versiones distintas. Cada daemon traduce en su máquina y el evento lleva `tool.version`, así que el servidor no se entera de la diferencia. Objetivo: **un cambio de formato retrasa datos, no los pierde**. Lo aplica un ejecutor común a todos los recolectores (`internal/collect`), no cada recolector:
+
+| Caso | Cómo se detecta | Qué hace |
+|---|---|---|
+| **Registro malformado** | Falta un campo obligatorio o falla una comprobación de sentido | Se descarta y se cuenta por motivo; el cursor avanza |
+| **Formato no reconocido** | `ErrFormat`: falta la estructura esperada (tabla, columna, tipo de línea, ruta JSON clave). O fallan más del 20 % de los registros de una pasada con al menos 20 | El recolector pasa a **en pausa**: no se guarda el cursor ni se encola nada de esa pasada. Los demás recolectores siguen |
+| **Fuente activa sin datos** | Durante 24 h la fuente muestra actividad de uso (`Activity`, señal propia de cada harness) y el recolector no saca ni eventos ni errores | Igual que formato no reconocido. Cubre el filtro que deja de casar y devuelve 0 filas sin error. Un falso positivo solo cuesta un aviso: el cursor no se movió y el primer evento lo saca de la pausa |
+| **Versión no probada** | `Detect` da una versión posterior al rango de `Tested()` | Se lee con el parser más reciente y se marca «versión no probada» en `doctor` y `/admin/health`. Si falla, entra uno de los casos anteriores |
+| **Versión antigua** | Versión anterior al rango | Se lee si se puede, con los campos ausentes a nulo (como `initiator`); `doctor` recomienda actualizar el harness |
+
+- **Reintento**: un recolector en pausa se vuelve a probar al arrancar el daemon (p. ej. tras `forge update`) y cada hora. Si el formato se reconoce, sigue desde su cursor: **no hace falta `resync`**.
+- **Plazo**: la pausa no pierde nada mientras el harness conserve los datos. Claude Code borra a los ~30 días (`cleanupPeriodDays`), Copilot CLI y opencode no podan (salvo un *revert* de opencode), y el fichero de VS Code no se trunca en pausa. Ese es el plazo para publicar un CLI con el arreglo.
+- **Comprobaciones de sentido** comunes: tokens, créditos y coste no negativos; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024. Las propias de cada harness, y su señal de actividad, están en su apartado. Son fijas: sin detección estadística.
+- **Revisión de versión nueva**: cada versión marcada como no probada se revisa una vez (`forge debug schema` y `forge debug fixtures` en una máquina con esa versión), se añade su fixture y se amplía `Tested()`. Ahí es donde una persona detecta un **cambio de significado** (un campo que sigue existiendo pero cuenta otra cosa), que ninguna validación automática ve.
+- **Si un parser leyó mal sin dar error**: se corrige, se sube `parserRev` (D56) y un manager pide desde Salud (`/health`, D105) que los dispositivos afectados relean desde una fecha (respuesta del heartbeat, `09-api-spa.md`).
+- **Diagnóstico sin ver datos** (D4): `forge debug schema --tool X` vuelca en local solo la estructura de la fuente: tablas, columnas, claves JSON, tipos de línea y recuentos, sin ningún valor. La persona lo revisa y lo adjunta a la incidencia.
+- Umbrales (20 %, 20 registros, 24 h, 1 h) en la configuración del CLI, revisables tras el primer mes.
 
 ### Claude Code
 
@@ -72,13 +96,15 @@ Traducción (líneas `type: "assistant"`):
 - Líneas con `model: "<synthetic>"` (`isApiErrorMessage: true`) tienen uso 0 → descartar.
 - Campo `entrypoint` (`cli`, …) disponible para distinguir el origen (ver § Doble conteo).
 
-⚠️ Formato no documentado: tests con fixtures de varias versiones. Retención local por defecto ~30 días (`cleanupPeriodDays`) → el daemon debe leer al menos a diario. `CLAUDE_CODE_SKIP_PROMPT_HISTORY` desactiva los transcripts: `forge doctor` lo comprueba.
+⚠️ Formato no documentado: tests con fixtures de varias versiones. Retención local por defecto ~30 días (`cleanupPeriodDays`) → el daemon debe leer al menos a diario, y es el plazo para arreglar un recolector en pausa (D104).
+
+**Formato (D104).** Estructura esperada: cada línea es JSON con `type`; una línea `assistant` sin `message.id`, `message.model` o `message.usage` con `input_tokens` y `output_tokens` es malformada (y cuenta para el umbral). Si cambia el nombre del tipo de línea, no hay errores sino silencio: lo detecta la comprobación de fuente activa sin datos. Señal de actividad: algún transcript ha crecido. Comprobación propia: `cache_creation_input_tokens`, si viene, igual a la suma de `ephemeral_5m` y `ephemeral_1h` cuando vienen ambos. `CLAUDE_CODE_SKIP_PROMPT_HISTORY` desactiva los transcripts: `forge doctor` lo comprueba.
 
 **Lista blanca de líneas (principio 7).** El consumo sale de las líneas `assistant`. Para `initiator` (D89) se leen además, de las líneas `user`, **solo** `origin.kind`, `isMeta`, `isCompactSummary` y el **tipo** de los bloques (`tool_result` o no), nunca su texto; y de `system/compact_boundary`, solo `compactMetadata` (números).
 
 | Campo D89 | Regla |
 |---|---|
-| `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"`; `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304), salvo los subagentes |
+| `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"`; `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304), salvo los subagentes. Una misma respuesta puede estar en el transcript principal y en uno de `subagents/` (fork que copia el último mensaje del padre) y el servidor se queda con la primera que llega: para que el `initiator` sea estable, el recolector lee en cada pasada, por sesión, el fichero principal antes que los de `subagents/`. Se acepta el caso residual (p. ej. un subagente leído en una pasada anterior a su padre) |
 | `initiator = compaction` | ⚠️ Verificar en P1.4, con los `compact_boundary` locales, si la llamada de compactación aparece como línea `assistant`. Si no aparece, Claude Code no marca compactaciones y el servidor las deduce por la caída del contexto (`09-api-spa.md` § Notas de la semana) |
 | `effort` | `assistant.effort` (`low`…`max`); ausente → nulo |
 
@@ -110,6 +136,7 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 - Sin poda automática (solo `/session prune` manual). La CLI sincroniza sesiones con la cuenta de GitHub por defecto (`remoteExport`): se explica en Ajustes › Privacidad.
 - Los logs locales muestran **OTel configurado por managed settings de la organización** (`exporter=otlp-http`, captura desactivada). Forge no usa el OTel de Copilot CLI, pero matiza D30: ver `progress.md` › Dudas abiertas.
 - Las filas se insertan **con la llamada ya terminada** (1742/1742 con `duration_ms` y tokens; ninguna a medias) → basta el cursor por `id`, sin ventana de reposo.
+- **Formato (D104).** Estructura esperada: tabla `assistant_usage_events` con `id`, `session_id`, `model`, `input_tokens`, `output_tokens`, `total_nano_aiu` y `created_at`, y tabla `sessions` con `id` y `cwd`; si falta alguna → formato no reconocido. Comprobaciones propias: `input_tokens ≥ cache_read_tokens + cache_write_tokens` (se restan) y `total_nano_aiu ≥ 0`. Señal de actividad: `max(sessions.updated_at)` ha avanzado.
 
 | Origen | Destino |
 |---|---|
@@ -142,12 +169,14 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 
 - Variables de entorno con **precedencia sobre settings**: `COPILOT_OTEL_ENABLED`, `COPILOT_OTEL_FILE_EXPORTER_PATH`, `COPILOT_OTEL_CAPTURE_CONTENT=false`, `OTEL_RESOURCE_ATTRIBUTES`. Si hay `outfile`, `exporterType` se fuerza a `file`.
 - Rutas de settings de usuario: macOS `~/Library/Application Support/Code/User/settings.json`, Windows `%APPDATA%\Code\User\settings.json`, Linux `~/.config/Code/User/settings.json`. Edición JSONC preservando comentarios (`tailscale/hujson`) + backup. `outfile` **absoluta** (no expande `~`): `~/forge/telemetry/vscode/copilot-chat.jsonl` expandido (D65). `captureContent` siempre `false`.
-- **Tamaño del fichero**: VS Code solo añade y nunca rota. El recolector lo **trunca** cuando lo ha consumido entero, supera 20 MB y lleva 5 min sin escribirse: VS Code escribe en modo *append*, así que tras truncar sigue escribiendo al principio sin perder nada. Comprobar al truncar que el tamaño no cambió desde la última lectura (si cambió, no truncar y reintentar). En Windows, verificar en P1.5 que se puede truncar con VS Code abierto; si no, truncar solo con VS Code cerrado. `doctor` avisa si pasa de 200 MB.
+- **Tamaño del fichero**: VS Code solo añade y nunca rota. El recolector lo **trunca** cuando lo ha consumido entero, supera 20 MB, lleva 5 min sin escribirse, **no está en pausa y la última pasada no tuvo registros malformados** (D104: si no, un cambio de formato vaciaría el fichero sin haberlo entendido y no hay `resync` posible; en pausa, el fichero crece hasta que llega el arreglo y `doctor` avisa a partir de 200 MB): VS Code escribe en modo *append*, así que tras truncar sigue escribiendo al principio sin perder nada. Comprobar al truncar que el tamaño no cambió desde la última lectura (si cambió, no truncar y reintentar). En Windows, verificar en P1.5 que se puede truncar con VS Code abierto; si no, truncar solo con VS Code cerrado. `doctor` avisa si pasa de 200 MB.
 
 **Formato del fichero** (verificado con fichero real, Copilot Chat 0.77, 2026-12-06): **no es OTLP JSON**. Una línea = un objeto serializado del SDK; en el mismo fichero hay **spans, logs y métricas mezclados**:
 - **Span**: tiene `traceId`, `spanId`, `name`, `attributes`, `startTime`/`endTime` como `[seg, nanos]`, `parentSpanContext` (si tiene padre) y `resource._rawAttributes` (lista de pares).
 - **Log**: tiene `hrTime` y `body` (p. ej. `"GenAI inference: <model>"`, `copilot_chat.agent.turn`). ⚠️ **Repite los mismos tokens** que el span `chat` (mismo `gen_ai.response.id`) → **ignorar todos los logs**.
 - **Métrica**: ignorar.
+
+**Formato (D104).** Estructura esperada: cada línea es un span, un log o una métrica con la forma de arriba; una línea que no es ninguno de los tres, o un span `chat` sin `gen_ai.usage.*`, es malformada (y cuenta para el umbral). Los logs y las métricas se ignoran sin contar como error. Si cambia el nombre del span `chat`, no hay errores sino silencio: lo detecta la comprobación de fuente activa sin datos. Señal de actividad: líneas de span nuevas (las métricas se escriben aunque no se use el chat y no cuentan). Comprobaciones propias del span `chat`: tokens y `copilot_chat.copilot_usage_nano_aiu` no negativos e `input_tokens ≥ cache_read`.
 
 | Span | Uso |
 |---|---|
@@ -177,7 +206,7 @@ El recolector solo lee los atributos de la tabla siguiente.
 | `chat`: `copilot_chat.request.options` → **solo** las claves `reasoning_effort` / `reasoning.effort` | `effort` (D89). El resto del atributo puede llevar código (`prediction`): no se lee |
 | — | `provider.raw = "github-copilot"` |
 
-**Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en «Horas» como "Sin proyecto". Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
+**Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en «Horas» como "Sin tarea", en el grupo «sin carpeta». Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
 
 ### Doble conteo entre harnesses (verificado, D60)
 
@@ -212,6 +241,8 @@ El transcript no dice el modo. **Pista para distinguirlos** (comprobado en la pr
 
 **Remote-WSL / Remote-SSH:** la extensión corre en el **host remoto** (extension kind `workspace`), pero los settings `application` **se heredan del usuario local y no se pueden sobrescribir en remoto** → un `outfile` de Windows no sirve dentro de WSL. Solución: el daemon de la distro WSL (es un dispositivo propio, D14) escribe en `~/.vscode-server/server-env-setup` (script que VS Code Server ejecuta al arrancar) `COPILOT_OTEL_ENABLED=true`, `COPILOT_OTEL_FILE_EXPORTER_PATH=<~/forge/telemetry/vscode/copilot-chat.jsonl de la distro>` y `forge daemon --ensure` (arranca el daemon de la distro al abrir VS Code Remote); como el entorno tiene precedencia sobre settings, el fichero se escribe en WSL y lo lee el daemon de WSL. La carpeta sigue saliendo de `workspaceStorage`, que en Remote-WSL está en el lado Windows: el daemon de la distro lo lee por `/mnt/c/Users/<u>/AppData/Roaming/Code/User/workspaceStorage` y traduce las URIs `vscode-remote://wsl+<distro>/…` a rutas de la distro (verificar en P1.5). **Remote-SSH queda fuera del MVP** (D76): el fichero se escribiría en el servidor remoto, que no es un dispositivo Forge; `doctor` avisa si detecta workspaces `ssh-remote`.
 
+**Si `server-env-setup` no se ejecuta en Remote-WSL** (verificación (c) de P1.5): probar las mismas variables en `~/.profile` de la distro; si tampoco llegan al servidor de VS Code, Remote-WSL pasa a estar fuera del MVP como Remote-SSH y `forge doctor` avisa de los workspaces `wsl` (D76). No se busca otra vía en el MVP.
+
 Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fichero en `chatSessions`; (b) ✅ forma de cada línea (arriba). ⚠️ Pendientes para P1.5: (c) que `server-env-setup` se aplica en Remote-WSL; (d) confirmar con fichero real que `input_tokens` incluye la caché (el código dice que sí; afecta solo a la tarifa API); (e) que el daemon de WSL resuelve la carpeta desde el `workspaceStorage` de Windows.
 
 ### opencode v2 (`@opencode/cli` 2.x)
@@ -220,7 +251,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 
 **Cambios a tener en cuenta (v2.4.6):**
 - **`session_part` desde v2.4.0.** El contenido del mensaje (texto, razonamiento, herramientas) pasa de `$.content` a filas de `session_part`; las filas antiguas solo se mueven al reescribirse. Tokens, coste, modelo y tiempos siguen en `session_message.data`, así que la consulta de consumo no cambia. Cualquier lectura de partes debe aceptar las dos formas.
-- **Gasto sin fila de mensaje.** La generación de títulos y `generate` suman a `session_v2.cost` y `tokens_*`, pero no crean `session_message` (`C/session/title.ts`, `C/session/generate.ts`). En local, 3 de 13 sesiones v2 difieren de la suma de sus mensajes. Sin tratarlo, Forge lo pierde: ver `progress.md` › Dudas abiertas.
+- **Gasto sin fila de mensaje.** La generación de títulos y `generate` suman a `session_v2.cost` y `tokens_*`, pero no crean `session_message` (`C/session/title.ts`, `C/session/generate.ts`). Medido en una BD real (2026-12-09): 78 de 187 sesiones difieren de la suma de sus mensajes, pero solo en el 0,05 % del coste (0,04 $ de 81,39 $), y nunca hacia abajo. **No se recupera** (D101).
 - **Tokens de contexto, no facturados**, en respuestas multi-iteración de Anthropic y en Google (`C/session/usage.ts`): `$.cost` sí es el facturado. Si `cost` es 0 y se valora por tokens (D29), esas llamadas salen por debajo.
 - **Un *revert* borra mensajes** (`session_message` con `seq` ≥ el punto de revert). Lo ya ingerido se conserva en el servidor; un backfill tardío no lo verá.
 - El plugin de toast debe usar la API de plugins **v2** (`@opencode/plugin`, `api.toast.show`): los plugins v1 (`@opencode-ai/plugin`) no cargan en v2.
@@ -241,7 +272,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 |---|---|
 | `$.model.providerID`, `$.model.id` | `provider.raw`, `model.raw` |
 | `$.tokens.input` (sin caché), `$.tokens.output` (sin reasoning), `$.tokens.reasoning`, `$.tokens.cache.read`, `$.tokens.cache.write` | `tokens.input`, `output`, `reasoning`, `cacheRead`, `cacheWrite5m` |
-| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` **tal cual, también si es 0** (el servidor decide: si es 0 en una suscripción de pago por uso valora con `fallback_price_provider`, D29). Si `providerID = github-copilot`: además `reported.credits = cost × 100` (opencode calcula el coste desde el nano AIU; **verificar con datos reales en P1.4**) |
+| `$.cost` (USD; prioriza el coste reportado por el proveedor) | `reported.costUsd` **tal cual, también si es 0** (el servidor decide: si es 0 en una suscripción de pago por uso valora con `fallback_price_provider`, D29). Si `providerID = github-copilot` y `cost > 0`: además `reported.credits = cost × 100`. Con `cost = 0` (versiones antiguas: tokens y coste 0, comprobado 2026-12-09) no se envían créditos y el servidor los calcula por tokens (D101). Con LiteLLM, `cost` = tokens × el precio de la configuración global de opencode (D101) |
 | `$.time.completed` | `occurredAt` |
 | `session_v2.directory` (+ `project.worktree`) | `context.path` → `gitctx` |
 | `session_message.id` | `eventId = hash("opencode", id)` |
@@ -256,7 +287,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 - BD en **WAL** (`busy_timeout=5000`): abrir `mode=ro` (no `immutable`), `busy_timeout` propio, transacciones cortas (la BD puede pesar >1 GB).
 - Subagentes en sesiones hijas (`parent_id`): contar por mensaje, **nunca** sumar totales de sesión.
 - Comprobado en BD local (2026-12): la fila `assistant` se crea al empezar con 0 tokens y `time.completed` nulo y se actualiza al terminar (5 filas abandonadas así en 6.853) → el filtro de completitud es imprescindible.
-- En la misma BD conviven canales que paga Hiberus (`litellm`) y otros que no (`zai-coding-plan`, `opencode-go`…) → se descartan en local salvo que estén mapeados (D58). En `litellm`, el mismo modelo viene a veces con `cost` 0 y a veces no (1.357/5.276 en `glm-5.3-flash`) → el respaldo D29 se usará a menudo.
+- En la misma BD conviven canales que paga Hiberus (`litellm`) y otros que no (`zai-coding-plan`, `opencode-go`…) → se descartan en local salvo que estén mapeados (D58). En `litellm`, el coste depende de que la máquina tenga los precios en la configuración global de opencode (`provider.litellm.models.<m>.cost`): con ella, todas las llamadas con tokens traen coste (4.528/4.528, 2026-12-09); en una máquina sin ella salieron 1.357/5.276 a 0 y se valoran con el respaldo D29. `forge doctor` avisa de modelos de LiteLLM sin precio (D101).
 
 ```sql
 SELECT m.id, m.type, m.time_created,
@@ -273,6 +304,8 @@ WHERE m.type IN ('assistant','compaction') AND m.time_created >= :cursor - :look
        OR json_extract(m.data,'$.status') IN ('completed','failed'))
 ORDER BY m.time_created, m.id;
 ```
+
+**Formato (D104).** Estructura esperada: tablas `session_message` (con `id`, `session_id`, `type`, `time_created`, `data`) y `session_v2` (con `directory`, `parent_id`), o las de v1 si no hay `session_v2`; si faltan → formato no reconocido. La consulta filtra por `$.time.completed`: si opencode renombra esa ruta, devuelve 0 filas **sin error**, y lo detecta la comprobación de fuente activa sin datos. Comprobaciones propias: `$.cost ≥ 0`; filas `assistant` completadas sin ninguna de las rutas `$.tokens.*` ni `$.model.*` → malformadas. Señal de actividad: filas `session_message` nuevas de tipo `user` (por `time_created`, sin leer `data`).
 
 **BD solo v1** (sin `session_v2`): `message.data` con `$.providerID`, `$.modelID`, `$.tokens{…}`, `$.cost`, `$.time.completed`, `$.path.cwd`; dedupe por `id` y preferir v2 si existen ambas. Almacenamiento JSON pre-1.2 (`<data>/storage/…`): no soportado salvo que aparezca en el equipo.
 
@@ -310,7 +343,7 @@ GitHub App de la organización (D17/D28). Permisos: *Issues: read*, *Pull reques
 |---|---|
 | Issue | `WorkItem` (`ExternalRef(github, issue, owner/repo#n)`, título, estado, repo) |
 | Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47) |
-| Número inicial en nombre de rama (`56-…`) | pista de `WorkItem` (fallback) |
+| Número de issue al principio del nombre de la rama, con prefijo opcional (`56-…`, `feat/56-…`; nunca en `release/*`) | pista de `WorkItem` (fallback) |
 | PR | `ChangeRequest` (rama head y su creación, rama base, estado, fechas, issues que cierra `closingIssuesReferences`). Solo PRs creadas tras instalar Forge: sin importar historial (D75) |
 | Issue: tipo (`issueType`, webhook `typed`), `labels`, `issues.reopened`, `stateReason`, `closed_at` | Tipo, etiquetas, reaperturas y cierre del `WorkItem` (D90, D93) |
 | PR: `additions`, `deletions`, `changed_files`, `commits` (de `GET /pulls/{n}`, no del listado), `draft` y `ready_for_review`, `merged` | Tamaño y etapas del `ChangeRequest` (D90) |

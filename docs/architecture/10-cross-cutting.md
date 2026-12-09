@@ -35,13 +35,15 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 - Títulos de sesión: opt-in previsto (D4) pero **fuera del MVP** (D80): el daemon nunca los envía.
 - Equipo pequeño: un proyecto de una sola persona, o una herramienta que en una PR solo ha usado una persona, puede delatarla; se acepta y se explica en Ajustes › Privacidad (D79).
 - Rutas: sin nombre de usuario ni home absoluto.
+- Diagnóstico de formatos (D104): `forge debug schema` solo vuelca estructura (nombres de tablas, columnas y claves, tipos y recuentos), nunca valores; se guarda en local y la persona decide si lo comparte. Forge nunca envía muestras de datos al servidor.
 - Visibilidad (D10, D92): cada persona ve su detalle, sus notas de la semana y los agregados del equipo sin nombres; los managers ven todo, incluidas las comparaciones entre personas y el Tu trabajo de cualquiera. Ajustes › Privacidad lo explica tal cual.
 - Documentar en la SPA (Ajustes › Privacidad) qué se recoge, exactamente, con ejemplo de evento.
 
 ## Observabilidad propia
 
 - Logs estructurados JSON (pino) con `requestId`, `deviceId`, `job`.
-- `/admin/health`: jobs fallidos (pg-boss), recolectores con errores de parseo por versión, alias pendientes, dispositivos sin heartbeat > 48 h, periodos con pendientes.
+- `/admin/health` y su pantalla **Salud** (`/health`, D105): jobs fallidos (pg-boss), último barrido de valoración e imputación con sus pendientes por motivo (`sweep_runs`, D102), recolectores en pausa y con errores de parseo por versión con los días que quedan antes de perder datos (retención por harness en la configuración del servidor), versiones de cada harness en uso (y cuáles no están probadas: cada una se revisa una vez y se añade su fixture, D104), peticiones de relectura y su avance, alias pendientes, avisos del campo «Redmine», dispositivos sin heartbeat > 48 h o con CLI antiguo.
+- **Cambios de formato de los harnesses** (D104): un recolector en pausa avisa a la persona afectada (`forge status`, statusline, toast, contador de Ajustes) y a los managers (Salud con su contador en el menú, checklist de cierre). Sin email ni Teams en el MVP (D50). El plazo para publicar el arreglo es la retención del harness (Claude Code ~30 días).
 - Métricas mínimas en logs; sin stack de observabilidad adicional en MVP.
 
 ## Despliegue (Hetzner, D8)
@@ -67,8 +69,8 @@ forge-worker  imagen server, entrypoint worker
 | Dominio (TS) | Vitest | Invariantes, resolución de atribución, valoración, cierre. Sin I/O |
 | ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
 | API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
-| Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta; eventId determinista; dedupe |
-| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup, assign y use |
+| Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta (cubren `Tested()`); eventId determinista; dedupe; política de D104 con un recolector `fake`: registro malformado avanza el cursor, formato no reconocido y umbral del 20 % pausan sin moverlo, fuente activa sin datos 24 h pausa, el primer evento saca de la pausa; comprobaciones de sentido de cada harness; VS Code no trunca en pausa ni con errores; `forge debug schema` no escribe ningún valor |
+| CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup y use |
 | SPA | Vitest + Testing Library; 1-2 Playwright (login + «Horas») | Componentes críticos |
 | Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
 

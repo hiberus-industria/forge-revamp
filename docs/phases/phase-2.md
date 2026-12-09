@@ -4,7 +4,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 ## P2.1 · SPA base y pricing
 
-**Objetivo:** SPA con login y las fuentes de referencia fechadas (precios, FX, precio por crédito).
+**Objetivo:** SPA con login y las fuentes de referencia fechadas (precios, FX, precio por crédito). Empieza tras P1.3a (D102).
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, navegación, principios UX, § modelos), `06-valuation.md` (§ suscripciones, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing), `DESIGN.md`, `docs/design/visual-direction.md` y `docs/design/prototype/README.md` (pantalla de Catálogo).
 **Entregables:**
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, tema de `DESIGN.md` en claro/oscuro, navegación de D95 con sus contadores (`GET /v1/me`), pantallas vacías con estado explicativo, login OIDC PKCE y Tu trabajo con el nombre de la persona. Servida como estáticos por la API.
@@ -21,9 +21,9 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Entregables:**
 - Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), conversión EUR, flags `calculated/estimated`.
 - Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `api_price_provider` y anotarlo en `progress.md`.
-- Job `valuation.value`. Vista `v_event_costs` (aún sin splits).
+- Job `valuation.value` como **barrido** (D102): valora por lotes todo consumo sin valoración vigente; la ingesta lo despierta (deduplicado) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido desde F1. Vista `v_event_costs`.
 - Tu trabajo: hoja «Tu gasto en <mes>» (gasto diario, total, previsión lineal a fin de mes y coste por suscripción, D82), con `GET /v1/dashboards/home`.
-**Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana.
+**Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana; consumos ingeridos antes de desplegar el paquete quedan valorados sin pasos manuales; repetir el barrido no cambia nada.
 **Fuera de alcance:** cierre (F3).
 
 ## P2.3a · Catálogo y Redmine (lectura)
@@ -43,8 +43,8 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Objetivo:** resolución determinista de cada consumo.
 **Lee:** `AGENTS.md`, `03-domain.md` (§ invariantes), `05-attribution.md` (§ destino único, cadena, algoritmo, recálculo), `07-data-model.md` (§ attribution).
 **Entregables:**
-- Módulo `attribution`: `resolve(event)` puro según `05` (congelado, manual, contexto activo, work item por rama); una sola tarea por imputación, sin reglas ni repartos (D85); `assign` (a tarea o a work item), `confirmDay`/`reopenDay` (congelado D70); jobs `attribution.resolve` y `attribution.recompute` con ámbito mínimo; respeto de periodos cerrados y días confirmados.
-**Aceptación:** tests de dominio: rama vinculada a una issue con tarea → esa tarea y su issue; issue sin tarea → sin resolver con `workItemId`, y se resuelve al darle tarea; sin rama ni asignación → sin resolver; una asignación manual gana al contexto activo y a la rama; asignar a una issue sin tarea no resuelve; un uso de un día confirmado no se mueve al cambiar la tarea de su issue y sí tras reabrir el día; una asignación de hoy no afecta a usos de otros días del mismo repo; el recálculo solo toca lo afectado.
+- Módulo `attribution`: `resolve(event)` puro según `05`: congelado y dos partes independientes, issue (análisis) y tarea (contabilidad) (D98); una sola tarea por imputación, sin reglas ni repartos (D85); `assign` (a tarea o a work item), `confirmDay`/`reopenDay` (congelado D70); `attribution.resolve` como barrido (D102: todo consumo sin imputación vigente, también lo de F1) y `attribution.recompute` con ámbito mínimo; respeto de periodos cerrados y días confirmados.
+**Aceptación:** tests de dominio: rama vinculada a una issue con tarea → esa tarea y su issue; issue sin tarea → sin resolver con `workItemId`, y se resuelve al darle tarea; sin rama ni asignación → sin resolver; una asignación manual gana al contexto activo y a la rama; asignar a una issue sin tarea no resuelve; un uso de un día confirmado no se mueve al cambiar la tarea de su issue y sí tras reabrir el día; una asignación de hoy no afecta a usos de otros días del mismo repo; el recálculo solo toca lo afectado; asignar a mano una tarea a un uso de la rama `56-x` conserva la issue #56, y con `forge use` en una tarea el uso va a esa tarea y sigue contando en la issue (D98); `feat/152-x` resuelve la issue #152 y `release/2026-12` no.
 **Fuera de alcance:** «Horas», GitHub.
 
 ## P2.3c · GitHub: issues, ramas y campo Redmine
@@ -76,17 +76,38 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Entregables:**
 - SPA `/timesheet` (pestañas de la semana, una línea por tarea con de dónde viene, "Sin tarea" con asignación por grupo y recientes, atajos, hoja del mes, aviso de usos nuevos tras confirmar).
 - Tu trabajo (`/`): titular de la semana, «Confirmar <día>» si hay uno pendiente y hoja «Tus issues» con el trazo de sesiones de cada issue en curso y entregada y su coste (los hitos de la PR, lo normal de su tipo y las notas de la semana llegan en P3.4). Contador de días sin confirmar en Horas.
-- `/settings`: pestañas Cuenta (clave Redmine), Equipos y **Privacidad** (D59, D79); contador de Ajustes en el menú.
-**Aceptación:** e2e (Playwright): un uso con issue y tarea aparece ya en la línea de su tarea; dos usos en `main` del mismo repo forman un grupo "Sin tarea" → asignar el grupo a una tarea → confirmar → un recálculo no lo mueve; al día siguiente, un uso en ese mismo repo vuelve a aparecer "Sin tarea" (no se recuerda); la tarea recién usada sale primero en el selector; con un día sin confirmar, el contador de Horas y la acción principal de Tu trabajo llevan a ese día.
-**Fuera de alcance:** Issues, ficha, notas de la semana, Proyectos y Equipo (F3).
+- `/settings`: pestañas Cuenta (clave Redmine), Dispositivos (con el estado de cada herramienta: leyendo, versión no probada o en pausa y qué pasa con sus datos, D104) y **Privacidad** (D59, D79); contador de Ajustes en el menú (dispositivos sin envíos, recolectores en pausa o falta de clave).
+**Aceptación:** e2e (Playwright, con los usuarios de prueba del realm de desarrollo): un uso con issue y tarea aparece ya en la línea de su tarea; dos usos en `main` del mismo repo forman un grupo "Sin tarea" → asignar el grupo a una tarea → confirmar → un recálculo no lo mueve; al día siguiente, un uso en ese mismo repo vuelve a aparecer "Sin tarea" (no se recuerda); la tarea recién usada sale primero en el selector; con un día sin confirmar, el contador de Horas y la acción principal de Tu trabajo llevan a ese día.
+**Fuera de alcance:** Issues, ficha, notas de la semana, Proyectos y Equipo (F3); Primeros pasos (P2.4c); Salud (P2.4d).
+
+## P2.4c · Primeros pasos
+
+**Objetivo:** que una persona instale y conecte Forge sola, antes del despliegue (D27, D102).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantalla Primeros pasos; API: Dispositivos), `08-cli.md` (§ instalación, § daemon: heartbeat), `DESIGN.md`, `docs/design/visual-direction.md` (§ Primeros pasos, § Estados vacíos y avisos).
+**Entregables:**
+- SPA `/onboarding`: los cuatro pasos de `visual-direction.md`, que avanzan solos con el primer heartbeat, la clave de Redmine y la recuperación del mes; se abre en el primer acceso sin dispositivos; «Terminar más tarde» lleva a Tu trabajo.
+**Aceptación:** e2e: una persona sin dispositivos entra en `/onboarding` y, al llegar un heartbeat simulado, el paso de instalación se completa solo; con la clave ya guardada desde `forge setup`, el paso de Redmine sale hecho.
+**Fuera de alcance:** Salud (P2.4d).
+
+## P2.4d · Salud
+
+**Objetivo:** que los managers vean si se están perdiendo datos y puedan pedir una relectura, antes del despliegue (D102, D104, D105).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ API: Salud, Dispositivos, Yo; navegación; pantalla Salud), `07-data-model.md` (§ identity: `device_status`, `resync_requests`; `sweep_runs` en valuation y attribution), `04-acl.md` (§ Cambios de formato), `10-cross-cutting.md` (§ observabilidad propia), `DESIGN.md`, `docs/design/visual-direction.md` (§ Salud).
+**Entregables:**
+- `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, relecturas y su avance, dispositivos, imputación, servidor con trabajos fallidos y último barrido).
+- `POST /v1/admin/resync-requests` (manager, D104): crea una petición por dispositivo con ese harness (y versión) en su último heartbeat (`resync_requests`, `resync_request_devices`); el heartbeat la entrega y registra cuándo se hizo.
+- Barridos `valuation.value` y `attribution.resolve` registran cada pasada en su `sweep_runs`; consulta de pendientes por motivo. Retención por harness en la configuración del servidor.
+- SPA `/health` (Gestión, solo manager) y su contador en el menú (`GET /me`); el checklist de Cierre de mes enlaza a Salud cuando exista (P3.3).
+**Aceptación:** tests de `/admin/health`: sin rol de manager → 403; un dispositivo sin heartbeat desde hace 49 h, un trabajo fallido, un recolector en pausa (con sus días restantes) y una versión no probada aparecen; un barrido sin terminar bien en 20 min sale atrasado y suma al contador, y un uso de un modelo sin decidir sale pendiente con ese motivo sin sumar; una petición de relectura de opencode llega solo a los dispositivos con opencode y queda hecha cuando el heartbeat la confirma; e2e: un manager pide la relectura desde `/health` y ve «0 de N dispositivos»; sin rol de manager, Salud no está en el menú.
+**Fuera de alcance:** alertas por email o Teams, gráficas históricas, reintentar trabajos desde la SPA.
 
 ## P2.5 · CLI de imputación: statusline y toast
 
 **Objetivo:** que el contexto se vea en el harness (D33, D62).
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos timesheet/use/statusline/context, § configuración de harnesses), `05-attribution.md` (§ contexto para statusline).
 **Entregables:**
-- `GET /v1/me/context`; caché de contexto en el daemon por repo y rama.
+- `GET /v1/me/context` (con el gasto del mes por suscripción para `forge status` y los días hasta la fecha objetivo de cierre, D100); caché de contexto en el daemon por repo y rama.
 - `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge use` (tarea Redmine o issue), `forge context --json`.
-- `forge statusline` (encadenando statusline previa, con aviso de contexto alto desde el JSON de entrada, D91) + `harnesscfg/claudecode`; plugin opencode v2 (toast de contexto, lee `forge context --json`).
-**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ #4821 hoy 11,30 €`, `◇ sin tarea` o `◇ ayer sin confirmar` al final de la statusline del usuario; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`; una statusline previa sigue apareciendo; con `forge use` activo muestra esa tarea; con `context_window.used_percentage` ≥ 70 % añade el aviso de contexto.
+- `forge statusline` (encadenando statusline previa, con aviso de contexto alto desde el JSON de entrada, D91, y de recolectores en pausa, D104) + `harnesscfg/claudecode`; plugin opencode v2 (toast de contexto y de recolectores en pausa, lee `forge context --json`). `forge status` muestra los recolectores en pausa o con versión no probada (D104).
+**Aceptación:** `forge statusline` < 50 ms sin red; muestra `◆ #4821 hoy 11,30 €`, `◇ sin tarea` o `◇ ayer sin confirmar` al final de la statusline del usuario; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`; una statusline previa sigue apareciendo; con `forge use` activo muestra esa tarea; con `context_window.used_percentage` ≥ 70 % añade el aviso de contexto; con un recolector en pausa añade `◇ Forge no lee opencode 2.5`.
 **Fuera de alcance:** TUI de «Horas» (backlog).

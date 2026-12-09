@@ -15,8 +15,8 @@ pat = re.compile(r'<style data-forge>.*?</style>', re.S)
 NAV = [
     [('Home', 'Tu trabajo', ''), ('Issues', 'Issues', ''), ('Efficiency', 'Equipo', '')],
     [('Main', 'Horas', '1 día')],
-    [('Profitability', 'Proyectos', ''), ('PeriodClose', 'Cierre de mes', ''), ('Catalog', 'Catálogo', '4')],
-    [('Settings', 'Ajustes', '1')],
+    [('Profitability', 'Proyectos', ''), ('PeriodClose', 'Cierre de mes', ''), ('Catalog', 'Catálogo', '4'), ('Health', 'Salud', '5')],
+    [('Settings', 'Ajustes', '2')],
 ]
 CURRENT = {'WorkItem': 'Issues', 'Reports': 'PeriodClose'}  # pantallas de detalle: marcan su sección
 

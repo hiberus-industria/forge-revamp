@@ -8,29 +8,30 @@ Un único binario Go por SO/arquitectura (más `forge-daemon.exe` en Windows, ve
 |---|---|---|
 | `forge setup` | Asistente: login → crear `~/forge` → detectar harnesses → activar telemetría/statusline/plugin → clave Redmine → instalar servicio → backfill del mes con resumen | Bubble Tea + Huh; pasos con ✓ animados, barra de progreso del backfill, resumen "N imputados solos / M sin tarea" |
 | `forge login` / `logout` | Device flow Keycloak (abre navegador, muestra código) y registro de dispositivo | Spinner + código grande |
-| `forge status` | Estado del daemon, último envío, cola pendiente, gasto del mes por suscripción; desde el día 25, días sin confirmar y días para el cierre (D50) | Tarjetas Lip Gloss, barras de gasto |
+| `forge status` | Estado del daemon, último envío, cola pendiente, recolectores en pausa o con versión no probada (D104: «opencode 2.5: Forge aún no entiende esta versión. Lo que uses se guarda en opencode y se enviará al actualizar Forge.»), gasto del mes por suscripción; desde el día 25, días sin confirmar y días para la fecha objetivo de cierre (D50, D100). Lo lee de la caché de `GET /v1/me/context` | Tarjetas Lip Gloss, barras de gasto |
 | `forge timesheet [date]` | Resumen en texto de «Horas» (líneas por tarea, sin tarea, estado) y abre `/timesheet` en el navegador. Sin fecha: el día pendiente más antiguo. (TUI completa: backlog, D69) | Tarjetas Lip Gloss |
 | `forge use [<tarea Redmine \| issue>] [--until]` / `forge use --clear` | Contexto activo (override, D5): "ahora estoy con esta tarea o issue" hasta `--until` o `--clear`; la statusline lo muestra | Selector difuso |
 | `forge branch` (backlog, D69) | Buscar issue (GitHub) → crear y hacer checkout de rama vinculada `56-slug` (`gh issue develop` si `gh` está disponible; si no, API vía servidor) | Buscador con preview |
-| `forge statusline` | Para Claude Code: lee JSON por stdin, ejecuta statusline previa si existía y añade al final el segmento Forge (`◆ #4821 hoy 11,30 €` con la tarea resuelta, `◇ sin tarea`, `◇ ayer sin confirmar`; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`, D50). Si `context_window.used_percentage` ≥ 70 %, añade `▲ contexto 78 %` (D91; el dato llega en el JSON, sin leer el transcript) | < 50 ms, sin red (caché local) |
-| `forge context [--json]` | Tarea resuelta para el repo y la rama actuales (o el contexto activo) + gasto de hoy + días sin confirmar (desde la caché del daemon). Lo usa el plugin de opencode para el toast | < 50 ms, sin red |
-| `forge doctor` | Diagnóstico: servicio activo, conectividad, token, versión mínima, cada recolector (detectado, fuente legible, último evento) y **VS Code** (D30): settings de telemetría presentes y apuntando a `~/forge/telemetry/vscode/`, `captureContent=false`, Agent Host sin activar, fichero escrito recientemente si hay sesiones de chat más nuevas, tamaño < 200 MB, en WSL `server-env-setup` presente; aviso si hay workspaces `ssh-remote` (fuera del MVP, D76); **Claude Code**: aviso si `CLAUDE_CODE_SKIP_PROMPT_HISTORY` está activo (desactiva los transcripts). Los fallos van también en el heartbeat → `/admin/health` | Checklist ✓/⚠/✗ con remedio sugerido (`forge doctor --fix` reaplica la config) |
+| `forge statusline` | Para Claude Code: lee JSON por stdin, ejecuta statusline previa si existía y añade al final el segmento Forge (`◆ #4821 hoy 11,30 €` con la tarea resuelta, `◇ sin tarea`, `◇ ayer sin confirmar`; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`, contados hasta la fecha objetivo de cierre, D50, D100). Si `context_window.used_percentage` ≥ 70 %, añade `▲ contexto 78 %` (D91; el dato llega en el JSON, sin leer el transcript). Si algún recolector del equipo está en pausa, añade `◇ Forge no lee opencode 2.5` (D104; de cualquier harness, también de Claude Code) | < 50 ms, sin red (caché local) |
+| `forge context [--json]` | Tarea resuelta para el repo y la rama actuales (o el contexto activo) + gasto de hoy + días sin confirmar + recolectores en pausa (D104) (desde la caché del daemon). Lo usa el plugin de opencode para el toast | < 50 ms, sin red |
+| `forge doctor` | Diagnóstico: servicio activo, conectividad, token, versión mínima, cada recolector (detectado, versión del harness frente a su rango probado, estado: leyendo, versión no probada o en pausa con motivo y desde cuándo, fuente legible, último evento, registros malformados por motivo; D104; con una versión anterior al rango, recomienda actualizar el harness) y **VS Code** (D30): settings de telemetría presentes y apuntando a `~/forge/telemetry/vscode/`, `captureContent=false`, Agent Host sin activar, fichero escrito recientemente si hay sesiones de chat más nuevas, tamaño < 200 MB, en WSL `server-env-setup` presente; aviso si hay workspaces `ssh-remote` (fuera del MVP, D76) y, si Remote-WSL acaba fuera del MVP (plan de D76), también de los `wsl`; **Claude Code**: aviso si `CLAUDE_CODE_SKIP_PROMPT_HISTORY` está activo (desactiva los transcripts); **opencode**: aviso si algún modelo del proveedor `litellm` no tiene precio (`cost`) en la configuración global de opencode (D101). Los fallos van también en el heartbeat → `/admin/health` | Checklist ✓/⚠/✗ con remedio sugerido (`forge doctor --fix` reaplica la config) |
 | `forge update` | Auto-actualización desde `/downloads` | — |
-| `forge resync --tool X --since DATE` | Reinicia el cursor de un recolector y vuelve a leer (corrección de recolector D56 o canal recién mapeado D58). No aplica a VS Code: su fichero se trunca tras leerlo | Barra de progreso |
+| `forge resync --tool X --since DATE` | Reinicia el cursor de un recolector y vuelve a leer (corrección de recolector D56 o canal recién mapeado D58). Un recolector en pausa **no** lo necesita: su cursor no avanzó (D104). El daemon lo ejecuta solo si el servidor lo pide en la respuesta del heartbeat. No aplica a VS Code: su fichero se trunca tras leerlo | Barra de progreso |
 | `forge daemon [--ensure]` | Proceso de fondo (lo lanza el servicio). `--ensure`: lo arranca en segundo plano si no corre (lockfile en `~/forge/state/`). Cualquier comando `forge` (incluida la statusline) hace un `--ensure` barato al empezar: segunda red si el servicio falla | — |
 | `forge uninstall [--purge]` | Deshace la instalación: servicio, binarios y config de harnesses (restaura copias); conserva `~/forge` para reinstalar sin perder cola ni cursores. `--purge` borra además `~/forge` | Confirmación |
 | `forge debug fixtures --tool X` | Extrae muestras **anonimizadas** de fuentes locales para tests (sin contenido) | — |
+| `forge debug schema --tool X` | Vuelca en `~/forge/diagnostics/` **solo la estructura** de la fuente (tablas, columnas, claves JSON, tipos de línea, recuentos; ningún valor) para diagnosticar un formato nuevo sin ver datos (D4, D104). Funciona también con el recolector en pausa. No envía nada: la persona lo revisa y lo adjunta a la incidencia | Ruta del fichero generado |
 
 Estilo visual común (paquete `tui/theme`): paleta Hiberus/Forge, iconos `◆` (imputado) `◇` (sin tarea / pendiente), formato `es-ES`. Respetar `NO_COLOR` y terminales sin soporte (degradar a texto plano). Las microinteracciones (spinners, transiciones, confeti discreto al confirmar el día) nunca bloquean ni ralentizan comandos no interactivos.
 
 ## Daemon
 
 Bucle cada 60 s (y al arrancar):
-1. Para cada recolector detectado: `Collect(cursor)` → eventos. **Filtrar por canal** (D58): solo se encolan los `(tool, provider)` de la lista que publica el servidor (`GET /v1/ingest/channels`, cacheada); los demás se descartan y solo se cuenta cuántos por canal. La entrada exacta gana al comodín `*`. Si aún no tiene la lista (primer arranque sin red), **no lee**: espera a tenerla para no descartar nada por error.
+1. Para cada recolector detectado y no en pausa: `Collect(cursor)` → eventos, registros malformados y su recuento. Lo ejecuta un ejecutor común con la política de D104 (`04-acl.md` § Cambios de formato): formato no reconocido, más del 20 % de malformados (≥ 20 registros) o fuente activa sin datos 24 h → **pausa** sin guardar el cursor ni encolar esa pasada; un recolector en pausa se reintenta al arrancar y cada hora, y sale de la pausa en cuanto entiende la fuente. **Filtrar por canal** (D58): solo se encolan los `(tool, provider)` de la lista que publica el servidor (`GET /v1/ingest/channels`, cacheada); los demás se descartan y solo se cuenta cuántos por canal. La entrada exacta gana al comodín `*`. Si aún no tiene la lista (primer arranque sin red), **no lee**: espera a tenerla para no descartar nada por error.
 2. Encolar en `queue` (SQLite local, tabla `outbox`, deduplicada por `eventId`).
 3. Enviar lotes ≤ 500 (gzip) a `POST /v1/ingest/events`; borrar de la cola al recibir `accepted`; backoff exponencial (máx 15 min) si falla. Los `rejected` pasan a `dead_letter` con su motivo, se cuentan en el heartbeat y no bloquean la cola. **Offline-first**: la cola persiste entre reinicios.
 4. Refrescar caché de contexto (`GET /v1/me/context`) para los repos y ramas activos recientes y gasto de hoy.
-5. Heartbeat (`POST /v1/devices/heartbeat`): versión, recolectores, errores de parseo, **contadores de canales descartados** → visible en SPA (Ajustes › Dispositivos, `/admin/health`) y en `doctor`.
+5. Heartbeat (`POST /v1/devices/heartbeat`): versión, por recolector (versión del harness, rango probado, estado `ok | untested | paused`, motivo y desde cuándo, registros malformados por motivo, último evento), **contadores de canales descartados** → visible en SPA (Ajustes › Dispositivos, `/admin/health`) y en `doctor`. La respuesta trae `minCliVersion` y las **peticiones de relectura** pendientes del dispositivo (D104: `tool`, `since`, `minCliVersion`): el daemon se actualiza si hace falta, ejecuta el `resync` y lo confirma en el heartbeat siguiente.
 
 ## Centro Forge en el equipo (`~/forge`, D65)
 
@@ -42,13 +43,14 @@ Todo lo de Forge en el equipo vive en una carpeta visible del home: `~/forge` (W
 ├─ telemetry/           ficheros que los harnesses escriben para Forge
 │  └─ vscode/copilot-chat.jsonl
 ├─ logs/                logs del daemon (rotación diaria, 7 días)
+├─ diagnostics/         salidas de `forge debug schema` y `forge debug fixtures` (D104); se revisan antes de compartirlas
 ├─ state/               estado interno, no tocar: state.db, credentials, daemon.lock
 └─ config.toml          configuración del CLI (p. ej. statusline previa encadenada)
 ```
 
 - **Regla de crecimiento**: todo lo nuevo que Forge necesite guardar en el equipo va en una carpeta de primer nivel con nombre en inglés y su línea en `README.md`. Nada fuera de `~/forge` salvo los binarios y la config de los harnesses.
 - **Binarios** en la ubicación estándar del SO (`~/.local/bin`; Windows `%LOCALAPPDATA%\Programs\forge`), no en `~/forge`: es lo que espera el antivirus para una app de usuario (D64) y lo que añade el PATH.
-- `state.db`: `cursors`, `outbox`, `git_cache(path → repo, branch, ttl)`, `context_cache`, `dead_letter`, `settings`.
+- `state.db`: `cursors`, `collector_state` (estado `ok | untested | paused`, motivo, desde, última actividad y último evento; D104), `outbox`, `git_cache(path → repo, branch, ttl)`, `context_cache`, `dead_letter`, `settings`.
 - **Token**: solo el daemon refresca el token (lock en `state/`), para evitar carreras si Keycloak rota el refresh token; los demás comandos usan el access token vigente y, si el daemon no corre, lo arrancan con `--ensure`.
 - `forge uninstall` conserva `~/forge`; `--purge` lo borra.
 
@@ -71,6 +73,7 @@ macOS: LaunchAgent con `KeepAlive` (launchd relanza si cae). Linux: `Restart=on-
 2. macOS/Linux: sustituir el binario con `rename` atómico; reiniciar el servicio.
 3. Windows (no se puede sobrescribir un `.exe` en uso, pero sí renombrarlo): `forge.exe` → `forge.exe.old`, nuevo → `forge.exe`; igual con `forge-daemon.exe`; pedir al supervisor que se reinicie (fichero de señal en `~/forge/state/`); los `.old` se borran en el siguiente arranque.
 4. El daemon comprueba `minCliVersion` en cada heartbeat; si está por debajo, se actualiza solo.
+5. Tras actualizar, el daemon reintenta los recolectores en pausa al arrancar: si la versión nueva entiende el formato, siguen desde su cursor (D104).
 
 ## Configuración de harnesses (`harnesscfg`)
 

@@ -12,7 +12,7 @@ cd docs/design/prototype
 python3 -m http.server 8000
 ```
 
-Abre http://localhost:8000/viewer.html: es un índice con cada pantalla en claro y en oscuro, en el orden del menú. Algunas aceptan propiedades por URL, p. ej. `&props={"manager":false}` (vista sin rol de manager) o `&props={"tab":"privacy"}` en Ajustes. Los enlaces de la navegación saltan entre pantallas. Para ver la versión móvil, estrecha la ventana por debajo de 760 px.
+Abre http://localhost:8000/viewer.html: es un índice con cada pantalla en claro y en oscuro, en el orden del menú. Algunas aceptan propiedades por URL, p. ej. `&props={"manager":false}` (vista sin rol de manager) o `&props={"tab":"privacy"}` en Ajustes o `&props={"ok":true}` en Salud (todo en orden). Los enlaces de la navegación saltan entre pantallas. Para ver la versión móvil, estrecha la ventana por debajo de 760 px.
 
 `viewer.html` es un intérprete mínimo del formato `.dc.html`, hecho solo para revisar. Se le pueden pasar acciones para hacer capturas de un estado concreto, por ejemplo: `viewer.html?f=Main.dc.html&a=meta-enter|wait:900` confirma el día. Las acciones disponibles están comentadas en el propio fichero.
 
@@ -38,6 +38,7 @@ Abre http://localhost:8000/viewer.html: es un índice con cada pantalla en claro
 | `PeriodClose.dc.html` | Cierre de mes | `/period-close` |
 | `Reports.dc.html` | Informe de cliente | `/reports` |
 | `Catalog.dc.html` | Catálogo | `/catalog` |
+| `Health.dc.html` | Salud (manager, D105) | `/health` |
 
 Los ficheros `*Night.dc.html` y `Mobile*.dc.html` solo envuelven una pantalla en oscuro o a ancho de móvil para el lienzo. `canvas.json` es la disposición del lienzo. El visor local no los necesita.
 

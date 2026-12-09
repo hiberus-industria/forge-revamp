@@ -306,9 +306,10 @@ pre.raw{margin:0;padding:16px;border-radius:4px;font-size:14px;line-height:20px;
 <a href="Profitability.dc.html"><span class="lab">Proyectos</span></a>
 <a href="PeriodClose.dc.html"><span class="lab">Cierre de mes</span></a>
 <a href="Catalog.dc.html"><span class="lab">Catálogo</span> <span class="count">4</span></a>
+<a href="Health.dc.html"><span class="lab">Salud</span> <span class="count">5</span></a>
 </div>
 <div class="navg">
-<a href="#" aria-current="page"><span class="lab">Ajustes</span> <span class="count">1</span></a>
+<a href="#" aria-current="page"><span class="lab">Ajustes</span> <span class="count">2</span></a>
 </div>
 </nav>
 
@@ -365,13 +366,13 @@ pre.raw{margin:0;padding:16px;border-radius:4px;font-size:14px;line-height:20px;
 </section>
 </sc-if>
 
-<!-- ============ Equipos ============ -->
+<!-- ============ Dispositivos ============ -->
 <sc-if value="{{atDevices}}" hint-placeholder-val="{{ false }}">
 <section class="sheet" aria-labelledby="h-dev">
-<div class="sheet-head"><h2 id="h-dev">Tus equipos</h2><button class="btn" onClick="{{toggleAdd}}">{{addCta}}</button></div>
+<div class="sheet-head"><h2 id="h-dev">Tus dispositivos</h2><button class="btn" onClick="{{toggleAdd}}">{{addCta}}</button></div>
 <sc-if value="{{adding}}" hint-placeholder-val="{{ false }}">
 <div class="addbox">
-<span class="t14 graph">En el equipo nuevo, pega esto en una terminal:</span>
+<span class="t14 graph">En el dispositivo nuevo, pega esto en una terminal:</span>
 <code class="cmd mono">curl -fsSL https://forge.devhi.com.es/install.sh | bash</code>
 <span class="t14 graph">En Windows: <code class="mono ink">irm https://forge.devhi.com.es/install.ps1 | iex</code>. Aparecerá aquí en cuanto envíe su primera señal.</span>
 </div>
@@ -393,20 +394,21 @@ pre.raw{margin:0;padding:16px;border-radius:4px;font-size:14px;line-height:20px;
 </div>
 <p class="t14 graph" style="margin-top:12px">{{d.dropped}}</p>
 <sc-if value="{{d.fix}}" hint-placeholder-val="{{ false }}"><p style="margin-top:12px;max-width:640px">{{d.fix}} <code class="mono">forge doctor</code>{{d.fix2}}</p></sc-if>
+<sc-if value="{{d.pauseNote}}" hint-placeholder-val="{{ false }}"><p style="margin-top:12px;max-width:640px">{{d.pauseNote}}</p><p class="t14 graph" style="margin-top:8px;max-width:640px">{{d.pauseHelp}} <code class="mono">{{d.pauseCmd}}</code>{{d.pauseHelp2}}</p></sc-if>
 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:16px">
 <sc-if value="{{d.askRemove}}" hint-placeholder-val="{{ false }}">
 <span class="t14 graph" style="flex:1 1 100%">Dejará de enviar y su uso pendiente se perderá. Lo ya recibido se queda.</span>
 <button class="btn danger" onClick="{{d.remove}}">{{d.removeCta}}</button>
 <button class="link" onClick="{{d.keep}}">Mantener</button>
 </sc-if>
-<sc-if value="{{d.canAsk}}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{d.ask}}">Quitar equipo</button></sc-if>
+<sc-if value="{{d.canAsk}}" hint-placeholder-val="{{ true }}"><button class="link" onClick="{{d.ask}}">Quitar dispositivo</button></sc-if>
 </div>
 </div>
 </sc-if>
 </div>
 </sc-for>
 </div>
-<sc-if value="{{removedName}}" hint-placeholder-val="{{ false }}"><p class="ok-line pen">{{removedName}} quitado. Si lo vuelves a instalar, aparecerá como equipo nuevo.</p></sc-if>
+<sc-if value="{{removedName}}" hint-placeholder-val="{{ false }}"><p class="ok-line pen">{{removedName}} quitado. Si lo vuelves a instalar, aparecerá como dispositivo nuevo.</p></sc-if>
 </section>
 </sc-if>
 
@@ -416,14 +418,14 @@ pre.raw{margin:0;padding:16px;border-radius:4px;font-size:14px;line-height:20px;
 <div class="sheet-head"><h2>Qué recoge Forge</h2></div>
 <div class="cols">
 <div><h3 class="sub" style="margin-top:0">Lo que recoge</h3>
-<ul><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y equipo</li><li>Si cada llamada la pediste tú o la lanzó el agente, y el nivel de razonamiento</li><li>De GitHub y Redmine, solo recuentos, estados y fechas de issues, PR y tareas</li></ul></div>
+<ul><li>Herramienta, modelo, tokens y coste</li><li>Repositorio, rama y carpeta</li><li>Hora y dispositivo</li><li>Si cada llamada la pediste tú o la lanzó el agente, y el nivel de razonamiento</li><li>De GitHub y Redmine, solo recuentos, estados y fechas de issues, PR y tareas</li></ul></div>
 <div><h3 class="sub" style="margin-top:0">Lo que nunca lee ni envía</h3>
 <ul><li>Tus prompts</li><li>Las respuestas del modelo</li><li>Tu código, tus diffs y tus documentos</li><li>Los títulos de tus sesiones</li><li>Los textos de PR, revisiones, commits y notas de Redmine</li></ul></div>
 </div>
 </section>
 
 <section class="sheet" aria-labelledby="h-raw">
-<div class="sheet-head"><h2 id="h-raw">Un uso de IA, tal cual sale de tu equipo</h2><button class="btn" onClick="{{toggleRaw}}">{{rawCta}}</button></div>
+<div class="sheet-head"><h2 id="h-raw">Un uso de IA, tal cual sale de tu dispositivo</h2><button class="btn" onClick="{{toggleRaw}}">{{rawCta}}</button></div>
 <p class="t14 graph" style="margin:-8px 0 12px">Todo lo que Forge recibe de un uso de Claude Code.</p>
 <sc-if value="{{showRaw}}" hint-placeholder-val="{{ false }}"><pre class="raw mono">{{raw}}</pre></sc-if>
 <sc-if value="{{showFields}}" hint-placeholder-val="{{ true }}">
@@ -490,37 +492,43 @@ class Component extends DCLogic {
       cancel: () => this.setState({ rm: 'ok' }), type: (e) => this.setState({ rmDraft: e.target.value }),
       submit: (e) => { e.preventDefault(); if (draftOk) this.setState({ rm: 'ok', rmSaved: true }); }
     };
-    // ---- Equipos
+    // ---- Dispositivos
     const DEV = [
-      { id: 'mac', name: 'MacBook Pro de trabajo', short: 'MacBook Pro', meta: 'macOS. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 3 min',
-        tools: [['Claude Code', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI', 'Ficheros de sesión', 'Leyendo'], ['Copilot en VS Code', 'Telemetría a fichero', 'Leyendo'], ['opencode', 'Base de datos local', 'Leyendo']],
-        dropped: 'Este mes ha descartado 12 usos de opencode con tu cuenta personal: no los paga Hiberus y no han salido del equipo.' },
+      { id: 'mac', name: 'MacBook Pro de trabajo', short: 'MacBook Pro', meta: 'macOS. Forge 0.4.2.', ok: false, paused: true, state: 'opencode en pausa', last: 'hace 3 min',
+        headline: 'Forge no lee opencode en tu MacBook Pro desde el lunes 14.', lead: 'Lo que uses se queda guardado en opencode y llegará cuando actualices Forge.',
+        tools: [['Claude Code 2.1.339', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI 1.0.121', 'Ficheros de sesión', 'Leyendo'], ['Copilot en VS Code 0.80', 'Telemetría a fichero', 'Versión no probada'], ['opencode 2.5.0', 'Base de datos local', 'En pausa desde el 14']],
+        dropped: 'Este mes ha descartado 12 usos de opencode con tu cuenta personal: no los paga Hiberus y no han salido del dispositivo.',
+        pauseNote: 'Forge aún no entiende opencode 2.5. Lo que uses se queda guardado en opencode y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.',
+        pauseHelp: 'Si quieres ayudar, ejecuta', pauseCmd: 'forge debug schema --tool opencode', pauseHelp2: ' y adjunta el fichero a la incidencia: solo guarda nombres de campos, ningún dato.' },
       { id: 'win', name: 'Portátil Windows', short: 'el portátil Windows', meta: 'Windows 11. Forge 0.4.1.', ok: false, state: 'Sin envíos desde el martes 15', last: '',
-        tools: [['Copilot en VS Code', 'Telemetría a fichero', 'Sin datos desde el 15'], ['Claude Code', 'Ficheros de sesión', 'Sin datos desde el 15']],
+        headline: 'Tu portátil Windows no envía desde el martes 15.', lead: 'Lo que uses en él llegará cuando vuelva.',
+        tools: [['Copilot en VS Code 0.79', 'Telemetría a fichero', 'Sin datos desde el 15'], ['Claude Code 2.1.336', 'Ficheros de sesión', 'Sin datos desde el 15']],
         dropped: 'Última señal: martes 15 a las 18:02.',
         fix: 'Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta', fix2: ' en una terminal de Windows.' },
       { id: 'wsl', name: 'Ubuntu en WSL', short: 'Ubuntu en WSL', meta: 'En el portátil Windows. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 2 h',
-        tools: [['Claude Code', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI', 'Ficheros de sesión', 'Leyendo']],
+        tools: [['Claude Code 2.1.339', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI 1.0.121', 'Ficheros de sesión', 'Leyendo']],
         dropped: 'No ha descartado nada este mes.' }
     ].filter((d) => !st.removed.includes(d.id));
     const devices = DEV.map((d, i) => {
       const open = st.openDev === d.id, ask = st.askDev === d.id;
       return { name: d.name, toolsLabel: 'Herramientas de ' + d.name, removeCta: 'Quitar ' + d.short, meta: d.meta + (d.last ? ' Último envío ' + d.last + '.' : ''), state: d.state, open, openAttr: open ? 'true' : 'false',
         dropped: d.dropped, fix: d.fix || '', fix2: d.fix2 || '', askRemove: ask, canAsk: !ask,
-        tools: d.tools.map(([name, src, s]) => ({ name, src, st: s, stClass: 'num t14 ' + (s === 'Leyendo' ? 'graph' : 'red') })),
+        pauseNote: d.pauseNote || '', pauseHelp: d.pauseHelp || '', pauseCmd: d.pauseCmd || '', pauseHelp2: d.pauseHelp2 || '',
+        tools: d.tools.map(([name, src, s]) => ({ name, src, st: s, stClass: 'num t14 ' + (s === 'Leyendo' || s === 'Versión no probada' ? 'graph' : 'red') })),
         stateClass: 't14 nowrap ' + (d.ok ? 'graph' : 'red pencil'),
         toggle: () => this.setState({ openDev: open ? '' : d.id, askDev: '' }), ask: () => this.setState({ askDev: d.id }), keep: () => this.setState({ askDev: '' }),
         remove: () => this.setState({ removed: [...st.removed, d.id], askDev: '', openDev: '', removedName: d.name }) };
     });
     const nBad = DEV.filter((d) => !d.ok).length;
+    const worst = DEV.find((d) => !d.ok && !d.paused) || DEV.find((d) => !d.ok);
     const tab = st.tab || this.props.tab || (nBad && st.rm !== 'none' ? 'devices' : 'account');
-    const h1 = st.rm === 'none' ? 'Forge no puede enviar tus horas a Redmine.' : nBad ? 'Tu portátil Windows no envía desde el martes 15.' : 'Todo al día.';
-    const h1b = st.rm === 'none' ? 'Falta tu clave de Redmine. Sin ella, confirmar un día en Horas no lo registra.' : nBad ? 'Lo que uses en él llegará cuando vuelva.' : 'Tus equipos envían y Redmine recibe tus horas.';
+    const h1 = st.rm === 'none' ? 'Forge no puede enviar tus horas a Redmine.' : worst ? worst.headline : 'Todo al día.';
+    const h1b = st.rm === 'none' ? 'Falta tu clave de Redmine. Sin ella, confirmar un día en Horas no lo registra.' : worst ? worst.lead : 'Tus dispositivos envían y Redmine recibe tus horas.';
 
     // ---- Privacidad
     const F = [
       ['occurredAt', '2026-12-18T10:31:22Z', 'Cuándo. Con esto se sabe de qué día es y cuánto duró tu actividad.'],
-      ['deviceId', 'dev_01JF8M…', 'Desde qué equipo. Tu nombre no va en el evento: sale de tu inicio de sesión.'],
+      ['deviceId', 'dev_01JF8M…', 'Desde qué dispositivo. Tu nombre no va en el evento: sale de tu inicio de sesión.'],
       ['tool', 'claude_code 2.1.336', 'Qué herramienta y qué versión.'],
       ['model', 'claude-sonnet-5-5', 'Qué modelo. De él sale el precio.'],
       ['tokens', 'entrada 1.200, salida 830, caché 56.100', 'Cuánto se usó. Son cantidades: no dicen nada de lo que escribiste.'],
@@ -550,13 +558,13 @@ class Component extends DCLogic {
       { who: 'Quien vea la PR en GitHub', what: 'El coste total, por herramienta, y la mediana de su tipo de issue. Sin nombres.' }
     ];
 
-    const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Equipos', nBad], ['privacy', 'Privacidad', 0]];
+    const TABS = [['account', 'Cuenta', rm.none ? 1 : 0], ['devices', 'Dispositivos', nBad], ['privacy', 'Privacidad', 0]];
     const tabs = TABS.map(([id, label, n]) => ({ label, count: n, has: n > 0, on: tab === id ? 'true' : 'false', pick: () => this.setState({ tab: id }) }));
 
     return {
       h1, h1b, manager, tabs, atAccount: tab === 'account', atDevices: tab === 'devices', atPrivacy: tab === 'privacy',
       rm, accessText: manager ? 'Manager' : 'Usuario',
-      devices, adding: st.adding, addCta: st.adding ? 'Cerrar' : 'Añadir un equipo', toggleAdd: () => this.setState({ adding: !st.adding }),
+      devices, adding: st.adding, addCta: st.adding ? 'Cerrar' : 'Añadir un dispositivo', toggleAdd: () => this.setState({ adding: !st.adding }),
       removedName: st.removedName || '',
       fields, raw, showRaw: st.raw, showFields: !st.raw, rawCta: st.raw ? 'Ver explicado' : 'Ver el JSON',
       toggleRaw: () => this.setState({ raw: !st.raw }), who,

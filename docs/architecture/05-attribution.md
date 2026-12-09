@@ -11,35 +11,48 @@ Cliente › Proyecto Redmine › Tarea Redmine (UI/UX) › Issues GitHub (#45, #
 ```
 
 - **Dev**: rama → issue → campo "Redmine" → tarea. Automático. Sus repos pueden estar donde quieran.
-- **Lo demás** (trabajo en `main`, un spike, una issue sin campo "Redmine", trabajo fuera de un repo, perfiles que no usan GitHub): queda **"Sin tarea"** en «Horas» y la persona lo asigna a una tarea Redmine o a una issue.
+- **Lo demás** (trabajo en `main`, un spike, una issue sin campo "Redmine", trabajo fuera de un repo, repos de otra organización de GitHub o de otro host (D28), perfiles que no usan GitHub): queda **"Sin tarea"** en «Horas» y la persona lo asigna a una tarea Redmine o a una issue.
 - **Producto** (p. ej. Osiris, N repos → N clientes, D40): Forge no reparte. Quien define la tarea decide a qué cliente va enlazando cada issue a una tarea de uno u otro proyecto cliente.
 
 No hay carpetas de trabajo, reglas de carpeta o de repo, productos ni claves de reparto: hay demasiadas casuísticas para resolverlas de forma global y predecible.
 
 ## Cadena de resolución
 
+Dos partes independientes (D98):
+
 ```
-rama ──► WorkItem (issue) ──► ChargeCode (tarea) ──► Project ──► Client
-asignación manual / contexto activo ──► ChargeCode, o WorkItem ──► ChargeCode
-nada de lo anterior ──► "Sin tarea" en «Horas»
+Issue (análisis):      asignación manual o contexto activo hacia una issue ──► WorkItem
+                       si no, rama ──► WorkItem
+Tarea (contabilidad):  asignación manual / contexto activo ──► ChargeCode (o WorkItem ──► su ChargeCode)
+                       si no, WorkItem de la issue ──► su ChargeCode ──► Project ──► Client
+nada de lo anterior ──► "Sin tarea" en «Horas» (conserva la issue, si la hay)
 ```
 
 ## Algoritmo por consumo (`resolve(event)`)
 
 0. **Día confirmado** (D70): si el uso está congelado (`attributions.frozen_at`), se conserva su imputación y no se evalúa nada más.
 
-Después se evalúa en orden; **gana la primera que produce tarea**:
+Después se resuelven **dos partes independientes** (D98).
 
-1. **Asignación manual** de ese consumo concreto (desde «Horas») → la tarea elegida, o la issue elegida y su tarea. Es la decisión más específica (D70).
-2. **Contexto activo** (`forge use`, opcional, D5): si la persona fijó "ahora estoy con X" (tarea o issue) y el consumo cae en esa ventana temporal → ese destino.
-3. **WorkItem por rama**:
+**A. Issue (`workItemId`, análisis).** Gana la primera que da issue:
+
+1. Asignación manual de ese consumo a una **issue**.
+2. Contexto activo (`forge use`) hacia una **issue**, si el consumo cae en su ventana.
+3. **Issue por rama**:
    a. `WorkItem` con rama vinculada oficialmente = `(repo, branch)`.
-   b. Si no, número inicial en la rama (`^(\d+)[-_/]`) → issue `repo#n` si existe.
-   c. WorkItem con tarea → esa tarea, con `workItemId`.
-   d. WorkItem sin tarea → **sin resolver**, pero se guarda `workItemId`: en «Horas» aparece "la issue #56 no tiene tarea Redmine" (D67). Si alguien rellena el campo, el recálculo lo resuelve solo (salvo días confirmados).
-4. Nada de lo anterior → **sin resolver** → "Sin tarea" en «Horas».
+   b. Si no, número de issue al principio de la rama, con un prefijo opcional: `^(?:[\w.-]+/)?(\d+)[-_]` (`56-login`, `feat/152-exportar-csv`) → issue `repo#n` si existe. No se aplica a `release/*`.
+4. Nada de lo anterior → sin issue.
 
-Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: manual|active_context|work_item, chargeCodeId?, workItemId?, frozenAt?, version }`. Un consumo resuelto tiene exactamente una tarea; el proyecto es el de la tarea. Sin repartos.
+**B. Tarea (`chargeCodeId`, contabilidad).** Gana la primera que da tarea:
+
+1. **Asignación manual** de ese consumo (desde «Horas»): la tarea elegida, o la tarea de la issue elegida. Es la decisión más específica (D70).
+2. **Contexto activo** (`forge use`, opcional, D5): si la persona fijó "ahora estoy con X" (tarea o issue) y el consumo cae en esa ventana temporal → esa tarea, o la de esa issue.
+3. **Tarea de la issue** de la parte A (su campo "Redmine", D67).
+4. Nada de lo anterior → **sin resolver** → "Sin tarea" en «Horas». Si hay issue sin tarea, «Horas» lo dice ("la issue #56 no tiene tarea Redmine", D67); si alguien rellena el campo, el recálculo lo resuelve solo (salvo días confirmados).
+
+Una asignación manual o un `forge use` hacia una **tarea** solo cambian la parte B: la issue de la rama se conserva, para que el coste de la issue no se pierda (D98).
+
+Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: manual|active_context|work_item (de la tarea), chargeCodeId?, workItemId?, workItemSource: manual|active_context|branch?, frozenAt?, version }`. Un consumo resuelto tiene exactamente una tarea; el proyecto es el de la tarea. Sin repartos.
 
 ## Revisión diaria: «Horas» (D62)
 
@@ -60,8 +73,8 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 ```
 
 - **Una línea por tarea Redmine** (D71): los usos de sus issues y los asignados directamente a ella. Cada línea muestra horas sugeridas (§ Horas sugeridas), coste del día y, debajo, de dónde viene (la issue, la rama o la revisión de una PR; varias issues si las hay; "asignado a mano" para lo asignado directamente).
-- **Sin tarea**: usos que no resolvió nada. Se agrupan **solo dentro del día** por repo y rama, o por carpeta si no hay repo; una asignación cubre el grupo entero y también se puede asignar uso a uso. **Nada se recuerda para otros días.**
-- **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: pide elegir la tarea o rellenar el campo.
+- **Sin tarea**: usos que no resolvió nada. Se agrupan **solo dentro del día** por repo y rama, por carpeta si no hay repo, o en el grupo «sin carpeta» si tampoco hay carpeta; una asignación cubre el grupo entero y también se puede asignar uso a uso. **Nada se recuerda para otros días.**
+- **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: pide elegir la tarea (la issue se conserva, D98) o rellenar el campo.
 - **Confirmar día**: exige que no quede nada "Sin tarea" (el botón dice cuántos faltan), fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada, el día se confirma igual y las horas quedan pendientes de envío, con aviso.
 - **Reabrir día** (mientras el mes esté abierto): descongela y recalcula; al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas** (04 § Redmine, reconciliación).
 - **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan con normalidad pero no cambian las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir.
@@ -80,7 +93,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 ## Recálculo
 
 - Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70).
-- Las asignaciones manuales (paso 1) son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
+- Las asignaciones manuales (paso 1 de cada parte) son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
 - `version` se incrementa en cada recálculo; `reporting` y comentarios de PR se refrescan.
 
 ## Atribución por llamada (D43)
@@ -102,7 +115,7 @@ En una rama de integración trabaja todo el equipo (conflictos de una release, h
 Una rama `(repo, branch)` es de integración si:
 1. es la rama por defecto del repo (GitHub), o
 2. se llama `main`, `master`, `develop` o `release/*` (red para repos con push directo), o
-3. es **destino (`base`) de alguna PR** y **no pertenece a ninguna issue** (ni rama vinculada ni número inicial que resuelva a una issue, § algoritmo paso 3).
+3. es **destino (`base`) de alguna PR** y **no pertenece a ninguna issue** (ni rama vinculada ni número inicial que resuelva a una issue, § algoritmo, parte A, paso 3).
 
 No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar Forge: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
 
@@ -125,4 +138,4 @@ Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el deta
 
 ## Contexto para statusline / toast
 
-`GET /v1/me/context?repo&branch` devuelve la tarea resuelta (o `unresolved`), el gasto de hoy, los días sin confirmar y, desde el día 25, los días que faltan para el cierre (D50). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.
+`GET /v1/me/context?repo&branch` devuelve la tarea resuelta (o `unresolved`), el gasto de hoy, el gasto del mes por suscripción (para `forge status`), los días sin confirmar y, desde el día 25, los días que faltan para la fecha objetivo de cierre (D50, D100). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.

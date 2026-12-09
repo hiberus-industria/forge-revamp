@@ -3,7 +3,7 @@
 Formato breve: contexto → decisión → consecuencias. Las decisiones de producto están en `docs/grilling/decisions.md`.
 
 ### ADR-01 · Recolección local en vez de APIs de vendors
-**Contexto:** sin acceso a APIs administrativas. **Decisión:** daemon en cada máquina que lee fuentes locales de cada harness. **Consecuencias:** cobertura depende de formatos (algunos no documentados) → recolectores versionados con fixtures y `doctor`.
+**Contexto:** sin acceso a APIs administrativas. **Decisión:** daemon en cada máquina que lee fuentes locales de cada harness. **Consecuencias:** cobertura depende de formatos (algunos no documentados) que cambian sin aviso y con versiones distintas en el equipo → recolectores versionados con fixtures y `doctor`; un formato desconocido pausa el recolector sin mover el cursor, así que retrasa datos en vez de perderlos, y se avisa a la persona y a los managers (D104). El plazo para arreglarlo es la retención local de cada harness.
 
 ### ADR-02 · Ficheros locales como única fuente, sin receptor OTLP
 **Contexto:** managed settings corporativos podrían pisar config OTEL (D30); los JSONL/SQLite permiten backfill. **Decisión:** sin receptor OTLP; solo lectura de ficheros (VS Code usa su exportador OTEL *a fichero*, que es su único registro de uso). El OpenTelemetry de los demás harnesses queda fuera (D94). **Consecuencias:** sin puertos abiertos en local; menor dependencia de config del usuario.
@@ -24,7 +24,7 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 **Decisión:** cada sistema externo tiene `client` (I/O) + `translator` (puro, testeado con fixtures) implementando puertos del dominio; IDs externos como `ExternalRef` opaco. **Consecuencias:** el dominio no se corrompe con conceptos de Redmine/GitHub/vendors; cambiar de herramienta = nuevo adaptador.
 
 ### ADR-08 · Atribución como función determinista de vínculos y asignaciones
-**Decisión:** la imputación es una función de entradas: vínculos (rama → issue → tarea Redmine), contexto activo y asignaciones manuales de consumos concretos en «Horas» (D62). **Sin reglas ni repartos** (D85): el destino es siempre una tarea Redmine. Nunca se edita el resultado; se recalcula en periodos abiertos, salvo los días confirmados, que quedan congelados hasta reabrirlos (D70). **Consecuencias:** consistencia, auditabilidad y resultados predecibles; lo que no va por rama se asigna a mano cada día.
+**Decisión:** la imputación es una función de entradas, en dos partes independientes, la issue (análisis) y la tarea (contabilidad) (D98): vínculos (rama → issue → tarea Redmine), contexto activo y asignaciones manuales de consumos concretos en «Horas» (D62). **Sin reglas ni repartos** (D85): el destino es siempre una tarea Redmine. Nunca se edita el resultado; se recalcula en periodos abiertos, salvo los días confirmados, que quedan congelados hasta reabrirlos (D70). **Consecuencias:** consistencia, auditabilidad y resultados predecibles; lo que no va por rama se asigna a mano cada día.
 
 ### ADR-09 · Go + Bubble Tea para el CLI
 **Decisión:** binario estático sin CGO; Bubble Tea/Lip Gloss/Huh para UX rica (D24). **Consecuencias:** instalación en un comando en todas las plataformas; degradación a texto plano en entornos sin TTY.

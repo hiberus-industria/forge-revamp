@@ -89,7 +89,7 @@ Especificación visual de la SPA (`web/`) para personas y agentes. Los valores d
 
 Forge es un **cuaderno de trabajo**, un libro de obra. Cada cifra está **a lápiz** mientras es provisional y pasa **a tinta** cuando alguien la confirma o se cierra el mes; las notas que leen un dato van a lápiz en el margen. El elemento que une el producto es **el trazo de la issue**: sus sesiones y sus hitos sobre un calendario, en Tu trabajo, Issues, la ficha y Equipo. El único momento orquestado es confirmar el día en Horas.
 
-- Todas las pantallas comparten la misma anatomía (navegación, cabecera, filtros, hojas). Las personales (Tu trabajo, Issues, Horas, Ajustes) llevan menos filas; las de gestión (Proyectos, Cierre de mes, Catálogo, informe de cliente) son densas como un libro mayor, con filas en la pauta y cifras alineadas. La jerarquía la dan la tipografía y las hojas, no las tarjetas.
+- Todas las pantallas comparten la misma anatomía (navegación, cabecera, filtros, hojas). Las personales (Tu trabajo, Issues, Horas, Ajustes) llevan menos filas; las de gestión (Proyectos, Cierre de mes, Catálogo, Salud, informe de cliente) son densas como un libro mayor, con filas en la pauta y cifras alineadas. La jerarquía la dan la tipografía y las hojas, no las tarjetas.
 - Cada pantalla **empieza por su conclusión**: el título es el hallazgo, con cifras, y la entradilla de 20 px da el matiz, antes de cualquier tabla o gráfico.
 - Interfaz en español (es-ES): `1.234,56 €`, `1.234,56 $`, `3 h 20`, `64 %`.
 
@@ -102,14 +102,14 @@ Forge es un **cuaderno de trabajo**, un libro de obra. Cada cifra está **a láp
 | `ink` | Texto, cifras confirmadas o cerradas, botón principal | — |
 | `on-ink` | Texto sobre `ink` | — |
 | `graphite` | Lo provisional y lo secundario: sugerencias, notas al margen, cabeceras, mes abierto | Texto principal |
-| `red-pencil` | **Pendiente, error o umbral de aviso fijo**: días sin confirmar, consumos sin tarea, modelo sin decidir, equipo sin enviar, campo inválido; contexto ≥ 70 %, CI en rojo, una issue > 2× lo normal de su tipo y los umbrales de cada pantalla en `visual-direction.md` | Color de categoría, gasto del mes, notas, «mucho» sin umbral |
+| `red-pencil` | **Pendiente, error o umbral de aviso fijo**: días sin confirmar, consumos sin tarea, modelo sin decidir, dispositivo sin enviar, herramienta en pausa, campo inválido; contexto ≥ 70 %, CI en rojo, una issue > 2× lo normal de su tipo y los umbrales de cada pantalla en `visual-direction.md` | Color de categoría, gasto del mes, notas, «mucho» sin umbral |
 | `highlighter` | Hoy, elemento activo de la navegación, pestaña o filtro seleccionados | Decoración, botones |
 | `highlighter-soft` | Fila seleccionada o recién cambiada, confirmaciones | Fondos de sección |
 | `rule` | Pautas, bordes de controles, separadores | — |
 
 - Solo dos colores tienen significado: el lápiz rojo y el subrayador. Todo lo demás es tinta y grafito.
 - El texto sobre el subrayador es siempre `ink`, también en oscuro.
-- Contraste: todo el texto ≥ 4,5:1 en ambos modos; el texto principal ≥ 5:1.
+- Contraste: todo el texto ≥ 5:1 en ambos modos (el mínimo es el grafito sobre `paper` en claro, 5,03:1).
 - **Modo oscuro = «plano azul»**: la misma hoja de noche, no negro con un acento ácido.
 - **El informe de cliente** se pinta siempre con la paleta clara, aunque la app esté en oscuro: es papel.
 - Gráficos: tintas (`ink` al 100 / 62 / 34 % y `graphite`), nunca un color por categoría.
@@ -146,7 +146,7 @@ Escala (ver `typography.scale`):
 
 Todas las pantallas tienen la misma anatomía, sin excepciones (Horas incluida):
 
-1. **Navegación**, columna de 240 px a la izquierda, en cuatro grupos: Tu trabajo, Issues y Equipo; Horas; «Gestión» (Proyectos, Cierre de mes, Catálogo); Ajustes. Los contadores de pendientes van en lápiz rojo junto a la etiqueta; el subrayador marca solo la etiqueta, no el contador. En Primeros pasos, la columna lista los pasos en lugar de las pantallas (D95).
+1. **Navegación**, columna de 240 px a la izquierda, en cuatro grupos: Tu trabajo, Issues y Equipo; Horas; «Gestión» (Proyectos, Cierre de mes, Catálogo, Salud); Ajustes. Los contadores de pendientes van en lápiz rojo junto a la etiqueta; el subrayador marca solo la etiqueta, no el contador. En Primeros pasos, la columna lista los pasos en lugar de las pantallas (D95).
 2. **Página**: el contenido mide como mucho 1200 px, con márgenes de 40 / 56 / 64 px (arriba, lados, abajo). Ninguna pantalla define su propio ancho.
 3. **Cabecera** sobre `paper`: una línea de contexto (`caption`, grafito: fecha, periodo o miga de pan), el título (`display`) y la entradilla (`lead`), en 760 px como máximo. La acción principal, si la hay, en la columna del margen: 268 px a la derecha (los 240 px de las notas al margen más el relleno de la hoja), de modo que empieza en la misma vertical que esas notas. El botón ocupa todo el ancho de la columna y su nota va debajo, en grafito, ajustada al mismo ancho; el bloque se alinea abajo con la entradilla. Dos botones (PDF y Excel) van en fila: el principal se estira y el secundario no. Un enlace de escape («Terminar más tarde») no ocupa la columna: va al borde derecho. En móvil, la columna pasa a ancho completo bajo la entradilla. 32 px hasta lo siguiente.
 4. **Barra de filtros**, sobre `paper` y solo si la pantalla tiene filtros: chips de periodo o de alcance primero, después los selects. Los filtros de la pantalla nunca van dentro de una hoja ni junto al título.
@@ -157,8 +157,8 @@ Ver «Superficies y jerarquía» y «El trazo de la issue» en `docs/design/visu
 - **Rejilla de tres columnas** (`.tl` en el prototipo): etiqueta (220–280 px) | trazo o valor | nota al margen (180–240 px). La usan el trazo de la issue, los días por persona de Cierre de mes y los proyectos de Proyectos. En móvil, una sola columna con la nota debajo.
 
 - Dentro de una hoja, los grupos llevan una fila de cabecera de una sola celda (nombre, subtotal en grafito y, si hace falta, un enlace a la derecha) con regla en tinta; cada fila, regla de lado a lado y una sola cifra principal. **La última fila de una tabla no lleva regla**: el borde de la hoja ya cierra.
-- Las tablas son rejillas (`display:grid` con `role="table"`, filas con `display:contents`), con columnas fijas para las cifras y `nowrap` en importes y carpetas. Las filas secundarias (PR, herramientas de un equipo) llevan borde discontinuo.
-- Las listas que no son tablas (equipos, campos de un evento) separan sus elementos con una regla entre ellos, nunca después del último.
+- Las tablas son rejillas (`display:grid` con `role="table"`, filas con `display:contents`), con columnas fijas para las cifras y `nowrap` en importes y carpetas. Las filas secundarias (PR, herramientas de un dispositivo) llevan borde discontinuo.
+- Las listas que no son tablas (dispositivos, campos de un evento) separan sus elementos con una regla entre ellos, nunca después del último.
 - **Una acción principal por pantalla.** Va en la cabecera o en el pie de la hoja a la que afecta: nota flexible a la izquierda y botón `flex:none` a la derecha, para que no se parta.
 - Implementación de referencia: `docs/design/prototype/forge.css`. Las reglas de esta sección las comprueba el visor del prototipo (`viewer.html?…&a=audit`).
 

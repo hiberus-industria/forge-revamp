@@ -26,7 +26,7 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | `price_versions(provider, model_key, components, valid_from)` | models.dev (job `pricing.snapshot`) | diaria; solo inserta si cambia |
 | `fx_rates(date, usd_eur)` | BCE | diaria |
 | `models(id, vendor, catalog_provider)` + `model_aliases(raw, tool?, model_id, status)` | models.dev + confirmación manual | al aparecer alias nuevo |
-| `subscriptions(id, code, name, unit, fallback_price_provider?)` | seed + SPA (Catálogo › Canales) | rara vez |
+| `subscriptions(id, code, name, unit, fallback_price_provider?)` | seed | rara vez |
 | `subscription_unit_prices(subscription, unit_price_usd, valid_from)` | seed + SPA (manager), solo suscripciones `credits` | rara vez |
 
 `catalog_provider` del modelo: el proveedor "de primera mano" para precio catálogo. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye).

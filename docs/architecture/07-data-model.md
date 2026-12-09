@@ -54,7 +54,7 @@ external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
 ## usage
 
 ```sql
-channel_mappings(tool_kind, provider_raw /*'*' comodín; la entrada exacta gana*/,
+channel_mappings(tool_kind, provider_raw /*'*' comodín; la entrada exacta gana; seed por migración, sin edición desde la SPA (D96)*/,
         subscription_id → pricing.subscriptions, PRIMARY KEY(tool_kind, provider_raw))
 sessions(id, device_id, tool_kind, external_id, started_at, last_event_at,
         UNIQUE(device_id, tool_kind, external_id))   -- sin título: opt-in fuera del MVP (D80)

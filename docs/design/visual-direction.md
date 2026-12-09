@@ -201,7 +201,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - Contexto «Cierre de diciembre, sábado 2 de enero». El `h1` dice qué falta para cerrar («Diciembre se puede cerrar en cuanto decidas un modelo.») y la entradilla, quién tiene días sin confirmar.
 - **«Cerrar diciembre»** es la acción principal, en la cabecera: desactivada mientras haya bloqueos, con el motivo debajo («Primero, el modelo de abajo.»).
-- **Modelos sin decidir** («1 modelo sin decidir»): se resuelven en línea igual que en Catálogo. Bloquean el cierre («Sin precio no se puede cerrar.»). Los usos sin valorar, igual.
+- **Modelos sin decidir** («1 modelo sin decidir»): la misma fila de decisión que en Catálogo, con «Impide cerrar diciembre.» en rojo en la cabecera de la hoja. Los usos sin valorar, igual.
 - **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un equipo sin envíos en grafito. El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50): para cerrar con ellos hay que marcar «Cerrar con esos tres días como están, sin horas en Redmine». Al cerrar, esos días quedan como cuadro hueco en tinta, distintos de los confirmados.
 - **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y coste de cada suscripción en euros y en dólares (cada uso al cambio del BCE de su día) y, como una fila más, los ajustes de meses anteriores que se publican con este cierre (D55).
@@ -220,7 +220,12 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Catálogo (`/catalog`, manager; Gestión)
 
 - Contexto «Catálogo, viernes 18 de diciembre». El `h1` cuenta lo que espera una decisión («Cuatro cosas esperan a que decidas para imputar bien diciembre.»).
-- **«Por decidir»**, primero: proyectos nuevos de Redmine sin cliente (el cliente se elige en línea entre los de Forge y «Dar de alta») y modelos que Forge no reconoce (sugerencia a lápiz con «Es ese modelo» o «No tiene precio»; sin sugerencia, «Elegir modelo…»). Cada uno con su efecto al margen («96,40 € sin cliente», en rojo «Impide cerrar diciembre»). Al resolverse, pasa a tinta en su sitio, subrayado un momento.
+- **«Por decidir»**, primero, agrupado como cualquier tabla: «Proyectos de Redmine sin cliente» (con su importe) y «Modelos que Forge no reconoce» (cabecera de grupo en rojo, «Impiden cerrar diciembre.»). Todas las filas tienen la misma forma, en una línea y en la rejilla de tres columnas:
+  - qué es (nombre; debajo, «Redmine #412, 3 miembros» o la herramienta);
+  - la respuesta: un `select` y «Asignar» (secundario: la acción principal de la pantalla no está aquí). Los clientes, en el de proyectos; los modelos del catálogo y «Sin precio», en el de modelos;
+  - el efecto al margen, a lápiz («96,40 € sin cliente.», «41 usos sin valorar.»).
+- La **sugerencia** viene preseleccionada y a lápiz («Parece GPT-5.3 Codex (OpenAI)»): asignarla es un clic. Sin sugerencia, el `select` dice «Ninguno se parece. Elige…» y «Asignar» está desactivado hasta elegir.
+- Al asignar, la fila pasa a tinta en su sitio, subrayada un momento: la respuesta en lugar del `select` y la consecuencia al margen («Ya se puede imputar en Horas.», «Se valora a su precio.», «Sus usos quedan sin coste.»).
 - **«El catálogo»**, como título de sección, con la hora de la última sincronización con Redmine y «Sincronizar» a la derecha, y tres pestañas unidas a su hoja:
   - **Clientes** (D86): son de Forge, Redmine no interviene. Tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar». Alta por nombre al pie (nombre duplicado: error en línea).
   - **Proyectos**: agrupados por cliente, tipo libro mayor (tareas abiertas, personas, uso del mes).

@@ -181,6 +181,15 @@ a.tr { text-decoration: none; color: inherit }
 .tr > .row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px }
 .tr > .row.num { justify-content: flex-end }
 
+/* Por decidir (Catálogo y Cierre de mes): una fila por cosa y siempre la misma forma.
+   Qué es | la respuesta: un select y «Asignar» en una línea | el efecto al margen.
+   La sugerencia viene preseleccionada y a lápiz hasta que se asigna; resuelta, la respuesta queda en tinta. */
+.tr > .dec { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px }
+.dec > .select { flex: 1 1 auto; min-width: 0; max-width: 360px }
+.dec > .btn { flex: none }
+.select.sug { color: var(--graph); font-variation-settings: 'CASL' 1 }
+.dec .answer { font-weight: 650 }
+
 /* Nota suelta (lectura de un dato), siempre a lápiz y en grafito */
 .note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
 
@@ -241,6 +250,8 @@ a.tr { text-decoration: none; color: inherit }
   .toolbar > .select { flex: 1 1 160px }
   .show-m { display: inline }
   .tab { padding: 0 12px }
+  .tr > .dec { flex-wrap: wrap }
+  .dec > .select { flex: 1 1 100%; max-width: none }
 }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">

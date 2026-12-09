@@ -177,6 +177,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 |---|---|
 | Botón principal | `ink` con texto `on-ink`; 44 px en la cabecera y en el pie de hoja, 40 px dentro de filas. Uno por pantalla. El texto dice la acción exacta: «Confirmar día», «Cerrar diciembre», «Guardar cambios» |
 | Botón deshabilitado | Mantiene su nombre («Confirmar y enviar a Redmine», «Cerrar diciembre»); el motivo va en una línea junto a él («Primero, el modelo de abajo.») o en la cabecera de lo que falta |
+| Fila de decisión | «Por decidir» (Catálogo) y modelos sin decidir (Cierre de mes): qué es · `select` + «Asignar» (secundario) en una línea · efecto al margen. La sugerencia, preseleccionada y a lápiz («Parece …»); resuelta, la respuesta en tinta en su sitio. En móvil, el `select` a todo el ancho y el botón debajo |
 | Botón secundario | Transparente con borde `rule` |
 | Enlace de acción | Subrayado con offset de 3 px: «Quitar», «Deshacer», «Cancelar» |
 | Acción destructiva | Texto y borde `red-pencil`. Siempre con confirmación en línea que diga la consecuencia |

@@ -181,6 +181,15 @@ a.tr { text-decoration: none; color: inherit }
 .tr > .row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px }
 .tr > .row.num { justify-content: flex-end }
 
+/* Por decidir (Catálogo y Cierre de mes): una fila por cosa y siempre la misma forma.
+   Qué es | la respuesta: un select y «Asignar» en una línea | el efecto al margen.
+   La sugerencia viene preseleccionada y a lápiz hasta que se asigna; resuelta, la respuesta queda en tinta. */
+.tr > .dec { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px }
+.dec > .select { flex: 1 1 auto; min-width: 0; max-width: 360px }
+.dec > .btn { flex: none }
+.select.sug { color: var(--graph); font-variation-settings: 'CASL' 1 }
+.dec .answer { font-weight: 650 }
+
 /* Nota suelta (lectura de un dato), siempre a lápiz y en grafito */
 .note { font-size: 14px; line-height: 20px; color: var(--graph); font-variation-settings: 'CASL' 1 }
 
@@ -241,6 +250,8 @@ a.tr { text-decoration: none; color: inherit }
   .toolbar > .select { flex: 1 1 160px }
   .show-m { display: inline }
   .tab { padding: 0 12px }
+  .tr > .dec { flex-wrap: wrap }
+  .dec > .select { flex: 1 1 100%; max-width: none }
 }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -316,18 +327,21 @@ a.tr { text-decoration: none; color: inherit }
 </sc-if>
 
 <section class="sheet" aria-labelledby="h-alias">
-<div class="sheet-head"><h2 id="h-alias">{{aliasTitle}}</h2></div>
+<div class="sheet-head"><h2 id="h-alias">{{aliasTitle}}</h2><span class="{{aliasNoteClass}}">{{aliasNote}}</span></div>
 <div class="table tl stackable" role="table">
-<div class="tr" role="row">
-<span><span class="mono b">gpt-5.3-codex-preview</span><span class="m">Copilot CLI, 41 usos</span></span>
-<span>
+<div class="{{aliasRow}}" role="row">
+<span><span class="mono b">gpt-5.3-codex-preview</span><span class="m">Copilot CLI</span></span>
+<span class="dec">
 <sc-if value="{{aliasOpen}}" hint-placeholder-val="{{ true }}">
-<span>Parece <strong class="b">GPT-5.3 Codex (OpenAI)</strong>.</span>
-<span style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"><button class="btn primary" onClick="{{aliasOk}}">Es ese modelo</button><button class="btn" onClick="{{aliasNone}}">No tiene precio</button></span>
+<label class="vh" for="a-0">Modelo de gpt-5.3-codex-preview</label>
+<select class="{{aliasSel}}" id="a-0" value="{{aliasPick}}" onChange="{{aliasSetPick}}">
+<sc-for list="{{aliasOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.id}}">{{o.name}}</option></sc-for>
+</select>
+<button class="btn" onClick="{{aliasSave}}" disabled="{{aliasBlocked}}">Asignar</button>
 </sc-if>
-<sc-if value="{{aliasDone}}" hint-placeholder-val="{{ false }}"><span>{{aliasDoneText}}</span></sc-if>
+<sc-if value="{{aliasDone}}" hint-placeholder-val="{{ false }}"><span class="answer">{{aliasAnswer}}</span></sc-if>
 </span>
-<span class="{{aliasNoteClass}}">{{aliasNote}}</span>
+<span class="note pen">{{aliasRowNote}}</span>
 </div>
 </div>
 </section>
@@ -403,7 +417,7 @@ a.tr { text-decoration: none; color: inherit }
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { alias: 'open', confirmedAll: false, ack: false, closed: false, reopening: false, why: '', reopened: '' };
+    this.state = { alias: 'open', pick: 'gpt53', confirmedAll: false, ack: false, closed: false, reopening: false, why: '', reopened: '' };
   }
   renderVals() {
     const dark = (this.props.theme ?? 'light') === 'dark';
@@ -498,18 +512,22 @@ class Component extends DCLogic {
 
     return {
       h1, h1b, sqTitle: (st.closed ? 'Diciembre, ' : 'Diciembre, de momento ') + '2.743,90 € en tres suscripciones',
-      aliasNote: aliasOpen ? 'Sin precio no se puede cerrar.' : '',
-      aliasNoteClass: 'note' + (aliasOpen ? ' red' : ''),
+      aliasNote: aliasOpen ? 'Impide cerrar diciembre.' : '',
+      aliasNoteClass: 't14' + (aliasOpen ? ' red' : ''),
+      aliasRow: 'tr pen' + (st.alias === 'open' ? '' : ' sel'),
+      aliasPick: st.pick, aliasBlocked: !st.pick,
+      aliasSel: 'select' + (st.pick === 'gpt53' ? ' sug' : ''),
+      aliasOpts: [{ id: '', name: 'Elige modelo…' }, { id: 'gpt53', name: 'Parece GPT-5.3 Codex (OpenAI)' }, { id: 'gpt52', name: 'GPT-5.2 (OpenAI)' }, { id: 'sonnet55', name: 'Claude Sonnet 5.5 (Anthropic)' }, { id: 'none', name: 'Sin precio' }],
+      aliasSetPick: (e) => this.setState({ pick: e.target.value }),
+      aliasSave: () => { if (st.pick) this.setState({ alias: st.pick === 'none' ? 'none' : 'ok' }); },
+      aliasAnswer: st.pick === 'none' ? 'Sin precio' : ({ gpt53: 'GPT-5.3 Codex (OpenAI)', gpt52: 'GPT-5.2 (OpenAI)', sonnet55: 'Claude Sonnet 5.5 (Anthropic)' })[st.pick],
+      aliasRowNote: aliasOpen ? '41 usos sin valorar.' : st.alias === 'none' ? 'Sus usos quedan sin coste.' : 'Se valora a su precio.',
       reports: [['Ferroluz', '2 proyectos', 1318.75], ['Talleres Ebro', '2 proyectos', 1112.40], ['Hiberus Industria 5.0', '5 proyectos internos', 315.87]].map(([name, meta, v]) => ({ name, meta, cost: eurF(v) })),
       lead, people, nums, closedPend: st.closed && pendDays > 0,
       daysTotal: pendDays && st.closed ? pendDays + ' días cerrados sin confirmar' : pendDays ? pendDays + ' ' + pl(pendDays, 'día', 'días') + ' sin confirmar' : 'Todos confirmados',
       daysTotalStyle: 'flex:none;font-size:14px;' + (pendDays && !st.closed ? pencil + 'color:' + c.red : ink + 'color:' + c.graph),
       aliasOpen, aliasDone: !aliasOpen,
-      aliasTitle: aliasOpen ? '1 modelo sin decidir' : 'Todos los modelos decididos',
-      aliasDoneText: st.alias === 'none' ? 'Sin precio de catálogo.' : 'Es GPT-5.3 Codex (OpenAI).',
-      aliasIcon: aliasOpen ? '1' : '✓',
-      aliasMark: 'flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-size:14px;font-weight:650;' + (aliasOpen ? pencil + 'color:' + c.red + ';box-shadow:inset 0 0 0 1.5px ' + c.red : 'color:' + c.ink + ';box-shadow:inset 0 0 0 1.5px ' + c.ink),
-      aliasOk: () => this.setState({ alias: 'ok' }), aliasNone: () => this.setState({ alias: 'none' }),
+      aliasTitle: aliasOpen ? '1 modelo sin decidir' : 'Modelos decididos',
       sq, sqTotal,
       open: !st.closed, closed: st.closed, needsAck, ack: st.ack,
       ackText: 'Cerrar con esos ' + dd + ' como están, sin horas en Redmine.',

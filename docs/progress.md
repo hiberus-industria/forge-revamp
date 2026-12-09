@@ -6,7 +6,7 @@
 
 | Paquete | Estado | Fecha | Notas |
 |---|---|---|---|
-| P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI aún sin ejecutar en GitHub (primer push) |
+| P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI en verde en GitHub |
 | P1.2 Servidor base, autenticación y despliegue | ⏳ | | |
 | P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
@@ -40,7 +40,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - Paquete: — (P1.1 cerrado)
 - Plan (3-7 pasos):
-- Siguiente paso concreto: P1.2 (servidor base, autenticación y despliegue). Antes, resolver la duda de accesos a Hetzner y comprobar que el primer push deja CI en verde.
+- Siguiente paso concreto: P1.2 (servidor base, autenticación y despliegue). Antes, resolver la duda de accesos a Hetzner.
 
 ## Decisiones tomadas durante la implementación
 

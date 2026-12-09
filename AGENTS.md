@@ -42,11 +42,12 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 ## Estructura del repo
 
 ```
+apphost/    TypeScript: AppHost de Aspire (topología local y de publicación, D129)
 cli/        Go: CLI + daemon + TUI (Bubble Tea) + recolectores (ACL de harnesses)
 server/     TypeScript: API + worker (monolito modular hexagonal)
 web/        TypeScript: SPA React
 contracts/  Contratos compartidos: usage-event.v1.schema.json, openapi.yaml
-deploy/     docker-compose, config Keycloak, scripts de despliegue Hetzner
+deploy/     compose generado por Aspire (deploy/compose/), config Keycloak, SQL de alta, runbook
 docs/       Documentación
 ```
 
@@ -58,25 +59,30 @@ docs/       Documentación
 - **Unidades brutas + valoración separada**: los eventos guardan tokens/créditos; el dinero se calcula con tablas fechadas (precio, tipo de cambio). Nunca sobrescribas un evento para "corregir" un precio.
 - **Idempotencia**: todo import/ingesta debe poder repetirse sin duplicar (claves deterministas).
 - **Sin sobre-ingeniería**: un Postgres, un monolito modular + un worker, colas en Postgres (pg-boss). Nada de microservicios, Kafka, Redis ni Kubernetes.
+- **Fallos esperados como valores (D128)**: en TypeScript, `Result<T, E>` de `shared/kernel` con un error tipado (unión con `kind`, nunca `Error`); en Go, `(T, error)` con errores envueltos. Las excepciones son solo para lo inesperado (bug, invariante rota, infraestructura caída); las de librerías se traducen en el borde (`fromPromise`, `safeParse`). No uses `try/catch` para controlar el flujo.
+- **Aspire es el orquestador (D129)**: todo proceso, dependencia o variable de entorno nueva se declara en `apphost/apphost.mts`; el compose del servidor (`deploy/compose/`) se genera con `make publish`, nunca se edita a mano. Nada de docker compose para desarrollar.
+- **OpenTelemetry en todo (D130)**: trazas, métricas y logs por OTLP con las variables estándar `OTEL_*`. Un paquete nuevo añade sus spans y métricas de negocio (`forge.*`, unidades UCUM, cardinalidad baja). Nunca tokens, cabeceras de autenticación, cuerpos, prompts ni emails en ninguna señal.
 
 ## Convenciones
 
 - Código, identificadores, nombres de ficheros y directorios (también los de `docs/`), rutas de la SPA y de la API, comandos del CLI, tablas y columnas en **inglés**, con el término técnico correcto (no traducción literal). Commits en inglés. Documentación y UI en **español** (es-ES, formato `1.234,56 €`).
 - TypeScript estricto (`strict: true`, sin `any`), validación en bordes con **Zod**. Go: `gofmt`, `golangci-lint`, errores envueltos con contexto.
-- Tests: dominio con tests unitarios puros; adaptadores con fixtures; API con Postgres real (Testcontainers). Ningún paquete se cierra sin tests.
+- Tests: dominio con tests unitarios puros; adaptadores con fixtures; API con Postgres real (Testcontainers). Los casos de error esperados se prueban como `Result`, no con `toThrow`. Ningún paquete se cierra sin tests.
 - Migraciones SQL versionadas y solo hacia delante.
 - Fechas en UTC en almacenamiento; zona `Europe/Madrid` en presentación y para "día" en horas/cierre.
 
 ## Comandos
 
-Requisitos: Node 22+ con pnpm 9 (`corepack enable`) y Go 1.25+.
+Requisitos: Node 22+ con pnpm 9 (`corepack enable`), Go 1.25+, Docker y la CLI de Aspire 17 (`curl -sSL https://aspire.dev/install.sh | bash`).
 
 ```
-make install    # pnpm install + go mod download
-make gen        # genera Zod (server) y tipos Go (cli) desde contracts/; commitea el resultado
-make test       # todos los tests (server, web, cli)
-make lint       # biome, tsc, redocly, golangci-lint
-make dev        # postgres + keycloak (docker) + api + worker en local (la web llega en P2.1a)
+make install        # pnpm install + aspire restore (SDK del AppHost) + go mod download
+make gen            # genera Zod (server) y tipos Go (cli) desde contracts/; commitea el resultado
+make test           # todos los tests (server, web, cli)
+make lint           # biome, tsc (también del AppHost), redocly, golangci-lint
+make dev            # aspire run: Postgres, Keycloak, API, worker y dashboard (la web llega en P2.1a)
+make publish        # aspire publish → deploy/compose/; commitea el resultado (CI lo comprueba)
+aspire otel traces forge-api   # trazas (también logs, spans) del entorno local, sin abrir el dashboard
 cd cli && go test ./...
 ```
 

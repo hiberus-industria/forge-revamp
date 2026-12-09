@@ -8,6 +8,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, § Navegación, principios UX), `10-cross-cutting.md` (§ Seguridad (fila SPA)), `DESIGN.md`, `docs/design/tokens.md`, `docs/design/visual-direction.md` y `docs/design/prototype/README.md`.
 **Entregables:**
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, tema de `DESIGN.md` en claro/oscuro, navegación de D95 con sus contadores (`GET /v1/me`), pantallas vacías con estado explicativo, login OIDC PKCE (tokens en memoria) y Tu trabajo con el nombre de la persona. Servida como estáticos por la API, con las cabeceras de seguridad de `10`.
+- La SPA entra en el AppHost (`addViteApp`, D129) con el cliente `forge-web` del realm `forge-dev`, y la imagen la incluye al publicar. **Decide al empezar:** si la SPA emite trazas del navegador (OpenTelemetry web, D130) o solo propaga `traceparent` hacia la API.
 **Aceptación:** login en `https://forge.devhi.com.es` muestra el nombre; sin rol de manager, el menú no muestra Catálogo ni Salud; las respuestas llevan la CSP; tras recargar la página se renueva la sesión sin guardar tokens en `localStorage`.
 **Fuera de alcance:** pricing, pantallas con datos.
 

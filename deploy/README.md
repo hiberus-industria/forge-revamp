@@ -1,15 +1,16 @@
 # Despliegue de Forge
 
-Forge se añade a la infraestructura que ya existe en el servidor Hetzner del área: Postgres, Keycloak, Traefik y el registro Harbor (`registry.devhi.com.es`). Decisiones: D8, D125, D126, D127. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
+Forge se añade a la infraestructura que ya existe en el servidor Hetzner del área: Postgres, Keycloak, Traefik, el registro Harbor (`registry.devhi.com.es`) y el stack de observabilidad (Grafana/Loki/Tempo/Prometheus en `otel.devhi.com.es`). Decisiones: D8, D125, D126, D127, D129, D130. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
+
+El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` (`make publish`) y CI comprueba que está al día. Un cambio (variable, label, red) se hace en el AppHost y se vuelve a publicar.
 
 | Fichero | Para qué |
 |---|---|
-| `docker-compose.yml` | `forge-api` y `forge-worker` en el servidor (labels de Traefik) |
-| `forge.env.example` | Variables; se copia a `forge.env` junto al compose (no se versiona) |
+| `compose/docker-compose.yaml` | `forge-api` y `forge-worker` en el servidor (labels de Traefik, redes `proxy` y `postgres`). Generado |
+| `compose/.env` | Parámetros que hay que rellenar en el servidor (plantilla vacía). Generado |
 | `db/create.sql` | Alta de la BD `forge` y su usuario |
 | `keycloak/forge-clients.json` | Clientes `forge-web`, `forge-cli`, `forge-api` y roles de Forge, para importarlos en el realm existente |
-| `keycloak/dev/forge-dev-realm.json` | Realm `forge-dev` para `make dev` (mismos clientes + usuarios de prueba) |
-| `docker-compose.dev.yml` | Postgres + Keycloak en local |
+| `keycloak/dev/forge-dev-realm.json` | Realm `forge-dev` que el AppHost importa en el Keycloak local (mismos clientes + usuarios de prueba) |
 
 ## Alta inicial (una vez)
 
@@ -25,17 +26,18 @@ Forge se añade a la infraestructura que ya existe en el servidor Hetzner del á
 
    Dar a cada persona el rol de cliente `forge-api › forge-user` (y `forge-manager` a quien gestione). Lo más cómodo es un grupo `forge` con esos roles. Sin ningún rol, la API responde 403.
 3. **Harbor.** Crear el proyecto `forge` y una cuenta robot con permiso de *push*. En GitHub (*Settings › Secrets and variables › Actions*) añadir `REGISTRY_USERNAME` y `REGISTRY_PASSWORD` con sus credenciales.
-4. **Servidor.** Copiar `docker-compose.yml` y `forge.env.example` → `forge.env` a la carpeta de despliegue y rellenar:
-   - `DATABASE_URL` (host del Postgres en la red Docker), `KEYCLOAK_ISSUER` (`https://<keycloak>/realms/<realm>`). Si el contenedor no llega a la URL pública de Keycloak, añadir `KEYCLOAK_JWKS_URL` con la URL interna;
-   - si los nombres del servidor no coinciden con los valores por defecto, definir en el entorno del compose `PROXY_NETWORK` (red de Traefik, por defecto `proxy`), `DB_NETWORK` (red del Postgres, por defecto `postgres`), `TRAEFIK_ENTRYPOINT` (`websecure`) y `TRAEFIK_CERTRESOLVER` (`letsencrypt`).
+4. **Servidor.** Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue y rellenar el `.env` (nunca se commitea relleno):
+   - `DATABASE_URL` (host del Postgres en la red Docker `postgres`) y `KEYCLOAK_ISSUER` (`https://<keycloak>/realms/<realm>`). Si el contenedor no llega a la URL pública de Keycloak, `KEYCLOAK_JWKS_URL` con la URL interna; si no, vacío;
+   - `OTEL_ENDPOINT`: URL base OTLP/HTTP del stack de observabilidad (`https://otel.devhi.com.es`, sin `/v1/traces`: el SDK añade la ruta de cada señal) y `OTEL_HEADERS` con la autenticación que pida (`Authorization=Basic …`, formato `clave=valor,clave2=valor2`). Vacío = sin telemetría;
+   - Traefik: el entrypoint y el certresolver por defecto son `websecure` y `letsencrypt`; si son otros, definir `TRAEFIK_ENTRYPOINT` y `TRAEFIK_CERTRESOLVER` en el `.env`. Las redes externas se llaman `proxy` y `postgres`; si el servidor usa otros nombres, cambiar `NETWORKS` en `apphost/apphost.mts` y `make publish`.
 5. **Primera versión.** Etiquetar y empujar: `git tag server-v0.1.0 && git push origin server-v0.1.0`. El workflow `server-release` publica `registry.devhi.com.es/forge/server:0.1.0` y `:latest`. Arrancar (`docker compose up -d`) o esperar al automatismo.
-6. **Comprobar.** `curl https://forge.devhi.com.es/healthz` → `{"status":"ok"}`. Los logs de `forge-api` muestran `migrations applied` y `forge-api listening`, y los de `forge-worker`, `forge-worker started`.
+6. **Comprobar.** `curl https://forge.devhi.com.es/healthz` → `{"status":"ok"}`. Los logs de `forge-api` muestran `migrations applied` y `forge-api listening`, y los de `forge-worker`, `forge-worker started`. En Grafana: trazas de `forge-api` en Tempo (`service.namespace=forge`), logs en Loki y métricas en Prometheus. Si falta la configuración, el contenedor sale con código 1 y un log `fatal` que dice qué variable falla.
 
 ## Versiones nuevas
 
-`git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow pasa lint y tests, construye y publica la imagen, y el automatismo del servidor la trae. `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
+`git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow pasa lint y tests y ejecuta `aspire do push` (construye `server/Dockerfile` y publica `:X.Y.Z` y `:latest`), y el automatismo del servidor la trae. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`) al servidor. `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
-**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el entorno del compose y `docker compose up -d`. Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
+**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`. Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
 
 ## Restaurar una copia (D127)
 
@@ -52,11 +54,15 @@ Solo si la BD se ha perdido o corrompido: volver a una imagen anterior no lo req
 
 ## Entorno local
 
-`make dev` levanta Postgres (puerto 5433) y Keycloak (http://localhost:8180, admin/admin) y arranca la API (http://localhost:3000) y el worker con recarga. Los usuarios de prueba del realm `forge-dev` tienen la contraseña `forge`: `ana` (forge-user), `marta` (forge-user + forge-manager) y `sinrol` (sin roles: 403). Para obtener un token con curl, solo en local:
+`make dev` (`aspire run`, D129) levanta con Aspire Postgres 15 (volumen persistente) y Keycloak (https://localhost:8180, realm `forge-dev` importado) en contenedores, y arranca la API (http://localhost:3000) y el worker con recarga. La consola muestra la URL del **dashboard** de Aspire: recursos, logs de consola, logs estructurados, trazas y métricas. Desde la terminal: `aspire otel traces forge-api`, `aspire otel logs forge-worker`, `aspire logs forge-api`, `aspire describe`. Ctrl+C lo para todo (`aspire start`/`aspire stop` para dejarlo en segundo plano).
+
+Requisitos: Docker, la CLI de Aspire 17 (`curl -sSL https://aspire.dev/install.sh | bash`) y `make install` (incluye `aspire restore`, que genera el SDK del AppHost). La contraseña de admin de Keycloak la genera Aspire (se ve en el dashboard, recurso `keycloak`).
+
+Los usuarios de prueba del realm `forge-dev` tienen la contraseña `forge`: `ana` (forge-user), `marta` (forge-user + forge-manager) y `sinrol` (sin roles: 403). Para obtener un token con curl, solo en local (`-k`: certificado de desarrollo de Aspire):
 
 ```
-curl -s -d grant_type=password -d client_id=forge-dev-tests -d username=ana -d password=forge \
-  http://localhost:8180/realms/forge-dev/protocol/openid-connect/token
+curl -sk -d grant_type=password -d client_id=forge-dev-tests -d username=ana -d password=forge \
+  https://localhost:8180/realms/forge-dev/protocol/openid-connect/token
 ```
 
-`make dev-down` lo para (los datos de Postgres quedan en el volumen `forge-dev_postgres`).
+**Probar la publicación sin Harbor** (opcional): `docker run -d --rm -p 5055:5000 registry:2` y `FORGE_REGISTRY=localhost:5055 FORGE_IMAGE_TAG=prueba aspire do push` con los parámetros en el entorno (`Parameters__database-url=x`, etc., ver `.github/workflows/server-release.yml`).

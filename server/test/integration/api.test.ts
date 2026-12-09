@@ -7,7 +7,12 @@ import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-id
 import { buildApp } from "../../src/main/app.ts";
 import { createIdentityModule } from "../../src/modules/identity/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { createDatabase, runMigrations, waitForSchema } from "../../src/shared/db/client.ts";
+import {
+  checkServerVersion,
+  createDatabase,
+  runMigrations,
+  waitForSchema,
+} from "../../src/shared/db/client.ts";
 import { systemClock } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { startPostgres } from "./postgres.ts";
@@ -158,7 +163,12 @@ describe("API base", () => {
 describe("Base de datos", () => {
   it("las migraciones son repetibles y concurrentes (bloqueo advisory)", async () => {
     await Promise.all([runMigrations(pool), runMigrations(pool)]);
-    await waitForSchema(pool, { timeoutMs: 1000 });
+    expect((await waitForSchema(pool, { timeoutMs: 1000 })).ok).toBe(true);
+  });
+
+  it("acepta el Postgres mínimo (15)", async () => {
+    const version = await checkServerVersion(pool);
+    expect(version.ok && version.value).toBeGreaterThanOrEqual(150000);
   });
 
   it("la sesión trabaja en UTC", async () => {

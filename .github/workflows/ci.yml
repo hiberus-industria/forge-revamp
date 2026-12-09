@@ -8,13 +8,16 @@ on:
 permissions:
   contents: read
 
+env:
+  ASPIRE_VERSION: "17.0.1"
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   ts:
-    name: server + web (lint, test)
+    name: server + web + apphost (lint, test, publish)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -24,9 +27,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # CLI de Aspire (versión del SDK en aspire.config.json): genera el SDK del AppHost, que se
+      # comprueba con tsc en lint-ts.
+      - run: curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_VERSION"
+      - run: aspire restore --non-interactive
       - run: make lint-ts
       # Incluye la validación de contracts/examples contra el schema y el Zod.
       - run: make test-ts
+      # El compose de Hetzner es la salida de `aspire publish` (D129): debe estar al día.
+      - run: make check-publish
 
   go:
     name: cli (lint, test)

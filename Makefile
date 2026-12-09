@@ -1,8 +1,8 @@
-# Forge — tareas del monorepo. Requiere Node 22+, pnpm 9 y Go 1.25+.
+# Forge — tareas del monorepo. Requiere Node 22+, pnpm 9, Go 1.25+, la CLI de Aspire y Docker.
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev dev-down gen check-gen test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev gen check-gen publish check-publish test test-ts test-go lint lint-ts lint-go format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
@@ -11,21 +11,31 @@ help:
 	@echo "make test       tests de server, web y cli"
 	@echo "make lint       biome, tsc, redocly, golangci-lint"
 	@echo "make format     formatea TS/JSON y Go"
-	@echo "make dev        Postgres + Keycloak (docker) y API + worker en local"
-	@echo "make dev-down   para el entorno local"
+	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker y dashboard"
+	@echo "make publish    genera deploy/compose/ (docker-compose.yaml + .env) con aspire publish"
+	@echo "make check-publish  falla si deploy/compose/ no está al día"
 
+# `aspire restore` genera el SDK del AppHost (apphost/.aspire/modules, no se versiona).
 install:
 	pnpm install --frozen-lockfile
+	aspire restore --non-interactive
 	cd cli && go mod download
 
-# Postgres + Keycloak con el realm de desarrollo; API (http://localhost:3000) y worker con recarga.
-# La SPA se añade en P2.1a.
+# Aspire orquesta el entorno local (D129): Postgres y Keycloak (realm forge-dev) en contenedores,
+# API (http://localhost:3000) y worker con recarga, y el dashboard con trazas, métricas y logs
+# (D130). Ctrl+C lo para todo. La SPA se añade en P2.1a.
 dev:
-	docker compose -f deploy/docker-compose.dev.yml up -d --wait
-	pnpm --filter @forge/server dev
+	aspire run
 
-dev-down:
-	docker compose -f deploy/docker-compose.dev.yml down
+# Artefactos de despliegue del servidor Hetzner, generados desde apphost/apphost.mts (D129).
+publish:
+	aspire publish --output-path deploy/compose --non-interactive
+
+check-publish: publish
+	@git diff --exit-code -- deploy/compose \
+		|| (echo "deploy/compose no está al día: ejecuta 'make publish' y commitea." >&2; exit 1)
+	@test -z "$$(git status --porcelain -- deploy/compose)" \
+		|| (echo "Hay ficheros de deploy/compose sin commitear: ejecuta 'make publish' y commitea." >&2; exit 1)
 
 gen:
 	pnpm -r run gen

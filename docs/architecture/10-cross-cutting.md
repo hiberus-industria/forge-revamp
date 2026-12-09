@@ -42,26 +42,32 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 
 ## Observabilidad propia
 
-- Logs estructurados JSON (pino) con `requestId`, `deviceId`, `job`.
+- **OpenTelemetry (D130)**: trazas, métricas y logs por OTLP (HTTP/protobuf) desde `forge-api` y `forge-worker` (y `forge-cli` en desarrollo). Configuración solo con las variables estándar `OTEL_*`: en local las pone Aspire y los datos se ven en su dashboard (o con `aspire otel traces|logs|spans <recurso>`); en el servidor van al stack Grafana/Loki/Tempo/Prometheus de `otel.devhi.com.es` (parámetros `otel-endpoint` y `otel-headers` del `.env`). `server/src/main/instrumentation.ts` arranca el SDK con `--import` antes que la aplicación; sin endpoint no arranca.
+  - **Recurso**: `service.name`, `service.namespace=forge`, `service.version` (versión de la imagen, `FORGE_VERSION`), `service.instance.id`, `deployment.environment.name` (`development`/`production`).
+  - **Trazas**: span de servidor HTTP por petición (`{método} {ruta}`, `http.route` de Hono; `/healthz` excluido), llamadas salientes con fetch (JWKS de Keycloak; después Redmine, GitHub, models.dev, BCE), consultas SQL dentro de una petición o un job (no el sondeo de pg-boss) y spans de pg-boss `send`/`process {cola}` que continúan la traza de quien encoló. Muestreo: `parentbased_always_on` (volumen bajo, 02 § Escalabilidad).
+  - **Métricas**: las HTTP y de runtime de Node de las instrumentaciones, las de mensajería de pg-boss y las de negocio de cada módulo (`forge.ingest.events`, `forge.sweep.pending`…, con unidades UCUM y atributos de cardinalidad baja: `tool.kind`, `outcome`, `reason`; nunca persona, evento ni email).
+  - **Logs**: JSON a stdout (pino) con `requestId`, `deviceId`, `job` y, con OpenTelemetry activo, `trace_id`/`span_id`; los mismos registros se envían por OTLP enlazados a su traza. Los sondeos de salud van a `debug`.
+  - **Privacidad (D4)**: ninguna señal lleva tokens, cabeceras `Authorization`, cuerpos de petición o respuesta, prompts, títulos de sesión ni emails; los identificadores internos (uuid) sí, en spans y logs.
 - `/admin/health` y su pantalla **Salud** (`/health`, D105): jobs fallidos (pg-boss), último barrido de valoración e imputación con sus pendientes por motivo (`sweep_runs`, D102), recolectores en pausa y con errores de parseo por versión con los días que quedan antes de perder datos (retención por harness en la configuración del servidor), versiones de cada harness en uso (y cuáles no están probadas: cada una se revisa una vez y se añade su fixture, D104), peticiones de relectura y su avance, alias pendientes, avisos del campo «Redmine», dispositivos sin heartbeat > 48 h o con CLI antiguo.
 - **Cambios de formato de los harnesses** (D104): un recolector en pausa avisa a la persona afectada (`forge status`, statusline, toast, contador de Ajustes) y a los managers (Salud con su contador en el menú, checklist de cierre). Sin email ni Teams en el MVP (D50). El plazo para publicar el arreglo es la retención del harness (Claude Code ~30 días).
-- Métricas mínimas en logs; sin stack de observabilidad adicional en MVP.
+- La pantalla **Salud** responde con datos de negocio desde Postgres; la telemetría OTLP es para operar y depurar el servicio, no sustituye a Salud.
 
 ## Despliegue (Hetzner, D8, D126)
 
-`deploy/docker-compose.yml` (añade a la infraestructura existente, no la sustituye; runbook en `deploy/README.md`):
+`deploy/compose/` lo **genera Aspire** desde `apphost/apphost.mts` (`make publish`, D129) y se versiona; CI falla si no está al día. Se añade a la infraestructura existente, no la sustituye; runbook en `deploy/README.md`:
 
 ```
-forge-api     imagen registry.devhi.com.es/forge/server, `node src/main/api.ts`    → puerto interno 8080 (Traefik, labels)
-forge-worker  misma imagen, `node src/main/worker.ts`
-(Postgres, Keycloak y Traefik existentes: redes Docker externas y variables en forge.env)
+forge-api     imagen registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}, `node --import …instrumentation.ts src/main/api.ts`
+              → puerto interno 8080 (Traefik, labels), redes externas `proxy` y `postgres`
+forge-worker  misma imagen, `src/main/worker.ts`; red `postgres`
+(Postgres, Keycloak, Traefik y el backend OTLP existentes: parámetros en deploy/compose/.env)
 ```
 
 - Imagen única multi-stage para `server` (incluirá `web` compilada como estáticos servidos por la API, P2.1a). Node 22 ejecuta el TypeScript directamente (*type stripping*): sin paso de compilación.
-- Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_JWKS_URL` (opcional, red interna), `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC` (cada paquete añade las suyas; se validan con Zod al arrancar). **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
+- Variables: las declara el AppHost (lo que el servidor tiene que rellenar son parámetros y salen en `deploy/compose/.env`): `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_JWKS_URL` (opcional, red interna), `OTEL_EXPORTER_OTLP_ENDPOINT`/`_HEADERS`/`_PROTOCOL`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC` (cada paquete añade las suyas; se validan con Zod al arrancar). **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
 - **Migraciones (D125)**: solo hacia delante y compatibles con la versión anterior del código (expandir/contraer). Las aplica `forge-api` al arrancar, con bloqueo advisory; `forge-worker` espera a que el esquema tenga las migraciones de su imagen. Volver atrás = desplegar la imagen anterior (`FORGE_TAG`).
 - `forge-api` comprueba al arrancar que el Postgres es ≥ 15 y no arranca si no lo es.
-- CI (GitHub Actions): lint + tests + build de la imagen → push al **Harbor del área** (`registry.devhi.com.es/forge/server:<versión>` y `:latest`) en tag `server-v*`. Sin SSH: el automatismo del servidor trae la versión nueva (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
+- CI (GitHub Actions): lint + tests + `aspire do push` (construye `server/Dockerfile` y publica en el **Harbor del área** `registry.devhi.com.es/forge/server:<versión>` y `:latest`) en tag `server-v*`. La imagen lleva su `HEALTHCHECK` (`/healthz` en forge-api). Sin SSH: el automatismo del servidor trae la versión nueva (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
 - Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/forge-clients.json` (clientes y roles de Forge, importados en el realm existente).
 - **Copias (D127)**: las diarias del Postgres existente (RPO 24 h; comprobar que incluyen la BD `forge`). Restauración con relectura de los dispositivos desde la fecha de la copia y reconciliación `[Forge]` de Redmine; prueba trimestral. Procedimiento en `deploy/README.md`.
 
@@ -72,6 +78,8 @@ forge-worker  misma imagen, `node src/main/worker.ts`
 | Dominio (TS) | Vitest | Invariantes, resolución de atribución, valoración, cierre. Sin I/O |
 | ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
 | API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
+| Telemetría (TS) | Vitest + `InMemorySpanExporter` | Nombre y atributos de los spans propios, métricas de negocio de cada paquete, arranque del SDK solo con endpoint (D130) |
+| Despliegue | `make check-publish` en CI | `deploy/compose/` es la salida actual de `aspire publish` (D129) |
 | Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta (cubren `Tested()`); eventId determinista; dedupe; política de D104 con un recolector `fake`: registro malformado avanza el cursor, formato no reconocido y umbral del 20 % pausan sin moverlo, fuente activa sin datos 24 h pausa, el primer evento saca de la pausa; comprobaciones de sentido de cada harness; VS Code no trunca en pausa ni con errores; `forge debug schema` no escribe ningún valor |
 | CLI | `go test` + `teatest` (Bubble Tea) | Flujos de setup y use |
 | SPA | Vitest + Testing Library; 1-2 Playwright (login + «Horas») | Componentes críticos |

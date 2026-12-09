@@ -1,24 +1,36 @@
 // forge-worker: espera a que forge-api migre (D125) y arranca pg-boss.
 import { PgBoss } from "pg-boss";
 import { loadEnv } from "../shared/config/env.ts";
-import { assertServerVersion, createPool, waitForSchema } from "../shared/db/client.ts";
+import { checkServerVersion, createPool, waitForSchema } from "../shared/db/client.ts";
+import { type AsyncResult, ok } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
+import type { StartupError, Stop } from "./run-service.ts";
 
-export const startWorker = async (): Promise<() => Promise<void>> => {
+export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   const env = loadEnv();
-  const logger = createLogger("forge-worker", env.LOG_LEVEL);
-  const pool = createPool(env.DATABASE_URL);
-  await assertServerVersion(pool);
-  await waitForSchema(pool, { timeoutMs: env.SCHEMA_WAIT_SECONDS * 1000 });
+  if (!env.ok) return env;
+  const { value: config } = env;
+  const logger = createLogger("forge-worker", config.LOG_LEVEL);
+  const pool = createPool(config.DATABASE_URL);
+  const ready = await checkServerVersion(pool).then(async (version) =>
+    version.ok ? waitForSchema(pool, { timeoutMs: config.SCHEMA_WAIT_SECONDS * 1000 }) : version,
+  );
   await pool.end();
+  if (!ready.ok) return ready;
 
   // pg-boss gestiona su propio esquema (`pgboss`). Los jobs llegan con cada módulo.
-  const boss = new PgBoss({ connectionString: env.DATABASE_URL, schema: "pgboss" });
+  // OpenTelemetry (D130): spans `send`/`process {queue}` y métricas de mensajería; con
+  // `propagateContext` el job continúa la traza de quien lo encoló.
+  const boss = new PgBoss({
+    connectionString: config.DATABASE_URL,
+    schema: "pgboss",
+    openTelemetry: { enabled: true, propagateContext: true },
+  });
   boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
   await boss.start();
   logger.info("forge-worker started");
-  return async () => {
+  return ok(async () => {
     await boss.stop({ graceful: true });
     logger.info("forge-worker stopped");
-  };
+  });
 };

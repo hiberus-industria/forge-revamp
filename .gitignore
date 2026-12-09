@@ -20,9 +20,13 @@ cli/dist/
 .env
 .env.*
 !.env.example
-!.env.dev
+# Plantilla de variables que genera `aspire publish` (sin valores): se versiona.
+!deploy/compose/.env
 
 # Editores
 .idea/
 .vscode/
 *.swp
+
+# Aspire: SDK generado por `aspire restore` y caché de integraciones (D129)
+.aspire/

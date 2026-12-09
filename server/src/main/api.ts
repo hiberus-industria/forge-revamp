@@ -1,5 +1,5 @@
-// Entrypoint del contenedor forge-api.
+// Entrypoint del contenedor forge-api (se arranca con `--import ./src/main/instrumentation.ts`).
+import { runService } from "./run-service.ts";
 import { startApi } from "./start-api.ts";
 
-const stop = await startApi();
-for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => void stop());
+await runService("forge-api", startApi);

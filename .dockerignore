@@ -7,3 +7,5 @@ tools
 deploy
 server/test
 **/*.test.ts
+apphost
+**/.aspire

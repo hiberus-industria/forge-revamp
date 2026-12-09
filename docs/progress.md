@@ -8,6 +8,7 @@
 |---|---|---|---|
 | P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI en verde en GitHub |
 | P1.2 Servidor base, autenticación y despliegue | 🔨 | 2026-12-09 | código y tests ✅; falta el alta inicial en el servidor y comprobar `https://forge.devhi.com.es/healthz` (`deploy/README.md`) |
+| P1.2b Aspire, OpenTelemetry y `Result` | ✅ | 2026-12-09 | D128–D130; local con `aspire run`, compose generado, OTEL al dashboard (local) y a `otel.devhi.com.es` (servidor) |
 | P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
@@ -38,9 +39,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.2 (código cerrado; pendiente el primer despliegue)
-- Plan (3-7 pasos): hecho salvo el despliegue real.
-- Siguiente paso concreto: seguir `deploy/README.md` § Alta inicial (BD, partial import en Keycloak, proyecto y robot de Harbor, secretos `REGISTRY_*`, `forge.env`), etiquetar `server-v0.1.0` y comprobar `/healthz`. Después, P1.3a.
+- Paquete: P1.2b (cerrado). P1.2 sigue pendiente solo del primer despliegue.
+- Plan (hecho): (1) decidir D128–D130 con el usuario; (2) AppHost TypeScript con Postgres, Keycloak, API y worker y entorno Compose `hetzner`; (3) OpenTelemetry en el servidor; (4) `Result` en arranque y ACL; (5) `deploy/compose/` generado + CI; (6) tests y docs.
+- Siguiente paso concreto: primer despliegue siguiendo `deploy/README.md` § Alta inicial con `deploy/compose/` (rellenar `.env`, incluido `OTEL_ENDPOINT`/`OTEL_HEADERS` de `otel.devhi.com.es`), etiquetar `server-v0.1.0` (primera ejecución de `aspire do push` en CI) y comprobar `/healthz` y las trazas en Grafana. Después, P1.3a.
 
 ## Decisiones tomadas durante la implementación
 
@@ -105,6 +106,14 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-09 · P1.2 · dependency-cruiser analiza con **swc** (typescript 7.0 no expone la API que necesita; avisa con `missing-tsc-transpiler`, sin efecto). Reglas en `server/.dependency-cruiser.cjs`; `make lint-ts` las ejecuta y un test con fixtures (`server/test/fixtures/depcruise`) demuestra que una violación hace fallar la comprobación.
 - 2026-12-09 · P1.2 · Keycloak como código: `deploy/keycloak/forge-clients.json` (importación parcial en el realm existente, D126) y `deploy/keycloak/dev/forge-dev-realm.json` (realm local con usuarios `ana`, `marta`, `sinrol` y un cliente `forge-dev-tests` con password grant solo para dev). Un test exige que ambos declaren los mismos clientes y roles. Los clientes no fijan *client scopes*: usan los del realm, para no depender de la versión de Keycloak. Probado en local con Keycloak 26.4: token real → `/v1/me` 200, `sinrol` → 403 y device flow de `forge-cli` activo.
 - 2026-12-09 · P1.2 · Tests de integración con Testcontainers sobre **Postgres 15** (la versión mínima); en local, `docker-compose.dev.yml` usa también 15.
+- 2026-12-09 · P1.2b · Decididos con el usuario D128 (`Result` propio en el kernel; en Go, `(T, error)`), D129 (Aspire con AppHost TypeScript orquesta lo local y genera los artefactos de despliegue: `aspire publish` + `aspire do push`, sin `aspire deploy` para respetar D126) y D130 (OpenTelemetry; en el servidor, al stack existente Grafana/Loki/Tempo/Prometheus de `otel.devhi.com.es`). ADR-13 a ADR-15. Actualizados AGENTS.md, 02, 08, 10, `deploy/README.md` y el plan (P1.2b; notas en P1.3b y P2.1a).
+- 2026-12-09 · P1.2b · Aspire 17.0.1 (CLI y SDK alineados; versión fijada en `aspire.config.json` y en CI). AppHost en `apphost/apphost.mts` (paquete `@forge/apphost` del workspace, lint con Biome en vez del ESLint de la plantilla; el SDK de `apphost/.aspire/modules` se genera con `aspire restore` y no se versiona). El AppHost se ejecuta con `pnpm exec tsx`.
+- 2026-12-09 · P1.2b · Un mismo recurso por proceso con dos formas: en local `addNodeApp` con los scripts `dev:api`/`dev:worker` (`node --watch --import …`); al publicar, `forge-api` usa `server/Dockerfile` (`publishAsDockerFile`) y `forge-worker` es un contenedor de la **misma imagen** (no se construye dos veces). Postgres y Keycloak solo existen en modo run; al publicar son parámetros (`database-url`, `keycloak-issuer`, `keycloak-jwks-url`) igual que el backend OTLP (`otel-endpoint`, `otel-headers`).
+- 2026-12-09 · P1.2b · El servidor no lee variables de Aspire: el AppHost mapea `uriExpression()` de la BD a `DATABASE_URL` y el endpoint de Keycloak a `KEYCLOAK_ISSUER`. En local Keycloak sirve por **HTTPS** (certificado de desarrollo de Aspire, en el que Node confía porque Aspire lo inyecta); el issuer es `https://localhost:8180/realms/forge-dev`.
+- 2026-12-09 · P1.2b · Limitaciones del modelo de compose de Aspire 17: las redes externas se nombran por clave (no admiten `name:` con variables), así que `proxy` y `postgres` quedan fijas en el AppHost; no hay `healthcheck` en el servicio, así que va como `HEALTHCHECK` en el `Dockerfile` (forge-worker, sin `PORT`, se da por sano). Entrypoint y certresolver de Traefik siguen siendo variables de compose (`${TRAEFIK_ENTRYPOINT:-websecure}`). El `.env` generado se versiona como plantilla vacía (excepción en `.gitignore`); `make check-publish` lo comprueba junto al compose.
+- 2026-12-09 · P1.2b · `aspire do push` resuelve todos los parámetros aunque no los use y un valor vacío cuenta como ausente: CI pasa `Parameters__*: unused`. `addContainerRegistry` sin `repository` (con `repository: forge` la imagen salía como `forge/forge/server`, comprobado contra un registro local). `FORGE_REGISTRY` permite probar el push sin Harbor.
+- 2026-12-09 · P1.2b · OpenTelemetry del servidor con `startNodeSdk` (sdk-node 0.302, configurado por `OTEL_*`) e instrumentaciones explícitas en vez de `auto-instrumentations-node`. ESM: hook síncrono de import-in-the-middle (`register-hooks.mjs`) si el Node lo permite y, si no, el asíncrono. HTTP ya usa las convenciones estables por defecto (sin `OTEL_SEMCONV_STABILITY_OPT_IN`). Se vacía lo pendiente en `beforeExit`. Comprobado con `aspire otel`: `GET /v1/me` → fetch del JWKS → `pg.query` en una traza y los logs con su `traceId`.
+- 2026-12-09 · P1.2b · `Result` aplicado: `loadEnv`, `checkServerVersion` (antes `assertServerVersion`), `waitForSchema` y `startApi`/`startWorker` devuelven `Result`; `main/run-service.ts` convierte el error en log `fatal` + código 1. Siguen como excepción (invariantes): `Money` de distinta moneda, `periodOf` imposible y persona inexistente al actualizar su perfil.
 
 ## Dudas abiertas
 
@@ -146,6 +155,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] P1.4 · opencode: gasto de títulos y `generate` sin fila de mensaje. Medido: 0,05 % del coste; no se recupera (D101, 2026-12-09).
 - [ ] D30 · Los logs de Copilot CLI muestran OTel configurado por managed settings de la organización (`exporter=otlp-http`, sin captura de contenido, exportación fallando). Confirmar con IT si hay configuración gestionada de Copilot CLI (D30 solo comprobó VS Code) y si afecta a la lectura local.
 - [x] Prototipo · Issues va en `/work-items` (API `GET /dashboards/work-items`) y los nombres de pantalla del prototipo son los de la app: Tu trabajo (`/`), Issues, Equipo (`/team`), Horas (`/timesheet`), Proyectos (`/projects`), Cierre de mes, Catálogo, Ajustes; el informe de cliente sale del menú (D95, 2026-12-08).
+
+- [ ] P1.2b · Datos del backend OTLP de `otel.devhi.com.es` para el `.env` del servidor: URL base OTLP/HTTP (¿`https://otel.devhi.com.es` o con puerto/ruta?), protocolo admitido (se envía `http/protobuf`) y autenticación (`OTEL_HEADERS`). Si solo admite gRPC, cambiar `OTEL_EXPORTER_OTLP_PROTOCOL` en el AppHost.
+- [ ] P1.2b · Confirmar en el servidor que las redes Docker se llaman `proxy` (Traefik) y `postgres`; si no, cambiar `NETWORKS` en `apphost/apphost.mts` y `make publish`.
+- [ ] P1.2b · Primera ejecución de `aspire do push` en GitHub Actions (instalación de la CLI con `aspire.dev/install.sh --version 17.0.1` y `Parameters__*` con guion): comprobado en local, no en CI.
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)
 

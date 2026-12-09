@@ -1,0 +1,16 @@
+{
+  "name": "@forge/apphost",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.apphost.json --noEmit"
+  },
+  "dependencies": {
+    "vscode-jsonrpc": "^8.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
+  }
+}

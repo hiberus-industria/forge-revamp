@@ -32,11 +32,16 @@
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
 | PostgreSQL | Existente en Hetzner (base de datos `forge`) | Persistencia + cola de jobs |
 | Keycloak | Existente | Identidad: SPA (PKCE), CLI (device flow), API (JWT/JWKS) |
+| Backend de observabilidad | Existente (Grafana/Loki/Tempo/Prometheus, `otel.devhi.com.es`) | Recibe trazas, métricas y logs OTLP de `forge-api` y `forge-worker` (D130) |
+
+**Orquestación (D129).** El AppHost de Aspire (`apphost/apphost.mts`, TypeScript) describe estos contenedores y sus dependencias. En local (`aspire run`) Postgres y Keycloak son contenedores y el dashboard de Aspire recibe la telemetría; para el servidor (`aspire publish`) lo existente entra como parámetros y se genera `deploy/compose/`.
 
 ## Estructura del repositorio (monorepo)
 
 ```
 forge/
+├─ aspire.config.json                 # AppHost, versión del SDK de Aspire y sus integraciones
+├─ apphost/apphost.mts                # AppHost de Aspire: local (run), compose (publish), imagen (push)
 ├─ contracts/
 │  ├─ usage-event.v1.schema.json     # contrato canónico CLI → API (fuente de verdad)
 │  ├─ examples/{valid,invalid}/      # eventos de ejemplo: CI exige que schema, Zod y Go coincidan
@@ -60,7 +65,7 @@ forge/
 │  ├─ config/work-calendar/        # calendario laboral, un YAML por año (D108)
 │  └─ src/
 │     ├─ shared/contracts/            # Zod de usage-event.v1 (generado, `make gen`)
-│     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock, WorkCalendar
+│     ├─ shared/kernel/               # tipos base: Money, Ids, Result (D128), DateRange, Clock, WorkCalendar
 │     ├─ shared/audit/                # audit_log de solo añadir, puerto audit.record (D116)
 │     ├─ modules/
 │     │  ├─ identity/                 # personas, dispositivos, permisos
@@ -74,9 +79,9 @@ forge/
 │     │  └─ reporting/                # read models, dashboards, informes
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
 │     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
-│     └─ main/                        # api.ts, worker.ts, composición (DI manual)
+│     └─ main/                        # api.ts, worker.ts, composición (DI manual), instrumentation.ts (OpenTelemetry, D130)
 ├─ web/
-├─ deploy/
+├─ deploy/                            # compose/ (generado por Aspire), keycloak/, db/, README (runbook)
 └─ docs/
 ```
 
@@ -99,6 +104,8 @@ forge/
 3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Es el único sitio donde aparecen términos como *issue*, *time_entry*, *nano_aiu*.
 4. `main/` es el único que conoce todo (composición manual, sin contenedor DI).
 5. Módulos se comunican por **llamadas síncronas a su API pública** o por **jobs** (pg-boss) para trabajo asíncrono. Sin bus de eventos externo.
+
+**Errores (D128).** Un fallo esperado es un valor: `Result<T, E>` con `E` tipado, desde el dominio hasta el adaptador de entrada, que lo traduce (HTTP → `problem+json`, job → completar o fallar con motivo). Las excepciones quedan para lo inesperado y llegan al manejador global (500) o paran el proceso. Los adaptadores de salida e `integrations/*` convierten las excepciones de sus librerías en errores del puerto.
 
 ## Flujos principales
 

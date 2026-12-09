@@ -27,9 +27,21 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `deploy/keycloak/`: realm como código (clientes `forge-web`, `forge-cli` con device flow y `offline_access`, `forge-api`; roles `forge-user`/`forge-manager`) e instrucciones de importación.
 - Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`.
 - `dependency-cruiser` con las reglas de dependencia en CI.
-- `docker-compose.dev.yml` (Postgres + Keycloak con el realm importado y usuarios de prueba con cada rol, para tests e2e); imagen Docker multi-stage, `deploy/docker-compose.yml`, workflow que publica la imagen en Harbor en tag `server-v*` (D126).
+- `docker-compose.dev.yml` (Postgres + Keycloak con el realm importado y usuarios de prueba con cada rol, para tests e2e); imagen Docker multi-stage, `deploy/docker-compose.yml`, workflow que publica la imagen en Harbor en tag `server-v*` (D126). *(P1.2b sustituye ambos compose por el AppHost de Aspire.)*
 **Aceptación:** test de integración (Testcontainers): un JWT de prueba crea la persona y `GET /v1/me` la devuelve; sin token → 401; regla de dependencias violada → CI falla; `https://forge.devhi.com.es/healthz` responde tras desplegar.
 **Fuera de alcance:** SPA (P2.1a), módulos de negocio.
+
+## P1.2b · Aspire, OpenTelemetry y `Result`
+
+**Objetivo:** Aspire orquesta el entorno local y genera los artefactos de despliegue; el servidor emite trazas, métricas y logs con OpenTelemetry; los fallos esperados son `Result` (D128–D130).
+**Lee:** `AGENTS.md`, `decisions.md` (D128–D130), `02-architecture.md` (§ contenedores, § estilo), `10-cross-cutting.md` (§ observabilidad propia, § despliegue), `deploy/README.md`.
+**Entregables:**
+- `aspire.config.json` + `apphost/apphost.mts` (AppHost TypeScript, SDK 17): Postgres 15 y Keycloak con el realm `forge-dev` en local, `forge-api` y `forge-worker` con recarga, OTLP al dashboard; entorno Docker Compose `hetzner` con parámetros, labels de Traefik, redes externas y registro Harbor. Fuera `docker-compose.dev.yml`, `deploy/docker-compose.yml`, `forge.env.example`, `server/.env.dev` y `main/dev.ts`.
+- `deploy/compose/` generado (`make publish`) y `make check-publish` en CI; `server-release` publica con `aspire do push`.
+- `server/src/main/instrumentation.ts` (`startNodeSdk`, http, undici, pg, pino, runtime de Node; hooks ESM), span HTTP con `http.route`, pg-boss con propagación de contexto, `HEALTHCHECK` y `FORGE_VERSION` en la imagen.
+- `Result` ampliado en `shared/kernel`; arranque (`loadEnv`, versión de Postgres, espera del esquema) y ACL de Keycloak sin excepciones para lo esperado.
+**Aceptación:** `aspire run` deja todos los recursos sanos y `GET /v1/me` responde 200/401/403 con los usuarios de `forge-dev`; `aspire otel traces forge-api` muestra `GET /v1/me` con la llamada al JWKS y las consultas SQL en la misma traza, y los logs llevan su `traceId`; `aspire publish` es determinista y reproduce `deploy/compose/`; `aspire do push` publica `forge/server:<tag>` en un registro; tests de `Result`, `loadEnv`, span por ruta y arranque del SDK.
+**Fuera de alcance:** OpenTelemetry en el CLI (P1.3b) y en la SPA (P2.1a); métricas de negocio (cada paquete las suyas).
 
 ## P1.3a · Ingesta en el servidor
 
@@ -53,6 +65,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `internal/queue` (SQLite `outbox`, dedupe por `eventId`, lotes ≤ 500 gzip, backoff, `dead_letter`) e `internal/api`.
 - `internal/gitctx`: repo canónico desde `origin` (alias SSH resueltos con `ssh -G`, D66), `branchAt(repo, t)` desde el reflog (D66), normalización de rutas Windows/WSL/posix (relativas al home).
 - Filtro por canal antes de encolar (sin lista de canales no se lee nada) + contadores de descartados en el heartbeat (D58).
+- Errores Go según D128 y OpenTelemetry Go (`autoexport`, `otelslog`) según `08-cli.md` § Errores y telemetría propia (D130): solo exporta con `OTEL_EXPORTER_OTLP_ENDPOINT`. El daemon entra en el AppHost como recurso de desarrollo apuntando a la API local.
 **Aceptación:** tests: sin red acumula y envía al volver; canal no mapeado no se envía y aparece en el contador; sin lista de canales no se descarta nada; un `rejected` va a `dead_letter` y no bloquea la cola; `branchAt` con un reflog de fixture devuelve la rama correcta antes y después de un checkout; `git@github-alias:org/repo` → `github.com/org/repo`.
 **Fuera de alcance:** recolectores reales (usar un recolector `fake`), servicio de SO.
 

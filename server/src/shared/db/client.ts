@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { type AsyncResult, err, ok } from "../kernel/index.ts";
 
 export type Database = NodePgDatabase;
 
@@ -22,12 +23,21 @@ export const createPool = (connectionString: string): pg.Pool =>
 
 export const createDatabase = (pool: pg.Pool): Database => drizzle({ client: pool });
 
-export const assertServerVersion = async (pool: pg.Pool): Promise<void> => {
+export interface UnsupportedPostgres {
+  readonly kind: "unsupported_postgres";
+  /** `server_version_num` del servidor (p. ej. 140011). */
+  readonly version: number;
+}
+
+/** Forge no arranca contra un Postgres < 15 (10 § Despliegue). */
+export const checkServerVersion = async (
+  pool: pg.Pool,
+): AsyncResult<number, UnsupportedPostgres> => {
   const { rows } = await pool.query<{ server_version_num: string }>("SHOW server_version_num");
   const version = Number(rows[0]?.server_version_num);
-  if (!(version >= MIN_SERVER_VERSION)) {
-    throw new Error(`Forge necesita Postgres ≥ 15 y el servidor es ${version}`);
-  }
+  return version >= MIN_SERVER_VERSION
+    ? ok(version)
+    : err({ kind: "unsupported_postgres", version });
 };
 
 /**
@@ -68,9 +78,16 @@ const appliedMigrations = async (pool: pg.Pool): Promise<number> => {
   return Number(count.rows[0]?.c ?? 0);
 };
 
+export interface SchemaNotReady {
+  readonly kind: "schema_not_ready";
+  readonly applied: number;
+  readonly expected: number;
+  readonly waitedMs: number;
+}
+
 /**
  * forge-worker no migra: espera a que forge-api haya aplicado las migraciones de su misma imagen
- * (D125). Si no llegan a tiempo, falla y Docker lo reinicia.
+ * (D125). Si no llegan a tiempo, devuelve el error; el proceso sale y Docker lo reinicia.
  */
 export const waitForSchema = async (
   pool: pg.Pool,
@@ -79,16 +96,14 @@ export const waitForSchema = async (
     pollMs = 2000,
     folder = MIGRATIONS_FOLDER,
   }: { timeoutMs: number; pollMs?: number; folder?: string },
-): Promise<void> => {
+): AsyncResult<void, SchemaNotReady> => {
   const expected = expectedMigrations(folder);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const applied = await appliedMigrations(pool);
-    if (applied >= expected) return;
+    if (applied >= expected) return ok(undefined);
     if (Date.now() >= deadline) {
-      throw new Error(
-        `El esquema tiene ${applied} de ${expected} migraciones tras esperar ${timeoutMs} ms`,
-      );
+      return err({ kind: "schema_not_ready", applied, expected, waitedMs: timeoutMs });
     }
     await sleep(pollMs);
   }

@@ -1,5 +1,5 @@
-// Entrypoint del contenedor forge-worker.
+// Entrypoint del contenedor forge-worker (se arranca con `--import ./src/main/instrumentation.ts`).
+import { runService } from "./run-service.ts";
 import { startWorker } from "./start-worker.ts";
 
-const stop = await startWorker();
-for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => void stop());
+await runService("forge-worker", startWorker);

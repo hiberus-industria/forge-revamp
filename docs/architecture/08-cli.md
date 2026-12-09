@@ -33,6 +33,11 @@ Bucle cada 60 s (y al arrancar):
 4. Refrescar caché de contexto (`GET /v1/me/context`) para los repos y ramas activos recientes y gasto de hoy.
 5. Heartbeat (`POST /v1/devices/heartbeat`): versión, por recolector (versión del harness, rango probado, estado `ok | untested | paused`, motivo y desde cuándo, registros malformados por motivo, último evento), **contadores de canales descartados** → visible en SPA (Ajustes › Dispositivos, `/admin/health`) y en `doctor`. La respuesta trae `minCliVersion` y las **peticiones de relectura** pendientes del dispositivo (D104: `tool`, `since`, `minCliVersion`): el daemon se actualiza si hace falta, ejecuta el `resync` y lo confirma en el heartbeat siguiente.
 
+## Errores y telemetría propia (D128, D130)
+
+- **Errores**: `(T, error)` con contexto (`fmt.Errorf("…: %w", err)`); los esperados (fuente no reconocida, sin red, 401/403, registro malformado) son centinelas o tipos que el ejecutor y los comandos tratan con `errors.Is`/`errors.As`. `panic` solo ante invariantes rotas.
+- **OpenTelemetry Go** (`go.opentelemetry.io/otel` + `contrib/exporters/autoexport`, puente `otelslog` para `log/slog`), configurado con las variables estándar `OTEL_*` y `service.name=forge-cli`. Spans por pasada del daemon y por recolector, por envío de lote y por comando; métricas `forge.cli.*` (eventos leídos, encolados, enviados, rechazados, tamaño de la cola) sin atributos de persona. **Solo exporta si `OTEL_EXPORTER_OTLP_ENDPOINT` está definido** (desarrollo, con el CLI lanzado desde Aspire); en los equipos de la gente no sale nada y el diagnóstico sigue siendo `~/forge/logs`, `forge status` y el heartbeat. Lo implanta P1.3b.
+
 ## Centro Forge en el equipo (`~/forge`, D65)
 
 Todo lo de Forge en el equipo vive en una carpeta visible del home: `~/forge` (Windows `%USERPROFILE%\forge`; cada distro WSL tiene la suya). Es fija y no configurable.

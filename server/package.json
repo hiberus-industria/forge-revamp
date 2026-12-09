@@ -7,15 +7,25 @@
     "typecheck": "tsc --noEmit",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
     "test": "vitest run",
-    "dev": "node --watch --env-file=.env.dev src/main/dev.ts",
     "db:generate": "drizzle-kit generate",
-    "start:api": "node src/main/api.ts",
-    "start:worker": "node src/main/worker.ts"
+    "start:api": "node --import ./src/main/instrumentation.ts src/main/api.ts",
+    "start:worker": "node --import ./src/main/instrumentation.ts src/main/worker.ts",
+    "dev:api": "node --watch --import ./src/main/instrumentation.ts src/main/api.ts",
+    "dev:worker": "node --watch --import ./src/main/instrumentation.ts src/main/worker.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/instrumentation-http": "^0.302.0",
+    "@opentelemetry/instrumentation-pg": "^0.79.1",
+    "@opentelemetry/instrumentation-pino": "^0.72.1",
+    "@opentelemetry/instrumentation-runtime-node": "^0.39.1",
+    "@opentelemetry/instrumentation-undici": "^0.36.1",
+    "@opentelemetry/sdk-node": "^0.302.0",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.0",
+    "import-in-the-middle": "^3.7.1",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
     "pg-boss": "^12.41.0",
@@ -24,6 +34,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
     "@swc/core": "^1.16.30",
     "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^22.20.7",

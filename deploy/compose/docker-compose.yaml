@@ -1,0 +1,64 @@
+name: "forge"
+services:
+  forge-api:
+    image: "registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}"
+    environment:
+      NODE_ENV: "production"
+      PORT: "8080"
+      KEYCLOAK_AUDIENCE: "forge-api"
+      DATABASE_URL: "${DATABASE_URL}"
+      KEYCLOAK_ISSUER: "${KEYCLOAK_ISSUER}"
+      KEYCLOAK_JWKS_URL: "${KEYCLOAK_JWKS_URL}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_ENDPOINT}"
+      OTEL_EXPORTER_OTLP_HEADERS: "${OTEL_HEADERS}"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
+      OTEL_SERVICE_NAME: "forge-api"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
+      TZ: "UTC"
+    expose:
+      - "8080"
+    networks:
+      - "aspire"
+      - "proxy"
+      - "postgres"
+    restart: "unless-stopped"
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "proxy"
+      traefik.http.routers.forge.rule: "Host(`forge.devhi.com.es`)"
+      traefik.http.routers.forge.entrypoints: "${TRAEFIK_ENTRYPOINT:-websecure}"
+      traefik.http.routers.forge.tls: "true"
+      traefik.http.routers.forge.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      traefik.http.services.forge.loadbalancer.server.port: "8080"
+  forge-worker:
+    image: "registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}"
+    command:
+      - "node"
+      - "--import"
+      - "./src/main/instrumentation.ts"
+      - "src/main/worker.ts"
+    environment:
+      KEYCLOAK_AUDIENCE: "forge-api"
+      DATABASE_URL: "${DATABASE_URL}"
+      KEYCLOAK_ISSUER: "${KEYCLOAK_ISSUER}"
+      KEYCLOAK_JWKS_URL: "${KEYCLOAK_JWKS_URL}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_ENDPOINT}"
+      OTEL_EXPORTER_OTLP_HEADERS: "${OTEL_HEADERS}"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
+      OTEL_SERVICE_NAME: "forge-worker"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
+      TZ: "UTC"
+    depends_on:
+      forge-api:
+        condition: "service_started"
+    networks:
+      - "aspire"
+      - "postgres"
+    restart: "unless-stopped"
+networks:
+  aspire:
+    driver: "bridge"
+  proxy:
+    external: true
+  postgres:
+    external: true

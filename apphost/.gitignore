@@ -1,0 +1,4 @@
+node_modules/
+dist/
+.aspire/# Lo regenera `aspire restore`; el lockfile del workspace es el de la raíz.
+pnpm-lock.yaml

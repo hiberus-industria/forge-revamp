@@ -1,6 +1,7 @@
 name: server-release
 
 # Publica la imagen de forge-api / forge-worker en Harbor al etiquetar `server-vX.Y.Z`.
+# La construye y publica Aspire (`aspire do push`, D129) desde apphost/apphost.mts.
 # El automatismo del servidor trae la versión nueva; no hay despliegue por SSH (D126).
 on:
   push:
@@ -11,7 +12,7 @@ permissions:
 
 env:
   REGISTRY: registry.devhi.com.es
-  IMAGE: registry.devhi.com.es/forge/server
+  ASPIRE_VERSION: "17.0.1"
 
 jobs:
   verify:
@@ -25,32 +26,43 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_VERSION"
+      - run: aspire restore --non-interactive
       - run: make lint-ts
       - run: make test-ts
 
   image:
-    name: build + push
+    name: build + push (aspire do push)
     needs: verify
     runs-on: ubuntu-latest
+    env:
+      # `push` resuelve los parámetros del AppHost aunque no los use: los valores reales viven en
+      # el .env del servidor (deploy/compose/.env).
+      Parameters__database-url: unused
+      Parameters__keycloak-issuer: unused
+      Parameters__keycloak-jwks-url: unused
+      Parameters__otel-endpoint: unused
+      Parameters__otel-headers: unused
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_VERSION"
       - id: version
         run: echo "version=${GITHUB_REF_NAME#server-v}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: server/Dockerfile
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE }}:latest
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+      # registry.devhi.com.es/forge/server:<versión> y :latest (la segunda reutiliza la caché).
+      - run: aspire do push --non-interactive
+        env:
+          FORGE_IMAGE_TAG: ${{ steps.version.outputs.version }}
+      - run: aspire do push --non-interactive
+        env:
+          FORGE_IMAGE_TAG: latest

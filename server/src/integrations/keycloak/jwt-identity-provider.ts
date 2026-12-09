@@ -2,7 +2,7 @@
 import { createRemoteJWKSet, type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { z } from "zod";
 import type { IdentityProvider, Role, VerifiedIdentity } from "../../modules/identity/index.ts";
-import { err, ok, type Result } from "../../shared/kernel/index.ts";
+import { andThen, err, fromPromise, ok, type Result } from "../../shared/kernel/index.ts";
 
 /** Roles de cliente de `forge-api` en Keycloak → roles de Forge. Cualquier otro rol se ignora. */
 const ROLES: Record<string, Role> = { "forge-user": "user", "forge-manager": "manager" };
@@ -50,18 +50,21 @@ export const keycloakIdentityProvider = (options: KeycloakOptions): IdentityProv
     );
   return {
     async verify(token): Promise<Result<VerifiedIdentity, "invalid_token">> {
-      try {
-        const { payload } = await jwtVerify(token, keys, {
+      // jose lanza ante cualquier token no válido (firma, emisor, audiencia, caducidad): en el
+      // borde se traduce a `invalid_token` (D128).
+      const verified = await fromPromise(
+        jwtVerify(token, keys, {
           issuer: options.issuer,
           audience: options.audience,
           algorithms: ["RS256", "ES256", "PS256"],
           clockTolerance: 30,
-        });
+        }),
+        () => "invalid_token" as const,
+      );
+      return andThen(verified, ({ payload }) => {
         const identity = toIdentity(payload, options.audience);
-        return identity ? ok(identity) : err("invalid_token");
-      } catch {
-        return err("invalid_token");
-      }
+        return identity ? ok(identity) : err("invalid_token" as const);
+      });
     },
   };
 };

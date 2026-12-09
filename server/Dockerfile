@@ -1,4 +1,5 @@
-# Imagen única de forge-api y forge-worker (10 § Despliegue). Se construye desde la raíz del repo:
+# Imagen única de forge-api y forge-worker (10 § Despliegue). La construye y publica Aspire
+# (`aspire do push`, D129) desde la raíz del repo; a mano:
 #   docker build -f server/Dockerfile -t registry.devhi.com.es/forge/server:dev .
 # Node ejecuta el TypeScript directamente (type stripping, sin paso de compilación).
 # La SPA compilada se añadirá en P2.1a.
@@ -15,7 +16,10 @@ RUN pnpm install --frozen-lockfile --filter @forge/server --prod --ignore-script
  && pnpm --filter @forge/server deploy --prod --ignore-scripts /out
 
 FROM node:22-alpine AS runtime
-ENV NODE_ENV=production \
+# Versión de la imagen (`server-vX.Y.Z`): resource `service.version` de OpenTelemetry (D130).
+ARG FORGE_VERSION=dev
+ENV FORGE_VERSION=${FORGE_VERSION} \
+    NODE_ENV=production \
     TZ=UTC \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
 WORKDIR /app
@@ -26,5 +30,9 @@ COPY server/drizzle ./drizzle
 COPY server/config ./config
 USER node
 EXPOSE 8080
-# forge-worker usa la misma imagen con `command: ["node", "src/main/worker.ts"]`.
-CMD ["node", "src/main/api.ts"]
+# forge-api responde en /healthz; forge-worker (sin PORT en su entorno) no sirve HTTP y se da por sano.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
+  CMD [ -z "$PORT" ] || wget -qO- "http://127.0.0.1:${PORT}/healthz" >/dev/null || exit 1
+# OpenTelemetry se carga antes que la aplicación (D130). forge-worker usa la misma imagen con
+# `src/main/worker.ts` como último argumento (compose generado por Aspire, D129).
+CMD ["node", "--import", "./src/main/instrumentation.ts", "src/main/api.ts"]

@@ -231,9 +231,9 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 ## Known Gaps
 
 - **Ejes de Recursive en Fontsource**: hay que verificar `CASL` y `MONO`.
-- **Foco y hover**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px` para el foco y, en filas pulsables, un velo de tinta al 3,5 % (`--hov` en `forge.css`), sin token propio en el frontmatter. P2.1 decide si pasa a token.
+- **Foco y hover**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px` para el foco y, en filas pulsables, un velo de tinta al 3,5 % (`--hov` en `forge.css`), sin token propio en el frontmatter. P2.1a decide si pasa a token.
 
-## Iteration Guide (shadcn/ui en P2.1)
+## Iteration Guide (shadcn/ui en P2.1a)
 
 1. Estilo base: **`lyra`** (radio de 0–4 px, aristas limpias, sin elevación). Después, subir la altura de los controles a 44 px y cambiar todas a la vez.
 2. Pasar los colores a las variables del tema. Los hex se quedan en hex.

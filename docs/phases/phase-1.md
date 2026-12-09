@@ -20,6 +20,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 
 **Objetivo:** API y worker desplegados en Hetzner, con Postgres, login Keycloak y alta de la persona en el primer acceso.
 **Lee:** `AGENTS.md`, `02-architecture.md`, `07-data-model.md` (§ shared, § identity), `10-cross-cutting.md` (§ seguridad, § despliegue), `04-acl.md` (§ Keycloak).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F118 (la auditoría no cubre asignaciones manuales, reaperturas de día, claves, alias ni accesos de managers al detalle ajeno); F124 (migraciones al arrancar, solo hacia delante, sin estrategia de marcha atrás); F125 (copias de seguridad y restauración sin RPO/RTO ni procedimiento). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `server/src/shared/kernel` (`Result`, `Money`, IDs uuid v7, `Clock`, `Period`); `server/src/main/{api.ts,worker.ts}` con Hono y pg-boss; logs pino.
 - Drizzle + migración inicial (esquemas por módulo, tablas de `identity` y de `shared` (`audit_log` y `sweep_runs`, con los puertos `audit.record` y `sweeps.record`), D116). `deploy/db/create.sql` (BD `forge` + usuario); comprobar que el Postgres es ≥ 15 (si no, actualizarlo: lo gestionamos nosotros).
@@ -117,6 +118,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 
 **Objetivo:** instalación en un comando, guiada y verificable.
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos setup/doctor, § instalación, § distribución), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución), `04-acl.md` (§ Copilot en VS Code (Remote-WSL/SSH), § opencode v2 (configuración de LiteLLM)).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F117 (instalador y auto-update verifican un SHA-256 servido por el mismo origen que el binario). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `forge setup` (Bubble Tea/Huh): login → crear `~/forge` → detección → activar config de harnesses → servicio → backfill desde día 1 del mes con progreso y resumen (usos y coste local enviados; el recuento «imputados / sin tarea» llega en P2.5 con `forge timesheet`).
 - El daemon ejecuta las comprobaciones de `doctor` cada hora y envía sus fallos en el heartbeat (`device_status.doctor`); `forge doctor --fix` reaplica la configuración de los harnesses.

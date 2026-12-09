@@ -15,6 +15,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** las fuentes de referencia fechadas (precios, FX, precio por crédito) y su parte de Catálogo.
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ API REST (modelos y suscripciones), pantalla Catálogo), `06-valuation.md` (§ suscripciones, datos de referencia, seed), `04-acl.md` (§ ACL de precios y tipos de cambio), `07-data-model.md` (§ pricing), `DESIGN.md`, `docs/design/visual-direction.md` (§ Catálogo).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F014 (ningún timeout ni política de reintentos definidos para Redmine, GitHub, models.dev, BCE, Keycloak ni CLI→API); F029 (`valid_from` de un cambio detectado tarde y modelos o proveedores que desaparecen de models.dev sin regla) — riesgo a aceptar o mitigar; F100 (transiciones del alias de modelo incompletas y solo se listan los pending); F176 (no se define cómo se hace la coincidencia automática de alias, ni quién crea los alias de lo ingerido ni quién rellena usage_events.model_id). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model` (con `context_window` de models.dev, D91), `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `unpriced`, D58), `PriceVersion`, `FxRate`, `UnitPrice` (precio por crédito fechado de las suscripciones `credits`, D81).
 - ACL `integrations/modelsdev` y `integrations/ecb` (traductores puros + fixtures). Job `pricing.snapshot` diario + carga inicial (precios con `valid_from` = consumo más antiguo; FX con `eurofxref-hist.xml` desde esa fecha y relleno de huecos con el de 90 días).
@@ -26,6 +27,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** implementar las fórmulas de `06-valuation.md`.
 **Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes, § Bounded contexts), `07-data-model.md` (§ periods, § valuation), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo: «Tu gasto»).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F045 (el uso de hoy antes de que el BCE publique (≈16:00 CET) no tiene regla de FX); F051 (no se define dónde ni cuándo se redondean importes (por evento o por agregado)); F140 (los motivos de un uso sin valorar no están enumerados, y falta el caso del FX de hoy). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - Módulo `periods` (D115): tabla `periods` y `isClosed(period)`; todos los meses abiertos hasta P3.3.
 - Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), conversión EUR, flags `calculated/estimated`.
@@ -39,6 +41,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** catálogo prerrellenado desde Redmine (D68).
 **Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo), `DESIGN.md`, `docs/design/visual-direction.md` (§ Catálogo).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F012 (frecuencia, alcance y presupuesto de tasa de las syncs periódicas sin definir; «Sincronizar» sin endpoint); F056 (proyectos sin flujo de archivo y candidatos de Redmine sin estado descartado). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - Módulo `catalog`: `Client`, `Project`, `Repository`, `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
 - `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `identity.setRedmineUser`, D116; el email debe ser el de la persona, D120), `GET /v1/redmine/candidates`, `POST /v1/catalog/redmine-sync` («Sincronizar», con la hora de la última pasada de `sweep_runs`), `GET/POST/PATCH /v1/projects` (alta de un candidato con su cliente, cambio de cliente y archivo; `projects.archived_at` lo pone solo el manager), job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
@@ -60,6 +63,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** cerrar la cadena rama → issue → tarea para que la imputación sea automática desde el despliegue (D37, D67, D75, D85).
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ cadena, algoritmo paso 3, § Recálculo), `07-data-model.md` (§ catalog), ADR-10.
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F027 (no se dice cómo se descubre a tiempo el vínculo rama→issue: el webhook `create` no lo trae); F121 (sin entorno de preproducción para la GitHub App ni para Redmine) — riesgo a aceptar o mitigar. Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `integrations/github` (Octokit + GraphQL): auth de App, webhooks con HMAC, deduplicados por `X-GitHub-Delivery` y que solo disparan la relectura del recurso (D121) (`issues`, incluidos `transferred` y `deleted`; `create`; `repository`, `renamed` y `transferred`; `projects_v2_item`; D118), traductores con fixtures y sincronización periódica de respaldo.
 - Repos: `github_id`, `aliases` y `default_branch` desde los payloads y la sync (D75, D118).
@@ -72,6 +76,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** calcular el día de cada persona y confirmarlo (D62, D71, D72).
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas», § horas sugeridas), `decisions.md` (D108), `07-data-model.md` (§ timesheets, `confirmed_days`), `09-api-spa.md` (§ API REST (Horas, Contexto activo, Calendario)).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F010 (carrera entre congelar un día y un recálculo o barrido en curso); F034 (concurrencia en confirmar día, editar minutos y cerrar mes sin regla); F037 (usos nuevos, asignar y editar horas en un día ya confirmado no tienen efecto definido); F038 (ventanas que cruzan medianoche, y conflicto entre el mínimo de 0,25 h por línea y el tope del día); F070 (contextos activos solapados y ámbito por dispositivo sin reglas); F072 (no se puede deshacer una asignación manual); F078 (ciclo de vida de las líneas del día sin definir y confirmación guardada en tres sitios). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - Módulo `timesheets`: ventanas por persona-día (D72), una línea por tarea con desglose por issue (D71), grupos "sin tarea" del día (repo y rama, o carpeta), recientes y tareas asignadas para el selector, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada del día según el calendario laboral, D84, D108, + horas ya imputadas en Redmine).
 - `WorkCalendar` en `shared/kernel` y su carga en `main/` desde `server/config/work-calendar/*.yaml` (D108), con validación Zod del fichero. `GET /v1/work-calendar?year`.
@@ -83,6 +88,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** llevar las horas confirmadas a Redmine sin duplicados (D70, D87).
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas»), `04-acl.md` (§ ACL de Redmine, reconciliación), `07-data-model.md` (§ timesheets (`time_entry_exports`), § identity (`credentials`)), `grilling/decisions.md` (D120).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F033 (clave Redmine revocada o regenerada y horas pendientes al añadir la clave: comportamiento no definido); F036 (carrera entre un export en vuelo y reabrir/reconfirmar el día); F079 (el export de horas (pending|sent|failed|deleted) no tiene transiciones definidas). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por tarea-día sin actividad (la pone Redmine, D87), reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
 - Disparadores de `timesheets.export`: confirmar o reabrir un día, guardar la clave y un cron horario para las entradas `pending`/`failed`; un 401 marca la clave como inválida (`credentials.invalid_at`).
@@ -93,6 +99,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** que cada persona revise y confirme su día en un minuto.
 **Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas»), `09-api-spa.md` (§ navegación; pantallas Tu trabajo, Horas y Ajustes; principios UX), `10-cross-cutting.md` (§ privacidad), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo, Horas, Ajustes, el trazo de la issue), `11-insights.md` (§ 5 titulares de Tu trabajo y Ajustes, § 7 estados de dispositivo).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F095 (la clave Redmine no tiene estados inválida ni quitada); F159 (no se define si la cuenta atrás es en días naturales o laborables, ni qué pasa del día 1 al objetivo); F185 (la SPA de P2.4b necesita datos que no construye ningún paquete anterior); F052 (baja de una persona y revocación de sus dispositivos sin actor ni vía). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - SPA `/timesheet` (pestañas de la semana, una línea por tarea con de dónde viene, "Sin tarea" con asignación por grupo y recientes, atajos, hoja del mes, aviso de usos nuevos tras confirmar).
 - Tu trabajo (`/`): titular de la semana, cuenta atrás al cierre desde el día 25 (`daysToCloseTarget`, D100), «Confirmar <día>» si hay uno pendiente y hoja «Tus issues» con el trazo de sesiones de cada issue en curso y entregada y su coste (los hitos de la PR, lo normal de su tipo y las notas de la semana llegan en P3.4b). Contador de días sin confirmar en Horas.
@@ -104,6 +111,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** que una persona instale y conecte Forge sola, antes del despliegue (D27, D102).
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantalla Primeros pasos; API: Dispositivos), `08-cli.md` (§ instalación, § daemon: heartbeat), `DESIGN.md`, `docs/design/visual-direction.md` (§ Primeros pasos, § Estados vacíos y avisos).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F104 (el estado de Primeros pasos no se guarda y la recuperación del mes no tiene señal de fin); F153 (el paso «Tu mes» y el recordatorio de pasos pendientes no tienen señal: el servidor no sabe cuándo termina el backfill). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - SPA `/onboarding`: los cuatro pasos de `visual-direction.md`, que avanzan solos con el primer heartbeat, la clave de Redmine y la recuperación del mes; se abre en el primer acceso sin dispositivos; «Terminar más tarde» lleva a Tu trabajo.
 **Aceptación:** e2e: una persona sin dispositivos entra en `/onboarding` y, al llegar un heartbeat simulado, el paso de instalación se completa solo; con la clave ya guardada desde `forge setup`, el paso de Redmine sale hecho.
@@ -113,6 +121,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** que los managers vean si se están perdiendo datos y puedan pedir una relectura, antes del despliegue (D102, D104, D105).
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ API: Salud, Dispositivos, Yo; navegación; pantalla Salud), `07-data-model.md` (§ identity: `device_status`, `resync_requests`; § shared (`sweep_runs`)), `04-acl.md` (§ Cambios de formato), `10-cross-cutting.md` (§ observabilidad propia), `DESIGN.md`, `docs/design/visual-direction.md` (§ Salud), `11-insights.md` (§ 7 estados de dispositivo).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F055 (las peticiones de relectura no caducan, no se cancelan y no tienen estado de fallo); F119 (salud no muestra el estado de GitHub (webhooks, instalación de la App), Redmine, models.dev ni BCE más allá de «trabajos fallidos»); F138 (el umbral de 48 h sin heartbeat salta cada fin de semana y en WSL apagado). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, relecturas y su avance, dispositivos, imputación, servidor con trabajos fallidos, último barrido y, desde el 1 de noviembre, el aviso de calendario laboral del año siguiente sin cargar, D108).
 - `POST /v1/admin/resync-requests` (manager, D104): crea una petición por dispositivo con ese harness (y versión) en su último heartbeat (`resync_requests`, `resync_request_devices`); el heartbeat la entrega y registra cuándo se hizo.
@@ -125,6 +134,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** que el contexto se vea en el harness (D33, D62).
 **Lee:** `AGENTS.md`, `08-cli.md` (§ comandos timesheet/use/statusline/context, § configuración de harnesses), `05-attribution.md` (§ contexto para statusline), `09-api-spa.md` (§ API: Horas, Contexto, Contexto activo).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F018 (el servidor calcula el % de Claude Code con la ventana de models.dev; la statusline usa la ventana real) — riesgo a aceptar o mitigar; F161 (sin base jurídica, retención, supresión ni derecho de acceso para datos personales de empleados). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `GET /v1/me/context` (con el gasto del mes por suscripción para `forge status` y los días hasta la fecha objetivo de cierre, D100); caché de contexto en el daemon por repo y rama.
 - `forge timesheet [date]` (abre `/timesheet` en el navegador; muestra en texto el resumen del día), `forge use` (tarea Redmine o issue, con la API de contexto activo de P2.4a1), `forge context --json`.

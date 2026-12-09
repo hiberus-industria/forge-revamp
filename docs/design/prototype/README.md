@@ -1,6 +1,6 @@
 # Prototipo de la SPA
 
-Fuentes del prototipo interactivo de todas las pantallas de la SPA. Es **referencia de diseño, no código de la app**: datos de ejemplo y un formato propio (`.dc.html`) del lienzo donde se diseñó. Los estilos comunes están en `forge.css`; cada pantalla solo añade lo suyo (sus gráficos). En P2.1 se construyen los componentes reales en `web/` con los valores de `../tokens.md`.
+Fuentes del prototipo interactivo de todas las pantallas de la SPA. Es **referencia de diseño, no código de la app**: datos de ejemplo y un formato propio (`.dc.html`) del lienzo donde se diseñó. Los estilos comunes están en `forge.css`; cada pantalla solo añade lo suyo (sus gráficos). En P2.1a se construyen los componentes reales en `web/` con los valores de `../tokens.md`.
 
 - Dirección visual y decisiones de cada pantalla: `../visual-direction.md`.
 - Lienzo publicado, con todas las pantallas una al lado de otra (privado; pide acceso a quien lo creó): https://claude.ai/artifact/WS3dKJa7VGfkctMxP3C5ZB

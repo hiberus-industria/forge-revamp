@@ -1,6 +1,6 @@
 # Tokens de diseño
 
-Valores exactos que usa el prototipo (`docs/design/prototype/`), listos para pasarlos al tema de `web/` en P2.1. El porqué de cada uno está en `visual-direction.md`; aquí solo están los valores.
+Valores exactos que usa el prototipo (`docs/design/prototype/`), listos para pasarlos al tema de `web/` en P2.1a. El porqué de cada uno está en `visual-direction.md`; aquí solo están los valores.
 
 ## Color
 
@@ -90,7 +90,7 @@ La implementación de referencia de estos valores es `prototype/forge.css`.
 - Corte a **760 px de ancho del contenedor** (`container-type: inline-size` en la raíz y `@container (max-width: 760px)`), no del viewport.
 - La navegación pasa a ser una barra fija de una línea con desplazamiento horizontal y `mask-image: linear-gradient(90deg, #000 82%, transparent)`.
 
-## Para shadcn/ui (P2.1)
+## Para shadcn/ui (P2.1a)
 
 Correspondencia propuesta con las variables del tema:
 

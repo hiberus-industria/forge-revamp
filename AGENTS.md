@@ -27,6 +27,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |
 | `docs/architecture/09-api-spa.md` | API REST y pantallas de la SPA. |
 | `docs/architecture/10-cross-cutting.md` | Seguridad, privacidad, observabilidad, despliegue, testing. |
+| `docs/architecture/11-insights.md` | Reglas de lectura: lo normal, notas de la semana, titulares, hallazgos, notas de Proyectos, estados de dispositivo y umbrales. |
 | `DESIGN.md` | Especificación visual de la SPA (tokens en frontmatter, reglas, guía para shadcn/ui). Léelo antes de tocar `web/`. |
 | `docs/design/visual-direction.md` | Dirección visual de la SPA y decisiones de cada pantalla. Léelo antes de tocar `web/`. |
 | `docs/design/tokens.md` | Valores exactos de color, tipografía, forma y movimiento para el tema de `web/`. |

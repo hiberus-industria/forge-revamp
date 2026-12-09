@@ -382,24 +382,26 @@ class Component extends DCLogic {
       };
     };
 
+    // notas de la semana: hecho con cifras + consejo fijo de su regla (11-insights.md § 4)
+    const TIP_CTX = ' Una sesión nueva con un resumen sale más barata.';
     const DONE = [
       { repo: 'portal-proveedores #142', title: 'Migrar autenticación a OIDC', type: 'Feature', start: 9, end: 16,
         s: [[9, 2.6], [9, 1.6], [10, 7.6, 88], [10, 2.0], [11, 6.2, 84], [11, 3.1], [14, 2.4], [15, 2.2], [15, 3.7]],
         e: [[14, 'pr'], [15, 'rev'], [15, 'ci'], [16, 'rev'], [16, 'merge']],
-        noteAt: 4, noteRed: true, note: 'Dos días seguidos por encima del 80 % de contexto. Ahí se fue casi la mitad.' },
+        noteAt: 4, noteRed: true, note: '2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.' + TIP_CTX },
       { repo: 'portal-proveedores #138', title: 'Endpoint de pedidos', type: 'Feature', start: 0, end: 15,
-        s: [[0, 15.2, 76], [1, 11.9], [7, 3.1], [14, 2.0], [15, 1.6]], e: [[14, 'pr'], [15, 'rev'], [15, 'merge']],
-        noteAt: 0, noteRed: true, note: 'Una sesión de dos días sin reiniciar: 27 € antes de abrir la PR.' },
+        s: [[0, 15.2, 76], [1, 11.9, 74], [7, 3.1], [14, 2.0], [15, 1.6]], e: [[14, 'pr'], [15, 'rev'], [15, 'merge']],
+        noteAt: 0, noteRed: true, note: 'Una sesión de 2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue el 80 % del coste.' + TIP_CTX },
       { repo: 'app-mantenimiento #151', title: 'Alertas de órdenes vencidas', type: 'Bug', start: 14, end: 15,
         s: [[14, 1.8], [15, 1.3]], e: [[15, 'pr'], [15, 'rev'], [15, 'merge']] }
     ];
     const OPEN = [
       { repo: 'forge #56', title: 'Diseño de la SPA', type: 'Feature', start: 1,
         s: [[1, 2.1], [2, 3.4], [3, 2.8], [4, 1.9], [7, 3.6], [9, 2.2], [10, 4.1], [14, 2.6], [15, 3.3], [16, 2.9], [17, 6.2, 84], [18, 3.02]],
-        noteAt: 11, noteRed: true, note: 'El jueves, una hora al 84 %. Una sesión nueva con un resumen sale más barata.' },
+        noteAt: 11, noteRed: true, note: 'Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %.' + TIP_CTX },
       { repo: 'app-mantenimiento #152', title: 'Exportar órdenes a CSV', type: 'Feature', start: 17, s: [[17, 3.2], [18, 2.1]] },
       { repo: 'portal-proveedores #147', title: 'Documentar la API de pedidos', type: 'Task', start: 16, s: [[16, 0.9], [17, 1.1], [18, 0.4]],
-        noteAt: 2, note: 'Esfuerzo máximo para preguntas de una o dos llamadas: con el medio basta.' }
+        noteAt: 2, note: 'Esfuerzo máximo en 6 turnos de una a tres llamadas: 1,10 €, el 46 % de su coste esta semana. Para preguntas cortas, con el esfuerzo medio basta.' }
     ];
     const row = (it) => {
       const cost = it.s.reduce((a, x) => a + x[1], 0), r = cost / MED[it.type][0], done = it.end != null;
@@ -436,7 +438,7 @@ class Component extends DCLogic {
 
     return {
       h1: 'Entregaste tres issues por ' + eur.format(doneCost) + '.',
-      h1b: 'Dos costaron más del triple de lo normal para una Feature, y en las dos el contexto se llenó.',
+      h1b: 'Dos costaron más del doble de lo normal para una Feature, y en las dos el contexto se llenó.',
       groups, axis, wk, pendCol, days, plans,
       monthTotal: eur.format(total),
       monthNote: 'A este ritmo, diciembre acabará en ' + eur.format(total * workdays / worked) + '.',

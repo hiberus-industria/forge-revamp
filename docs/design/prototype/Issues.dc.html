@@ -371,7 +371,7 @@ class Component extends DCLogic {
     const ALL = [
       { who: ME, title: 'Diseño de la SPA', repo: 'forge #56', type: 'Feature', start: 1,
         s: [[1, 2.1], [2, 3.4], [3, 2.8], [4, 1.9], [7, 3.6], [9, 2.2], [10, 4.1], [14, 2.6], [15, 3.3], [16, 2.9], [17, 6.2, 84], [18, 3.02]],
-        noteAt: 10, note: 'Ya cuesta casi cuatro veces lo normal y sigue abierta.' },
+        noteAt: 10, note: 'Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %.' },
       { who: 'Lucía Ortega', title: 'Órdenes de trabajo offline', repo: 'app-mantenimiento #150', type: 'Feature', start: 10,
         s: [[10, 2.0], [11, 2.6], [14, 3.1], [15, 2.4], [16, 2.9], [17, 1.8], [18, 2.2]] },
       { who: ME, title: 'Exportar órdenes a CSV', repo: 'app-mantenimiento #152', type: 'Feature', start: 17, s: [[17, 3.2], [18, 2.1]] },
@@ -379,14 +379,14 @@ class Component extends DCLogic {
       { who: 'Diego Romero', title: 'Corregir fechas en pedidos', repo: 'portal-proveedores #144', type: 'Bug', start: 16, s: [[16, 0.7], [18, 0.5]] },
       { who: ME, title: 'Migrar autenticación a OIDC', repo: 'portal-proveedores #142', type: 'Feature', start: 9, end: 16,
         s: [[9, 2.6], [9, 1.6], [10, 7.6, 88], [10, 2.0], [11, 6.2, 84], [11, 3.1], [14, 2.4], [15, 2.2], [15, 3.7]],
-        e: [[14, 'pr'], [15, 'rev'], [15, 'ci'], [16, 'rev'], [16, 'merge']], noteAt: 4, note: 'Dos días por encima del 80 % de contexto.' },
+        e: [[14, 'pr'], [15, 'rev'], [15, 'ci'], [16, 'rev'], [16, 'merge']], noteAt: 4, note: '2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.' },
       { who: ME, title: 'Endpoint de pedidos', repo: 'portal-proveedores #138', type: 'Feature', start: 0, end: 15,
-        s: [[0, 15.2, 76], [1, 11.9], [7, 3.1], [14, 2.0], [15, 1.6]], e: [[14, 'pr'], [15, 'rev'], [15, 'merge']], noteAt: 0, note: 'Una sesión de dos días sin reiniciar.' },
+        s: [[0, 15.2, 76], [1, 11.9, 74], [7, 3.1], [14, 2.0], [15, 1.6]], e: [[14, 'pr'], [15, 'rev'], [15, 'merge']], noteAt: 0, note: 'Una sesión de 2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue el 80 % del coste.' },
       { who: ME, title: 'Alertas de órdenes vencidas', repo: 'app-mantenimiento #151', type: 'Bug', start: 14, end: 15,
         s: [[14, 1.8], [15, 1.3]], e: [[15, 'pr'], [15, 'rev'], [15, 'merge']] },
       { who: 'Elena Navarro', title: 'Modelo térmico del horno', repo: 'gemelo-planta #212', type: 'Feature', start: 1, end: 11,
         s: [[1, 9.9], [2, 12.0, 78], [3, 14.8, 82], [4, 9.0], [7, 17.4, 86], [9, 12.3], [10, 11.6], [11, 10.34]],
-        e: [[10, 'pr'], [10, 'rev'], [11, 'rev'], [11, 'merge']], noteAt: 2, note: 'Tres sesiones largas con el contexto lleno.' },
+        e: [[10, 'pr'], [10, 'rev'], [11, 'rev'], [11, 'merge']], noteAt: 2, note: '3 sesiones por encima del 70 % de contexto, hasta el 86 %. Ahí se fue el 45 % del coste.' },
       { who: ME, title: 'Firma del técnico', repo: 'app-mantenimiento #146', type: 'Bug', start: 9, end: 10,
         s: [[9, 2.1], [10, 2.1]], e: [[10, 'pr'], [10, 'rev'], [10, 'merge']] },
       { who: 'Diego Romero', title: 'Ingesta MQTT de sensores', repo: 'gemelo-planta #207', type: 'Feature', start: 7, end: 10,
@@ -416,7 +416,7 @@ class Component extends DCLogic {
 
     return {
       h1: team ? 'El equipo lleva ' + list.length + ' issues en diciembre.' : 'Llevas ' + list.length + ' issues en diciembre: ' + open.length + ' en curso y ' + done.length + ' entregadas.',
-      h1b: team ? 'Las que más cuestan comparten un patrón: sesiones largas con el contexto lleno.' : 'Dos de tus tres Feature entregadas costaron más del triple de lo normal (9,80 €).',
+      h1b: team ? 'Modelo térmico del horno costó 9,9 veces lo normal de una Feature.' : 'Diseño de la SPA ya cuesta 3,9 veces lo normal de una Feature y sigue abierta.',
       groups, axis, wk, whoSeg,
       theme: dark ? 'dark' : 'light'
     };

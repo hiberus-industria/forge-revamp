@@ -297,8 +297,8 @@ a.tr { text-decoration: none; color: inherit }
 <header class="ph">
 <div class="ph-text">
 <p class="ph-when">De septiembre a noviembre, 82 issues entregadas</p>
-<h1>Las sesiones con el contexto lleno cuestan el doble.</h1>
-<p class="ph-lead">Y las issues que las tienen vuelven más a revisión.</p>
+<h1>Las sesiones con el contexto lleno cuestan 2,1 veces más.</h1>
+<p class="ph-lead">Y las issues que las tienen pasan por 1,6 rondas de revisión, frente a 1,1 del resto.</p>
 </div>
 </header>
 
@@ -328,20 +328,20 @@ a.tr { text-decoration: none; color: inherit }
 </section>
 
 <div class="sheets">
-<section class="sheet" aria-labelledby="f2">
-<div class="sheet-head"><h2 id="f2">Las Feature cuestan un 18 % menos que en verano.</h2></div>
-<div class="trend"><sc-for list="{{trend}}" as="t" hint-placeholder-count="6"><span><span class="{{t.valClass}}">{{t.v}}</span><span style="{{t.bar}}"></span></span></sc-for></div>
-<div class="trend-x t14 graph"><sc-for list="{{trend}}" as="t" hint-placeholder-count="6"><span>{{t.m}}</span></sc-for></div>
-<p class="note sheet-note">Desde que el equipo empezó a dividir las Feature grandes en issues de menos de una semana.</p>
-</section>
 <section class="sheet" aria-labelledby="f3">
-<div class="sheet-head"><h2 id="f3">En los Bug, el esfuerzo máximo no acorta nada.</h2></div>
+<div class="sheet-head"><h2 id="f3">En los Bug, el esfuerzo máximo cuesta 1,4 veces más y tarda lo mismo.</h2></div>
 <sc-for list="{{effort}}" as="e" hint-placeholder-count="2">
 <div style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;gap:12px"><span>{{e.label}}</span><span class="b nowrap">{{e.cost}}</span></div>
 <span class="track"><span style="{{e.bar}}"></span></span>
 <span class="t14 graph">{{e.sub}}</span></div>
 </sc-for>
-<p class="note sheet-note">Cuesta un 40 % más y tarda lo mismo. Propuesta: esfuerzo medio en los Bug durante enero.</p>
+<p class="note sheet-note">Bug entregados según su esfuerzo dominante, el que se lleva más coste de la issue.</p>
+</section>
+<section class="sheet" aria-labelledby="f2">
+<div class="sheet-head"><h2 id="f2">Las Feature cuestan un 18 % menos que de junio a agosto.</h2></div>
+<div class="trend"><sc-for list="{{trend}}" as="t" hint-placeholder-count="6"><span><span class="{{t.valClass}}">{{t.v}}</span><span style="{{t.bar}}"></span></span></sc-for></div>
+<div class="trend-x t14 graph"><sc-for list="{{trend}}" as="t" hint-placeholder-count="6"><span>{{t.m}}</span></sc-for></div>
+<p class="note sheet-note">Coste mediano de las Feature entregadas cada mes.</p>
 </section>
 </div>
 
@@ -480,16 +480,16 @@ class Component extends DCLogic {
     const views = [
       mkView(1, 'Coste y ciclo', 'Medianas por tipo de issue. El ciclo va de la rama creada al merge.', 'minmax(0,1.4fr) 120px 100px 110px', 520,
         ['Tipo', 'Coste mediano', 'Ciclo', 'Frente a jun–ago'], rows1,
-        'Las Feature bajan de coste cada mes desde junio. Los tipos con menos de 10 issues entregadas no tienen referencia.'),
+        'Medianas de las issues entregadas en el periodo. Los tipos con menos de 10 entregadas no tienen referencia.'),
       mkView(2, 'Qué salió', 'Lo que pasó en las pull requests y después.', 'minmax(0,1.4fr) repeat(4,110px)', 640,
         ['Tipo', 'Rondas', 'CI en rojo', 'Sin merge', 'Reabiertas'], rows2,
         'Las rondas son commits distintos revisados por personas; los bots no cuentan. Se marca en rojo lo que pasa del 10 %.'),
       mkView(3, 'Cómo se trabajó', 'Cómo se trabajó con el agente en las issues de cada tipo.', 'minmax(0,1.4fr) repeat(5,100px)', 700,
         ['Tipo', 'Contexto máximo', 'Compactaciones', 'Turnos', 'Subagentes', 'Caché'], rows3,
-        'Las issues con alguna sesión por encima del 70 % de contexto cuestan 2,1 veces más y tienen 1,6 rondas de revisión, frente a 1,1 del resto.'),
+        'El contexto es sobre el límite de cada modelo. Contexto alto: una sesión con 3 o más llamadas por encima del 70 %. La caché es lo leído de caché sobre el contexto.'),
       mkView(4, 'Modelo y esfuerzo', 'Reparto del coste de cada tipo por modelo y nivel de razonamiento.', 'minmax(0,1.4fr) minmax(0,2fr) 110px', 600,
         ['Tipo', 'Reparto del coste', 'Alto o máximo'], rows4,
-        'En los Bug, el 41 % del coste va a esfuerzo alto o máximo, casi tanto como en las Feature, que son más grandes. Es la nota que más sale en Tu trabajo.',
+        'El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato (versiones antiguas, parte de Copilot en VS Code) van aparte.',
         { legend: MK.map(([t, col]) => ({ t, key: 'background:' + col })) }),
       mkView(5, 'Por herramienta', '', 'minmax(0,1.4fr) repeat(4,110px)', 640,
         ['Herramienta', 'Coste por issue', 'Rondas', 'CI en rojo', 'Reabiertas'], rows5,
@@ -526,17 +526,17 @@ class Component extends DCLogic {
     const days8 = [];
     for (let d = 0; d < N8; d++) days8.push({ t: 'día ' + (d + 1), style: 'position:absolute;bottom:0;white-space:nowrap;transform:translateX(-50%);left:' + m8(d).toFixed(2) + '%;color:' + c.graph });
     const pair = [
-      { label: 'Feature sin contexto lleno', sub: '24 issues', note: '9,80 €, 4 días y una ronda de revisión.',
+      { label: 'Feature sin contexto lleno', sub: '24 issues', note: '9,80 €, 4 días y 1 ronda de revisión.',
         tz: tz8({ days: 4, s: [[0, 2.1], [0, 1.6], [1, 2.4], [2, 1.9], [3, 1.8]], e: [[3, 'pr'], [3, 'rev'], [3, 'merge']] }, 96) },
-      { label: 'Feature con el contexto lleno', sub: '10 issues', note: '19,90 €, 6 días y 1,6 rondas.',
-        tz: tz8({ days: 6, s: [[0, 2.4], [1, 4.1, 1], [2, 3.6, 1], [3, 2.8], [4, 3.4, 1], [5, 2.1], [5, 1.5]], e: [[4, 'pr'], [4, 'ci'], [5, 'rev'], [5, 'merge']] }, 96) }
+      { label: 'Feature con el contexto lleno', sub: '10 issues', note: '20,60 €, 6 días y 1,6 rondas de revisión.',
+        tz: tz8({ days: 6, s: [[0, 2.4], [1, 4.1, 1], [2, 3.6, 1], [3, 2.8], [4, 3.4, 1], [5, 2.8], [5, 1.5]], e: [[4, 'pr'], [4, 'ci'], [5, 'rev'], [5, 'merge']] }, 96) }
     ];
     const norm = [
-      { label: 'Feature', sub: '34 entregadas', note: '9,80 €, 4 días, 1,4 rondas',
+      { label: 'Feature', sub: '34 entregadas', note: '9,80 €, 4 días y 1,4 rondas de revisión.',
         tz: tz8({ days: 4, s: [[0, 2.1], [0, 1.6], [1, 2.4], [2, 1.9], [3, 1.8]], e: [[3, 'pr'], [3, 'rev'], [3, 'merge']] }, 64) },
-      { label: 'Bug', sub: '21 entregadas', note: '3,40 €, día y medio, 1,1 rondas',
+      { label: 'Bug', sub: '21 entregadas', note: '3,40 €, 1,5 días y 1,1 rondas de revisión.',
         tz: tz8({ days: 2, s: [[0, 1.9], [1, 1.5]], e: [[1, 'pr'], [1, 'rev'], [1, 'merge']] }, 64) },
-      { label: 'Task', sub: '12 entregadas', note: '2,10 €, un día',
+      { label: 'Task', sub: '12 entregadas', note: '2,10 €, 1 día, sin revisión.',
         tz: tz8({ days: 1, s: [[0, 1.2], [0, 0.9]], e: [[0, 'pr'], [0, 'merge']] }, 64) },
     ];
     const TR = [['jun', 12.9], ['jul', 12.4], ['ago', 11.6], ['sep', 10.9], ['oct', 10.1], ['nov', 9.8]];
@@ -550,7 +550,7 @@ class Component extends DCLogic {
 
     return {
       manager, views, people, periods, pair, norm, days8, trend, effort, rule: c.rule,
-      lead: 'Una Feature cuesta 9,80 € de mediana y tarda 4 días, un 18 % menos que en verano. Donde más se pierde es en sesiones que pasan del 70 % de contexto: cuestan el doble y vuelven más a revisión.',
+      lead: 'Y las issues que las tienen pasan por 1,6 rondas de revisión, frente a 1,1 del resto.',
       theme: dark ? 'dark' : 'light'
     };
   }

@@ -90,7 +90,7 @@ Los campos clave solo se han observado en 2.1.304–2.1.339, así que hacen falt
 |---|---|---|---|
 | Contexto | `assistant.message.usage.input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Extras: `output_tokens_details.thinking_tokens`, `server_tool_use.*`, `diagnostics.cache_miss_reason` | Doc statusline y OTel; 12.583/12.583 | ✅ |
 | Subagentes | Fichero `agent-<id>.jsonl` (`sessionId` = padre). `agent-<id>.meta.json`: `agentType`, `toolUseId` (= `tool_use.id` del `Agent` padre), `parentAgentId`, `spawnDepth`, `model`. Línea `assistant.attributionAgent` | 48/48 vínculos | ✅ (`meta.json` no documentado, 7 variantes de claves) |
-| Compactación | `system/compact_boundary.compactMetadata.{trigger, preTokens, postTokens, durationMs}`; la sigue un `user` con `isCompactSummary` (su texto es contenido) | 14/14 (`auto`); SDK `SDKCompactBoundaryMessage`; claude-code-log | ✅ |
+| Compactación | `system/compact_boundary.compactMetadata.{trigger, preTokens, postTokens, durationMs}`; la sigue un `user` con `isCompactSummary` (su texto es contenido). La llamada que resume no está en el transcript: va a `<sesión>/subagents/model-calls/calls.jsonl.record` (`attachment.type = model_call`, `source = compact`, `came.usage`) — prueba del 2026-12-09, abajo | 14/14 (`auto`); SDK `SDKCompactBoundaryMessage`; claude-code-log | ✅ |
 | Turnos humanos | `user.origin.kind == "human"` (también `promptSource`, `turnOrigin`). Respaldo: no `isMeta`, sin `tool_result`, sin prefijo `<command-name>`/`<local-command-`/`<bash-`/`<task-notification>`/`<system-reminder>`/`[Request interrupted`. Excluir subagentes. Comandos slash aparte | Ambos métodos coinciden en 273/273 | ✅ (`origin` no documentado) |
 | Herramientas | `tool_use.name` (MCP `mcp__<srv>__<tool>`; `attributionMcpServer`, `attributionSkill`); `tool_result.is_error` (ausente = éxito; solo Bash escribe `false`) | 6.727 llamadas, 140 errores | ✅ |
 | Permisos | `user.permissionDecision.{decision, source, reasonType}`, `toolDenialKind` | 6.694 líneas | ✅ (no documentado) |
@@ -284,17 +284,30 @@ Fuentes: [Copilot metrics](https://docs.github.com/en/copilot/concepts/copilot-u
 
 ---
 
+## Prueba del 2026-12-09 (D107)
+
+Sesión de prueba en Claude Code 2.1.340 con Haiku en modo `-p` (mensaje, mensaje, `/compact`, mensaje, `/clear`; 0,009 $), leyendo solo la estructura:
+- **Compactación manual**: `system/compact_boundary` con `compactMetadata.{trigger: manual, preTokens: 25.317, postTokens: 7.844, durationMs, preservedSegment, preservedMessages, cumulativeDroppedTokens}`. La llamada que resume **no es una línea `assistant`**: está en `<sesión>/subagents/model-calls/calls.jsonl.record`, dos líneas `attachment` (`model_call`, `source: compact`): `sent` (`model`, `turns` = la conversación, `max_tokens`, `thinking`…) y `came` (`requestId`, `isAborted`, `isAnswered`, `stop_reason`, `usage` completo). Costó el 10 % de la sesión (por la diferencia de `cost-state.totalCostUSD`). Un recolector que solo lee `assistant` y `agent-*.jsonl` la pierde.
+- **La caída del contexto no la delata**: la llamada siguiente a la compactación envió 26.166 tokens, más que antes (25.317), porque el system prompt y las herramientas pesan ~25.000. La heurística «caída > 50 %» no sirve en sesiones pequeñas.
+- **`/clear`** abre un `sessionId` nuevo; su línea `derived-from` lo enlaza con la anterior (`sessions[].via: clear`); tras compactar, `derived-from` añade `via: compact` con el mismo id.
+- **Modo `-p`**: las líneas `user` no llevan `origin`. En los transcripts interactivos de la misma máquina sí (`origin.kind`: `human`, `peer`, `task-notification`).
+- **Tipos de línea nuevos** en 2.1.340: `session-owner`, `derived-from`, `api-request-route`, `api-request-shape`, `data-flow-records`, `atis-latch`, `cost-state`, `mode`.
+- **Compactación automática**: no se pudo forzar con `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` en `-p`; queda para P1.4.
+
+**Copilot CLI** (misma fecha, BD y `events.jsonl` locales, solo claves y números): `session.usage_record.usage.maxPromptTokens` y `session.compaction_start.tokenLimit` son **fijos por modelo** (Claude Opus 5.5: 200.000 en 95 registros; gpt-6-luna: 272.000 en 160), por debajo de la ventana del modelo. `assistant_usage_events` no los guarda (`token_details_json` solo lleva `batchSize`, `costPerBatch`, `tokenCount`, `tokenType`, `model`).
+
 ## Verificaciones pendientes (con datos reales, sin generar sesiones a propósito)
 
 - **Claude Code**:
   - si `system/api_retry` se persiste en el transcript;
-  - forma de `compact_boundary` con `trigger: manual`, de plan mode y de *fast mode*;
-  - si `derived-from` y `fork-context-ref` sirven para encadenar sesiones tras `/clear`.
+  - si una compactación **automática** también deja su llamada en `model-calls`, desde qué versión existe ese fichero y qué otros `source` aparecen (P1.4);
+  - forma de plan mode y de *fast mode*.
 - **Copilot CLI**:
   - si `/chronicle reindex` reconstruye `assistant_usage_events`;
   - qué significa exactamente `session_refs`;
   - si una variable de usuario puede añadir un exportador OTel a fichero cuando la organización impone `otlp-http`.
 - **VS Code**:
+  - si el span `chat` trae `copilot_chat.request.max_prompt_tokens` (límite efectivo, D107);
   - si el span de compactación lleva `chat_session_id`;
   - si los spans de NES (`XtabProvider`) traen `nano_aiu` > 0;
   - si `github.copilot.git.repository` coincide con la carpeta del chat.

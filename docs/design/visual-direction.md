@@ -39,8 +39,8 @@ El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo osc
 - Contraste validado: todo el texto ≥ 5:1 (AA) en ambos modos (mínimo: grafito sobre `paper` en claro, 5,03:1).
 - Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tintas (escala azul-tinta → grafito), nunca con un color por categoría (tampoco el rojo).
 - **El rojo marca solo lo que pide acción o se sale de lo normal**, y siempre con un umbral fijo:
-  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin envíos, herramientas en pausa (D104), campos inválidos;
-  - sesiones con el contexto desde el 70 % y el CI en rojo en el trazo;
+  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin conexión, herramientas en pausa (D104), campos inválidos;
+  - sesiones con contexto alto (3 o más llamadas por encima del 70 %, D106) y el CI en rojo en el trazo;
   - una issue por encima de 2× lo normal de su tipo («3,2 veces lo normal») y, en la ficha, cada medida por encima del doble de lo normal;
   - en Proyectos, la IA por hora más de un 30 % sobre la media del área;
   - en Equipo, subidas ≥ 25 % frente al periodo anterior, reaperturas o CI en rojo ≥ 10 %, y en «Feature por persona» un coste mediano > 1,25× el del equipo o 5 o más sesiones con contexto alto.
@@ -76,17 +76,19 @@ El elemento que une el producto. Una rejilla de tres columnas, la misma en todas
 ```
             30 nov        lun 7         lun 14   17  hoy
 Entregadas 68,30 €
-Migrar autenticación a OIDC   ▮▮ █▮ █▮   ▮  ▮▮●      Dos días seguidos por encima
-portal-proveedores #142,        ░░░░░░░░             del 80 % de contexto. Ahí se
-Feature  31,40 €, 3,2 veces lo normal               fue casi la mitad.
+Migrar autenticación a OIDC   ▮▮ █▮ █▮   ▮  ▮▮●      2 sesiones por encima del 70 %
+portal-proveedores #142,        ░░░░░░░░             de contexto, hasta el 88 %. Ahí
+Feature  31,40 €, 3,2 veces lo normal               se fue el 44 % del coste. Una
+                                                     sesión nueva con un resumen
+                                                     sale más barata.
 ```
 
 - **Etiqueta**: título de la issue; debajo, repo, número y tipo; el coste como cifra principal y, si pasa de 2× lo normal de su tipo, «N veces lo normal» en rojo.
 - **Trazo**, sobre un calendario común a todas las filas:
-  - cada **sesión** es una barra más alta cuanto más costó; en tinta si la issue está entregada, en grafito si sigue en curso; en rojo si el contexto pasó del 70 %;
+  - cada **sesión** es una barra más alta cuanto más costó; en tinta si la issue está entregada, en grafito si sigue en curso; en rojo si es una **sesión con contexto alto** (3 o más llamadas por encima del 70 %, D106);
   - bajo la línea base, los **hitos**: PR lista y revisiones (rayas), CI en rojo (cuadrado rojo) y merge (punto);
   - una **banda gris** con lo que dura una issue normal de su tipo (mediana; solo con referencia, invariante 11).
-- **Nota al margen** (a lápiz, grafito, una línea o dos): la nota de la semana de esa issue (D91), con una línea discontinua hasta la marca que comenta cuando cabe. Solo si hay algo que decir.
+- **Nota al margen** (a lápiz, grafito, de dos a cinco líneas): la nota de la semana de esa issue (D91): el hecho con cifras y el consejo fijo de su regla (`architecture/11-insights.md` § 4, D106), con una línea discontinua hasta la marca que comenta cuando cabe. Solo si hay algo que decir.
 - La leyenda va en la cabecera de la hoja, antes del dibujo: «sesión, alta si costó más», «contexto por encima del 70 %», «merge», «lo normal de su tipo».
 - En el eje, «hoy» lleva el subrayador y un día pendiente de confirmar va en rojo.
 - En la ficha, el trazo es grande (un día por columna, con los hitos rotulados) y cada sesión se puede seleccionar. En Equipo, los trazos típicos usan un eje relativo («día 1 … día 8»).
@@ -112,7 +114,7 @@ Ajustes  1
 ```
 
 - Cuatro grupos por propósito: lo que se aprende (Tu trabajo, Issues, Equipo), la tarea diaria (Horas), la gestión del área y los ajustes. La etiqueta «Gestión» en grafito, sin mayúsculas. Sin rol de manager, Gestión solo tiene Proyectos (Salud incluida, D105).
-- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, lo que falla en Salud (recolectores en pausa, dispositivos sin señal > 48 h, trabajos fallidos y barridos atrasados; D105), dispositivos sin envíos, herramientas en pausa o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
+- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, lo que falla en Salud (recolectores en pausa, dispositivos sin señal > 48 h, trabajos fallidos y barridos atrasados; D105), dispositivos sin conexión, herramientas en pausa o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
 - La pantalla activa lleva el subrayador en su etiqueta (no en el contador). Las de detalle marcan su sección: la ficha marca Issues y el informe de cliente marca Cierre de mes, como su miga.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes. Se abre desde «Meses cerrados» en Cierre de mes y desde cada cliente en Proyectos.
 - No hay pantalla Personas (D84).
@@ -126,21 +128,21 @@ Ajustes  1
 
 La semana de la persona contada por sus issues (D36).
 
-- **Cabecera**: «Semana del 14 al 18 de diciembre», el `h1` con lo que dice la semana («Entregaste tres issues por 68,30 €.») y la entradilla con el matiz («Dos costaron más del triple de lo normal para una Feature, y en las dos el contexto se llenó.»). Si hay un día sin confirmar, la acción principal es «Confirmar el jueves 17», con lo que queda sin enviar («7 h 30 y 12,70 € sin enviar a Redmine.»).
+- **Cabecera**: «Semana del 14 al 18 de diciembre», el `h1` con lo que dice la semana («Entregaste tres issues por 68,30 €.») y la entradilla con el matiz («Dos costaron más del doble de lo normal para una Feature, y en las dos el contexto se llenó.»). Si hay un día sin confirmar, la acción principal es «Confirmar el jueves 17», con lo que queda sin enviar («7 h 30 y 12,70 € sin enviar a Redmine.»).
 - **Hoja «Tus issues, del 30 de noviembre a hoy»**: grupos «Entregadas» (con su total) y «En curso» (con su total «hasta hoy»), cada issue con su trazo y su nota de la semana al margen. Cada fila abre la ficha.
 - **Hoja «Tu gasto en diciembre, 175,94 €»** (D82): una columna por día (confirmado en tinta, sin confirmar rayado, futuro vacío), la previsión en la cabecera («A este ritmo, diciembre acabará en 284,21 €.») y el coste de cada suscripción en una línea.
 - Un manager ve el Tu trabajo de cualquier persona desde Equipo (D92).
 
 ## Issues (`/work-items`, todos)
 
-- Cabecera con el recuento del periodo («Llevas 9 issues en diciembre: 3 en curso y 6 entregadas.») y la entradilla con lo que destaca.
+- Cabecera con el recuento del periodo («Llevas 9 issues en diciembre: 3 en curso y 6 entregadas.») y la entradilla con la issue más cara frente a lo normal, si la hay.
 - Barra de filtros: Mías / Todo el equipo, tipo y proyecto.
-- Una hoja con la misma fila y el mismo trazo que Tu trabajo, en grupos «En curso» y «Entregadas en diciembre»; las notas, abreviadas.
+- Una hoja con la misma fila y el mismo trazo que Tu trabajo, en grupos «En curso» y «Entregadas en diciembre»; de cada nota, solo el hecho.
 - En «Todo el equipo», la persona de cada issue va en la línea de metadatos: el nombre para managers y «Tú» u «Otra persona» para el resto (D92).
 
 ## Ficha de la issue (`/work-items/:id`, todos)
 
-- Miga: cliente › proyecto › tarea Redmine. `h1` con el título de la issue; la entradilla compara con su tipo («31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4.»). Debajo, repo y número, tipo, etiquetas, estado y «Ver en GitHub».
+- Miga: cliente › proyecto › tarea Redmine. `h1` con el título de la issue; la entradilla compara con su tipo («31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4.») y sigue con el hecho de su nota de la semana. Debajo, repo y número, tipo, etiquetas, estado y «Ver en GitHub».
 - **«Sesiones e hitos, del 9 al 16 de diciembre»**: el trazo grande, un día por columna, con la banda de lo normal, los hitos rotulados (PR lista, 1.ª revisión, CI en rojo, 2.ª revisión, merge) y la nota al margen. Al pulsar una sesión, se selecciona también en la tabla de abajo.
 - **«Frente a una Feature normal»**: cuatro cifras grandes (coste de IA, de la rama al merge, rondas de revisión, horas en Redmine frente a las estimadas), cada una con lo normal debajo; en rojo solo lo que pasa del doble. Después, en dos grupos, **Cómo se trabajó** (contexto máximo, turnos, modelo y esfuerzo en una barra de tintas, caché, subagentes) y **Qué salió** (la PR con su tamaño, de lista a merge, reabierta), cada medida con su barra y una raya en lo normal, y una nota solo donde hay algo que decir.
 - **«Sesiones»**: tabla por día (persona solo para managers, herramienta y llamadas, modelo y esfuerzo, turnos, contexto, coste), sincronizada con el trazo. El contexto desde el 70 % en rojo.
@@ -150,11 +152,11 @@ La semana de la persona contada por sus issues (D36).
 
 Pensada para la retro mensual: tres patrones y un experimento.
 
-- Contexto «De septiembre a noviembre, 82 issues entregadas». El `h1` es el hallazgo del periodo («Las sesiones con el contexto lleno cuestan el doble.») y la entradilla, su consecuencia.
+- Contexto «De septiembre a noviembre, 82 issues entregadas». El `h1` es el hallazgo de mayor efecto del catálogo fijo (`architecture/11-insights.md` § 5.2, D106; p. ej. «Las sesiones con el contexto lleno cuestan 2,1 veces más.») y la entradilla, su segunda medida. Sin hallazgo con muestra suficiente, la vista 1.
 - Barra de filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo managers, persona.
-- **«Dos Feature típicas, día a día»**: los trazos medianos que prueban el hallazgo, uno al lado del otro sobre un eje relativo, con su resumen («9,80 €, 4 días y una ronda de revisión»).
-- Dos hallazgos más, cada uno en su hoja con su gráfico pequeño (p. ej. el coste de las Feature por mes; esfuerzo máximo frente a medio en los Bug) y una línea que lo lee o propone el experimento.
-- **«Cómo es una issue normal de cada tipo»**: el trazo típico de cada tipo con referencia.
+- **«Dos Feature típicas, día a día»**: una issue por grupo del hallazgo, la entregada más cerca de la mediana de coste de su grupo, uno al lado del otro sobre un eje relativo, con su resumen («9,80 €, 4 días y una ronda de revisión»).
+- Los dos hallazgos siguientes del catálogo, cada uno en su hoja con su gráfico pequeño (p. ej. el coste de las Feature por mes; esfuerzo máximo frente a medio en los Bug) y la línea de su plantilla. Describen, no atribuyen causa.
+- **«Cómo es una issue normal de cada tipo»**: el trazo típico de cada tipo con referencia (la entregada más cerca de la mediana de coste).
 - **Las cifras**: las cinco vistas de `09-api-spa.md`, una hoja cada una, sin pestañas, para recorrerlas en la retro. Filas por tipo de issue con el número de entregadas debajo del nombre; cada vista acaba con una nota que la lee o define la métrica. Los tipos sin referencia no aparecen como filas: la nota lo dice.
 - El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría.
 - **«Feature por persona»** (solo managers, D92): coste mediano, días, rondas, sesiones con contexto alto y coste en esfuerzo máximo; con menos de 10 issues, «sin referencia». Cada nombre abre su Tu trabajo.
@@ -191,7 +193,7 @@ Sin confirmar.
 
 - Contexto «Proyectos del área, diciembre (abierto)». El `h1` es el hallazgo, calculado («Gemelo digital de planta usa un 56 % más de IA por hora que la media.»); la entradilla da el total del área.
 - Barra de filtros: periodo (mes, mes anterior, últimos 3 meses) y Coste / Tarifa API.
-- **«Proyectos por cliente, de más a menos IA por hora»**: grupos por cliente con su total y el enlace a su último informe; cada proyecto con su gasto y horas, su IA por hora (gasto en IA ÷ horas de Redmine) como cifra principal, el gasto diario del periodo sobre el mismo eje que Tu trabajo («hoy» marcado, el futuro en blanco) y una nota al margen solo si hay algo que explicar. Al pie, la fila total del área y la definición de la métrica en una línea.
+- **«Proyectos por cliente, de más a menos IA por hora»**: grupos por cliente con su total y el enlace a su último informe; cada proyecto con su gasto y horas, su IA por hora (gasto en IA ÷ horas de Redmine) como cifra principal, el gasto diario del periodo sobre el mismo eje que Tu trabajo («hoy» marcado, el futuro en blanco) y una nota al margen solo si cumple una de sus dos reglas: variación de la IA por hora ≥ 25 % frente al periodo anterior o una tarea con ≥ 50 % del gasto (`architecture/11-insights.md` § 6). Al pie, la fila total del área y la definición de la métrica en una línea.
 - No es un gráfico que haya que aprender a leer (se descartó un nomograma): una lista ordenada con su definición.
 - Mes abierto: cifras y barras en grafito y a lápiz; periodo cerrado: tinta. En rojo, solo la IA por hora más de un 30 % sobre la media.
 - Al pulsar un proyecto, su hoja de detalle: una frase con cifras y una lectura, **Por tarea de Redmine**, **Issues con más gasto** con el reparto por herramienta (sin nombres, D59; cada una abre su ficha) y, solo para managers, **Por persona** (D10).
@@ -203,7 +205,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Contexto «Cierre de diciembre, sábado 2 de enero». El `h1` dice qué falta para cerrar («Diciembre se puede cerrar en cuanto decidas un modelo.») y la entradilla, quién tiene días sin confirmar.
 - **«Cerrar diciembre»** es la acción principal, en la cabecera: desactivada mientras haya bloqueos, con el motivo debajo («Primero, el modelo de abajo.»).
 - **Modelos sin decidir** («1 modelo sin decidir»): la misma fila de decisión que en Catálogo, con «Impide cerrar diciembre.» en rojo en la cabecera de la hoja. Los usos sin valorar, igual.
-- **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un dispositivo sin envíos o de una herramienta en pausa en grafito («opencode en pausa desde el 28: llegará como ajuste», D104), con enlace a Salud para el detalle (D105). El manager no confirma por nadie.
+- **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un dispositivo sin conexión o de una herramienta en pausa en grafito («opencode en pausa desde el 28: llegará como ajuste», D104), con enlace a Salud para el detalle (D105). El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: si quedan días sin confirmar, **«Cerrar diciembre» primero enseña cómo quedará el mes** («Antes de cerrar, verás cómo queda.»). El `h1` pasa a «Así quedará diciembre si lo cierras ahora.», la entradilla dice de quién son y qué les pasa («Los tres días de Pablo y Javier se quedan como están, sin horas en Redmine.»), las filas afectadas se subrayan con su nota al margen en tinta («Se cierra sin el 22 y el 23.») y sus días pasan ya a cuadro hueco. En la cabecera quedan «Cerrar así» (cierra) y «Esperar» (vuelve atrás sin cambiar nada). La consecuencia se ve en los datos y no en un texto legal. Sin días pendientes, «Cerrar diciembre» cierra directamente. Al cerrar, esos días quedan como cuadro hueco en tinta, distintos de los confirmados.
 - **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y coste de cada suscripción en euros y en dólares (cada uso al cambio del BCE de su día) y, como una fila más, los ajustes de meses anteriores que se publican con este cierre (D55) y, si los hay, los usos sin precio («38 usos sin precio, a 0 €», D103).
 - **«Meses cerrados»**: cada mes con su versión, quién lo cerró y, si se reabrió, el motivo; y el enlace a sus informes de cliente.
@@ -240,22 +242,22 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - `h1` con lo más urgente y la entradilla con el plazo: «Forge no lee Claude Code 2.2 en el portátil de Javier.» / «Hay 28 días para arreglarlo antes de que Claude Code borre esos datos.». Sin problemas: «Todo llega.».
 - **«3 versiones por revisar»** («2 en pausa» en rojo a la derecha): en pausa en rojo, con el plazo al margen («Se pierde en 28 días.» en rojo, «opencode no borra nada.» en grafito); «Sin probar» en grafito. Debajo, una línea con las versiones al día.
 - **Relecturas**: «Pedir relectura» en la cabecera de la hoja abre el formulario en una línea (herramienta, versión, desde, Forge mínimo, qué se arregla). Cada petición: «5 de 6» y quién falta al margen. Copilot en VS Code no se puede elegir.
-- **«4 dispositivos con problemas»**: sin envíos (rojo), Forge antiguo, VS Code sin configurar, usos descartados.
+- **«4 dispositivos con problemas»**: sin conexión (sin heartbeat > 48 h, rojo), Forge antiguo, VS Code sin configurar, usos descartados (estados de `architecture/11-insights.md` § 7). Un dispositivo conectado sin uso no es un problema.
 - **«2 issues con una tarea de Redmine que no vale»**: solo si las hay; la issue abre su ficha.
 - **Servidor**: valoración e imputación con su última pasada y lo pendiente («50 usos pendientes», «Faltan 2 modelos en Catálogo.» como enlace) y los trabajos fallidos en rojo («Redmine no responde (503)»).
 - Sin gráficas ni «Reintentar».
 
 ## Ajustes (`/settings`, todos)
 
-- El `h1` abre con lo que no funciona, si lo hay («Tu portátil Windows no envía desde el martes 15.», «Forge no puede enviar tus horas a Redmine.»), y la entradilla dice qué pasa con los datos («Lo que uses en él llegará cuando vuelva.»). Sin problemas: «Todo al día.».
+- El `h1` abre con lo que no funciona, si lo hay («Tu portátil Windows no se conecta desde el martes 15.», «Forge no puede enviar tus horas a Redmine.»), y la entradilla dice qué pasa con los datos («Lo que uses en él llegará cuando vuelva.»). Sin problemas: «Todo al día.».
 - Tres pestañas, como en Catálogo: **Cuenta**, **Dispositivos** y **Privacidad**. Un número en lápiz rojo en la pestaña avisa de algo por resolver. Abre en la pestaña del problema.
 - **Cuenta**:
   - Redmine: con qué usuario estás conectado, la clave enmascarada y el último envío; «Cambiar clave», con validación en línea, o «Quitar». Sin clave, los días se confirman igual y las horas quedan pendientes.
   - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
 - **Dispositivos** («Tus dispositivos», con «Añadir un dispositivo», que muestra el comando de instalación):
   - Una fila por dispositivo con su estado; se despliega para ver sus herramientas, qué lee de cada una y su estado, y cuántos usos se descartaron por ser de canales que no paga Hiberus.
-  - El dispositivo sin envíos sale en rojo y desplegado, con la última señal y el diagnóstico («Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta `forge doctor` en una terminal de Windows.»).
-  - Cada herramienta lleva su versión y su estado: «Leyendo» en grafito; «Versión no probada» en grafito, sin rojo (se lee con normalidad); **«En pausa desde el 14»** en rojo, que pone el dispositivo en rojo y suma al contador. Debajo, qué pasa con los datos y qué hacer (D104): «Forge aún no entiende opencode 2.5. Lo que uses se queda guardado en opencode y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.» Si la persona puede ayudar, la línea siguiente propone `forge debug schema --tool opencode` («solo guarda nombres de campos, ningún dato»). Un dispositivo con una herramienta en pausa sigue enviando el resto: su estado dice «opencode en pausa», no «sin envíos».
+  - El dispositivo sin conexión (sin heartbeat > 48 h) sale en rojo y desplegado, con la última señal y qué hacer («Si está encendido, ejecuta `forge doctor` en una terminal de Windows.»). Si otro dispositivo de la persona sí envía, se dice como un hecho («Tu Ubuntu en WSL sí envía.»), sin deducir qué falla (D106). Con heartbeat y sin uso: «Sin uso desde el …», en grafito, sin contar como problema.
+  - Cada herramienta lleva su versión y su estado: «Leyendo» en grafito; «Versión no probada» en grafito, sin rojo (se lee con normalidad); **«En pausa desde el 14»** en rojo, que pone el dispositivo en rojo y suma al contador. Debajo, qué pasa con los datos y qué hacer (D104): «Forge aún no entiende opencode 2.5. Lo que uses se queda guardado en opencode y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.» Si la persona puede ayudar, la línea siguiente propone `forge debug schema --tool opencode` («solo guarda nombres de campos, ningún dato»). Un dispositivo con una herramienta en pausa sigue enviando el resto: su estado dice «opencode en pausa», no «sin conexión».
   - «Quitar dispositivo» pide confirmar en línea y dice qué consecuencias tiene.
 - **Privacidad** (D59):
   - «Qué recoge Forge»: lo que recoge y lo que nunca lee ni envía.

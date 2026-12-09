@@ -433,7 +433,7 @@ class Component extends DCLogic {
     const toolOpts = ['claude', 'cli', 'opencode', 'vscode'].map((id) => ({ id, off: id === 'vscode', name: TOOLS[id] + (id === 'vscode' ? ' (no se puede)' : '') }));
 
     const devs = ok ? [] : [
-      { name: 'Portátil Windows', who: 'Pablo Sanz', state: 'Sin envíos desde el martes 15', stCls: 'red', note: 'Su WSL sí envía.' },
+      { name: 'Portátil Windows', who: 'Pablo Sanz', state: 'Sin conexión desde el martes 15', stCls: 'red', note: 'Su Ubuntu en WSL sí envía.' },
       { name: 'MacBook Air', who: 'Lucía Ortega', state: 'Forge 0.3.9, por debajo del mínimo', stCls: '', note: 'No recibe relecturas.' },
       { name: 'Portátil Linux', who: 'Elena Navarro', state: 'VS Code sin configurar', stCls: '', note: 'No llega su Copilot de VS Code.' },
       { name: 'MacBook Pro', who: 'Ana Ruiz', state: '214 usos descartados', stCls: 'graph', note: 'opencode con OpenRouter: no lo paga Hiberus.' }

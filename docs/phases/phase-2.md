@@ -72,11 +72,11 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 ## P2.4b · Horas, Tu trabajo y Ajustes en la SPA
 
 **Objetivo:** que cada persona revise y confirme su día en un minuto.
-**Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas»), `09-api-spa.md` (§ navegación; pantallas Tu trabajo, Horas y Ajustes; principios UX), `10-cross-cutting.md` (§ privacidad), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo, Horas, Ajustes, el trazo de la issue).
+**Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas»), `09-api-spa.md` (§ navegación; pantallas Tu trabajo, Horas y Ajustes; principios UX), `10-cross-cutting.md` (§ privacidad), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo, Horas, Ajustes, el trazo de la issue), `11-insights.md` (§ 5 titulares de Tu trabajo y Ajustes, § 7 estados de dispositivo).
 **Entregables:**
 - SPA `/timesheet` (pestañas de la semana, una línea por tarea con de dónde viene, "Sin tarea" con asignación por grupo y recientes, atajos, hoja del mes, aviso de usos nuevos tras confirmar).
 - Tu trabajo (`/`): titular de la semana, «Confirmar <día>» si hay uno pendiente y hoja «Tus issues» con el trazo de sesiones de cada issue en curso y entregada y su coste (los hitos de la PR, lo normal de su tipo y las notas de la semana llegan en P3.4). Contador de días sin confirmar en Horas.
-- `/settings`: pestañas Cuenta (clave Redmine), Dispositivos (con el estado de cada herramienta: leyendo, versión no probada o en pausa y qué pasa con sus datos, D104) y **Privacidad** (D59, D79); contador de Ajustes en el menú (dispositivos sin envíos, recolectores en pausa o falta de clave).
+- `/settings`: pestañas Cuenta (clave Redmine), Dispositivos (con el estado de cada herramienta: leyendo, versión no probada o en pausa y qué pasa con sus datos, D104) y **Privacidad** (D59, D79); contador de Ajustes en el menú (dispositivos sin conexión, recolectores en pausa o falta de clave).
 **Aceptación:** e2e (Playwright, con los usuarios de prueba del realm de desarrollo): un uso con issue y tarea aparece ya en la línea de su tarea; dos usos en `main` del mismo repo forman un grupo "Sin tarea" → asignar el grupo a una tarea → confirmar → un recálculo no lo mueve; al día siguiente, un uso en ese mismo repo vuelve a aparecer "Sin tarea" (no se recuerda); la tarea recién usada sale primero en el selector; con un día sin confirmar, el contador de Horas y la acción principal de Tu trabajo llevan a ese día.
 **Fuera de alcance:** Issues, ficha, notas de la semana, Proyectos y Equipo (F3); Primeros pasos (P2.4c); Salud (P2.4d).
 
@@ -92,7 +92,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 ## P2.4d · Salud
 
 **Objetivo:** que los managers vean si se están perdiendo datos y puedan pedir una relectura, antes del despliegue (D102, D104, D105).
-**Lee:** `AGENTS.md`, `09-api-spa.md` (§ API: Salud, Dispositivos, Yo; navegación; pantalla Salud), `07-data-model.md` (§ identity: `device_status`, `resync_requests`; `sweep_runs` en valuation y attribution), `04-acl.md` (§ Cambios de formato), `10-cross-cutting.md` (§ observabilidad propia), `DESIGN.md`, `docs/design/visual-direction.md` (§ Salud).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ API: Salud, Dispositivos, Yo; navegación; pantalla Salud), `07-data-model.md` (§ identity: `device_status`, `resync_requests`; `sweep_runs` en valuation y attribution), `04-acl.md` (§ Cambios de formato), `10-cross-cutting.md` (§ observabilidad propia), `DESIGN.md`, `docs/design/visual-direction.md` (§ Salud), `11-insights.md` (§ 7 estados de dispositivo).
 **Entregables:**
 - `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, relecturas y su avance, dispositivos, imputación, servidor con trabajos fallidos y último barrido).
 - `POST /v1/admin/resync-requests` (manager, D104): crea una petición por dispositivo con ese harness (y versión) en su último heartbeat (`resync_requests`, `resync_request_devices`); el heartbeat la entrega y registra cuándo se hizo.

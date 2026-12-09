@@ -500,12 +500,12 @@ class Component extends DCLogic {
         dropped: 'Este mes ha descartado 12 usos de opencode con tu cuenta personal: no los paga Hiberus y no han salido del dispositivo.',
         pauseNote: 'Forge aún no entiende opencode 2.5. Lo que uses se queda guardado en opencode y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.',
         pauseHelp: 'Si quieres ayudar, ejecuta', pauseCmd: 'forge debug schema --tool opencode', pauseHelp2: ' y adjunta el fichero a la incidencia: solo guarda nombres de campos, ningún dato.' },
-      { id: 'win', name: 'Portátil Windows', short: 'el portátil Windows', meta: 'Windows 11. Forge 0.4.1.', ok: false, state: 'Sin envíos desde el martes 15', last: '',
-        headline: 'Tu portátil Windows no envía desde el martes 15.', lead: 'Lo que uses en él llegará cuando vuelva.',
+      { id: 'win', name: 'Portátil Windows', short: 'el portátil Windows', meta: 'Windows 11. Forge 0.4.1.', ok: false, state: 'Sin conexión desde el martes 15', last: '',
+        headline: 'Tu portátil Windows no se conecta desde el martes 15.', lead: 'Lo que uses en él llegará cuando vuelva.',
         tools: [['Copilot en VS Code 0.79', 'Telemetría a fichero', 'Sin datos desde el 15'], ['Claude Code 2.1.336', 'Ficheros de sesión', 'Sin datos desde el 15']],
         dropped: 'Última señal: martes 15 a las 18:02.',
-        fix: 'Ubuntu en WSL sí envía, así que falla Forge en Windows. Ejecuta', fix2: ' en una terminal de Windows.' },
-      { id: 'wsl', name: 'Ubuntu en WSL', short: 'Ubuntu en WSL', meta: 'En el portátil Windows. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 2 h',
+        fix: 'Si está encendido, ejecuta', fix2: ' en una terminal de Windows. Tu Ubuntu en WSL sí envía.' },
+      { id: 'wsl', name: 'Ubuntu en WSL', short: 'Ubuntu en WSL', meta: 'WSL 2, Ubuntu 24.04. Forge 0.4.2.', ok: true, state: 'Al día', last: 'hace 2 h',
         tools: [['Claude Code 2.1.339', 'Ficheros de sesión', 'Leyendo'], ['Copilot CLI 1.0.121', 'Ficheros de sesión', 'Leyendo']],
         dropped: 'No ha descartado nada este mes.' }
     ].filter((d) => !st.removed.includes(d.id));

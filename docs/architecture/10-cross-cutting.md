@@ -30,7 +30,7 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 
 ## Privacidad (D4, D10)
 
-- **Solo metadatos**: tokens, modelo, tiempos, repo, rama, ruta normalizada, IDs de sesión, origen de la llamada y esfuerzo (D89). Nunca prompts, respuestas, código, diffs, comandos ni mensajes de error. Las fuentes mezclan metadatos y texto, así que los recolectores leen con **lista blanca** de tipos de registro y campos (D4, principio 7 de `04-acl.md`): structs sin campos de contenido y tests con fixtures que fallan si un texto llega al contrato o a los logs.
+- **Solo metadatos**: tokens, modelo, tiempos, repo, rama, ruta normalizada, IDs de sesión, origen de la llamada, esfuerzo (D89) y límite de contexto (D107). Nunca prompts, respuestas, código, diffs, comandos ni mensajes de error. Las fuentes mezclan metadatos y texto, así que los recolectores leen con **lista blanca** de tipos de registro y campos (D4, principio 7 de `04-acl.md`): structs sin campos de contenido y tests con fixtures que fallan si un texto llega al contrato o a los logs.
 - **De GitHub y Redmine**, solo recuentos, estados y fechas: nunca cuerpos de PR, revisiones, comentarios, mensajes de commit, notas de Redmine ni comentarios de horas ajenos (D90).
 - Títulos de sesión: opt-in previsto (D4) pero **fuera del MVP** (D80): el daemon nunca los envía.
 - Equipo pequeño: un proyecto de una sola persona, o una herramienta que en una PR solo ha usado una persona, puede delatarla; se acepta y se explica en Ajustes › Privacidad (D79).

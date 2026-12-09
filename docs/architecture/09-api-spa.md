@@ -9,7 +9,7 @@ Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 945
 | Ingesta | `POST /ingest/events` (lote ≤ 500, gzip; respuesta `{accepted, duplicated, superseded, rejected[]}`; el `deviceId` debe ser de la persona del token, si no 403), `GET /ingest/channels` (canales que paga Hiberus, D58) | dispositivo |
 | Dispositivos | `POST /devices` (registro), `POST /devices/heartbeat` (estado de cada recolector, D104; responde `minCliVersion` y las peticiones de relectura pendientes del dispositivo, y registra las que el dispositivo confirma como hechas), `GET /me/devices`, `DELETE /me/devices/{id}` | persona |
 | Contexto | `GET /me/context?repo&branch` (tarea resuelta + gasto de hoy + gasto del mes por suscripción + días sin confirmar + días para la fecha objetivo de cierre desde el día 25, D50, D100) | dispositivo |
-| Yo | `GET /me` (persona, rol y contadores del menú: días sin confirmar, cosas por decidir en Catálogo y lo que falla en Salud si es manager (D105), dispositivos sin envíos, recolectores en pausa (D104) o falta de clave Redmine; D95), `PUT /me/credentials/redmine` | persona |
+| Yo | `GET /me` (persona, rol y contadores del menú: días sin confirmar, cosas por decidir en Catálogo y lo que falla en Salud si es manager (D105), dispositivos sin conexión, recolectores en pausa (D104) o falta de clave Redmine; D95), `PUT /me/credentials/redmine` | persona |
 | Horas | `GET /me/timesheets?from&to` (estado por día), `GET /me/timesheets/{date}` (líneas por tarea con desglose por issue + grupos "sin tarea" del día), `PATCH /me/timesheets/{date}/lines/{lineId}` `{minutes}` (D71), `GET /me/assign-targets?q` (tareas Redmine de mis proyectos e issues GitHub; vacío → recientes y mis tareas asignadas), `POST /me/timesheets/{date}/assign` `{usageEventIds \| groupKey, chargeCodeId \| workItemId}` (sin reglas: no se recuerda para otros días, D85), `POST /me/timesheets/{date}/confirm` (fija, congela la imputación y exporta horas, D70), `POST /me/timesheets/{date}/reopen` (descongela; al reconfirmar corrige o borra en Redmine solo las entradas de Forge) | persona |
 | Contexto activo | `POST /me/active-context` `{chargeCodeId \| workItemId, until?}`, `DELETE /me/active-context` | persona |
 | Catálogo | `GET/POST/PATCH /clients` (alta, nombre, archivar/recuperar, D86), `/projects`, `GET /charge-codes?projectId&q`, `GET /work-items?q`, `GET /redmine/candidates` | lectura: todos · escritura: manager |
@@ -40,7 +40,7 @@ Tu trabajo · Issues · Equipo        ← tu semana, tus issues y lo que aprende
 Horas  1 día                        ← la revisión diaria (contador: días sin confirmar)
 Gestión
   Proyectos · Cierre de mes · Catálogo  4 · Salud  2   (contadores: cosas por decidir; lo que falla en Salud)
-Ajustes  1                          ← contador: dispositivos sin envíos, recolectores en pausa o falta de clave Redmine
+Ajustes  1                          ← contador: dispositivos sin conexión, recolectores en pausa o falta de clave Redmine
 ```
 
 Sin rol de manager, Gestión solo muestra Proyectos. El contador de Salud suma recolectores en pausa, dispositivos sin heartbeat > 48 h, trabajos fallidos y barridos atrasados (D105). Las pantallas de detalle marcan su sección: la ficha de la issue marca Issues y el informe de cliente marca Cierre de mes. Los contadores salen de `GET /me` y son el aviso de lo pendiente: no hay banners.
@@ -56,10 +56,10 @@ Sin rol de manager, Gestión solo muestra Proyectos. El contador de Salud suma r
 | `/team` | **Equipo** (D91, D93) | todos (agregado); manager con persona | Para la retro mensual: el hallazgo del periodo como titular, los trazos típicos que lo prueban, lo normal de cada tipo y, bajo «Las cifras», las cinco vistas (ver abajo). Manager: filtro por persona y tabla «Feature por persona» (D92); cada nombre abre su Tu trabajo |
 | `/timesheet` | **Horas** (D62) | todos | Pestañas de los días de la semana con su estado; hoja del día: una línea por tarea Redmine (horas sugeridas editables, coste, de dónde viene), «Sin tarea» agrupado dentro del día con asignación a tarea o issue (recientes primero), aviso de jornada (D84) y «Confirmar y enviar a Redmine»; hoja del mes con los días confirmados; aviso de usos nuevos tras confirmar; atajos de teclado |
 | `/projects` | **Proyectos** (D20) | todos (agregado); «Por persona» solo manager | Proyectos por cliente, de más a menos IA por hora (gasto IA ÷ horas Redmine, D52), con el gasto diario del periodo, el total del área y la media. Por cliente, enlace a su último informe. Al pulsar un proyecto: tareas de Redmine, issues con más gasto (por herramienta, D59) y, solo managers, por persona. Periodo: mes, mes anterior, 3 meses; Coste / Tarifa API |
-| `/period-close` | **Cierre de mes** (D50) | manager | Titular con lo que falta para cerrar y «Cerrar <mes>» en la cabecera (desactivado con el motivo si hay bloqueos). Hojas: modelos sin decidir (bloquean), días confirmados por persona (no bloquean, D50; con el aviso de dispositivos sin envíos o recolectores en pausa y enlace a Salud, D55, D104, D105), total por suscripción con los ajustes de meses anteriores (D55) y los usos sin precio (D103) y meses cerrados (versión, reapertura con motivo y enlace a sus informes de cliente) |
+| `/period-close` | **Cierre de mes** (D50) | manager | Titular con lo que falta para cerrar y «Cerrar <mes>» en la cabecera (desactivado con el motivo si hay bloqueos). Hojas: modelos sin decidir (bloquean), días confirmados por persona (no bloquean, D50; con el aviso de dispositivos sin conexión o recolectores en pausa y enlace a Salud, D55, D104, D105), total por suscripción con los ajustes de meses anteriores (D55) y los usos sin precio (D103) y meses cerrados (versión, reapertura con motivo y enlace a sus informes de cliente) |
 | `/reports` | **Informe de cliente** (D49) | manager | Fuera del menú: se abre desde Cierre de mes y desde Proyectos. Vista previa A4 imprimible (PDF desde el navegador, D69) + Excel; mes abierto = borrador; si hay usos sin precio, una línea por proyecto y una nota al pie (D103) |
 | `/catalog` | **Catálogo** | manager (escritura) | Primero «Por decidir»: proyectos de Redmine sin cliente y modelos sin identificar, cada uno con su efecto. Debajo, «El catálogo» con «Sincronizar» (Redmine) y pestañas **Clientes** (alta, renombrar, archivar; D86), **Proyectos** (por cliente) y **Suscripciones** (unidad y precio por crédito desde una fecha, D81). Los canales no se editan aquí: son un seed (D96) |
-| `/health` | **Salud** (D105) | manager | ¿Estamos perdiendo datos? Titular con lo más urgente y su plazo. Hojas: versiones por revisar (en pausa con los días antes de perder datos, sin probar), relecturas («Pedir relectura» y su avance), dispositivos con problemas, issues con una tarea de Redmine que no vale y servidor (último barrido de valoración e imputación con lo pendiente, trabajos fallidos). Solo escribe la relectura |
+| `/health` | **Salud** (D105) | manager | ¿Estamos perdiendo datos? Titular con lo más urgente y su plazo. Hojas: versiones por revisar (en pausa con los días antes de perder datos, sin probar), relecturas («Pedir relectura» y su avance), dispositivos con problemas (estados de `11-insights.md` § 7), issues con una tarea de Redmine que no vale y servidor (último barrido de valoración e imputación con lo pendiente, trabajos fallidos). Solo escribe la relectura |
 | `/settings` | **Ajustes** | todos | Abre en lo que no funciona, si lo hay. Pestañas **Cuenta** (clave Redmine; jornada fija D84 y acceso, solo lectura), **Dispositivos** (estado, último envío, herramientas con su versión y su estado: leyendo, versión no probada o en pausa con qué pasa con los datos, D104; usos descartados, quitar y añadir) y **Privacidad** (D59: qué se recoge y para qué, qué no, un evento tal cual sale del equipo, quién ve qué y el aviso del equipo pequeño, D79) |
 
 ### Equipo: las cinco vistas (D91)
@@ -68,25 +68,33 @@ Todas por tipo de issue (D93), sobre issues entregadas (D99) y con medianas; un 
 
 1. **Coste y ciclo**: mediana de coste y de días (rama creada → merge) por issue entregada, con su variación frente al periodo anterior.
 2. **Qué salió**: rondas de revisión, % de PRs con CI en rojo antes del merge, % cerradas sin merge, % de issues reabiertas.
-3. **Cómo se trabajó**: contexto máximo sobre la ventana del modelo, compactaciones por issue, turnos de la persona por issue, % de coste en subagentes, tasa de caché.
+3. **Cómo se trabajó**: contexto máximo sobre el límite efectivo (D107), sesiones con contexto alto, compactaciones por issue, turnos de la persona por issue, % de coste en subagentes, tasa de caché.
 4. **Modelo y esfuerzo**: reparto del coste por modelo y nivel de esfuerzo en cada tipo de issue.
 5. **Por herramienta**: coste y resultado por harness.
 
 Filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo managers, persona.
 
-### Notas de la semana (D91)
+### Notas de la semana (D91, D106)
 
-Observaciones de **cinco reglas fijas** sobre los usos de la persona (sin IA; umbrales en la configuración de `reporting`, revisables tras el primer mes). Se anotan al margen de la issue que las produce, en Tu trabajo (una por issue: la que afecta a más coste) y, abreviadas, en Issues:
+Observaciones de **cinco reglas fijas** sobre los usos de la persona en la semana (sin IA; umbrales en la configuración de `reporting`, revisables tras el primer mes). Cada nota es un hecho con cifras más un consejo fijo de su regla; se anota al margen de la issue que la produce en Tu trabajo (una por issue: la de más peso en el coste), solo el hecho en Issues y como segunda frase de la entradilla en la ficha. Condiciones, plantillas y ejemplos: `11-insights.md` § 4.
 
 | Regla | Se cumple si… | Cómo se ve |
 |---|---|---|
-| Contexto alto | Alguna sesión pasa del 70 % de la ventana del modelo (`models.context_window`) en 3 o más llamadas sin compactar ni empezar sesión nueva | Nota al margen; las sesiones afectadas en rojo en el trazo |
-| Muchas compactaciones | Una issue acumula 3 o más compactaciones (`initiator = compaction`; si el harness no las marca, caída del contexto > 50 % entre dos llamadas seguidas de la misma sesión, sin subagentes) | Nota al margen |
-| Esfuerzo alto en turnos cortos | Más del 30 % del coste de la semana va a turnos de ≤ 3 llamadas con esfuerzo `high` o `max` | Nota al margen de la issue que más aporta |
+| Contexto alto | Alguna sesión de la issue es **sesión con contexto alto**: 3 o más llamadas por encima del 70 % del límite efectivo (D107) sin compactar ni empezar sesión nueva | Nota al margen con el pico, la duración y el peso en el coste; las sesiones afectadas en rojo en el trazo y en la tabla de la ficha |
+| Muchas compactaciones | Una issue acumula 3 o más compactaciones en la semana (`initiator = compaction`; sin heurística, D107) | Nota al margen |
+| Esfuerzo alto en turnos cortos | Más del 30 % del coste de la issue en la semana va a turnos de ≤ 3 llamadas con esfuerzo `high` o `max` | Nota al margen |
 | Caché baja | Sesiones de 10 o más llamadas con tasa de caché < 50 % | Nota al margen |
-| Issue cara | Una issue cuesta más de 2× la mediana de su tipo (con referencia, invariante 11) | «3,2 veces lo normal» en rojo junto a su coste |
+| Issue cara | Una issue (también en curso, con su coste hasta hoy) cuesta más de 2× la mediana de su tipo (con referencia, invariante 11) | «3,2 veces lo normal» en rojo junto a su coste |
 
-Sin notas en la semana, la hoja de issues lo dice («Nada que anotar al margen»).
+Sin notas en la semana, la hoja de issues lo dice («Nada que anotar al margen.»).
+
+### Titulares, hallazgos y estados (D106)
+
+- **Titulares y entradillas** de cada pantalla: plantillas fijas en `11-insights.md` § 5.
+- **Equipo**: el titular es el hallazgo de mayor efecto de un catálogo fijo de cuatro (contexto lleno, esfuerzo, evolución, compactaciones), cada grupo con al menos 10 issues entregadas; los dos siguientes ocupan sus hojas. Los trazos típicos son la issue entregada más cerca de la mediana de coste de su grupo (`11-insights.md` § 5.2–5.3).
+- **Proyectos**: nota de variación (IA por hora ±25 % frente al periodo anterior) y de concentración (una tarea con ≥ 50 % del gasto) (`11-insights.md` § 6).
+- **Dispositivos** (Ajustes y Salud): sin conexión (sin heartbeat > 48 h, rojo), sin uso (con heartbeat, grafito, no es un problema), herramienta en pausa, versión no probada, Forge antiguo, VS Code sin configurar y usos descartados (`11-insights.md` § 7).
+- La API devuelve cada regla con sus cifras (`{rule, facts}`); la SPA compone el texto.
 
 ### Principios de UX
 

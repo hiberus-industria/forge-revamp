@@ -74,6 +74,7 @@ Los harnesses cambian sus ficheros y BD sin avisar, y en el equipo conviven vers
 | Fuente | Ruta | Uso |
 |---|---|---|
 | Transcripts JSONL (principal, D30) | `$CLAUDE_CONFIG_DIR` o `~/.claude/projects/<cwd-codificado>/<session>.jsonl` **y** `<cwd-codificado>/<session>/subagents/agent-*.jsonl` (Windows: `%USERPROFILE%\.claude\…`) | Backfill e incremental |
+| Llamadas internas (D107) | `<cwd-codificado>/<session>/subagents/model-calls/calls.jsonl.record` | Llamadas que no están en el transcript: la compactación (`source = compact`) |
 | OTEL (opcional, mejora) | `claude_code.api_request` | Futuro; no necesario para MVP |
 
 Traducción (líneas `type: "assistant"`):
@@ -100,19 +101,24 @@ Traducción (líneas `type: "assistant"`):
 
 **Formato (D104).** Estructura esperada: cada línea es JSON con `type`; una línea `assistant` sin `message.id`, `message.model` o `message.usage` con `input_tokens` y `output_tokens` es malformada (y cuenta para el umbral). Si cambia el nombre del tipo de línea, no hay errores sino silencio: lo detecta la comprobación de fuente activa sin datos. Señal de actividad: algún transcript ha crecido. Comprobación propia: `cache_creation_input_tokens`, si viene, igual a la suma de `ephemeral_5m` y `ephemeral_1h` cuando vienen ambos. `CLAUDE_CODE_SKIP_PROMPT_HISTORY` desactiva los transcripts: `forge doctor` lo comprueba.
 
-**Lista blanca de líneas (principio 7).** El consumo sale de las líneas `assistant`. Para `initiator` (D89) se leen además, de las líneas `user`, **solo** `origin.kind`, `isMeta`, `isCompactSummary` y el **tipo** de los bloques (`tool_result` o no), nunca su texto; y de `system/compact_boundary`, solo `compactMetadata` (números).
+**Lista blanca de líneas (principio 7).** El consumo sale de las líneas `assistant` y de las líneas `model_call` de `model-calls` (abajo). Para `initiator` (D89) se leen además, de las líneas `user`, **solo** `origin.kind`, `isMeta`, `isCompactSummary` y el **tipo** de los bloques (`tool_result` o no), nunca su texto; y de `system/compact_boundary`, solo `compactMetadata` (números).
+
+**Llamadas de `model-calls` (D107, verificado 2026-12-09 en 2.1.340 con una compactación manual).** Cada llamada son dos líneas `type: "attachment"` con `attachment.type = "model_call"` y el mismo `source`: la de envío (`attachment.sent`) y la de respuesta (`attachment.came`), unidas por la cadena de `parentUuid` (envío → una línea `user` con `isMeta` → respuesta). Se leen **solo** `attachment.source`, `attachment.sent.model`, `attachment.came.requestId`, `attachment.came.isAborted` y `attachment.came.usage` (mismas claves que `message.usage`), más `timestamp`, `sessionId` y `version`. **`attachment.sent.turns` es la conversación: no se lee nunca.** Traducción: como una línea `assistant`, con `model.raw = sent.model`, `eventId = hash("claude_code", "model_call", came.requestId)` e `initiator = compaction` si `source = compact` (otro `source` → `agent`, y se anota para revisarlo). Una respuesta sin `usage` o abortada sin tokens se descarta. La compactación deja además en el transcript principal `system/compact_boundary` con `compactMetadata.{trigger (manual\|auto), preTokens, postTokens, durationMs}`: no es una llamada y no se envía. Pendiente en P1.4: confirmarlo con una compactación automática y ver desde qué versión existe el fichero (antes, el coste de compactar se pierde).
 
 | Campo D89 | Regla |
 |---|---|
-| `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"`; `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304), salvo los subagentes. Una misma respuesta puede estar en el transcript principal y en uno de `subagents/` (fork que copia el último mensaje del padre) y el servidor se queda con la primera que llega: para que el `initiator` sea estable, el recolector lee en cada pasada, por sesión, el fichero principal antes que los de `subagents/`. Se acepta el caso residual (p. ej. un subagente leído en una pasada anterior a su padre) |
-| `initiator = compaction` | ⚠️ Verificar en P1.4, con los `compact_boundary` locales, si la llamada de compactación aparece como línea `assistant`. Si no aparece, Claude Code no marca compactaciones y el servidor las deduce por la caída del contexto (`09-api-spa.md` § Notas de la semana) |
+| `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `compaction` si es una llamada `model_call` con `source = compact` (D107); `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"` (`peer` y `task-notification` no son turnos de la persona); `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304) y en modo `-p` (headless), donde las líneas `user` no llevan `origin` (verificado en 2.1.340), salvo los subagentes y la compactación. Una misma respuesta puede estar en el transcript principal y en uno de `subagents/` (fork que copia el último mensaje del padre) y el servidor se queda con la primera que llega: para que el `initiator` sea estable, el recolector lee en cada pasada, por sesión, el fichero principal antes que los de `subagents/`. Se acepta el caso residual (p. ej. un subagente leído en una pasada anterior a su padre) |
+| `contextLimit` | Nulo: el transcript no lo trae (el servidor usa `models.context_window`, D107) |
 | `effort` | `assistant.effort` (`low`…`max`); ausente → nulo |
 
 En 2.1.30x–2.1.339 un transcript tiene más de 30 tipos de línea (2026-12-08, 64.220 líneas locales). Varios llevan contenido aunque no lo parezca y se ignoran enteros:
 - `api-request` y `api-request-blob` (system prompt, definiciones de herramientas, mensajes);
 - `last-prompt`, `ai-title`, `queue-operation`;
 - `attachment` (`content`, `stdout`);
-- `user.toolUseResult`.
+- `user.toolUseResult`;
+- de `model-calls`, `attachment.sent.turns` (la conversación enviada).
+
+Líneas nuevas vistas en 2.1.340 (2026-12-09) que tampoco se leen: `session-owner`, `derived-from` (enlaza la sesión con la anterior por `via: clear \| compact \| subprocess`), `api-request-route`, `api-request-shape`, `data-flow-records`, `atis-latch`, `cost-state` (totales acumulados) y `mode`.
 
 `~/.claude/history.jsonl` son prompts y no se lee nunca.
 
@@ -150,6 +156,7 @@ Abrir **solo lectura** (`file:…?mode=ro`), tolerar WAL/bloqueos (reintentar). 
 | `branchAt(repo, timestamp)` (D66); fallback `sessions.branch` (es la rama **al empezar** la sesión) | `context.branch` |
 | `initiator` (`user`, `agent`, `sub-agent` → `subagent`, `compaction`; NULL → nulo) | `initiator` (D89) |
 | `reasoning_effort` | `effort` (D89) |
+| — | `contextLimit` nulo: la BD no lo guarda y `events.jsonl` (donde está `maxPromptTokens`) no se abre porque lleva mensajes. El servidor usa el último límite visto para el mismo proveedor y modelo (D107) |
 | — | `provider.raw = "github-copilot"` |
 
 **Conversión verificada (confianza alta):** 1 AIU = 1 crédito = 0,01 $; 1 AIU = 1e9 nano AIU. Fuentes: [OTEL reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [SDK usage & billing](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) (`totalNanoAiu / 1e9`), [Models and pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing); opencode `packages/ai/src/protocols/shared.ts` (`nanoAiu / 100_000_000_000`); comprobado localmente: `Σ tokenCount × costPerBatch / batchSize == total_nano_aiu` en 1742/1742 filas.
@@ -204,6 +211,7 @@ El recolector solo lee los atributos de la tabla siguiente.
 | `traceId` + `spanId` | `eventId = hash("copilot_vscode", traceId, spanId)` |
 | `chat`: `gen_ai.agent.name` (nombre interno) y traza | `initiator` (D89): `summarizeConversationHistory*` → `compaction`; `tool/runSubagent-*`, o bajo un `invoke_agent` con `copilot_chat.parent_chat_session_id` → `subagent`; primer `chat` (no `retry-*`) bajo el `invoke_agent` raíz del turno → `user`; resto → `agent` |
 | `chat`: `copilot_chat.request.options` → **solo** las claves `reasoning_effort` / `reasoning.effort` | `effort` (D89). El resto del atributo puede llevar código (`prediction`): no se lee |
+| `chat`: `copilot_chat.request.max_prompt_tokens` | `contextLimit` (D107): el prompt máximo que Copilot permite para ese modelo, menor que la ventana de models.dev. Confirmar en P1.5 con un fichero real |
 | — | `provider.raw = "github-copilot"` |
 
 **Carpeta (siempre, no solo como fallback):** los spans no traen carpeta ni repo. `chat_session_id` → `<userData>/User/workspaceStorage/<hash>/chatSessions/<chatSessionId>.jsonl` (✅ verificado: el nombre del fichero es el `chat_session_id`) → `workspace.json` del mismo directorio (✅ `{"folder": "file:///…"}`) → `gitctx` da repo (y rama si el span no la trae). Ventanas vacías: `globalStorage/emptyWindowChatSessions` → sin carpeta: aparece en «Horas» como "Sin tarea", en el grupo «sin carpeta». Solo se lee el **nombre de fichero** y `workspace.json`, nunca el contenido de las sesiones.
@@ -279,6 +287,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 | `session_message.session_id` | `session.externalId` |
 | `type = 'compaction'` → `compaction`; sesión con `parent_id` → `subagent`; primera fila `assistant` tras una fila `user` de una sesión raíz → `user`; resto → `agent` | `initiator` (D89). Las filas `user` de sesiones hijas las envía el subagente, no la persona |
 | `$.model.variant` (`low`, `high`…; `default` → nulo) | `effort` (D89) |
+| — | `contextLimit` nulo: opencode toma el límite de models.dev, el mismo que usa el servidor (D107) |
 | `$.content` | **nunca seleccionar** (texto) |
 
 **Lectura incremental:**

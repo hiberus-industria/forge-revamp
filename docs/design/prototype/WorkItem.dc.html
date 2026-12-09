@@ -312,7 +312,7 @@ a.tr { text-decoration: none; color: inherit }
 <div class="ph-text">
 <p class="ph-when"><a href="Profitability.dc.html" style="text-decoration:none">Talleres Ebro › Portal de proveedores</a> › Redmine #4821</p>
 <h1>Migrar autenticación a OIDC</h1>
-<p class="ph-lead">31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4.</p>
+<p class="ph-lead">31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4. 2 sesiones por encima del 70 % de contexto, hasta el 88 %: ahí se fue el 44 % del coste.</p>
 <p class="ph-meta"><span>portal-proveedores #142</span><span>Feature</span><span>auth, backend</span><span>Entregada el miércoles 16</span><a href="#">Ver en GitHub</a></p>
 </div>
 </header>
@@ -462,7 +462,7 @@ class Component extends DCLogic {
     const WDs = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
     const sel = this.state.sel ?? 2;
     const seenD = {}, leads = [], notes = [];
-    const NOTE = { 2: 'Jueves y viernes, por encima del 80 % sin empezar de nuevo. Ahí se fue casi la mitad.' };
+    const NOTE = { 2: '2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste. Una sesión nueva con un resumen sale más barata.' };
     const marks = S.map((x, i) => {
       const [d, who, tool, model, calls, turns, ctx, comp, cost] = x;
       const k = seenD[d] = (seenD[d] ?? -1) + 1;
@@ -497,7 +497,7 @@ class Component extends DCLogic {
     const vs = [['Coste de IA', '31,40 €', 'lo normal: 9,80 €', true], ['De la rama al merge', '7 días', 'lo normal: 4', false], ['Rondas de revisión', '2', 'lo normal: 1', false], ['Horas en Redmine', '16 h', 'estimadas: 12 h', false]]
       .map(([label, val, med, hi]) => ({ label, val, med, cls: 't28' + (hi ? ' red' : '') }));
     const totalCost = S.reduce((a, x) => a + x[8], 0);
-    const lead = 'Costó ' + eur.format(totalCost) + ' en ' + S.length + ' sesiones, 3,2 veces la mediana de las Feature. Casi la mitad del coste se fue en dos sesiones del 10 y el 11 que pasaron del 80 % de contexto sin empezar de nuevo.';
+    const lead = eur.format(totalCost) + ' en 7 días. Una Feature normal cuesta 9,80 € y tarda 4. 2 sesiones por encima del 70 % de contexto, hasta el 88 %: ahí se fue el 44 % del coste.';
 
     const dim = 'text-align:right;white-space:nowrap;color:' + c.ink;
     const how = [

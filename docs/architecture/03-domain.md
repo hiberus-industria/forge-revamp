@@ -26,7 +26,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `ReviewRound` | Ronda de revisión | Commit distinto de un cambio revisado por al menos una persona (los bots no cuentan). | 2 rondas en PR #88 |
 | `Initiator` | Origen de la llamada | VO del consumo: `user` (primera llamada tras un mensaje de la persona), `agent`, `subagent` o `compaction` (D89). | `initiator = 'sub-agent'` |
 | `WorkUnitView` | Ficha de la issue | Read model: coste, sesiones, forma de trabajar y resultado de un work item, con la mediana de su tipo (D91). | — |
-| `Observation` | Nota de la semana | Resultado de una de las cinco reglas fijas sobre los usos de una persona en una semana, ligado a la issue (o la sesión) que lo produce; se anota al margen de esa issue en Tu trabajo (D91). | "Dos días seguidos por encima del 80 % de contexto" |
+| `Observation` | Nota de la semana | Resultado de una de las cinco reglas fijas (`11-insights.md`, D106) sobre los usos de una persona en una semana, ligado a la issue (o la sesión) que lo produce; se anota al margen de esa issue en Tu trabajo (D91). | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.» |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
 | `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
 | `ManualAssignment` | Asignación manual | Decisión de la persona en «Horas» sobre un consumo sin tarea: una partida o un work item. | — |
@@ -106,6 +106,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "durationMs": 4210,
   "initiator": "user",               // user | agent | subagent | compaction | null (D89)
   "effort": "high",                  // low | medium | high | max | null: nivel de razonamiento (D89)
+  "contextLimit": null,               // prompt máximo que permite el harness, en tokens | null (D107)
   "estimated": false                  // true si la fuente no da tokens exactos
 }
 ```
@@ -116,7 +117,8 @@ Notas:
 - **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir.
 - `tokens` siempre presente (ceros si la fuente no los da, con `estimated: true` y `reported` relleno).
 - **`initiator` y `effort`** (D89) son opcionales y nulos si la fuente no los da (versiones antiguas). `user` marca la primera llamada tras un mensaje de la persona: contar `user` = turnos de la persona. `effort` se normaliza a `low|medium|high|max`; "por defecto" o desconocido → nulo. Cómo los obtiene cada harness: `04-acl.md`.
-- Lo demás de la forma de trabajar **se deriva en el servidor**: tamaño de contexto (`input + cacheRead + cacheWrite*`), tasa de caché, subagentes, compactaciones, duración y número de llamadas de cada sesión.
+- **`contextLimit`** (D107) es opcional: el prompt máximo que el harness permite para ese modelo, cuando es menor que la ventana del modelo (Copilot). Nulo si la fuente no lo da; el servidor usa entonces el último visto para el mismo proveedor y modelo y, si no hay, `models.context_window`.
+- Lo demás de la forma de trabajar **se deriva en el servidor** (reglas en `11-insights.md`): tamaño de contexto (`input + cacheRead + cacheWrite*`) sobre el límite efectivo, tasa de caché, subagentes, compactaciones, duración y número de llamadas de cada sesión.
 - **Solo canales que paga Hiberus** (D58): el CLI descarta en local los consumos de canales `(tool.kind, provider.raw)` que no estén en la lista que publica el servidor; solo envía un contador por canal descartado en el heartbeat.
 - La **Subscription** no viaja en el evento: el servidor la resuelve con `(tool.kind, provider.raw)` → `channel_mappings` (seed versionado: cambia con una migración del servidor, sin tocar el CLI; D96). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
 - El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`), creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA).

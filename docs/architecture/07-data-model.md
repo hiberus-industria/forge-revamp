@@ -76,6 +76,7 @@ usage_events(
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,
   initiator NULL /*user|agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
+  context_limit int NULL /*prompt máximo que permite el harness, D107*/,
   measures_replaced_at NULL,                     -- D56: medidas sustituidas en sitio; antes/después en audit_log
   late_for_closed_period bool DEFAULT false)
 -- índices: (person_id, occurred_at), (period), (ctx_repo, ctx_branch), (session_id)
@@ -90,7 +91,7 @@ subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
 models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, api_price_provider, fast_mode_multiplier numeric DEFAULT 2,
-        context_window int NULL /*models.dev limit.context; % de contexto de la statusline, la ficha y las notas de la semana, D91*/)
+        context_window int NULL /*models.dev limit.context; último respaldo del límite efectivo de contexto (D91, D107)*/)
 model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|unpriced*/,
         UNIQUE NULLS NOT DISTINCT (raw, tool_kind))
 price_versions(id, provider, model_key, input, output, cache_read, cache_write,
@@ -155,10 +156,11 @@ project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_
 - `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
-- `mv_session_stats` (D89): por sesión, llamadas, turnos de la persona (`initiator = user`), contexto máximo y % de la ventana del modelo, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
-- `mv_work_units` (D88, D90, D99): por work item, con su fecha de entrega (cerrada `completed` tras el despliegue y con usos), tipo, coste, sesiones, personas, mezcla de modelo y esfuerzo, horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
+- `v_context_limits` (D107): último `context_limit` visto por `(provider_raw, model_id)`. Límite efectivo de una llamada = `coalesce(usage_events.context_limit, v_context_limits, models.context_window)`.
+- `mv_session_stats` (D89, D106): por sesión, llamadas, turnos de la persona (`initiator = user`), límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas por encima del 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
+- `mv_work_units` (D88, D90, D99): por work item, con su fecha de entrega (cerrada `completed` tras el despliegue y con usos), tipo, coste, sesiones, sesiones con contexto alto, personas, mezcla de modelo y esfuerzo con el esfuerzo dominante (el de más coste, D106), horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
 
-Las notas de la semana no se guardan: se calculan al pedir Tu trabajo, con las reglas de `09-api-spa.md` sobre estas vistas.
+Las notas de la semana, los hallazgos de Equipo y las notas de Proyectos no se guardan: se calculan al pedir el dashboard con las reglas de `11-insights.md` (D106) sobre estas vistas. La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla.
 
 Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 

@@ -93,6 +93,7 @@ Traducción (líneas `type: "assistant"`):
 
 **Verificado** (2026-12, 11.079 líneas reales de Claude Code 2.1.x y código de [ccusage](https://github.com/ryoppippi/ccusage) `rust/adapters/claude/src/dedupe.rs`), D57:
 - Claude Code escribe **una línea por bloque de contenido** (thinking, text, tool_use) de la misma respuesta, pero las escribe **cuando la respuesta ya ha terminado**: todas llevan el mismo `usage` final y `stop_reason` (0 discrepancias en 3.883 llamadas multilínea). Da igual qué línea se lea → **no hace falta retener llamadas abiertas**. Única precaución: no procesar una última línea sin `\n` (escritura a medias); el cursor por fichero/offset avanza solo hasta el último `\n`.
+- **Cursor por fichero** (Claude Code y VS Code): guarda offset, tamaño e identidad del fichero (inodo y fecha de creación). Si el tamaño es menor que el offset o cambia la identidad (fichero reescrito, sustituido o truncado), se relee desde 0 y el dedupe por `eventId` evita duplicados; un fichero borrado se olvida.
 - La **misma respuesta aparece en varios ficheros** con el mismo `message.id`/`requestId` (fork de subagente que copia el último mensaje del padre; `/btw` reproduce el uso del padre con **otro** `requestId`; resume). Por eso la clave es `message.id` sin `sessionId` ni `requestId`, y el servidor deduplica globalmente.
 - Subagentes en `<session>/subagents/agent-*.jsonl` (`isSidechain: true`, `agentId`); 39 de 80 transcripts locales eran de subagentes → sin ellos se pierde gasto.
 - Líneas con `model: "<synthetic>"` (`isApiErrorMessage: true`) tienen uso 0 → descartar.
@@ -209,6 +210,8 @@ El recolector solo lee los atributos de la tabla siguiente.
 | `chat`: modelo, tokens, nano AIU | `model.raw`, `tokens.*` (`input_tokens` = `prompt_tokens`, **incluye la caché** según el código (`chatMLFetcher.ts` L1056-1075) → restar `cache_read` como en Copilot CLI; confirmar con un fichero real en P1.5. No afecta al coste, que es el nano AIU exacto, solo al catálogo), `reported.credits` = nano / 1e9 |
 | `invoke_agent` (mismo trace): rama | `context.branch` |
 | carpeta del workspace (ver abajo) → `gitctx` | `context.path`, `context.repo` |
+| `chat`: `endTime` / `endTime − startTime` | `occurredAt` / `durationMs` |
+| — (la versión no está en el span) | `tool.version` = la de la extensión que detecta `Detect` al leer |
 | `copilot_chat.chat_session_id` | `session.externalId` |
 | `copilot_chat.parent_chat_session_id` (llamadas auxiliares) | `session.parentExternalId` (D109); nulo si no viene |
 | `traceId` + `spanId` | `eventId = hash("copilot_vscode", traceId, spanId)` |
@@ -301,7 +304,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 - BD en **WAL** (`busy_timeout=5000`): abrir `mode=ro` (no `immutable`), `busy_timeout` propio, transacciones cortas (la BD puede pesar >1 GB).
 - Subagentes en sesiones hijas (`parent_id`): contar por mensaje, **nunca** sumar totales de sesión.
 - Comprobado en BD local (2026-12): la fila `assistant` se crea al empezar con 0 tokens y `time.completed` nulo y se actualiza al terminar (5 filas abandonadas así en 6.853) → el filtro de completitud es imprescindible.
-- En la misma BD conviven canales que paga Hiberus (`litellm`) y otros que no (`zai-coding-plan`, `opencode-go`…) → se descartan en local salvo que estén mapeados (D58). En `litellm`, el coste depende de que la máquina tenga los precios en la configuración global de opencode (`provider.litellm.models.<m>.cost`): con ella, todas las llamadas con tokens traen coste (4.528/4.528, 2026-12-09); en una máquina sin ella salieron 1.357/5.276 a 0 y se valoran con el respaldo D29. `forge doctor` avisa de modelos de LiteLLM sin precio (D101).
+- En la misma BD conviven canales que paga Hiberus (`litellm`) y otros que no (`zai-coding-plan`, `opencode-go`…) → se descartan en local salvo que estén mapeados (D58). En `litellm`, el coste depende de que la máquina tenga los precios en la configuración global de opencode (`provider.litellm.models.<m>.cost`): con ella, todas las llamadas con tokens traen coste (4.528/4.528, 2026-12-09); en una máquina sin ella salieron 1.357/5.276 a 0 y se valoran con el respaldo D29. `forge doctor` avisa de modelos de LiteLLM sin precio (D101). Lee la configuración global (`~/.config/opencode/opencode.json` o `.jsonc`; `OPENCODE_CONFIG` si está definida) con lista blanca: **solo** los nombres de modelo y su `cost` bajo `provider.litellm.models`; nunca `options`, `apiKey` ni otras claves, y no se vuelca en logs ni errores. Test con fixture que lleva una `apiKey`.
 
 ```sql
 SELECT m.id, m.type, m.time_created,
@@ -333,7 +336,9 @@ Solo créditos por interacción (sin tokens). `tokens` a cero, `estimated=true`,
 
 ## ACL de Redmine (servidor)
 
-Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmine-API-Key`), cifrada en BD (D18). Forge actúa como esa persona.
+Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmine-API-Key`), cifrada en BD (D18). Forge actúa como esa persona. Un **401** marca la clave como inválida (`credentials.invalid_at`, contador de Ajustes y «Forge no puede enviar tus horas a Redmine.») y no se vuelve a usar hasta guardar otra; para leer las horas de un proyecto (D52) se prueba la clave del siguiente miembro.
+
+**Paginación**: todo listado se recorre entero (`offset` y `limit=100` hasta `total_count`). Solo se marca algo como borrado o desaparecido (`deleted_at`, tareas, miembros, D119) si la lectura de ese rango terminó completa; una lectura a medias no borra nada. En GitHub igual: `per_page=100` y cursores de GraphQL hasta el final.
 
 | Redmine | Dominio | Notas |
 |---|---|---|

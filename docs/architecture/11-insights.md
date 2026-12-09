@@ -34,18 +34,20 @@
 |---|---|---|
 | Llamada | Un evento de uso (una petición al modelo) | contrato `usage-event.v1` |
 | Sesión | Las llamadas con el mismo `sessionId` del harness. Los subagentes cuentan en la sesión padre: si el harness les abre sesión propia, se agrupan en la raíz por `session.parentExternalId` (D109). Reanudar una sesión (`--resume`) es la misma sesión | `sessionId` |
-| Turno | Desde una llamada `initiator = user` hasta la siguiente del mismo tipo. Lo abre un mensaje que la persona envía con el agente parado o en cola; uno escrito durante el turno (*steering*) no abre otro (D113). Verificado por sondas en Claude Code, Copilot CLI y opencode. Si `initiator` es nulo, no hay turnos y las reglas que los usan no se evalúan | `initiator` (D89) |
+| Turno | Desde una llamada `initiator = user` hasta la siguiente del mismo tipo. Lo abre un mensaje que la persona envía con el agente parado o en cola; uno escrito durante el turno (*steering*) no abre otro (D113). Verificado por sondas en Claude Code, Copilot CLI y opencode. Un turno no sale de su sesión y pertenece a la semana de su primera llamada; sus llamadas de subagente cuentan en él. Su **esfuerzo** es el de su llamada `user`. Si `initiator` es nulo, no hay turnos y las reglas que los usan no se evalúan | `initiator` (D89) |
 | Contexto de una llamada | `input + cacheRead + cacheWrite`, sobre el **límite efectivo** | tokens |
 | Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto para el mismo proveedor y modelo (así Copilot CLI aprovecha el de VS Code); `models.context_window` (models.dev). Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
-| **Sesión con contexto alto** | Sesión con **3 o más llamadas por encima del 70 %** sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
+| **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
 | Compactación | Llamada `initiator = compaction`. Sin heurística: un harness que no la marca no cuenta compactaciones (solo el modo `inline` de VS Code) | `initiator` |
 | Tasa de caché | `cacheRead / contexto`, sumado en la sesión | tokens |
+| Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra «sin referencia» o «sin horas», y la regla no se evalúa | — |
+| Umbral frente a cifra mostrada | Los umbrales se comparan con el **valor exacto**; la cifra se muestra redondeada (un decimal en «veces», % entero). Puede verse «2,0 veces» en rojo si el valor es 2,04 | — |
 | Coste de una issue | Suma de lo valorado de los usos imputados a la issue (D98), en € a coste para Hiberus | `valuation` |
 | Issue entregada | D99 | GitHub |
 | Día | Fecha en Europe/Madrid | — |
 | **Lo normal** | Mediana de la medida en las issues **entregadas del mismo tipo** en los **últimos 6 meses** cerrados en el momento del cálculo, con **al menos 10** en la muestra de esa medida (invariante 11). Sin muestra suficiente: «Sin referencia» | `mv_work_units` |
 | Veces lo normal | `valor / mediana`, con un decimal («3,8 veces lo normal»). Se usa también en issues en curso, con el coste hasta hoy | — |
-| Peso en el coste | Coste de las sesiones o turnos que cumplen la regla sobre el coste de la issue, en % entero. Se dice solo si es ≥ 30 % | — |
+| Peso en el coste | Coste de las llamadas **imputadas a la issue en la semana** que pertenecen a las sesiones o turnos que cumplen la regla, sobre el coste de la issue en la semana, en % entero. Una sesión que toca varias issues se evalúa entera (p. ej. si tiene contexto alto), pero a cada issue solo le pesa el coste de sus llamadas. Se dice solo si es ≥ 30 % | — |
 
 ## 2. Cobertura por herramienta
 
@@ -57,7 +59,7 @@ Qué reglas se pueden evaluar con cada harness. «—» significa que la regla i
 | Turnos (`initiator = user`) | ✅ desde 2.1.304, solo en interactivo (con `-p` no hay `origin`) | ✅ desde 2026-07-23 (el *steering* no abre turno) | ✅ | ✅ (las filas `synthetic` no son turno) |
 | Esfuerzo (`effort`) | ✅ | ✅ | ⚠️ solo si va en `request.options` | ✅ (`variant`) |
 | Límite efectivo | models.dev | aprendido de VS Code, si no models.dev | ✅ `max_prompt_tokens` | models.dev |
-| Compactación | ✅ `model-calls` (manual verificada; automática, a confirmar en P1.4) | ✅ | ✅ (salvo modo `inline`) | ✅ |
+| Compactación | ✅ `model-calls` (manual y automática verificadas, D113) | ✅ | ✅ (salvo modo `inline`) | ✅ |
 | Caché | ✅ | ✅ | ✅ | ✅ |
 | Subagentes | ✅ | ✅ | ✅ | ✅ |
 | Aviso en vivo | statusline | — | — | toast |
@@ -154,7 +156,7 @@ Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfue
 
 ## 6. Grupo D · Proyectos
 
-- **IA por hora** = gasto en IA ÷ horas de Redmine del periodo. Rojo si supera en más de un 30 % la media del área.
+- **IA por hora** = gasto en IA ÷ horas de Redmine del periodo. Rojo si supera en más de un 30 % la media del área. **Media del área** = Σ gasto ÷ Σ horas de los proyectos con horas en el periodo (la misma cifra de la entradilla «Total del área»).
 - **Notas al margen** (como mucho una por proyecto, en este orden):
   - **P1 Variación**: cambio ≥ 25 % de la IA por hora frente al periodo anterior: «{Sube \| Baja} un {%} % desde {periodo anterior}.» Si además se cumple P2, se encadena: «… El {%} % es {tarea}.».
   - **P2 Concentración**: el proyecto tiene al menos dos tareas de Redmine con gasto y una acumula ≥ 50 % del gasto («Sin tarea» no cuenta como tarea): «El {%} % es {tarea}, con el {%h} % de las horas.».
@@ -173,6 +175,7 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | **Forge antiguo** | CLI < `minCliVersion` | rojo | «Forge {versión}: no recibe relecturas.» |
 | **VS Code sin configurar** | Fallo de `doctor` en la comprobación de VS Code | rojo | «No llega su Copilot de VS Code.» |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
+| **Envío a Redmine fallido** (de la persona, no del dispositivo) | Clave inválida (401) o algún envío `failed` | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes |
 
 Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (barrido atrasado: sin terminar bien en 15 min, o con pendientes sin motivo conocido > 1 h; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 
@@ -196,7 +199,7 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 |---|---|---|
 | Contexto alto (llamada) | 70 % | R1, trazo, tabla, Equipo, statusline |
 | Contexto alto (llamadas por sesión) | 3 | sesión con contexto alto |
-| Muchas compactaciones | 3 por issue y semana | R2, H4 |
+| Muchas compactaciones | 3 por issue y semana (R2); 3 en total en la issue (H4) | R2, H4 |
 | Turno corto | ≤ 3 llamadas | R3 |
 | Esfuerzo alto en turnos cortos | > 30 % del coste de la issue en la semana | R3 |
 | Caché baja | < 50 % en sesiones de ≥ 10 llamadas | R4 |
@@ -234,7 +237,7 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 ## 12. Verificado y pendiente
 
 - **Verificado (2026-12-09, Claude Code 2.1.340, sesión de prueba con Haiku):** la compactación deja `system/compact_boundary` (`trigger`, `preTokens`, `postTokens`, `durationMs`) en el transcript principal y la llamada que resume, con su `usage`, en `<sesión>/subagents/model-calls/calls.jsonl.record` (`attachment.type = model_call`, `source = compact`); fueron el 10 % del coste de la sesión. `/clear` abre un `sessionId` nuevo, enlazado con una línea `derived-from` (`via: clear`). En modo `-p` las líneas `user` no llevan `origin`.
-- **Pendiente (P1.4):** confirmar con una compactación **automática** que también va a `model-calls`, desde qué versión existe ese fichero y qué otros `source` aparecen.
+- **Verificado (D113):** la compactación automática también va a `model-calls` (sonda 2.1.340); en los datos locales el fichero aparece desde 2.1.339, solo con `source = compact`.
 - **Pendiente (P1.5):** confirmar en un fichero real que el span `chat` trae `copilot_chat.request.max_prompt_tokens`.
 
 ## 13. Descartado

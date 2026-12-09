@@ -72,10 +72,10 @@ Sin tarea                    asígnalos para poder confirmar el día
 Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmine ]
 ```
 
-- **Una línea por tarea Redmine** (D71): los usos de sus issues y los asignados directamente a ella. Cada línea muestra horas sugeridas (§ Horas sugeridas), coste del día y, debajo, de dónde viene (la issue, la rama o la revisión de una PR; varias issues si las hay; "asignado a mano" para lo asignado directamente).
+- **Una línea por tarea Redmine** (D71): los usos de sus issues y los asignados directamente a ella. Cada línea muestra horas sugeridas (§ Horas sugeridas), coste del día y, debajo, de dónde viene: la issue (por su rama vinculada o por el número en el nombre de la rama), el contexto activo (`forge use`) o "asignado a mano"; varias issues si las hay. No hay otras procedencias (`05` § algoritmo).
 - **Sin tarea**: usos que no resolvió nada. Se agrupan **solo dentro del día** por repo y rama, por carpeta si no hay repo, o en el grupo «sin carpeta» si tampoco hay carpeta; una asignación cubre el grupo entero y también se puede asignar uso a uso. **Nada se recuerda para otros días.**
 - **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: pide elegir la tarea (la issue se conserva, D98) o rellenar el campo.
-- **Confirmar día**: exige que no quede nada "Sin tarea" (el botón dice cuántos faltan), fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada, el día se confirma igual y las horas quedan pendientes de envío, con aviso.
+- **Confirmar día**: exige que no quede nada "Sin tarea" (el botón dice cuántos faltan), fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada, el día se confirma igual y las horas quedan pendientes de envío, con aviso; se envían solas al guardar la clave (y un cron horario reintenta las pendientes y fallidas).
 - **Reabrir día** (mientras el mes esté abierto): descongela y recalcula; al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas** (04 § Redmine, reconciliación).
 - **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan con normalidad pero no cambian las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir.
 - **Recordatorio**: si algún día pasado tiene actividad sin confirmar, sea laborable o no (no depende del calendario laboral, D108) → statusline/toast `◇ ayer sin confirmar`; en la SPA, el contador de días en «Horas» del menú y la acción principal de Tu trabajo («Confirmar el jueves 17»). Las pestañas de la semana y la tira del mes llevan a los días pasados.
@@ -87,7 +87,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 - La duración de cada ventana se reparte entre las líneas del día **en proporción al número de usos** de cada una en esa ventana.
 - Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea tiene usos. El total del día no supera el tiempo real de actividad (salvo redondeo).
 - Son una **pista**, no un cronómetro: la persona edita las horas antes de confirmar.
-- Aviso si la suma del día más lo ya imputado en Redmine supera la jornada del día según el calendario laboral (D84, D108): 8,5 h de lunes a jueves y 7 h los viernes, salvo festivos (0 h) y días de jornada reducida (7 h: julio y agosto, semana del Pilar…). Igual para todos.
+- **Jornada del día**: «Te faltan X» / «Te pasas X» = jornada − (horas de las líneas de Forge + lo imputado en Redmine ese día que **no** es de Forge, es decir, sin las entradas `[Forge]` de esa persona y día, que ya son las líneas). Aviso si la suma supera la jornada del día según el calendario laboral (D84, D108): 8,5 h de lunes a jueves y 7 h los viernes, salvo festivos (0 h) y días de jornada reducida (7 h: julio y agosto, semana del Pilar…). Igual para todos.
 - Al confirmar: una `TimeEntry` por tarea-día → `POST /time_entries` con reconciliación (D70), sin actividad: Redmine pone su predeterminada (D87).
 
 ## Recálculo
@@ -104,7 +104,7 @@ Se resuelve **por consumo**, con la rama de ese momento. Da igual que sea una pr
 
 `ChangeRequest` agrega:
 - los consumos cuyo `workItemId` está en sus issues de cierre, y
-- los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`, `catalog.branches`; si no se conoce, desde el primer uso en esa rama, D122) **hasta el merge o cierre**, salvo que la head sea una **rama de integración**.
+- los consumos en su rama head `(repo, branch)` **desde la creación de la rama** (webhook `create`, `catalog.branches`; si no se conoce, desde el primer uso en esa rama, D122) **hasta el merge o cierre**, salvo que la head sea una **rama de integración**. Si otra PR anterior usó la misma rama head, la ventana empieza en el merge o cierre de esa PR (un uso no cuenta en dos PRs). Una PR reabierta amplía su ventana hasta su último merge o cierre.
 
 Cada uso cuenta una sola vez aunque entre por las dos vías.
 
@@ -131,9 +131,9 @@ Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final a
 **Coste de IA de esta PR: 31,40 €**
 Claude Code 24,50 €, opencode 6,90 €
 Redmine #4821 Migrar autenticación a OIDC
-Una Feature normal: 9,80 € y 4 días. [Ver en Forge]
+1,8 veces lo normal de una Feature. [Ver en Forge]
 ```
-Total, desglose por herramienta y tarea Redmine (D37). La última línea (lo normal del tipo de la issue: mediana de coste y de días) solo aparece con al menos 10 issues entregadas de ese tipo (D91) y enlaza a la ficha de la issue, donde están los modelos, las sesiones y el resto del detalle.
+Total, desglose por herramienta y tarea Redmine (D37). Si la PR lleva coste a varias tareas, una línea Redmine por tarea. La última línea (veces lo normal del coste, plantilla de `11-insights.md` § 8) solo aparece si todas las issues de cierre son del mismo tipo, y solo con al menos 10 issues entregadas de ese tipo (D91) y enlaza a la ficha de la issue, donde están los modelos, las sesiones y el resto del detalle.
 Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast

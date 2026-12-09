@@ -1,5 +1,63 @@
 [
  {
+  "check": "id-undefined",
+  "id": "P2.1",
+  "at": [
+   "DESIGN.md:234",
+   "DESIGN.md:236",
+   "docs/design/prototype/README.md:3",
+   "docs/design/tokens.md:3",
+   "docs/design/tokens.md:93",
+   "docs/grilling/decisions.md:191",
+   "docs/grilling/decisions.md:192",
+   "docs/grilling/decisions.md:192"
+  ],
+  "n": 24
+ },
+ {
+  "check": "id-undefined",
+  "id": "P1.4",
+  "at": [
+   "docs/grilling/decisions.md:191",
+   "docs/phases/README.md:28",
+   "docs/progress.md:57",
+   "docs/progress.md:93",
+   "docs/progress.md:94",
+   "docs/progress.md:103",
+   "docs/progress.md:113",
+   "docs/progress.md:124"
+  ],
+  "n": 14
+ },
+ {
+  "check": "id-undefined",
+  "id": "P2.4a",
+  "at": [
+   "docs/grilling/decisions.md:191",
+   "docs/phases/README.md:28",
+   "docs/progress.md:72",
+   "docs/progress.md:93",
+   "docs/progress.md:94",
+   "docs/progress.md:121"
+  ],
+  "n": 6
+ },
+ {
+  "check": "id-undefined",
+  "id": "P3.4",
+  "at": [
+   "docs/grilling/decisions.md:191",
+   "docs/phases/README.md:28",
+   "docs/phases/phase-3.md:12",
+   "docs/progress.md:56",
+   "docs/progress.md:93",
+   "docs/progress.md:94",
+   "docs/progress.md:115",
+   "docs/progress.md:130"
+  ],
+  "n": 8
+ },
+ {
   "check": "id-never-cited",
   "id": "D2",
   "at": [
@@ -243,25 +301,6 @@
  },
  {
   "check": "path-missing",
-  "target": "tools/harness-probe/probe.py",
-  "future_deliverable": true,
-  "at": [
-   "AGENTS.md:11",
-   "docs/grilling/decisions.md:140",
-   "docs/progress.md:74"
-  ]
- },
- {
-  "check": "path-missing",
-  "target": "docs/research/harness-probes.md",
-  "future_deliverable": false,
-  "at": [
-   "AGENTS.md:11",
-   "AGENTS.md:38"
-  ]
- },
- {
-  "check": "path-missing",
   "target": "/AGENTS.md",
   "future_deliverable": false,
   "at": [
@@ -285,7 +324,7 @@
    "docs/architecture/03-domain.md:120",
    "docs/grilling/decisions.md:137",
    "docs/phases/phase-1.md:13",
-   "docs/progress.md:71"
+   "docs/progress.md:76"
   ]
  },
  {
@@ -293,8 +332,8 @@
   "target": "workspace.json",
   "future_deliverable": false,
   "at": [
-   "docs/architecture/04-acl.md:220",
-   "docs/architecture/04-acl.md:220"
+   "docs/architecture/04-acl.md:223",
+   "docs/architecture/04-acl.md:223"
   ]
  },
  {
@@ -311,7 +350,7 @@
   "target": "deploy/docker-compose.yml",
   "future_deliverable": true,
   "at": [
-   "docs/architecture/10-cross-cutting.md:51",
+   "docs/architecture/10-cross-cutting.md:52",
    "docs/phases/phase-1.md:29"
   ]
  },
@@ -320,7 +359,7 @@
   "target": "usage-event.v1.schema.json",
   "future_deliverable": false,
   "at": [
-   "docs/architecture/10-cross-cutting.md:75"
+   "docs/architecture/10-cross-cutting.md:77"
   ]
  },
  {
@@ -344,15 +383,6 @@
  },
  {
   "check": "path-missing",
-  "target": "research/harness-probes.md",
-  "future_deliverable": false,
-  "at": [
-   "docs/grilling/decisions.md:140",
-   "docs/progress.md:74"
-  ]
- },
- {
-  "check": "path-missing",
   "target": "memberships.json",
   "future_deliverable": false,
   "at": [
@@ -365,7 +395,7 @@
   "future_deliverable": true,
   "at": [
    "docs/grilling/decisions.md:184",
-   "docs/progress.md:114"
+   "docs/progress.md:121"
   ]
  },
  {
@@ -381,8 +411,8 @@
   "target": "/users/current.json",
   "future_deliverable": false,
   "at": [
-   "docs/phases/phase-2.md:36",
-   "docs/progress.md:82"
+   "docs/phases/phase-2.md:44",
+   "docs/progress.md:87"
   ]
  },
  {
@@ -390,8 +420,8 @@
   "target": "decisions.md",
   "future_deliverable": false,
   "at": [
-   "docs/phases/phase-2.md:66",
-   "docs/progress.md:75"
+   "docs/phases/phase-2.md:74",
+   "docs/progress.md:80"
   ]
  },
  {
@@ -399,25 +429,7 @@
   "target": "2026.yaml",
   "future_deliverable": false,
   "at": [
-   "docs/phases/phase-2.md:72"
-  ]
- },
- {
-  "check": "path-missing",
-  "target": "docs/review/audit-method.md",
-  "future_deliverable": false,
-  "at": [
-   "docs/progress.md:69"
-  ]
- },
- {
-  "check": "path-missing",
-  "target": "docs/review/findings.md",
-  "future_deliverable": false,
-  "at": [
-   "docs/progress.md:69",
-   "docs/progress.md:91",
-   "docs/progress.md:92"
+   "docs/phases/phase-2.md:79"
   ]
  },
  {
@@ -425,7 +437,7 @@
   "target": "/enumerations/time_entry_activities.json",
   "future_deliverable": false,
   "at": [
-   "docs/progress.md:113"
+   "docs/progress.md:120"
   ]
  },
  {
@@ -433,7 +445,16 @@
   "target": "2027.yaml",
   "future_deliverable": false,
   "at": [
-   "docs/progress.md:115"
+   "docs/progress.md:122"
+  ]
+ },
+ {
+  "check": "path-missing",
+  "target": "probe.py",
+  "future_deliverable": false,
+  "at": [
+   "docs/research/harness-probes.md:13",
+   "docs/research/harness-probes.md:15"
   ]
  },
  {
@@ -494,71 +515,64 @@
   "check": "section-ref-unresolved",
   "ref": "comandos setup/doctor",
   "at": [
-   "docs/phases/phase-1.md:99"
-  ]
- },
- {
-  "check": "section-ref-unresolved",
-  "ref": "modelos",
-  "at": [
-   "docs/phases/phase-2.md:8"
-  ]
- },
- {
-  "check": "section-ref-unresolved",
-  "ref": "API: Horas",
-  "at": [
-   "docs/phases/phase-2.md:66"
+   "docs/phases/phase-1.md:119"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "5 titulares de Tu trabajo y Ajustes",
   "at": [
-   "docs/phases/phase-2.md:78"
+   "docs/phases/phase-2.md:95"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "7 estados de dispositivo",
   "at": [
-   "docs/phases/phase-2.md:78",
-   "docs/phases/phase-2.md:98"
+   "docs/phases/phase-2.md:95",
+   "docs/phases/phase-2.md:115"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "pantalla Primeros pasos",
   "at": [
-   "docs/phases/phase-2.md:89"
+   "docs/phases/phase-2.md:106"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "daemon: heartbeat",
   "at": [
-   "docs/phases/phase-2.md:89"
+   "docs/phases/phase-2.md:106"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "API: Salud",
   "at": [
-   "docs/phases/phase-2.md:98"
+   "docs/phases/phase-2.md:115"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "identity:",
   "at": [
-   "docs/phases/phase-2.md:98"
+   "docs/phases/phase-2.md:115"
   ]
  },
  {
   "check": "section-ref-unresolved",
   "ref": "comandos timesheet/use/statusline/context",
   "at": [
-   "docs/phases/phase-2.md:110"
+   "docs/phases/phase-2.md:127"
+  ]
+ },
+ {
+  "check": "section-ref-unresolved",
+  "ref": "API: Horas",
+  "at": [
+   "docs/phases/phase-2.md:127"
   ]
  },
  {
@@ -580,14 +594,6 @@
   "ref": "1–5",
   "at": [
    "docs/phases/phase-3.md:42"
-  ]
- },
- {
-  "check": "table-defined-twice",
-  "table": "sweep_runs",
-  "at": [
-   "docs/architecture/07-data-model.md:131",
-   "docs/architecture/07-data-model.md:159"
   ]
  },
  {
@@ -614,8 +620,8 @@
   "n": 4,
   "at": [
    "docs/architecture/03-domain.md:16",
-   "docs/architecture/04-acl.md:168",
-   "docs/progress.md:93",
+   "docs/architecture/04-acl.md:169",
+   "docs/progress.md:101",
    "docs/research/telemetry-feasibility.md:312"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -638,21 +644,21 @@
    "docs/grilling/decisions.md:141",
    "docs/grilling/decisions.md:141",
    "docs/phases/phase-1.md:42",
-   "docs/progress.md:76"
+   "docs/progress.md:81"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
  {
   "check": "snake-ident-not-in-schema",
   "ident": "parent_id",
-  "n": 6,
+  "n": 7,
   "at": [
    "docs/architecture/03-domain.md:126",
-   "docs/architecture/04-acl.md:293",
-   "docs/architecture/04-acl.md:302",
-   "docs/architecture/04-acl.md:322",
+   "docs/architecture/04-acl.md:296",
+   "docs/architecture/04-acl.md:305",
+   "docs/architecture/04-acl.md:325",
    "docs/grilling/decisions.md:136",
-   "docs/progress.md:70"
+   "docs/phases/phase-1.md:87"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -662,21 +668,21 @@
   "n": 2,
   "at": [
    "docs/architecture/03-domain.md:126",
-   "docs/progress.md:70"
+   "docs/progress.md:75"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
  {
   "check": "snake-ident-not-in-schema",
   "ident": "output_tokens",
-  "n": 11,
+  "n": 13,
   "at": [
    "docs/architecture/04-acl.md:85",
    "docs/architecture/04-acl.md:86",
-   "docs/architecture/04-acl.md:103",
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:146",
-   "docs/architecture/04-acl.md:151"
+   "docs/architecture/04-acl.md:104",
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:147",
+   "docs/architecture/04-acl.md:152"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -695,7 +701,7 @@
   "n": 2,
   "at": [
    "docs/architecture/04-acl.md:88",
-   "docs/architecture/04-acl.md:103"
+   "docs/architecture/04-acl.md:104"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -715,12 +721,12 @@
   "ident": "input_tokens",
   "n": 11,
   "at": [
-   "docs/architecture/04-acl.md:103",
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:146",
-   "docs/architecture/04-acl.md:151",
-   "docs/architecture/04-acl.md:151",
-   "docs/architecture/04-acl.md:209"
+   "docs/architecture/04-acl.md:104",
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:147",
+   "docs/architecture/04-acl.md:152",
+   "docs/architecture/04-acl.md:152",
+   "docs/architecture/04-acl.md:210"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -729,7 +735,7 @@
   "ident": "ephemeral_5m",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:103"
+   "docs/architecture/04-acl.md:104"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -738,7 +744,7 @@
   "ident": "ephemeral_1h",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:103"
+   "docs/architecture/04-acl.md:104"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -747,8 +753,8 @@
   "ident": "model_call",
   "n": 3,
   "at": [
-   "docs/architecture/04-acl.md:105",
-   "docs/architecture/04-acl.md:111",
+   "docs/architecture/04-acl.md:106",
+   "docs/architecture/04-acl.md:112",
    "docs/research/telemetry-feasibility.md:290"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -758,7 +764,7 @@
   "ident": "tool_result",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:105",
+   "docs/architecture/04-acl.md:106",
    "docs/research/telemetry-feasibility.md:94"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -768,12 +774,12 @@
   "ident": "assistant_usage_events",
   "n": 12,
   "at": [
-   "docs/architecture/04-acl.md:130",
-   "docs/architecture/04-acl.md:134",
+   "docs/architecture/04-acl.md:131",
    "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:140",
+   "docs/architecture/04-acl.md:136",
    "docs/architecture/04-acl.md:141",
-   "docs/architecture/04-acl.md:146"
+   "docs/architecture/04-acl.md:142",
+   "docs/architecture/04-acl.md:147"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -782,7 +788,7 @@
   "ident": "output_ttft_ms",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:134",
+   "docs/architecture/04-acl.md:135",
    "docs/research/telemetry-feasibility.md:142"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -792,7 +798,7 @@
   "ident": "copilot_usage_model",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:134"
+   "docs/architecture/04-acl.md:135"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -801,7 +807,7 @@
   "ident": "turn_index",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:135"
+   "docs/architecture/04-acl.md:136"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -810,7 +816,7 @@
   "ident": "agent_id",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:135"
+   "docs/architecture/04-acl.md:136"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -819,7 +825,7 @@
   "ident": "parent_tool_call_id",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:135"
+   "docs/architecture/04-acl.md:136"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -828,8 +834,8 @@
   "ident": "cache_read_tokens",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:151"
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:152"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -838,8 +844,8 @@
   "ident": "cache_write_tokens",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:151"
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:152"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -848,9 +854,9 @@
   "ident": "reasoning_tokens",
   "n": 3,
   "at": [
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:151",
-   "docs/architecture/04-acl.md:151"
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:152",
+   "docs/architecture/04-acl.md:152"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -859,12 +865,12 @@
   "ident": "total_nano_aiu",
   "n": 6,
   "at": [
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:146",
-   "docs/architecture/04-acl.md:152",
-   "docs/architecture/04-acl.md:166",
-   "docs/architecture/04-acl.md:228",
-   "docs/phases/phase-1.md:81"
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:147",
+   "docs/architecture/04-acl.md:153",
+   "docs/architecture/04-acl.md:167",
+   "docs/architecture/04-acl.md:231",
+   "docs/phases/phase-1.md:101"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -873,8 +879,8 @@
   "ident": "request_multiplier",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:166"
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:167"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -883,7 +889,7 @@
   "ident": "time_to_first_token_ms",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
+   "docs/architecture/04-acl.md:136",
    "docs/research/telemetry-feasibility.md:142"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -893,7 +899,7 @@
   "ident": "inter_token_latency_ms",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
+   "docs/architecture/04-acl.md:136",
    "docs/research/telemetry-feasibility.md:142"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -903,7 +909,7 @@
   "ident": "api_endpoint",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:135"
+   "docs/architecture/04-acl.md:136"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -912,9 +918,9 @@
   "ident": "reasoning_effort",
   "n": 4,
   "at": [
-   "docs/architecture/04-acl.md:135",
-   "docs/architecture/04-acl.md:159",
-   "docs/architecture/04-acl.md:216",
+   "docs/architecture/04-acl.md:136",
+   "docs/architecture/04-acl.md:160",
+   "docs/architecture/04-acl.md:219",
    "docs/research/telemetry-feasibility.md:145"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -924,7 +930,7 @@
   "ident": "finish_reason",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
+   "docs/architecture/04-acl.md:136",
    "docs/research/telemetry-feasibility.md:142"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -934,7 +940,7 @@
   "ident": "content_filter_triggered",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:135"
+   "docs/architecture/04-acl.md:136"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -943,7 +949,7 @@
   "ident": "token_details_json",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:135",
+   "docs/architecture/04-acl.md:136",
    "docs/research/telemetry-feasibility.md:297"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -953,7 +959,7 @@
   "ident": "host_type",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:136"
+   "docs/architecture/04-acl.md:137"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -962,7 +968,7 @@
   "ident": "user_message",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:139"
+   "docs/architecture/04-acl.md:140"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -971,7 +977,7 @@
   "ident": "assistant_response",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:139",
+   "docs/architecture/04-acl.md:140",
    "docs/research/telemetry-feasibility.md:154"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -981,7 +987,7 @@
   "ident": "search_index",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:139",
+   "docs/architecture/04-acl.md:140",
    "docs/research/telemetry-feasibility.md:155"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -991,7 +997,7 @@
   "ident": "github_access_token",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:142",
+   "docs/architecture/04-acl.md:143",
    "docs/research/telemetry-feasibility.md:158"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1001,10 +1007,10 @@
   "ident": "chat_session_id",
   "n": 6,
   "at": [
-   "docs/architecture/04-acl.md:195",
-   "docs/architecture/04-acl.md:220",
-   "docs/architecture/04-acl.md:220",
-   "docs/architecture/04-acl.md:257",
+   "docs/architecture/04-acl.md:196",
+   "docs/architecture/04-acl.md:223",
+   "docs/architecture/04-acl.md:223",
+   "docs/architecture/04-acl.md:260",
    "docs/research/telemetry-feasibility.md:173",
    "docs/research/telemetry-feasibility.md:311"
   ],
@@ -1015,7 +1021,7 @@
   "ident": "prompt_tokens",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:209",
+   "docs/architecture/04-acl.md:210",
    "docs/research/telemetry-feasibility.md:179"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1025,12 +1031,12 @@
   "ident": "invoke_agent",
   "n": 7,
   "at": [
-   "docs/architecture/04-acl.md:210",
-   "docs/architecture/04-acl.md:215",
-   "docs/architecture/04-acl.md:215",
-   "docs/phases/phase-1.md:80",
-   "docs/progress.md:52",
-   "docs/progress.md:94"
+   "docs/architecture/04-acl.md:211",
+   "docs/architecture/04-acl.md:218",
+   "docs/architecture/04-acl.md:218",
+   "docs/phases/phase-1.md:100",
+   "docs/progress.md:57",
+   "docs/progress.md:102"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1039,10 +1045,10 @@
   "ident": "session_part",
   "n": 7,
   "at": [
-   "docs/architecture/04-acl.md:264",
-   "docs/architecture/04-acl.md:264",
-   "docs/architecture/04-acl.md:278",
-   "docs/progress.md:52",
+   "docs/architecture/04-acl.md:267",
+   "docs/architecture/04-acl.md:267",
+   "docs/architecture/04-acl.md:281",
+   "docs/progress.md:57",
    "docs/research/telemetry-feasibility.md:72",
    "docs/research/telemetry-feasibility.md:203"
   ],
@@ -1053,11 +1059,11 @@
   "ident": "session_message",
   "n": 6,
   "at": [
-   "docs/architecture/04-acl.md:265",
-   "docs/architecture/04-acl.md:267",
-   "docs/architecture/04-acl.md:278",
-   "docs/architecture/04-acl.md:322",
-   "docs/architecture/04-acl.md:322",
+   "docs/architecture/04-acl.md:268",
+   "docs/architecture/04-acl.md:270",
+   "docs/architecture/04-acl.md:281",
+   "docs/architecture/04-acl.md:325",
+   "docs/architecture/04-acl.md:325",
    "docs/research/telemetry-feasibility.md:203"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1067,11 +1073,11 @@
   "ident": "session_v2",
   "n": 6,
   "at": [
-   "docs/architecture/04-acl.md:278",
-   "docs/architecture/04-acl.md:278",
-   "docs/architecture/04-acl.md:322",
-   "docs/architecture/04-acl.md:322",
-   "docs/architecture/04-acl.md:324",
+   "docs/architecture/04-acl.md:281",
+   "docs/architecture/04-acl.md:281",
+   "docs/architecture/04-acl.md:325",
+   "docs/architecture/04-acl.md:325",
+   "docs/architecture/04-acl.md:327",
    "docs/research/telemetry-feasibility.md:203"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1081,10 +1087,10 @@
   "ident": "time_created",
   "n": 4,
   "at": [
-   "docs/architecture/04-acl.md:300",
-   "docs/architecture/04-acl.md:322",
-   "docs/architecture/04-acl.md:322",
-   "docs/phases/phase-1.md:65"
+   "docs/architecture/04-acl.md:303",
+   "docs/architecture/04-acl.md:325",
+   "docs/architecture/04-acl.md:325",
+   "docs/phases/phase-1.md:86"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1093,7 +1099,16 @@
   "ident": "busy_timeout",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:301"
+   "docs/architecture/04-acl.md:304"
+  ],
+  "note": "puede ser legítimo (config, campo externo, variable): revisar"
+ },
+ {
+  "check": "snake-ident-not-in-schema",
+  "ident": "total_count",
+  "n": 1,
+  "at": [
+   "docs/architecture/04-acl.md:341"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1102,7 +1117,7 @@
   "ident": "unknown_project",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:343"
+   "docs/architecture/04-acl.md:348"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1111,7 +1126,7 @@
   "ident": "issue_id",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:346"
+   "docs/architecture/04-acl.md:351"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1120,7 +1135,7 @@
   "ident": "spent_on",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:346"
+   "docs/architecture/04-acl.md:351"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1129,9 +1144,9 @@
   "ident": "activity_id",
   "n": 3,
   "at": [
-   "docs/architecture/04-acl.md:346",
-   "docs/progress.md:50",
-   "docs/progress.md:113"
+   "docs/architecture/04-acl.md:351",
+   "docs/progress.md:55",
+   "docs/progress.md:120"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1140,7 +1155,7 @@
   "ident": "pull_request",
   "n": 4,
   "at": [
-   "docs/architecture/04-acl.md:354",
+   "docs/architecture/04-acl.md:359",
    "docs/phases/phase-3.md:10",
    "docs/research/telemetry-feasibility.md:46",
    "docs/research/telemetry-feasibility.md:238"
@@ -1152,9 +1167,9 @@
   "ident": "projects_v2_item",
   "n": 4,
   "at": [
-   "docs/architecture/04-acl.md:354",
-   "docs/architecture/04-acl.md:373",
-   "docs/phases/phase-2.md:56",
+   "docs/architecture/04-acl.md:359",
+   "docs/architecture/04-acl.md:378",
+   "docs/phases/phase-2.md:64",
    "docs/research/telemetry-feasibility.md:245"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1164,7 +1179,7 @@
   "ident": "pull_request_review",
   "n": 3,
   "at": [
-   "docs/architecture/04-acl.md:354",
+   "docs/architecture/04-acl.md:359",
    "docs/phases/phase-3.md:10",
    "docs/research/telemetry-feasibility.md:250"
   ],
@@ -1175,8 +1190,8 @@
   "ident": "check_suite",
   "n": 4,
   "at": [
-   "docs/architecture/04-acl.md:354",
-   "docs/architecture/04-acl.md:368",
+   "docs/architecture/04-acl.md:359",
+   "docs/architecture/04-acl.md:373",
    "docs/phases/phase-3.md:10",
    "docs/research/telemetry-feasibility.md:250"
   ],
@@ -1187,8 +1202,8 @@
   "ident": "workflow_run",
   "n": 4,
   "at": [
-   "docs/architecture/04-acl.md:354",
-   "docs/architecture/04-acl.md:368",
+   "docs/architecture/04-acl.md:359",
+   "docs/architecture/04-acl.md:373",
    "docs/phases/phase-3.md:10",
    "docs/research/telemetry-feasibility.md:250"
   ],
@@ -1199,7 +1214,7 @@
   "ident": "ready_for_review",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:366",
+   "docs/architecture/04-acl.md:371",
    "docs/research/telemetry-feasibility.md:238"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1209,8 +1224,8 @@
   "ident": "commit_id",
   "n": 3,
   "at": [
-   "docs/architecture/04-acl.md:367",
-   "docs/architecture/04-acl.md:367",
+   "docs/architecture/04-acl.md:372",
+   "docs/architecture/04-acl.md:372",
    "docs/research/telemetry-feasibility.md:252"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1220,7 +1235,7 @@
   "ident": "run_attempt",
   "n": 2,
   "at": [
-   "docs/architecture/04-acl.md:368",
+   "docs/architecture/04-acl.md:373",
    "docs/research/telemetry-feasibility.md:240"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1230,7 +1245,7 @@
   "ident": "timed_out",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:368"
+   "docs/architecture/04-acl.md:373"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1239,7 +1254,7 @@
   "ident": "action_required",
   "n": 3,
   "at": [
-   "docs/architecture/04-acl.md:368",
+   "docs/architecture/04-acl.md:373",
    "docs/phases/phase-3.md:13",
    "docs/research/telemetry-feasibility.md:240"
   ],
@@ -1259,8 +1274,8 @@
   "ident": "peak_context_pct",
   "n": 2,
   "at": [
-   "docs/architecture/07-data-model.md:191",
-   "docs/architecture/11-insights.md:221"
+   "docs/architecture/07-data-model.md:193",
+   "docs/architecture/11-insights.md:224"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1269,8 +1284,17 @@
   "ident": "high_context",
   "n": 2,
   "at": [
-   "docs/architecture/07-data-model.md:191",
-   "docs/architecture/11-insights.md:221"
+   "docs/architecture/07-data-model.md:193",
+   "docs/architecture/11-insights.md:224"
+  ],
+  "note": "puede ser legítimo (config, campo externo, variable): revisar"
+ },
+ {
+  "check": "snake-ident-not-in-schema",
+  "ident": "invalid_grant",
+  "n": 1,
+  "at": [
+   "docs/architecture/08-cli.md:32"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1283,7 +1307,7 @@
    "docs/architecture/08-cli.md:53",
    "docs/phases/phase-1.md:52",
    "docs/phases/phase-1.md:55",
-   "docs/progress.md:73"
+   "docs/progress.md:78"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1319,9 +1343,10 @@
  {
   "check": "snake-ident-not-in-schema",
   "ident": "compact_boundary",
-  "n": 2,
+  "n": 3,
   "at": [
    "docs/architecture/11-insights.md:27",
+   "docs/research/harness-probes.md:26",
    "docs/research/telemetry-feasibility.md:84"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
@@ -1331,7 +1356,7 @@
   "ident": "max_prompt_tokens",
   "n": 1,
   "at": [
-   "docs/architecture/11-insights.md:59"
+   "docs/architecture/11-insights.md:61"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1340,7 +1365,7 @@
   "ident": "high_context_cost",
   "n": 1,
   "at": [
-   "docs/architecture/11-insights.md:221"
+   "docs/architecture/11-insights.md:224"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1349,7 +1374,7 @@
   "ident": "cache_rate",
   "n": 1,
   "at": [
-   "docs/architecture/11-insights.md:221"
+   "docs/architecture/11-insights.md:224"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1358,7 +1383,7 @@
   "ident": "effort_dominant",
   "n": 1,
   "at": [
-   "docs/architecture/11-insights.md:222"
+   "docs/architecture/11-insights.md:225"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1367,7 +1392,7 @@
   "ident": "high_context_sessions",
   "n": 1,
   "at": [
-   "docs/architecture/11-insights.md:222"
+   "docs/architecture/11-insights.md:225"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1377,7 +1402,7 @@
   "n": 2,
   "at": [
    "docs/grilling/decisions.md:184",
-   "docs/phases/phase-2.md:72"
+   "docs/phases/phase-2.md:79"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1396,7 +1421,18 @@
   "n": 2,
   "at": [
    "docs/grilling/decisions.md:211",
-   "docs/phases/phase-3.md:48"
+   "docs/phases/phase-3.md:46"
+  ],
+  "note": "puede ser legítimo (config, campo externo, variable): revisar"
+ },
+ {
+  "check": "snake-ident-not-in-schema",
+  "ident": "thinking_tokens",
+  "n": 3,
+  "at": [
+   "docs/phases/phase-1.md:76",
+   "docs/progress.md:79",
+   "docs/research/harness-probes.md:41"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1405,7 +1441,7 @@
   "ident": "attribution_splits",
   "n": 1,
   "at": [
-   "docs/progress.md:47"
+   "docs/progress.md:52"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1414,16 +1450,7 @@
   "ident": "time_entry_activities",
   "n": 1,
   "at": [
-   "docs/progress.md:50"
-  ],
-  "note": "puede ser legítimo (config, campo externo, variable): revisar"
- },
- {
-  "check": "snake-ident-not-in-schema",
-  "ident": "thinking_tokens",
-  "n": 1,
-  "at": [
-   "docs/progress.md:74"
+   "docs/progress.md:55"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1432,7 +1459,7 @@
   "ident": "name_hint",
   "n": 1,
   "at": [
-   "docs/progress.md:83"
+   "docs/progress.md:88"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1441,7 +1468,7 @@
   "ident": "reopened_count",
   "n": 1,
   "at": [
-   "docs/progress.md:85"
+   "docs/progress.md:90"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1450,7 +1477,7 @@
   "ident": "is_default",
   "n": 1,
   "at": [
-   "docs/progress.md:113"
+   "docs/progress.md:120"
   ],
   "note": "puede ser legítimo (config, campo externo, variable): revisar"
  },
@@ -1680,7 +1707,7 @@
   "check": "endpoint-undefined-in-09",
   "endpoint": "/pulls/{}",
   "at": [
-   "docs/architecture/04-acl.md:366",
+   "docs/architecture/04-acl.md:371",
    "docs/research/telemetry-feasibility.md:45",
    "docs/research/telemetry-feasibility.md:237"
   ]
@@ -1689,7 +1716,7 @@
   "check": "endpoint-undefined-in-09",
   "endpoint": "/pulls/{}/reviews",
   "at": [
-   "docs/architecture/04-acl.md:367",
+   "docs/architecture/04-acl.md:372",
    "docs/research/telemetry-feasibility.md:239"
   ]
  },
@@ -1697,21 +1724,21 @@
   "check": "endpoint-undefined-in-09",
   "endpoint": "/persons",
   "at": [
-   "docs/progress.md:46"
+   "docs/progress.md:51"
   ]
  },
  {
   "check": "endpoint-undefined-in-09",
   "endpoint": "/redmine/activities",
   "at": [
-   "docs/progress.md:50"
+   "docs/progress.md:55"
   ]
  },
  {
   "check": "endpoint-undefined-in-09",
   "endpoint": "/dashboards/{home",
   "at": [
-   "docs/progress.md:54"
+   "docs/progress.md:59"
   ]
  },
  {
@@ -1784,32 +1811,7 @@
  },
  {
   "check": "endpoint-only-in-09",
-  "endpoint": "/me/active-context",
-  "at": [
-   "docs/architecture/09-api-spa.md:14",
-   "docs/architecture/09-api-spa.md:14"
-  ],
-  "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
- },
- {
-  "check": "endpoint-only-in-09",
-  "endpoint": "/projects",
-  "at": [
-   "docs/architecture/09-api-spa.md:15"
-  ],
-  "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
- },
- {
-  "check": "endpoint-only-in-09",
-  "endpoint": "/charge-codes",
-  "at": [
-   "docs/architecture/09-api-spa.md:15"
-  ],
-  "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
- },
- {
-  "check": "endpoint-only-in-09",
-  "endpoint": "/work-items",
+  "endpoint": "/projects/{}",
   "at": [
    "docs/architecture/09-api-spa.md:15"
   ],
@@ -1835,7 +1837,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/periods",
   "at": [
-   "docs/architecture/09-api-spa.md:18"
+   "docs/architecture/09-api-spa.md:19"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1843,7 +1845,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/periods/{}/checklist",
   "at": [
-   "docs/architecture/09-api-spa.md:18"
+   "docs/architecture/09-api-spa.md:19"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1851,7 +1853,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/periods/{}/close",
   "at": [
-   "docs/architecture/09-api-spa.md:18"
+   "docs/architecture/09-api-spa.md:19"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1859,7 +1861,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/periods/{}/reopen",
   "at": [
-   "docs/architecture/09-api-spa.md:18"
+   "docs/architecture/09-api-spa.md:19"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1867,7 +1869,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/dashboards/projects",
   "at": [
-   "docs/architecture/09-api-spa.md:19"
+   "docs/architecture/09-api-spa.md:20"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1875,7 +1877,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/dashboards/team",
   "at": [
-   "docs/architecture/09-api-spa.md:19"
+   "docs/architecture/09-api-spa.md:20"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1883,7 +1885,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/reports/clients/{}",
   "at": [
-   "docs/architecture/09-api-spa.md:21"
+   "docs/architecture/09-api-spa.md:22"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1891,7 +1893,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/webhooks/github",
   "at": [
-   "docs/architecture/09-api-spa.md:23"
+   "docs/architecture/09-api-spa.md:24"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1899,7 +1901,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/install.sh",
   "at": [
-   "docs/architecture/09-api-spa.md:24"
+   "docs/architecture/09-api-spa.md:25"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1907,7 +1909,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/install.ps1",
   "at": [
-   "docs/architecture/09-api-spa.md:24"
+   "docs/architecture/09-api-spa.md:25"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1915,7 +1917,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/downloads/*",
   "at": [
-   "docs/architecture/09-api-spa.md:24"
+   "docs/architecture/09-api-spa.md:25"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -1923,7 +1925,7 @@
   "check": "endpoint-only-in-09",
   "endpoint": "/cli/versions",
   "at": [
-   "docs/architecture/09-api-spa.md:24"
+   "docs/architecture/09-api-spa.md:25"
   ],
   "note": "no aparece en fases ni en otros docs: ¿qué paquete lo implementa?"
  },
@@ -2012,7 +2014,7 @@
   "name": "catalog.branches",
   "at": [
    "docs/architecture/05-attribution.md:107",
-   "docs/progress.md:86"
+   "docs/progress.md:91"
   ],
   "note": "puede ser una función pública de módulo y no un job"
  },
@@ -2038,7 +2040,7 @@
   "name": "catalog.ensureRepository",
   "at": [
    "docs/grilling/decisions.md:143",
-   "docs/progress.md:78"
+   "docs/progress.md:83"
   ],
   "note": "puede ser una función pública de módulo y no un job"
  },
@@ -2047,8 +2049,8 @@
   "name": "identity.setRedmineUser",
   "at": [
    "docs/grilling/decisions.md:143",
-   "docs/phases/phase-2.md:36",
-   "docs/progress.md:78"
+   "docs/phases/phase-2.md:44",
+   "docs/progress.md:83"
   ],
   "note": "puede ser una función pública de módulo y no un job"
  },
@@ -2058,6 +2060,14 @@
   "at": [
    "docs/phases/phase-1.md:36",
    "docs/phases/phase-1.md:40"
+  ],
+  "note": "puede ser una función pública de módulo y no un job"
+ },
+ {
+  "check": "job-or-api-not-in-jobs-table",
+  "name": "attribution.setActiveContext",
+  "at": [
+   "docs/phases/phase-2.md:78"
   ],
   "note": "puede ser una función pública de módulo y no un job"
  },
@@ -2080,15 +2090,15 @@
   "check": "cli-command-undefined",
   "command": "forge folders",
   "at": [
-   "docs/progress.md:47"
+   "docs/progress.md:52"
   ]
  },
  {
   "check": "cli-command-undefined",
   "command": "forge assign",
   "at": [
-   "docs/progress.md:47",
-   "docs/progress.md:58"
+   "docs/progress.md:52",
+   "docs/progress.md:63"
   ]
  },
  {
@@ -2096,7 +2106,7 @@
   "route": "/btw",
   "kind": "route",
   "at": [
-   "docs/architecture/04-acl.md:96",
+   "docs/architecture/04-acl.md:97",
    "docs/grilling/decisions.md:127"
   ]
  },
@@ -2105,7 +2115,7 @@
   "route": "/usage",
   "kind": "route",
   "at": [
-   "docs/architecture/04-acl.md:330"
+   "docs/architecture/04-acl.md:333"
   ]
  },
  {
@@ -2122,9 +2132,9 @@
   "route": "/clear",
   "kind": "route",
   "at": [
-   "docs/architecture/11-insights.md:236",
+   "docs/architecture/11-insights.md:239",
    "docs/grilling/decisions.md:135",
-   "docs/progress.md:65",
+   "docs/progress.md:70",
    "docs/research/telemetry-feasibility.md:289",
    "docs/research/telemetry-feasibility.md:292"
   ]
@@ -2135,7 +2145,15 @@
   "kind": "route",
   "at": [
    "docs/grilling/decisions.md:208",
-   "docs/progress.md:56"
+   "docs/progress.md:61"
+  ]
+ },
+ {
+  "check": "spa-route-undefined",
+  "route": "/me",
+  "kind": "probably-api",
+  "at": [
+   "docs/phases/phase-1.md:8"
   ]
  },
  {
@@ -2194,7 +2212,8 @@
   "values": [
    "20",
    "21",
-   "22"
+   "22",
+   "27"
   ]
  },
  {
@@ -2209,6 +2228,7 @@
   "check": "count-varies",
   "noun": "hallazgos",
   "values": [
+   "60",
    "cuatro",
    "dos"
   ]
@@ -2227,14 +2247,6 @@
   "values": [
    "cuatro",
    "tres"
-  ]
- },
- {
-  "check": "count-varies",
-  "noun": "recolectores",
-  "values": [
-   "4",
-   "5"
   ]
  },
  {
@@ -2269,7 +2281,7 @@
    "DESIGN.md:184",
    "DESIGN.md:189",
    "DESIGN.md:215",
-   "docs/architecture/11-insights.md:90",
+   "docs/architecture/11-insights.md:92",
    "docs/design/tokens.md:29"
   ]
  },
@@ -2307,7 +2319,7 @@
   "rule": "D87 (permitido solo como verificación pendiente)",
   "n": 1,
   "at": [
-   "docs/architecture/04-acl.md:346"
+   "docs/architecture/04-acl.md:351"
   ]
  },
  {
@@ -2326,10 +2338,10 @@
   "n": 5,
   "at": [
    "docs/architecture/02-architecture.md:115",
-   "docs/architecture/10-cross-cutting.md:29",
+   "docs/architecture/10-cross-cutting.md:30",
    "docs/grilling/decisions.md:129",
    "docs/grilling/decisions.md:183",
-   "docs/phases/phase-1.md:104"
+   "docs/phases/phase-1.md:125"
   ]
  },
  {
@@ -2339,7 +2351,7 @@
   "n": 2,
   "at": [
    "docs/architecture/11-insights.md:23",
-   "docs/architecture/11-insights.md:232"
+   "docs/architecture/11-insights.md:235"
   ]
  },
  {
@@ -2358,7 +2370,7 @@
   "n": 4,
   "at": [
    "docs/architecture/11-insights.md:27",
-   "docs/architecture/11-insights.md:252",
+   "docs/architecture/11-insights.md:255",
    "docs/grilling/decisions.md:135",
    "docs/research/telemetry-feasibility.md:291"
   ]

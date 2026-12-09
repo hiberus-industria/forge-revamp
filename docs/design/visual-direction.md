@@ -1,6 +1,6 @@
 # Dirección visual de la SPA: «Lápiz y tinta»
 
-> Fuente de verdad del aspecto de `web/` y del porqué de cada pantalla. Los valores exactos están en `DESIGN.md` y `tokens.md`; la referencia visual, en `prototype/`. Se aplica en P2.1 (tokens de Tailwind/shadcn) y en cada pantalla.
+> Fuente de verdad del aspecto de `web/` y del porqué de cada pantalla. Los valores exactos están en `DESIGN.md` y `tokens.md`; la referencia visual, en `prototype/`. Se aplica en P2.1a (tokens de Tailwind/shadcn) y en cada pantalla.
 
 ## Decisiones de partida
 

@@ -10,24 +10,29 @@
 | P1.2 Servidor base, autenticación y despliegue | ⏳ | | |
 | P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
-| P1.4 Recolectores Claude Code y opencode | ⏳ | | pista recolección |
+| P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
+| P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
+| P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
 | P1.5 Recolectores Copilot CLI y VS Code | ⏳ | | pista recolección |
 | P1.6 Daemon y servicio en los cuatro SO | ⏳ | | pista recolección |
 | P1.7 Instalador, setup, doctor y releases | ⏳ | | pista recolección |
-| P2.1 SPA base y pricing | ⏳ | | pista servidor, tras P1.3a (paralela a P1.3b–P1.7, D102) |
+| P2.1a SPA base | ⏳ | | pista servidor, tras P1.3a (paralela a P1.3b–P1.7, D102) |
+| P2.1b Pricing | ⏳ | | pista servidor |
 | P2.2 Valoración por consumo | ⏳ | | pista servidor |
 | P2.3a Catálogo y Redmine (lectura) | ⏳ | | |
 | P2.3b Motor de imputación | ⏳ | | |
 | P2.3c GitHub: issues, ramas y campo Redmine | ⏳ | | adelantado de F3 (D85) |
-| P2.4a Horas en el servidor y envío a Redmine | ⏳ | | |
+| P2.4a1 «Horas» en el servidor | ⏳ | | |
+| P2.4a2 Envío de horas a Redmine | ⏳ | | |
 | P2.4b Horas, Tu trabajo y Ajustes en la SPA | ⏳ | | |
 | P2.4c Primeros pasos | ⏳ | | D102 |
 | P2.4d Salud | ⏳ | | D105 |
 | P2.5 CLI de imputación: statusline y toast | ⏳ | | 🚀 despliegue a los 7 tras este paquete |
 | P3.1 PR: coste y resultado | ⏳ | | primero de F3 |
-| P3.2 Dashboards: Proyectos y Equipo | ⏳ | | tras P3.4 |
-| P3.3 Cierre mensual e informe cliente | ⏳ | | tras P3.1 (paralelo a P3.4 y P3.2) |
-| P3.4 Unidad de trabajo: Issues, ficha y notas de la semana | ⏳ | | tras P3.1 |
+| P3.2 Dashboards: Proyectos y Equipo | ⏳ | | tras P3.4b y P3.3 |
+| P3.3 Cierre mensual e informe cliente | ⏳ | | tras P3.1 (paralelo a P3.4a/b; antes de P3.2) |
+| P3.4a Unidad de trabajo: vistas, reglas y API | ⏳ | | tras P3.1 |
+| P3.4b Unidad de trabajo: Issues, ficha y Tu trabajo en la SPA | ⏳ | | |
 
 Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
@@ -85,11 +90,14 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-09 · pre-P1.1 · Webhooks de GitHub como aviso (D121): dedupe por `X-GitHub-Delivery`, relectura del recurso en vez de aplicar el payload, reaperturas desde la *timeline* (`work_item_events`) en vez de `reopened_count`. Motivo: el contador no era idempotente ni reconstruible y el orden de llegada podía dejar estados viejos. Resuelve F063. Actualizados 04, 07 y P2.3c.
 - 2026-12-09 · pre-P1.1 · Creación de ramas (D122): tabla `catalog.branches` alimentada por el webhook `create`, única fuente de la fecha; sin fila, la ventana de coste de la PR empieza en el primer uso en la rama (amplía D75). Motivo: una rama sin issue perdía su fecha y su PR se quedaba sin el trabajo anterior a abrirla. Resuelve F040. Actualizados 04, 05, 07 y P2.3c.
 - 2026-12-09 · pre-P1.1 · Registro idempotente del dispositivo (D123): el CLI reutiliza su `deviceId` de `state.db` y, si se perdió, el servidor casa por `machine_hash` (sha256 del id de máquina, único por persona); el estado solo en `device_status`. Los endpoints de dispositivos pasan al módulo `identity`, dueño de sus tablas. Motivo: cada login o reinstalación creaba otro dispositivo «sin conexión» y había dos fuentes de la última señal. Resuelve F085 y cierra el tema B. Actualizados 07, 08, 09 y P1.3a.
+- 2026-12-09 · pre-P1.1 · Correcciones de documento de la auditoría aplicadas por tema (contrato y ACL, imputación y «Horas», valoración y datos, CLI ↔ API, seguridad y operación, reglas de lectura, API y pantallas, plan): 60 hallazgos con la propuesta más simple, listados en `docs/review/findings.md`, apartado «Correcciones de documento aplicadas». Cambios de criterio a revisar: `sweep_runs` pasa a `shared` (una fila por job); claves Redmine con estado inválido tras un 401; periodos de los filtros en meses naturales con el mes en curso provisional; tokens de la SPA en memoria con CSP; anillo de claves `ENCRYPTION_KEYS_FILE`; todo en UTC con conversión explícita a Madrid; P3.3 antes de P3.2. Queda repartir P1.4, P2.1, P2.4a y P3.4.
+- 2026-12-09 · pre-P1.1 · Paquetes repartidos para que quepan en una sesión (F167, F175, F184, F195): P1.4 → P1.4a (ejecutor D104 con recolector `fake`, cursores, resync y diagnóstico), P1.4b (Claude Code) y P1.4c (opencode, en paralelo a P1.4b); P2.1 → P2.1a (SPA base) y P2.1b (pricing); P2.4a → P2.4a1 («Horas» en el servidor, calendario y contexto activo) y P2.4a2 (envío a Redmine y sus disparadores); P3.4 → P3.4a (vistas, reglas y API) y P3.4b (SPA y línea de la PR). 27 paquetes. Actualizados las fases, su README, D69 y la tabla de estado.
 
 ## Dudas abiertas
 
 - [x] **Antes de P1.1** · Temas A (contrato `UsageEvent v1`) y C (fronteras entre módulos y periodo cerrado) de `docs/review/findings.md` resueltos (D109–D117, 2026-12-09).
-- [ ] Auditoría · Tema B (identidad de lo externo y claves de idempotencia), correcciones de documento por tema y reparto de paquetes (J); D–I, por paquete según `docs/review/findings.md`.
+- [ ] Antes de P1.2 · Accesos para desplegar en Hetzner: clave SSH de despliegue como secreto de Actions, acceso del servidor a GHCR, y ruta y TLS de `forge.devhi.com.es` en el proxy existente.
+- [ ] Auditoría · Temas D–I: decisiones del paquete que las usa, según `docs/review/findings.md`. Temas A–C, correcciones de documento y reparto de paquetes ya aplicados (2026-12-09).
 - [x] P1.5 · Conversión `nano_aiu` → créditos: créditos = nano/1e9, USD = nano/1e11 (verificado: docs GitHub + opencode + 1742/1742 filas locales). Ver 04-acl.
 - [x] P1.5 · VS Code: repo/rama en span `invoke_agent`; fallback `workspaceStorage`; WSL vía `server-env-setup`. Ver 04-acl. Quedan 4 comprobaciones con ficheros reales (listadas en 04-acl).
 - [x] P1.4 · Esquema `opencode.db` v2 verificado (tablas, JSON paths, completitud, WAL, query incremental). opencode no guarda rama → reflog (D66). Ver 04-acl.
@@ -97,8 +105,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] P2.3a · Redmine: la clave de un miembro devuelve las imputaciones de todos (verificado 2026-12-06, D52).
 - [x] Doble conteo VS Code verificado con prueba real (2026-12-06): Copilot SDK duplicado en el OTEL del Agent Host (no se activa), logs del extension host repiten tokens (se ignoran), spans sin repo (se saca de la carpeta). Ver 04-acl.
 - [x] Modo *native* del agente Claude de VS Code aclarado (docs VS Code + código): se activa al elegir un modelo del grupo Anthropic y usa las credenciales del `claude` CLI, incluido el login de suscripción (en Hiberus, Claude Enterprise). Ver 04-acl § Doble conteo.
-- [ ] P1.5 · Comprobaciones con ficheros reales: sesión *native* con `requestId`, (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto.
-- [ ] P1.6 · Verificar que VS Code Remote-WSL ejecuta `server-env-setup` al arrancar (lanza `forge daemon --ensure`). Si no: `~/.profile` y, si tampoco, Remote-WSL fuera del MVP con aviso en `doctor` (D76).
+- [ ] P1.5 · Comprobaciones con ficheros reales: sesión *native* con `requestId`, (c) `server-env-setup` en Remote-WSL (lanza `forge daemon --ensure`; si no, `~/.profile` y, si tampoco, Remote-WSL fuera del MVP con aviso en `doctor`, D76), (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto.
 - [ ] P1.7 · Verificar en equipos de Hiberus con antivirus activo: instalación, actualización y reinicio sin bloqueos ni avisos de SmartScreen (D64).
 - [x] Cierre de mes · Los días con uso sin confirmar **no bloquean** el cierre: el manager confirma que cierra con ellos como están (imputados por rama o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar (D50, 2026-12-08).
 - [x] *Fast mode* = 2× sobre todos los componentes (documentación oficial de Anthropic, 2026-12-06). Ver 06.
@@ -110,7 +117,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] Keycloak es accesible desde internet (2026-12-06).
 - [x] Redmine: no se usan subproyectos (2026-12-06).
 - [x] Plan · La lectura de GitHub (issues, ramas vinculadas, campo «Redmine») se adelanta a F2 como P2.3c, antes del despliegue; en F3, P3.1 queda solo con el coste por PR (2026-12-08).
-- [ ] P2.4a · Comprobar por API que `POST /time_entries.json` sin `activity_id` crea la entrada con la actividad predeterminada (en la web sale rellena; D87). Si la rechaza, leer la predeterminada de `/enumerations/time_entry_activities.json` (`is_default`) y enviarla.
+- [ ] P2.4a2 · Comprobar por API que `POST /time_entries.json` sin `activity_id` crea la entrada con la actividad predeterminada (en la web sale rellena; D87). Si la rechaza, leer la predeterminada de `/enumerations/time_entry_activities.json` (`is_default`) y enviarla.
 - [x] Antes de P2.4a · **Festivos y jornada**: calendario laboral por año en `server/config/work-calendar/AAAA.yaml`, copiado del PDF de RRHH y validado contra sus totales mensuales (D108, 2026-12-09). 2026 cargado.
 - [ ] Antes del 31-12-2026 · Pedir a RRHH el calendario laboral de Zaragoza de 2027 y crear `2027.yaml` (lo necesita la fecha objetivo del cierre de diciembre, D100). Comprobar sus totales con los del PDF.
 - [ ] P2.2 · models.dev: comprobar que publica precios > 0 para `github-copilot`; si no, el Copilot calculado por tokens usa `api_price_provider`.

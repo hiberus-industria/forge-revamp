@@ -59,11 +59,11 @@ reporting    → todos (solo lectura; escribe solo su tabla pr_comments, D116)
 | `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch`, `ensureRepository`, `projectTimeEntries` (D116) |
 | `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente; guarda solo lo observado. Canales que paga Hiberus (`channel_mappings`) | `eventsByIds`, `eventsInPeriod`, `subscriptionFor(tool, provider)` |
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `priceAt(model, provider, date)`, `fxAt(date)`, `unitPriceAt(subscription, date)` |
-| `attribution` | `Attribution`, `ManualAssignment` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)` |
+| `attribution` | `Attribution`, `ManualAssignment`, `ActiveContext` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)`, `setActiveContext(person, target, until?)` (el nuevo cierra el anterior), `clearActiveContext(person)` |
 | `periods` | `Period` | Estado de cada mes (`open`/`closed`) y versión de su snapshot; sin otra lógica (D115) | `isClosed(period)`, `markClosed`, `reopen` |
 | `valuation` | `Valuation` | Valorar consumos, cierre/reapertura (snapshot y ajustes; el estado lo marca en `periods`) | `valuationsFor`, `closePeriod`, `reopenPeriod` |
 | `timesheets` | `DailyTimesheet`, `TimeEntry` | «Horas»: ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
-| `shared/audit` | — | Registro de auditoría único, de solo añadir (`audit_log`, D116) | `audit.record(actor, action, entity, payload)` |
+| `shared/audit` | — | Registro de auditoría único, de solo añadir (`audit_log`, D116), y última pasada de cada job periódico (`sweep_runs`) | `audit.record(actor, action, entity, payload)`, `sweeps.record(job, result)` |
 | `shared/kernel` | `WorkCalendar` (valor) | Jornada de cada día (D84, D108): `hoursOn(day)`, `isWorkingDay(day)`, `nthWorkingDay(month, n)`. Se construye en `main/` con los YAML de `server/config/work-calendar/`; lo usan `timesheets` (aviso de jornada), `valuation` (fecha objetivo de cierre, D100) y `reporting` (tira de Cierre de mes) | — |
 | `reporting` | (read models) | Dashboards (Tu trabajo, Proyectos, Equipo), lista de issues, ficha de la issue (`WorkUnitView`), notas de la semana (reglas fijas, D91), informes y coste por PR | consultas |
 
@@ -100,7 +100,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
   "tokens": { "input": 1200, "output": 830, "cacheRead": 54000,
               "cacheWrite5m": 0, "cacheWrite1h": 2100, "reasoning": 0 },
   "speed": "standard",               // standard | fast (fast mode se factura más caro, D57)
-  "reported": { "costUsd": 0.0311, "credits": null },   // el recolector convierte unidades propias (p. ej. nano AIU) a créditos
+  "reported": { "costUsd": null, "credits": null },   // Claude Code no reporta coste (04); el recolector convierte unidades propias (p. ej. nano AIU) a créditos
   "context": {
     "repo": "github.com/hiberus-i50/vw-picking",   // null si no es repo git
     "branch": "56-cambiar-color-boton",
@@ -138,8 +138,8 @@ Notas:
 | `attribution.recompute` | catalog/attribution (asignación, rama vinculada, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
 | `valuation.value` | usage (tras ingesta, deduplicado) / pricing (alias confirmado, precio nuevo, precio por unidad nuevo) / worker al arrancar si cambió la huella de `channel_mappings` (D117) + cron 5 min | valuation | Barrido: valorar todo consumo sin valoración vigente (también los de medidas sustituidas por `parserRev`, en cualquier periodo, D56) y revalorar los de periodos abiertos afectados (D102) |
 | `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
-| `catalog.syncRedmine` / `catalog.syncGithub` | cron + webhooks | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
+| `catalog.syncRedmine` / `catalog.syncGithub` | Redmine: cron (Redmine no tiene webhooks) · GitHub: cron + webhooks (D121) | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
 | `reporting.prComment` | attribution/valuation (cambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |
 | `valuation.closePeriod` | manager | valuation | Congelar periodo |
-| `timesheets.export` | timesheets (confirmar/reabrir día) | timesheets | Crear, corregir o borrar entradas `[Forge]` en Redmine, con reintentos y reconciliación (D70) |
+| `timesheets.export` | timesheets (confirmar/reabrir día) / identity (clave Redmine guardada) + cron horario (entradas `pending`/`failed` de cada persona) | timesheets | Crear, corregir o borrar entradas `[Forge]` en Redmine, con reintentos y reconciliación (D70) |
 | `reporting.refresh` | cron 5 min + cierre | reporting | Refrescar vistas materializadas |

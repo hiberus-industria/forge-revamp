@@ -508,7 +508,7 @@ class Component extends DCLogic {
         save: () => { if (a.pick) setA(i, { st: 'just' }); },
         opts: [{ id: '', name: a.sug ? 'Elige modelo…' : 'Ninguno se parece. Elige…' }, ...st.models.map((m) => m.id === a.sug ? { id: m.id, name: 'Parece ' + m.name } : m), { id: 'none', name: 'Sin precio' }],
         answer: modelName(a.pick),
-        note: !open ? (a.pick === 'none' ? 'Sus usos quedan sin coste.' : 'Se valora a su precio.') : a.uses + ' usos sin valorar.' };
+        note: !open ? (a.pick === 'none' ? 'Se valora por sus créditos; queda sin tarifa API.' : 'Se valora a su precio.') : a.uses + ' usos sin valorar.' };
     });
     const sinCli = st.pending.filter((p) => !p.done).reduce((a, p) => a + p.use, 0);
     const decGroups = [

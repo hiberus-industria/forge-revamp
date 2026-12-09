@@ -7,7 +7,11 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 ## shared
 
 ```sql
-audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)   -- solo añadir; todos los módulos escriben con audit.record (D116); se crea en P1.2
+sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|catalog.syncRedmine|catalog.syncGithub|reporting.refresh*/,
+        last_started_at, last_finished_at NULL, last_succeeded_at NULL, processed int, error text NULL,
+        config_hash text NULL /*valuation.value: huella de channel_mappings aplicada (D117)*/)
+        -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con sweeps.record (shared, como audit_log); los pendientes se cuentan al consultar
+audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)   -- consulta técnica (SQL), sin pantalla; solo añadir; todos los módulos escriben con audit.record (D116); se crea en P1.2
 ```
 
 ## identity
@@ -30,7 +34,8 @@ resync_request_devices(request_id → resync_requests, device_id → devices,
         delivered_at NULL, done_at NULL, PRIMARY KEY(request_id, device_id))
         -- se crea una fila por dispositivo que tenga ese harness (y versión) en su último heartbeat;
         -- la respuesta del heartbeat lleva las pendientes y el siguiente heartbeat las confirma
-credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, updated_at,
+credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, external_login /*login de Redmine, para mostrarlo*/,
+        last4, invalid_at NULL /*401 de Redmine: no se usa hasta guardar otra*/, updated_at,
         PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con clave de entorno
 ```
 
@@ -104,7 +109,7 @@ usage_events(
 ```sql
 subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
         fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/)
-        -- la crea P1.3a (seed, la necesita channel_mappings); P2.1 añade el resto del módulo
+        -- la crea P1.3a (seed, la necesita channel_mappings); P2.1b añade el resto del módulo
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
 models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, api_price_provider, fast_mode_multiplier numeric DEFAULT 2,
@@ -128,8 +133,6 @@ attributions(usage_event_id PRIMARY KEY, status /*resolved|unresolved*/,
         charge_code_id NULL /*obligatoria si resolved*/,
         work_item_id NULL, work_item_source NULL /*manual|active_context|branch; independiente de la partida, D98*/,
         frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
-sweep_runs(job PRIMARY KEY /*attribution.resolve*/, last_started_at, last_finished_at NULL,
-        last_succeeded_at NULL, processed int, error text NULL)   -- D102, D105: última pasada del barrido; los pendientes se cuentan al consultar
 -- índices: (charge_code_id), (work_item_id)
 manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
         by_person_id, at)   -- «Horas», sin tarea
@@ -139,7 +142,8 @@ confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))  
 ## periods
 
 ```sql
-periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at, closed_by, snapshot_version int)
+periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at, closed_by, snapshot_version int,
+        reopened_at NULL, reopened_by NULL, reopen_reason NULL)   -- mes sin fila = abierto; markClosed hace upsert. El motivo de la última reapertura lo muestra Cierre de mes
                                                -- D115: la escribe solo el módulo periods (markClosed/reopen, que llama valuation al cerrar)
 ```
 
@@ -156,9 +160,6 @@ period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de aj
         units, cost_eur, api_cost_eur, events int,
         UNIQUE NULLS NOT DISTINCT (period, snapshot_version, adjusts_period, person_id, client_id, project_id,
                charge_code_id, work_item_id, subscription_id, model_id, tool_kind))
-sweep_runs(job PRIMARY KEY /*valuation.value*/, last_started_at, last_finished_at NULL,
-        last_succeeded_at NULL, processed int, error text NULL,
-        config_hash text NULL /*huella de channel_mappings aplicada; si cambia, revalorar meses abiertos (D117)*/)   -- igual que en attribution: cada módulo escribe la suya (D105)
 ```
 
 ## timesheets
@@ -186,9 +187,10 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, updated_at)   --
 
 - `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
+- **Refresco** de todas las vistas materializadas: `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si hubo ingesta, imputación o valoración desde el último; la duración y el resultado van a `sweep_runs` (fila `reporting.refresh`) y a Salud.
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
 - `v_context_limits` (D107): último `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117). Límite efectivo de una llamada = `coalesce(usage_events.context_limit, v_context_limits, models.context_window)`.
-- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, turnos de la persona (`initiator = user`), límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas por encima del 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
+- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, turnos de la persona (`initiator = user`), límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
 - `mv_work_units` (D88, D90, D99): por work item, con su fecha de entrega (cerrada `completed` tras el despliegue y con usos), tipo, coste, sesiones, sesiones con contexto alto, personas, mezcla de modelo y esfuerzo con el esfuerzo dominante (el de más coste, D106), horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
 
 Las notas de la semana, los hallazgos de Equipo y las notas de Proyectos no se guardan: se calculan al pedir el dashboard con las reglas de `11-insights.md` (D106) sobre estas vistas. La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla.

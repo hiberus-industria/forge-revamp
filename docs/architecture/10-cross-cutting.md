@@ -7,10 +7,11 @@
 | Identidad | Keycloak (lo gestiona el equipo; accesible desde internet para dispositivos fuera de la red; realm como código en `deploy/keycloak/`, con mapper de audiencia `forge-api`). Clientes: `forge-web` (público, PKCE), `forge-cli` (público, device authorization grant, `offline_access`), `forge-api` (bearer-only). Roles de cliente: `forge-user`, `forge-manager` |
 | Tokens en dispositivo | Refresh token en `~/forge/state/credentials`: cifrado con **DPAPI** de usuario en Windows; fichero `0600` en macOS/Linux/WSL. **No** se usa el llavero: sin firma de código, macOS pediría permiso tras cada actualización (D64). Solo el daemon refresca (lock), para evitar carreras con la rotación de refresh tokens |
 | Dispositivos | Registro vinculado a persona; revocables desde SPA; el servidor rechaza eventos de dispositivos revocados o que no son de la persona del token |
-| Secretos de terceros | Clave Redmine cifrada AES-256-GCM (clave maestra en variable de entorno del contenedor, rotación por `key_version`). Clave privada GitHub App y secreto webhook como secretos Docker |
+| Secretos de terceros | Clave Redmine cifrada AES-256-GCM. Claves maestras en un **anillo** (`ENCRYPTION_KEYS_FILE`, secreto Docker: `{versión: clave}` y la versión activa); cada credencial guarda su `key_version`. Rotar = añadir una versión, activarla y lanzar el job de recifrado; la versión vieja se quita cuando no la usa ninguna fila. Copia del anillo fuera del servidor (gestor de secretos del equipo), junto al procedimiento de copias. Clave privada GitHub App y secreto webhook como secretos Docker |
 | Webhooks | Verificación HMAC `X-Hub-Signature-256` |
 | Transporte | HTTPS vía proxy inverso existente en Hetzner |
-| Entrada | Validación Zod de todo payload (en la ingesta de `usage-event.v1`, `strip`: los campos desconocidos se ignoran y se registran, D112); límites de tamaño de lote; rate limit por dispositivo en ingesta |
+| SPA | Tokens solo en memoria (`oidc-client-ts` con renovación silenciosa; sin `localStorage`). Mismo origen que la API, sin CORS. La API sirve las cabeceras `Content-Security-Policy` restrictiva (`default-src 'self'`; `connect-src` solo la propia API y Keycloak), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` y `frame-ancestors 'none'`. Los títulos de GitHub y Redmine se muestran como texto, nunca como HTML |
+| Entrada | Validación Zod de todo payload (en la ingesta de `usage-event.v1`, `strip`: los campos desconocidos se ignoran y se registran, D112); límites de ingesta: lote ≤ 500 eventos, cuerpo ≤ 1 MB comprimido y ≤ 10 MB descomprimido (se corta al pasar, sin descomprimir más), 60 lotes/min por dispositivo (30.000 eventos/min: el backfill de un mes cabe de sobra) con 429 y `Retry-After`, `collectors` y `doctor` del heartbeat ≤ 64 KB; el heartbeat también exige que el dispositivo sea de la persona (403) |
 | Instalador | Checksums SHA-256 del release verificados por el script; descargas solo desde el dominio Forge. Sin firma de código: ver § Distribución sin firma |
 | Auditoría | `audit_log` (`shared/audit`, una tabla que escriben todos los módulos con `audit.record`, D116) para cierres/reaperturas, medidas sustituidas por `parserRev`, cambios de precio por unidad, catálogo, revocaciones |
 
@@ -53,11 +54,12 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 ```
 forge-api     imagen server, entrypoint api      → puerto interno 8080 (detrás del proxy)
 forge-worker  imagen server, entrypoint worker
+(volumen /srv/forge/downloads montado en forge-api: artefactos del CLI que sube el workflow cli-v* por SSH y sirve /downloads)
 (Postgres y Keycloak existentes: se conecta por red Docker/variables)
 ```
 
 - Imagen única multi-stage para `server` (incluye `web` compilada como estáticos servidos por la API).
-- Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `ENCRYPTION_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=Europe/Madrid`.
+- Variables: `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC`. **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
 - Migraciones al arrancar `forge-api` (bloqueo advisory para no ejecutarlas dos veces).
 - CI (GitHub Actions): lint + tests + build imagen → push a registro (GHCR) → despliegue por SSH (`docker compose pull && up -d`) en tag `server-v*`. Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
 - Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/` (realm como código). Backups: verificar que incluyen la BD `forge`.

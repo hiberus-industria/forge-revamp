@@ -546,11 +546,11 @@ class Component extends DCLogic {
         noteClass: 'note' + (on ? ' ink' : '') };
     });
     const raw = JSON.stringify({ schema: 'forge.usage.v1', eventId: 'sha256:9c41…', occurredAt: '2026-12-18T10:31:22.120Z', deviceId: 'dev_01JF8M…',
-      tool: { kind: 'claude_code', version: '2.1.336' }, parserRev: 1, session: { externalId: '8f1c…', title: null }, provider: { raw: 'anthropic' },
+      tool: { kind: 'claude_code', version: '2.1.336' }, parserRev: 1, session: { externalId: '8f1c…', parentExternalId: null, title: null }, provider: { raw: 'anthropic' },
       model: { raw: 'claude-sonnet-5-5' }, tokens: { input: 1200, output: 830, cacheRead: 54000, cacheWrite5m: 0, cacheWrite1h: 2100, reasoning: 0 },
-      speed: 'standard', initiator: 'user', effort: 'high', reported: { costUsd: 0.0311, credits: null },
+      speed: 'standard', initiator: 'user', effort: 'high', reported: { costUsd: null, credits: null },
       context: { repo: 'github.com/hiberus/portal-proveedores', branch: '4821-migrar-oidc', path: '~/dev/portal-proveedores/web', pathKind: 'posix' },
-      durationMs: 4210, estimated: false }, null, 2);
+      durationMs: 4210, contextLimit: null, estimated: false }, null, 2);
     const who = [
       { who: 'Tú', what: 'Todo tu detalle: cada uso, cada día, a qué tarea fue y tus issues.' },
       { who: 'Todo el área', what: 'Totales por cliente y proyecto, y lo normal de cada tipo de issue en Equipo. Sin nombres.' },

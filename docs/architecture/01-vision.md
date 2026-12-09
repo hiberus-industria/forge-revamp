@@ -21,7 +21,7 @@ Forge responde a tres preguntas (D88):
 En concreto, un sistema propio que:
 
 1. **Recoge** telemetría de uso de IA en cada máquina (solo metadatos, con lista blanca de campos, D4), sin permisos de administrador.
-2. **Valora** cada uso de tres formas: unidades (créditos o USD medidos), coste para Hiberus (créditos × precio por crédito, o USD medidos) y precio catálogo del proveedor del modelo. Licencias, asientos y límites de uso quedan fuera: los gestionan las herramientas corporativas (D81).
+2. **Valora** cada uso de tres formas: unidades (créditos o USD medidos), coste para Hiberus (créditos × precio por crédito, o USD medidos) y tarifa API del proveedor del modelo. Licencias, asientos y límites de uso quedan fuera: los gestionan las herramientas corporativas (D81).
 3. **Imputa** el gasto a cliente → proyecto → tarea Redmine → issue/PR GitHub con el máximo automatismo y un ritual diario de un minuto (la pantalla «Horas», D62) para lo no resuelto y las horas.
 4. **Relaciona** en cada issue el coste, la forma de trabajar (turnos, contexto, compactaciones, subagentes, modelo y esfuerzo, D89) y el resultado (tamaño de la PR, etapas, rondas de revisión, CI, reaperturas, D90).
 5. **Devuelve** esa información donde se trabaja: Tu trabajo con sus notas de la semana, Issues y la ficha de cada issue, Equipo, statusline y comentario de la PR (D91, D95).

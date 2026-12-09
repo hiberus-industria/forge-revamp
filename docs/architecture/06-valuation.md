@@ -10,7 +10,7 @@ Forge mide el **gasto en uso de modelos**. Licencias, asientos, cuotas incluidas
 |---|---|---|
 | **Unidades** | ¿Cuánto he consumido, en la unidad de la suscripción? | créditos (Copilot, Kiro) o USD medidos (Claude Ent, LiteLLM) |
 | **Coste** | ¿Cuánto le cuesta a Hiberus este uso? Es lo que se imputa al proyecto/cliente | EUR |
-| **Catálogo** | ¿Cuánto costaría por API directa del proveedor del modelo? (referencia) | EUR |
+| **Tarifa API** | ¿Cuánto costaría por API directa del proveedor del modelo? (referencia) | EUR |
 
 ## Suscripciones (D81)
 
@@ -25,11 +25,11 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 |---|---|---|
 | `price_versions(provider, model_key, components, valid_from)` | models.dev (job `pricing.snapshot`) | diaria; solo inserta si cambia |
 | `fx_rates(date, usd_eur)` | BCE | diaria |
-| `models(id, vendor, catalog_provider)` + `model_aliases(raw, tool?, model_id, status)` | models.dev + confirmación manual | al aparecer alias nuevo |
+| `models(id, vendor, api_price_provider)` + `model_aliases(raw, tool?, model_id, status)` | models.dev + confirmación manual | al aparecer alias nuevo |
 | `subscriptions(id, code, name, unit, fallback_price_provider?)` | seed | rara vez |
 | `subscription_unit_prices(subscription, unit_price_usd, valid_from)` | seed + SPA (manager), solo suscripciones `credits` | rara vez |
 
-`catalog_provider` del modelo: el proveedor "de primera mano" para precio catálogo. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye).
+`api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye).
 
 `fallback_price_provider` de la suscripción: proveedor de models.dev con el que se valora cuando no hay coste reportado (o es 0). Seed: Copilot → `github-copilot`, LiteLLM → `tensorx`. Así el dominio no nombra herramientas.
 
@@ -51,14 +51,14 @@ Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`
 
 | Suscripción | Unidades | Coste (USD) |
 |---|---|---|
-| Copilot (`credits`) | `reported.credits` (exacto: el recolector lo deriva del nano AIU) · si no hay: `tokensCost(model, fallback_price_provider) / unit_price` (marcar `calculated`); si models.dev no tiene precio > 0 para ese proveedor y modelo → `catalog_provider` (verificar en P2.2) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |
+| Copilot (`credits`) | `reported.credits` (exacto: el recolector lo deriva del nano AIU) · si no hay: `tokensCost(model, fallback_price_provider) / unit_price` (marcar `calculated`); si models.dev no tiene precio > 0 para ese proveedor y modelo → `api_price_provider` (verificar en P2.2) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |
 | Kiro (`credits`, fase posterior) | `reported.credits` | unidades × `unit_price_usd` |
-| Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, catalog_provider)` | = unidades |
+| Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, api_price_provider)` | = unidades |
 | LiteLLM (`usd`) | `reported.costUsd` si > 0; si no `tokensCost(model, fallback_price_provider)` (D29) | = unidades |
 
 El **coste** de un uso es estable desde que se valora: no depende de lo que la persona gaste en el resto del mes (D81). Es la cifra que se muestra en **todas partes**: statusline, «Horas», comentario de PR, dashboards e informe cliente (D61). **Coste** de una tarea, proyecto o cliente = Σ coste de los usos imputados a sus tareas (sin repartos, D85).
 
-**Catálogo** (todas): `tokensCost(model, catalog_provider, date)`. Si la fuente no da tokens (Kiro) → catálogo **estimado** a partir de créditos (fase posterior) y marcado `estimated`.
+**Tarifa API** (todas): `tokensCost(model, api_price_provider, date)`. Si la fuente no da tokens (Kiro) → tarifa API **estimada** a partir de créditos (fase posterior) y marcado `estimated`.
 
 ## Conversión a EUR
 
@@ -67,7 +67,7 @@ El **coste** de un uso es estable desde que se valora: no depende de lo que la p
 
 ## Cierre de periodo (D21, D50)
 
-1. Checklist (desde el día 25): alias de modelos **sin decidir** = 0 (un alias `no_catalog` cuenta como decidido, D58) y consumos sin valorar = 0, que **bloquean** el cierre; por persona, **días con actividad confirmados** en «Horas» (D62), que **no bloquean**: el manager marca que cierra con ellos como están, imputados por rama o "Sin imputar" y sin horas en Redmine (D50); aviso de dispositivos sin conexión desde antes de fin de mes, que tampoco bloquea (D55).
+1. Checklist (desde el día 25): alias de modelos **sin decidir** = 0 (un alias `unpriced` cuenta como decidido, D58) y consumos sin valorar = 0, que **bloquean** el cierre; por persona, **días con actividad confirmados** en «Horas» (D62), que **no bloquean**: el manager confirma que cierra con ellos como están, imputados por rama o "Sin imputar" y sin horas en Redmine (D50); aviso de dispositivos sin conexión desde antes de fin de mes, que tampoco bloquea (D55).
 2. `closePeriod(YYYY-MM)` (manager): materializa `period_snapshots` (importes finales por persona/proyecto/partida/work item/modelo) y marca el periodo `closed`.
 3. Periodo cerrado (D55): los consumos tardíos de ese mes se **imputan y valoran con normalidad** pero **no alteran** su snapshot. Al cerrar el mes siguiente se añade una línea **"Ajustes de meses anteriores"** por proyecto = (mes cerrado recalculado con los tardíos) − (su snapshot) − (ajustes de ese mes ya publicados en cierres anteriores), para no contar nada dos veces.
 4. Reapertura: solo manager, motivo obligatorio, auditada y **solo del último mes cerrado** (sus ajustes aún no se han publicado en ningún cierre posterior); los meses anteriores se corrigen vía ajustes. Mientras está reabierto, los tardíos entran directamente; al recerrar se regenera el snapshot (versión +1).

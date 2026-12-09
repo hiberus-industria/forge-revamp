@@ -52,6 +52,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-08 · pre-P2.1 · Pantallas y navegación por el relato de D88 (D95): Tu trabajo como inicio (la semana contada por sus issues, notas de la semana al margen y gasto del mes, D36, D82), Issues y su ficha, Equipo (las cinco vistas de eficiencia y la retro), Horas (la revisión diaria), Gestión con Proyectos, Cierre de mes y Catálogo; el informe de cliente fuera del menú; contadores de pendientes en el menú, sin banners. Dirección visual «libro de obra» (el trazo de la issue como elemento común, notas al margen) y sistema común del prototipo (`forge.css`, `sync-css.py`, comprobación `a=audit`). Rutas `/work-items` y `/team`; API `GET /dashboards/{home,work-items,projects,team}`. Actualizados decisiones, 01, 03, 05, 06, 07, 08, 09, 10, ADR, fases, `DESIGN.md`, `tokens.md`, `visual-direction.md` y el README del prototipo.
 - 2026-12-08 · pre-P2.1 · Statusline y comentario de la PR con menos texto (D33, D37): `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar`, `▲ contexto 78 %`; el comentario lleva total, desglose por herramienta, tarea Redmine y lo normal del tipo con enlace a la ficha. Los días sin confirmar no bloquean el cierre (D50).
 - 2026-12-09 · pre-P2.1 · Canales sin pantalla (D96): `channel_mappings` es un seed que se cambia por migración; se quitan la sección Canales del Catálogo y la escritura de `/channel-mappings`. La suscripción sigue sin viajar en el evento (se resuelve en el servidor para poder corregir y revalorar). Actualizados decisiones, 06, 07, 09, fase 2, `visual-direction.md` y el prototipo.
+- 2026-12-09 · pre-P2.1 · «Tarifa API» en vez de «precio catálogo» (D97): «catálogo» tenía dos significados (la cifra de referencia y los datos de imputación). Se renombran la cifra en docs y prototipo y sus columnas (`api_cost_*`, `api_price_provider`, alias `unpriced`); «Catálogo» queda para clientes, proyectos y suscripciones.
 
 ## Dudas abiertas
 
@@ -65,7 +66,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [ ] P1.5 · Comprobaciones con ficheros reales: sesión *native* con `requestId`, (c) `server-env-setup` en Remote-WSL, (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto.
 - [ ] P1.6 · Verificar que VS Code Remote-WSL ejecuta `server-env-setup` al arrancar (lanza `forge daemon --ensure`).
 - [ ] P1.7 · Verificar en equipos de Hiberus con antivirus activo: instalación, actualización y reinicio sin bloqueos ni avisos de SmartScreen (D64).
-- [x] Cierre de mes · Los días con uso sin confirmar **no bloquean** el cierre: el manager marca que cierra con ellos como están (imputados por rama o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar (D50, 2026-12-08).
+- [x] Cierre de mes · Los días con uso sin confirmar **no bloquean** el cierre: el manager confirma que cierra con ellos como están (imputados por rama o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar (D50, 2026-12-08).
 - [x] *Fast mode* = 2× sobre todos los componentes (documentación oficial de Anthropic, 2026-12-06). Ver 06.
 - [x] Keycloak y Postgres los gestiona el equipo: realm como código y Postgres ≥ 15 son tareas de P1.2, no dependencias externas.
 - [ ] P1.4 · opencode con proveedor `github-copilot`: confirmar con datos reales que `cost × 100` = créditos exactos.
@@ -74,7 +75,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] Redmine: no se usan subproyectos (2026-12-06).
 - [x] Plan · La lectura de GitHub (issues, ramas vinculadas, campo «Redmine») se adelanta a F2 como P2.3c, antes del despliegue; en F3, P3.1 queda solo con el coste por PR (2026-12-08).
 - [ ] P2.4a · Comprobar por API que `POST /time_entries.json` sin `activity_id` crea la entrada con la actividad predeterminada (en la web sale rellena; D87). Si la rechaza, leer la predeterminada de `/enumerations/time_entry_activities.json` (`is_default`) y enviarla.
-- [ ] P2.2 · models.dev: comprobar que publica precios > 0 para `github-copilot`; si no, el Copilot calculado por tokens usa `catalog_provider`.
+- [ ] P2.2 · models.dev: comprobar que publica precios > 0 para `github-copilot`; si no, el Copilot calculado por tokens usa `api_price_provider`.
 - [x] Antes de P1.4 · Ampliación de la captura y nueva redacción de D4: decidido en D88–D94 (2026-12-08).
 - [ ] P1.4 · Claude Code: ¿la llamada de compactación aparece como línea `assistant`? Si no, `initiator = compaction` no existe en Claude Code y las notas de la semana deducen la compactación por la caída del contexto (`09-api-spa.md` § Notas de la semana).
 - [x] Antes de P3.2/P3.4 · Diseñar Issues, ficha de la issue, Equipo y notas de la semana en el prototipo. Hecho el 2026-12-08: `Issues.dc.html`, `WorkItem.dc.html`, `Efficiency.dc.html` (Equipo), notas al margen en `Home.dc.html` (Tu trabajo) y statusline y comentario de la PR en `EmptyStates.dc.html`. Ver `visual-direction.md`.

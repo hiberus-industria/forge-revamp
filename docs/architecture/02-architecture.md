@@ -100,7 +100,7 @@ forge/
 
 **Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en «Horas» como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue, ramas vinculadas o asignaciones manuales → job `attribution.recompute(openPeriod, scope)`.
 
-**Valoración** — `valuation` calcula unidades, coste y catálogo por evento con precio, precio por unidad y FX de la fecha (ver 06).
+**Valoración** — `valuation` calcula unidades, coste y tarifa API por evento con precio, precio por unidad y FX de la fecha (ver 06).
 
 **Integraciones** — jobs periódicos y webhooks pasan por ACL: Redmine (proyectos, miembros, partidas, horas de todo el proyecto, exportación de horas), GitHub (issues con tipo y etiquetas, ramas vinculadas, PRs con tamaño, revisiones y CI, campo Redmine, comentario de coste), models.dev (snapshot diario de precios), BCE (FX diario).
 

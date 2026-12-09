@@ -1,6 +1,6 @@
 # AGENTS.md — Forge
 
-Forge es el centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus): recoge telemetría local de los harnesses de IA (Claude Code, Copilot CLI/VS Code, opencode v2…), la valora (unidades, coste para Hiberus, precio catálogo) la imputa a cliente → proyecto → tarea Redmine → issue/PR de GitHub, y ayuda al equipo a aprender a trabajar mejor con IA: por cada issue, cuánto costó, cómo se trabajó y qué salió.
+Forge es el centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus): recoge telemetría local de los harnesses de IA (Claude Code, Copilot CLI/VS Code, opencode v2…), la valora (unidades, coste para Hiberus, tarifa API) la imputa a cliente → proyecto → tarea Redmine → issue/PR de GitHub, y ayuda al equipo a aprender a trabajar mejor con IA: por cada issue, cuánto costó, cómo se trabajó y qué salió.
 
 Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es corto a propósito.
 

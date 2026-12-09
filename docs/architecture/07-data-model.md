@@ -82,9 +82,9 @@ subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
         -- la crea P1.3a (seed, la necesita channel_mappings); P2.1 añade el resto del módulo
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
-models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, catalog_provider, fast_mode_multiplier numeric DEFAULT 2,
+models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, api_price_provider, fast_mode_multiplier numeric DEFAULT 2,
         context_window int NULL /*models.dev limit.context; % de contexto de la statusline, la ficha y las notas de la semana, D91*/)
-model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|no_catalog*/,
+model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|unpriced*/,
         UNIQUE NULLS NOT DISTINCT (raw, tool_kind))
 price_versions(id, provider, model_key, input, output, cache_read, cache_write,
         cache_write_1h NULL, reasoning NULL, over_200k jsonb NULL, tiers jsonb NULL, valid_from date, source_hash)
@@ -111,14 +111,14 @@ confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))  
 
 ```sql
 valuations(usage_event_id PRIMARY KEY, units numeric, unit /*credits|usd*/,
-        cost_usd, catalog_cost_usd,   -- D81: coste = créditos × precio por crédito, o USD medidos
+        cost_usd, api_cost_usd,   -- D81: coste = créditos × precio por crédito, o USD medidos
         units_method /*reported|calculated|estimated*/, unit_price_usd NULL,
-        price_version_id NULL, catalog_price_version_id NULL, fx_rate_date, version int, valued_at)
+        price_version_id NULL, api_price_version_id NULL, fx_rate_date, version int, valued_at)
 periods(period PRIMARY KEY, status /*open|closed*/, closed_at, closed_by, snapshot_version int)
 period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de ajuste de un mes anterior*/,
         person_id, client_id, project_id, charge_code_id NULL,
         work_item_id NULL, subscription_id, model_id, tool_kind,
-        units, cost_eur, catalog_cost_eur, events int)
+        units, cost_eur, api_cost_eur, events int)
 audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)
 ```
 

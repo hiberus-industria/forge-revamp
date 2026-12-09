@@ -1,6 +1,6 @@
 # F2 · Valoración e imputación
 
-Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo llega desde Redmine; cada uso se imputa a una tarea Redmine (solo por la rama, vía issue de GitHub y su campo «Redmine»; si no, asignada en «Horas», D85) y cada persona confirma su día en «Horas», que envía las horas a Redmine; Tu trabajo muestra sus issues y su gasto del mes; statusline y toast. **Al terminar: despliegue a los 7** (D27).
+Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo llega desde Redmine; cada uso se imputa a una tarea Redmine (solo por la rama, vía issue de GitHub y su campo «Redmine»; si no, asignada en «Horas», D85) y cada persona confirma su día en «Horas», que envía las horas a Redmine; Tu trabajo muestra sus issues y su gasto del mes; statusline y toast. **Al terminar: despliegue a los 7** (D27).
 
 ## P2.1 · SPA base y pricing
 
@@ -8,7 +8,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ SPA, navegación, principios UX, § modelos), `06-valuation.md` (§ suscripciones, datos de referencia, seed), `04-acl.md` (§ precios y tipos de cambio), `07-data-model.md` (§ pricing), `DESIGN.md`, `docs/design/visual-direction.md` y `docs/design/prototype/README.md` (pantalla de Catálogo).
 **Entregables:**
 - `web/`: Vite + React + TanStack Router/Query + shadcn/ui + Tailwind, tema de `DESIGN.md` en claro/oscuro, navegación de D95 con sus contadores (`GET /v1/me`), pantallas vacías con estado explicativo, login OIDC PKCE y Tu trabajo con el nombre de la persona. Servida como estáticos por la API.
-- Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model` (con `context_window` de models.dev, D91), `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `no_catalog`, D58), `PriceVersion`, `FxRate`, `UnitPrice` (precio por crédito fechado de las suscripciones `credits`, D81).
+- Módulo `pricing` (completa `subscriptions`, creada en P1.3a): `Model` (con `context_window` de models.dev, D91), `ModelAlias` (auto por coincidencia con models.dev; `pending` si ambigua; `unpriced`, D58), `PriceVersion`, `FxRate`, `UnitPrice` (precio por crédito fechado de las suscripciones `credits`, D81).
 - ACL `integrations/modelsdev` y `integrations/ecb` (traductores puros + fixtures). Job `pricing.snapshot` diario + carga inicial (precios con `valid_from` = consumo más antiguo; FX con `eurofxref-hist.xml` desde esa fecha y relleno de huecos con el de 90 días).
 - API `/v1/model-aliases`, `/v1/subscriptions` (+ `unit-prices`) + seed. SPA, en Catálogo: modelos sin identificar en «Por decidir»; pestaña Suscripciones con el precio por crédito. Los canales siguen siendo el seed de P1.3a, sin pantalla (D96).
 **Aceptación:** login en `https://forge.devhi.com.es` muestra el nombre; `priceAt` devuelve la versión vigente en una fecha pasada; alias `claude-sonnet-5-5-20261015` → `anthropic/claude-sonnet-5.5`; `unitPriceAt` devuelve el precio vigente en una fecha pasada; tras la carga inicial no hay días sin FX desde el consumo más antiguo.
@@ -20,7 +20,7 @@ Resultado: cada consumo tiene unidades, coste y catálogo en €; el catálogo l
 **Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes), `07-data-model.md` (§ valuation).
 **Entregables:**
 - Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), conversión EUR, flags `calculated/estimated`.
-- Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `catalog_provider` y anotarlo en `progress.md`.
+- Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `api_price_provider` y anotarlo en `progress.md`.
 - Job `valuation.value`. Vista `v_event_costs` (aún sin splits).
 - Tu trabajo: hoja «Tu gasto en <mes>» (gasto diario, total, previsión lineal a fin de mes y coste por suscripción, D82), con `GET /v1/dashboards/home`.
 **Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana.

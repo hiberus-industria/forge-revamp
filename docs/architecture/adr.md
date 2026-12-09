@@ -18,7 +18,7 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 **Decisión:** jobs y cron en Postgres. **Consecuencias:** cero infraestructura nueva; suficiente para el volumen (≈10k eventos/día).
 
 ### ADR-06 · Valoración separada de los eventos y fechada
-**Decisión:** eventos inmutables en unidades brutas; precios (models.dev) y FX (BCE) versionados por fecha; valoración recalculable hasta el cierre. **Consecuencias:** precio catálogo y coste reproducibles; cambios de tarifa = recálculo, no migración.
+**Decisión:** eventos inmutables en unidades brutas; precios (models.dev) y FX (BCE) versionados por fecha; valoración recalculable hasta el cierre. **Consecuencias:** tarifa API y coste reproducibles; cambios de tarifa = recálculo, no migración.
 
 ### ADR-07 · ACL por integración con traductores puros
 **Decisión:** cada sistema externo tiene `client` (I/O) + `translator` (puro, testeado con fixtures) implementando puertos del dominio; IDs externos como `ExternalRef` opaco. **Consecuencias:** el dominio no se corrompe con conceptos de Redmine/GitHub/vendors; cambiar de herramienta = nuevo adaptador.

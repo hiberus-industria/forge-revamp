@@ -265,8 +265,8 @@ a.tr { text-decoration: none; color: inherit }
 .qcell .bar{flex:1 1 auto;min-width:0;display:block}
 .qcell .eur{flex:none;width:104px;text-align:right}
 .qcell .usd{flex:none;width:84px;text-align:right}
-.ack{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
-.ack input{width:18px;height:18px;margin:1px 0 0;flex:none}
+.ph-act .pair{display:flex;gap:8px}
+.ph-act .pair>.primary{flex:1 1 auto}
 </style>
 </helmet>
 <div class="fx" data-theme="{{theme}}">
@@ -302,9 +302,11 @@ a.tr { text-decoration: none; color: inherit }
 </div>
 <div class="ph-act pen" aria-live="polite">
 <sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
-<button class="btn primary lg" onClick="{{close}}" disabled="{{cannotClose}}">{{closeCta}}</button>
-<sc-if value="{{needsAck}}" hint-placeholder-val="{{ false }}">
-<label class="ack t14"><input type="checkbox" onChange="{{toggleAck}}" checked="{{ack}}"> <span>{{ackText}}</span></label>
+<sc-if value="{{notArmed}}" hint-placeholder-val="{{ true }}">
+<button class="btn primary lg" onClick="{{close}}" disabled="{{cannotClose}}">Cerrar diciembre</button>
+</sc-if>
+<sc-if value="{{armed}}" hint-placeholder-val="{{ false }}">
+<div class="pair"><button class="btn primary lg" onClick="{{close}}">Cerrar así</button><button class="btn lg" onClick="{{disarm}}">Esperar</button></div>
 </sc-if>
 <span class="t14">{{closeNote}}</span>
 </sc-if>
@@ -346,20 +348,20 @@ a.tr { text-decoration: none; color: inherit }
 </div>
 </section>
 
-<section class="sheet" aria-labelledby="h-days">
+<section class="sheet" id="days" aria-labelledby="h-days">
 <div class="sheet-head">
 <h2 id="h-days">Días confirmados por persona</h2>
 <span class="legend">
 <span><span class="key"></span>confirmado</span>
 <span><span class="key hatch"></span>con uso, sin confirmar</span>
-<sc-if value="{{closedPend}}" hint-placeholder-val="{{ false }}"><span><span class="key hollow"></span>cerrado sin confirmar</span></sc-if>
+<sc-if value="{{closedPend}}" hint-placeholder-val="{{ false }}"><span><span class="key hollow"></span>{{hollowLabel}}</span></sc-if>
 <span><span class="key line"></span>sin uso de IA</span>
 </span>
 </div>
 <div class="table tl stackable" role="table">
 <div class="tr th" role="row"><span></span><span><span class="days nums" role="presentation"><sc-for list="{{nums}}" as="n" hint-placeholder-count="31"><span style="{{n.style}}">{{n.d}}</span></sc-for></span></span><span></span></div>
 <sc-for list="{{people}}" as="p" hint-placeholder-count="7">
-<div class="tr" role="row">
+<div class="{{p.row}}" role="row">
 <span><span class="t">{{p.name}}</span><span class="m">{{p.count}}</span></span>
 <span><span class="days" role="img" aria-label="{{p.aria}}"><sc-for list="{{p.cells}}" as="x" hint-placeholder-count="31"><span class="pen" style="{{x.style}}"></span></sc-for></span></span>
 <span class="{{p.noteClass}}">{{p.note}}</span>
@@ -417,7 +419,7 @@ a.tr { text-decoration: none; color: inherit }
 class Component extends DCLogic {
   constructor(p) {
     super(p);
-    this.state = { alias: 'open', pick: 'gpt53', confirmedAll: false, ack: false, closed: false, reopening: false, why: '', reopened: '' };
+    this.state = { alias: 'open', pick: 'gpt53', confirmedAll: false, armed: false, closed: false, reopening: false, why: '', reopened: '' };
   }
   renderVals() {
     const dark = (this.props.theme ?? 'light') === 'dark';
@@ -446,6 +448,8 @@ class Component extends DCLogic {
       { name: 'Diego Romero', idle: [21, 22, 23, 24, 28, 29, 30, 31], pend: [] }
     ];
     const allConf = st.confirmedAll;
+    const pendAll = allConf ? 0 : P.reduce((n, p) => n + p.pend.length, 0);
+    const armed = st.armed && !st.closed && st.alias !== 'open' && pendAll > 0;
     let pendDays = 0, pendPeople = 0;
     const people = P.map((p, pi) => {
       const pend = allConf ? [] : p.pend; pendDays += pend.length; if (pend.length) pendPeople++;
@@ -455,33 +459,34 @@ class Component extends DCLogic {
         if (OFF(d)) return { style: base + 'background:transparent' };
         if (p.idle.includes(d)) return { style: base + 'box-shadow:inset 0 -2px 0 ' + c.rule };
         act++;
-        if (pend.includes(d)) return { style: base + (st.closed ? 'box-shadow:inset 0 0 0 1.5px ' + c.ink : 'background:' + hatch + ';box-shadow:inset 0 0 0 1px ' + c.graph) };
+        if (pend.includes(d)) return { style: base + (st.closed ? 'box-shadow:inset 0 0 0 1.5px ' + c.ink : armed ? 'background:transparent;box-shadow:inset 0 0 0 1.5px ' + c.ink : 'background:' + hatch + ';box-shadow:inset 0 0 0 1px ' + c.graph) };
         return { style: base + 'background:' + c.ink };
       });
       const done = act - pend.length;
       const lst = (a) => a.length === 1 ? 'el ' + a[0] : 'el ' + a.slice(0, -1).join(', ') + ' y el ' + a[a.length - 1];
       return { name: p.name, cells, aria: done + ' de ' + act + ' días con uso confirmados', count: done + ' de ' + act + ' días',
-        note: pend.length ? (st.closed ? 'Se cerró sin confirmar ' + lst(pend) + '.' : (pend.length === 1 ? 'Falta ' : 'Faltan ') + lst(pend) + '.') : p.late || '',
-        noteClass: 'note pen' + (pend.length && !st.closed ? ' red' : ''),
+        note: pend.length ? (st.closed ? 'Se cerró sin confirmar ' + lst(pend) + '.' : armed ? 'Se cierra sin ' + lst(pend) + '.' : (pend.length === 1 ? 'Falta ' : 'Faltan ') + lst(pend) + '.') : p.late || '',
+        noteClass: 'note pen' + (pend.length && !st.closed && !armed ? ' red' : ''),
+        row: 'tr pen' + (armed && pend.length ? ' sel' : ''),
         st: pend.length && st.closed ? 'Sin confirmar: ' + pend.join(' y ') : pend.length ? 'Faltan ' + (pend.length === 1 ? 'el ' + pend[0] : 'el ' + pend.slice(0, -1).join(', ') + ' y el ' + pend[pend.length - 1]) : done + ' de ' + act,
         stStyle: 'text-align:right;white-space:nowrap;font-size:14px;line-height:20px;' + (pend.length && !st.closed ? pencil + 'color:' + c.red : ink + 'color:' + c.graph),
-        row: 'display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:16px;align-items:center;padding:8px 0;border-bottom:1px solid ' + c.rule };
+      };
     });
     const nums = Array.from({ length: 31 }, (_, i) => ({ d: (i === 0 || dow(i + 1) === 1) ? (dow(i + 1) === 1 ? 'lun ' : '') + (i + 1) : '', style: 'opacity:' + (OFF(i + 1) ? 0.45 : 1) }));
 
     const aliasOpen = st.alias === 'open' && !st.closed;
     const blockers = aliasOpen ? 1 : 0;
-    const needsAck = pendDays > 0 && blockers === 0;
-    const canClose = blockers === 0 && (pendDays === 0 || st.ack);
+    const canClose = blockers === 0;
     const pl = (n, a, b) => n === 1 ? a : b;
     const who = P.filter((p) => p.pend.length && !allConf).map((p) => p.name.split(' ')[0]);
     const NW = ['', 'un', 'dos', 'tres', 'cuatro', 'cinco'];
     const dd = (NW[pendDays] || pendDays) + ' ' + pl(pendDays, 'día', 'días');
     const whoTxt = who.length === 1 ? who[0] : who.slice(0, -1).join(', ') + ' y ' + who[who.length - 1];
-    const h1 = st.closed ? 'Diciembre está cerrado.' : blockers ? 'Diciembre se puede cerrar en cuanto decidas un modelo.' : pendDays ? 'Diciembre se puede cerrar, con ' + dd + ' sin confirmar.' : 'Diciembre está listo para cerrar.';
+    const h1 = st.closed ? 'Diciembre está cerrado.' : armed ? 'Así quedará diciembre si lo cierras ahora.' : blockers ? 'Diciembre se puede cerrar en cuanto decidas un modelo.' : pendDays ? 'Diciembre se puede cerrar, con ' + dd + ' sin confirmar.' : 'Diciembre está listo para cerrar.';
     const h1b = st.closed ? '2.743,90 € de IA en 1.684 horas, imputados a 9 proyectos. Ya puedes preparar los informes.'
       : blockers ? (pendDays ? whoTxt.replace(/^./, (m) => m.toUpperCase()) + ' ' + pl(who.length, 'tiene', 'tienen') + ' ' + dd + ' sin confirmar.' : 'Lo demás está confirmado y valorado.')
-      : pendDays ? 'Son de ' + whoTxt + '. Si cierras ya, se quedan como están y sin horas en Redmine.' : 'Todo confirmado y valorado. Al cerrar, sus cifras pasan a ser definitivas.';
+      : armed ? 'Los ' + dd + ' de ' + whoTxt + ' se quedan como están, sin horas en Redmine.'
+      : pendDays ? 'Son de ' + whoTxt + '; aún pueden confirmarlos.' : 'Todo confirmado y valorado. Al cerrar, sus cifras pasan a ser definitivas.';
     const lead = st.closed ? 'Diciembre está cerrado: 2.743,90 € de IA en 1.684 horas de trabajo, imputados a 9 proyectos.'
       : blockers ? 'Falta decidir 1 modelo para poder cerrar. Además, ' + pendDays + ' ' + pl(pendDays, 'día', 'días') + ' de ' + pendPeople + ' ' + pl(pendPeople, 'persona sigue', 'personas siguen') + ' sin confirmar.'
       : pendDays ? 'Ya puedes cerrar, pero ' + pendDays + ' ' + pl(pendDays, 'día sigue', 'días siguen') + ' sin confirmar. Si cierras ahora, se quedan como están.'
@@ -523,27 +528,30 @@ class Component extends DCLogic {
       aliasAnswer: st.pick === 'none' ? 'Sin precio' : ({ gpt53: 'GPT-5.3 Codex (OpenAI)', gpt52: 'GPT-5.2 (OpenAI)', sonnet55: 'Claude Sonnet 5.5 (Anthropic)' })[st.pick],
       aliasRowNote: aliasOpen ? '41 usos sin valorar.' : st.alias === 'none' ? 'Sus usos quedan sin coste.' : 'Se valora a su precio.',
       reports: [['Ferroluz', '2 proyectos', 1318.75], ['Talleres Ebro', '2 proyectos', 1112.40], ['Hiberus Industria 5.0', '5 proyectos internos', 315.87]].map(([name, meta, v]) => ({ name, meta, cost: eurF(v) })),
-      lead, people, nums, closedPend: st.closed && pendDays > 0,
+      lead, people, nums, closedPend: (st.closed || armed) && pendDays > 0,
+      hollowLabel: st.closed ? 'cerrado sin confirmar' : 'se cierra sin confirmar',
       daysTotal: pendDays && st.closed ? pendDays + ' días cerrados sin confirmar' : pendDays ? pendDays + ' ' + pl(pendDays, 'día', 'días') + ' sin confirmar' : 'Todos confirmados',
       daysTotalStyle: 'flex:none;font-size:14px;' + (pendDays && !st.closed ? pencil + 'color:' + c.red : ink + 'color:' + c.graph),
       aliasOpen, aliasDone: !aliasOpen,
       aliasTitle: aliasOpen ? '1 modelo sin decidir' : 'Modelos decididos',
       sq, sqTotal,
-      open: !st.closed, closed: st.closed, needsAck, ack: st.ack,
-      ackText: 'Cerrar con esos ' + dd + ' como están, sin horas en Redmine.',
-      toggleAck: (e) => this.setState({ ack: e.target.checked }),
+      open: !st.closed, closed: st.closed, armed, notArmed: !armed,
+      disarm: () => this.setState({ armed: false }),
       closeTitle: blockers ? 'Aún no se puede cerrar' : 'Cerrar diciembre',
-      closeNote: blockers ? 'Primero, el modelo de abajo.' : 'Las cifras de diciembre pasan a ser definitivas.',
-      closeCta: 'Cerrar diciembre',
+      closeNote: blockers ? 'Primero, el modelo de abajo.' : armed ? 'Las cifras de diciembre pasan a ser definitivas.' : pendDays ? 'Antes de cerrar, verás cómo queda.' : 'Las cifras de diciembre pasan a ser definitivas.',
       cannotClose: !canClose,
-      close: () => { if (canClose) this.setState({ closed: true, reopening: false }); },
+      close: () => {
+        if (!canClose) return;
+        if (pendDays && !armed) { this.setState({ armed: true }); document.getElementById('days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        this.setState({ closed: true, armed: false, reopening: false });
+      },
       askReopen: () => this.setState({ reopening: true }), cancelReopen: () => this.setState({ reopening: false, why: '' }),
       reopening: st.reopening, why: st.why, typeWhy: (e) => this.setState({ why: e.target.value }),
       cannotReopen: st.why.trim().length < 5,
-      reopen: (e) => { e.preventDefault(); if (st.why.trim().length >= 5) this.setState({ closed: false, reopening: false, reopened: st.why.trim(), why: '', ack: false }); },
+      reopen: (e) => { e.preventDefault(); if (st.why.trim().length >= 5) this.setState({ closed: false, reopening: false, reopened: st.why.trim(), why: '', armed: false }); },
       history,
       simCta: st.confirmedAll ? 'Volver al principio' : 'Simular que Pablo y Javier confirman sus días',
-      simulate: () => this.setState(st.confirmedAll ? { confirmedAll: false, alias: 'open', closed: false, ack: false, reopened: '' } : { confirmedAll: true }),
+      simulate: () => this.setState(st.confirmedAll ? { confirmedAll: false, alias: 'open', closed: false, armed: false, reopened: '' } : { confirmedAll: true, armed: false }),
       theme: dark ? 'dark' : 'light'
     };
   }

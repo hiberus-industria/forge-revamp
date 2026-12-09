@@ -336,7 +336,7 @@ a.tr { text-decoration: none; color: inherit }
 <p style="{{s.docLead}}">{{d.summary}}</p>
 
 <div role="table" aria-label="Por proyecto" style="margin-top:28px;min-width:560px">
-<div role="row" style="{{s.pHead}}"><span role="columnheader">Proyecto</span><span role="columnheader" style="text-align:right">Horas</span><span role="columnheader" style="text-align:right">Coste de IA</span><span role="columnheader" style="text-align:right">IA por hora</span><span role="columnheader" style="text-align:right">Catálogo</span></div>
+<div role="row" style="{{s.pHead}}"><span role="columnheader">Proyecto</span><span role="columnheader" style="text-align:right">Horas</span><span role="columnheader" style="text-align:right">Coste de IA</span><span role="columnheader" style="text-align:right">IA por hora</span><span role="columnheader" style="text-align:right">Tarifa API</span></div>
 <sc-for list="{{d.projects}}" as="p" hint-placeholder-count="2">
 <div role="row" style="{{s.pRow}}"><span role="cell" style="font-weight:650">{{p.name}}</span><span role="cell" style="text-align:right">{{p.hours}}</span><span role="cell" style="text-align:right;font-weight:650">{{p.cost}}</span><span role="cell" style="text-align:right">{{p.rate}}</span><span role="cell" style="{{s.catCell}}">{{p.cat}}</span></div>
 </sc-for>
@@ -364,7 +364,7 @@ a.tr { text-decoration: none; color: inherit }
 </sc-if>
 
 <footer style="{{s.docFoot}}">
-<p style="margin:0"><strong>Cómo leer este informe.</strong> El coste de IA es lo que Hiberus paga por ese uso a cada proveedor: créditos a su precio o tarifa por token. El catálogo es lo que costaría el mismo uso al precio público de cada proveedor, y se da solo como referencia. Las horas son las imputadas en Redmine.</p>
+<p style="margin:0"><strong>Cómo leer este informe.</strong> El coste de IA es lo que Hiberus paga por ese uso a cada proveedor: créditos a su precio o tarifa por token. La tarifa API es lo que costaría el mismo uso pagado directamente a la API de cada proveedor, a su precio público, y se da solo como referencia. Las horas son las imputadas en Redmine.</p>
 <sc-if value="{{showPRs}}" hint-placeholder-val="{{ false }}"><p style="margin:8px 0 0">El coste de una PR incluye el uso en su rama y en las issues que cierra, desde que se crea la rama hasta que se integra. Puede ser parte del coste de su tarea.</p></sc-if>
 <p style="margin:8px 0 0">{{d.closedNote}}</p>
 </footer>
@@ -427,7 +427,7 @@ class Component extends DCLogic {
     const tc = projects.reduce((a, p) => a + p._c, 0), th = projects.reduce((a, p) => a + p._h, 0), tcat = projects.reduce((a, p) => a + p._cat, 0);
     const monthName = st.month === 'nov' ? 'noviembre de 2026' : 'diciembre de 2026';
     const d = { client: cl.name, monthName, projects, cost: eur.format(tc), hours: nf.format(th) + ' h', rate: rate(tc, th), cat: eur.format(tcat),
-      summary: eur.format(tc) + ' de IA en ' + nf.format(th) + ' horas de trabajo: ' + rate(tc, th) + ' por hora, en ' + (projects.length === 1 ? 'un proyecto' : projects.length + ' proyectos') + '. Al precio de catálogo de los proveedores serían ' + eur.format(tcat) + '.',
+      summary: eur.format(tc) + ' de IA en ' + nf.format(th) + ' horas de trabajo: ' + rate(tc, th) + ' por hora, en ' + (projects.length === 1 ? 'un proyecto' : projects.length + ' proyectos') + '. A la tarifa API de los proveedores serían ' + eur.format(tcat) + '.',
       closedNote: draft ? 'Cifras provisionales a 18 de diciembre de 2026.' : 'Cifras cerradas el 2 de diciembre de 2026.' };
     const LV = [['projects', 'Proyectos'], ['tasks', 'Tareas'], ['prs', 'Tareas, PR y modelos']];
     const levels = LV.map(([id, label]) => ({ label, on: st.level === id ? 'true' : 'false', pick: () => this.setState({ level: id }) }));

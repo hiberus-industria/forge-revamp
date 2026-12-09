@@ -18,7 +18,7 @@
 
 Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en tinta**. Confirmar el día es pasar el lápiz a tinta; cerrar el mes, pasar a tinta todo el mes. La metáfora codifica la naturaleza de cada cifra (provisional, estimada, cerrada) sin llenar la pantalla de badges. Las notas que leen un dato también van a lápiz: son lo que se anota a mano en el margen de un cuaderno.
 
-La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en Horas) y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el 17», «Cerrar con esos tres días como están», «Cerrado y listo para enviar».
+La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en Horas) y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el 17», «Se quedan como están, sin horas en Redmine», «Cerrado y listo para enviar».
 
 Cada pantalla **empieza por su conclusión**: el `h1` es el hallazgo, con cifras («Entregaste tres issues por 68,30 €.»), y la entradilla da el matiz. Las pruebas van debajo. El nombre de la pantalla ya está en la navegación; la línea de contexto encima del `h1` dice el periodo o la miga.
 
@@ -189,7 +189,7 @@ Sin confirmar.
 ## Proyectos (`/projects`, todos; Gestión)
 
 - Contexto «Proyectos del área, diciembre (abierto)». El `h1` es el hallazgo, calculado («Gemelo digital de planta usa un 56 % más de IA por hora que la media.»); la entradilla da el total del área.
-- Barra de filtros: periodo (mes, mes anterior, últimos 3 meses) y Coste / Catálogo.
+- Barra de filtros: periodo (mes, mes anterior, últimos 3 meses) y Coste / Tarifa API.
 - **«Proyectos por cliente, de más a menos IA por hora»**: grupos por cliente con su total y el enlace a su último informe; cada proyecto con su gasto y horas, su IA por hora (gasto en IA ÷ horas de Redmine) como cifra principal, el gasto diario del periodo sobre el mismo eje que Tu trabajo («hoy» marcado, el futuro en blanco) y una nota al margen solo si hay algo que explicar. Al pie, la fila total del área y la definición de la métrica en una línea.
 - No es un gráfico que haya que aprender a leer (se descartó un nomograma): una lista ordenada con su definición.
 - Mes abierto: cifras y barras en grafito y a lápiz; periodo cerrado: tinta. En rojo, solo la IA por hora más de un 30 % sobre la media.
@@ -203,7 +203,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - **«Cerrar diciembre»** es la acción principal, en la cabecera: desactivada mientras haya bloqueos, con el motivo debajo («Primero, el modelo de abajo.»).
 - **Modelos sin decidir** («1 modelo sin decidir»): la misma fila de decisión que en Catálogo, con «Impide cerrar diciembre.» en rojo en la cabecera de la hoja. Los usos sin valorar, igual.
 - **«Días confirmados por persona»**: una fila por persona con la tira de los 31 días (tinta si está confirmado, rayado si tiene uso sin confirmar, raya baja si es laborable sin uso, en blanco los fines de semana y festivos), «19 de 19 días» y, al margen, «Faltan el 22 y el 23» en rojo o el aviso de un equipo sin envíos en grafito. El manager no confirma por nadie.
-- **Los días sin confirmar no bloquean** (D50): para cerrar con ellos hay que marcar «Cerrar con esos tres días como están, sin horas en Redmine». Al cerrar, esos días quedan como cuadro hueco en tinta, distintos de los confirmados.
+- **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: si quedan días sin confirmar, **«Cerrar diciembre» primero enseña cómo quedará el mes** («Antes de cerrar, verás cómo queda.»). El `h1` pasa a «Así quedará diciembre si lo cierras ahora.», la entradilla dice de quién son y qué les pasa («Los tres días de Pablo y Javier se quedan como están, sin horas en Redmine.»), las filas afectadas se subrayan con su nota al margen en tinta («Se cierra sin el 22 y el 23.») y sus días pasan ya a cuadro hueco. En la cabecera quedan «Cerrar así» (cierra) y «Esperar» (vuelve atrás sin cambiar nada). La consecuencia se ve en los datos y no en un texto legal. Sin días pendientes, «Cerrar diciembre» cierra directamente. Al cerrar, esos días quedan como cuadro hueco en tinta, distintos de los confirmados.
 - **«Diciembre, de momento 2.743,90 € en tres suscripciones»**: unidades y coste de cada suscripción en euros y en dólares (cada uso al cambio del BCE de su día) y, como una fila más, los ajustes de meses anteriores que se publican con este cierre (D55).
 - **«Meses cerrados»**: cada mes con su versión, quién lo cerró y, si se reabrió, el motivo; y el enlace a sus informes de cliente.
 - Al cerrar, las tiras pasan a tinta persona a persona y aparece la hoja «Informes de diciembre», lista para preparar cada informe. **Reabrir** pide un motivo y solo vale para el último mes cerrado.
@@ -213,7 +213,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Se abre desde Cierre de mes o desde Proyectos; la miga lo dice («Cierre de mes › Informe de cliente»). El `h1` nombra el informe («Informe de Ferroluz, noviembre.») y la entradilla, su estado («Cerrado y listo para enviar, sin nombres de personas.»).
 - La pantalla es **una vista previa del documento tal y como se imprime**: una hoja de papel (ancho A4). Acciones en la cabecera: «Descargar PDF», que abre el diálogo de impresión del navegador con estilos que dejan solo la hoja (D69), y «Excel». Barra de filtros: cliente, mes y nivel de detalle (Proyectos, Tareas, o Tareas, PR y modelos; D49).
 - **La hoja siempre va en claro**, también con la app en oscuro: es papel.
-- **El documento**: arriba, el emisor y la fecha; luego el cliente en grande, el mes y una frase con el total (coste de IA, horas, IA por hora, número de proyectos y la cifra a precio de catálogo); una tabla por proyecto con su total; después, por proyecto, sus tareas de Redmine, con las PR y los modelos debajo según el nivel; al pie, «Cómo leer este informe» y la fecha de cierre.
+- **El documento**: arriba, el emisor y la fecha; luego el cliente en grande, el mes y una frase con el total (coste de IA, horas, IA por hora, número de proyectos y la cifra a tarifa API); una tabla por proyecto con su total; después, por proyecto, sus tareas de Redmine, con las PR y los modelos debajo según el nivel; al pie, «Cómo leer este informe» y la fecha de cierre.
 - **Sin nombres de personas** (D10, D59).
 - **Mes abierto = borrador**: «Borrador para Ferroluz, diciembre.», el documento a lápiz con «Borrador: las cifras pueden cambiar hasta el cierre.» y la acción «Imprimir borrador».
 
@@ -222,7 +222,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Contexto «Catálogo, viernes 18 de diciembre». El `h1` cuenta lo que espera una decisión («Cuatro cosas esperan a que decidas para imputar bien diciembre.»).
 - **«Por decidir»**, primero, agrupado como cualquier tabla: «Proyectos de Redmine sin cliente» (con su importe) y «Modelos que Forge no reconoce» (cabecera de grupo en rojo, «Impiden cerrar diciembre.»). Todas las filas tienen la misma forma, en una línea y en la rejilla de tres columnas:
   - qué es (nombre; debajo, «Redmine #412, 3 miembros» o la herramienta);
-  - la respuesta: un `select` y «Asignar» (secundario: la acción principal de la pantalla no está aquí). Los clientes, en el de proyectos; los modelos del catálogo y «Sin precio», en el de modelos;
+  - la respuesta: un `select` y «Asignar» (secundario: la acción principal de la pantalla no está aquí). Los clientes, en el de proyectos; los modelos conocidos y «Sin precio», en el de modelos;
   - el efecto al margen, a lápiz («96,40 € sin cliente.», «41 usos sin valorar.»).
 - La **sugerencia** viene preseleccionada y a lápiz («Parece GPT-5.3 Codex (OpenAI)»): asignarla es un clic. Sin sugerencia, el `select` dice «Ninguno se parece. Elige…» y «Asignar» está desactivado hasta elegir.
 - Al asignar, la fila pasa a tinta en su sitio, subrayada un momento: la respuesta en lugar del `select` y la consecuencia al margen («Ya se puede imputar en Horas.», «Se valora a su precio.», «Sus usos quedan sin coste.»).

@@ -20,7 +20,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Entregables:**
 - Vista `mv_daily_person_project` (refresco 5 min).
 - API `/v1/dashboards/{projects,team}` con autorización por ámbito (D10, D63, D92).
-- SPA `/projects` (por cliente y proyecto: IA por hora frente a la media, gasto diario, Coste / Catálogo, detalle por tarea, issues con más gasto y, solo managers, por persona; enlace al informe de cada cliente) y `/team` (hallazgo del periodo, trazos típicos, lo normal de cada tipo y las cinco vistas de `09-api-spa.md`, sobre las vistas de P3.4; filtro y tabla por persona solo para managers, con enlace al Tu trabajo de cada persona).
+- SPA `/projects` (por cliente y proyecto: IA por hora frente a la media, gasto diario, Coste / Tarifa API, detalle por tarea, issues con más gasto y, solo managers, por persona; enlace al informe de cada cliente) y `/team` (hallazgo del periodo, trazos típicos, lo normal de cada tipo y las cinco vistas de `09-api-spa.md`, sobre las vistas de P3.4; filtro y tabla por persona solo para managers, con enlace al Tu trabajo de cada persona).
 - Naturaleza de cada cifra (provisional con estilo lápiz; estimado y calculado con nota); paleta validada en claro/oscuro.
 **Aceptación:** tests de autorización (no-manager no ve detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra "sin referencia"; la suma de Proyectos de un mes cuadra con Σ coste de los usos imputados (más "Sin imputar").
 **Fuera de alcance:** alertas, lo descartado en D94.
@@ -31,7 +31,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes, pantallas Cierre e Informe), `07-data-model.md` (§ valuation).
 **Entregables:**
 - `closePeriod`/`reopenPeriod` (auditados; reabrir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión), `period_snapshots` versionados, ingesta tardía como línea "Ajustes de meses anteriores" (D55), descontando los ajustes ya publicados.
-- Recordatorios desde el día 25 en la statusline y en `forge status` (D50). Cierre con días sin confirmar: el manager marca que cierra con ellos como están (no bloquean, D50).
+- Recordatorios desde el día 25 en la statusline y en `forge status` (D50). Cierre con días sin confirmar: el manager confirma que cierra con ellos como están (no bloquean, D50).
 - SPA `/period-close` (`docs/design/visual-direction.md` § Cierre de mes) y `/reports` (fuera del menú: se abre desde los meses cerrados de Cierre y desde cada cliente en Proyectos): vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA.
 **Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; con días sin confirmar se puede cerrar solo marcando que se entiende, y un modelo sin decidir lo impide; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots.
 **Fuera de alcance:** PDF generado en servidor, envío por email.

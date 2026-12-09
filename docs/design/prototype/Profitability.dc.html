@@ -305,7 +305,7 @@ a.tr { text-decoration: none; color: inherit }
 </div>
 <div class="seg" role="group" aria-label="Valoración">
 <button class="chip" aria-pressed="{{costOn}}" onClick="{{showCost}}">Coste</button>
-<button class="chip" aria-pressed="{{catOn}}" onClick="{{showCat}}">Catálogo</button>
+<button class="chip" aria-pressed="{{catOn}}" onClick="{{showCat}}">Tarifa API</button>
 </div>
 </div>
 
@@ -444,7 +444,7 @@ class Component extends DCLogic {
     const when = per === 'dic' ? 'En diciembre' : per === 'nov' ? 'En noviembre' : 'De septiembre a noviembre';
     const lead = vis.length < 2
       ? when + ', ' + top.name + ' lleva ' + eur.format(val(top)) + ' de IA en ' + int.format(hrs(top)) + ' horas: ' + n2(rate(top)) + ' € por hora.'
-      : when + ', ' + scope + (open ? ' lleva ' : ' gastó ') + eur.format(tot) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(th) + ' horas de trabajo: ' + n2(avg) + ' € por hora.';
+      : when + ', ' + scope + (open ? ' lleva ' : ' gastó ') + eur.format(tot) + (cat ? ' a tarifa API' : ' de IA') + ' en ' + int.format(th) + ' horas de trabajo: ' + n2(avg) + ' € por hora.';
     const h1 = vis.length < 2 ? top.name + ' usa ' + n2(rate(top)) + ' € de IA por hora de trabajo.' : top.name + ' usa un ' + topDiff + '\u00a0% más de IA por hora que la media.';
     const whenLine = 'Proyectos del área, ' + (per === 'dic' ? 'diciembre (abierto)' : per === 'nov' ? 'noviembre' : 'de septiembre a noviembre');
     const sv = val(selP), sh = hrs(selP), sr = rate(selP), diff = Math.round((sr / avg - 1) * 100);
@@ -455,14 +455,14 @@ class Component extends DCLogic {
     const prs = selP.prs.map(([ref, title, f, tools]) => ({ ref, title, tools, cost: eur.format(sv * f), bar: 'display:block;height:100%;border-radius:2px;width:' + (f / pmax * 100) + '%;background:' + (open ? c.graph : c.ink) }));
     return {
       lead, h1, whenLine, rows, groups, axis, client: st.client, manager: this.props.manager ?? true,
-      costHead: cat ? 'Catálogo' : 'Gasto IA',
+      costHead: cat ? 'Tarifa API' : 'Gasto IA',
       total: eur.format(tot), totalHours: int.format(th) + ' h', avgText: n2(avg) + ' € por hora', totalLabel: st.client ? 'Total ' + st.client : 'Área',
       periodNote: open ? 'Diciembre sigue abierto: sus cifras son provisionales y pueden cambiar hasta el cierre.' : 'Periodo cerrado: cifras definitivas.',
       periods: [['dic', 'Diciembre'], ['nov', 'Noviembre'], ['q', 'Sep–nov']].map(([id, label]) => ({ label, on: per === id ? 'true' : 'false', pick: () => this.setState({ period: id }) })),
       setClient: (e) => this.setState({ client: e.target.value, sel: '' }),
       costOn: cat ? 'false' : 'true', catOn: cat ? 'true' : 'false', showCost: () => this.setState({ mode: 'cost' }), showCat: () => this.setState({ mode: 'cat' }),
       d: { name: selP.name, client: selP.client, tasks, prs, hasPrs: prs.length > 0, noPrs: prs.length === 0,
-        sentence: eur.format(sv) + (cat ? ' a precio de catálogo' : ' de IA') + ' en ' + int.format(sh) + ' horas: ' + n2(sr) + ' € por hora, ' + (diff >= 0 ? 'un ' + diff + ' % más' : 'un ' + Math.abs(diff) + ' % menos') + ' que la media. ' + selP.insight,
+        sentence: eur.format(sv) + (cat ? ' a tarifa API' : ' de IA') + ' en ' + int.format(sh) + ' horas: ' + n2(sr) + ' € por hora, ' + (diff >= 0 ? 'un ' + diff + ' % más' : 'un ' + Math.abs(diff) + ' % menos') + ' que la media. ' + selP.insight,
         people: selP.people.map(([name, f]) => ({ name, cost: eur.format(sv * f) })), numClass: 'num' + (open ? ' pencil graph' : '') },
       stripCols: 'grid-template-columns:repeat(' + NB + ',minmax(0,1fr))', penM: 'm' + (open ? ' pencil' : ''), penFig: 'fig' + (open ? ' pencil graph' : ''),
       theme: dark ? 'dark' : 'light'

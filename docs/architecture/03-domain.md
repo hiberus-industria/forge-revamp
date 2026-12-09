@@ -8,7 +8,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 |---|---|---|---|
 | `Person` | Persona | Miembro del equipo. Identidad = sujeto Keycloak. | usuario Keycloak |
 | `Device` | Dispositivo | Instalación del daemon vinculada a una persona (cada distro WSL es uno). | — |
-| `Tool` | Herramienta IA | Harness que origina el uso. Valor de catálogo (`claude_code`, `opencode`…), sin lógica específica en dominio. | Claude Code |
+| `Tool` | Herramienta IA | Harness que origina el uso. Valor de una lista cerrada (`claude_code`, `opencode`…), sin lógica específica en dominio. | Claude Code |
 | `Subscription` | Suscripción | Forma en que Hiberus paga el uso de modelos. Tiene una unidad: `credits` (con precio por crédito fechado) o `usd` (medidos) (D81). | Copilot (1 crédito = 0,01 $) |
 | `UnitPrice` | Precio por unidad | Precio en USD de un crédito de una suscripción, con vigencia. | 0,01 $ desde 2026-06-01 |
 | `UsageEvent` | Consumo | Una llamada a un modelo (o la unidad mínima que reporte la herramienta). Inmutable. | línea `assistant` de JSONL |
@@ -30,7 +30,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
 | `ManualAssignment` | Asignación manual | Decisión de la persona en «Horas» sobre un consumo sin tarea: una partida o un work item. | — |
 | `Attribution` | Imputación | Resultado de resolver un consumo: partida (y work item, si lo hay) + origen + versión. | — |
-| `Valuation` | Valoración | Unidades, coste y catálogo de un consumo. | — |
+| `Valuation` | Valoración | Unidades, coste y tarifa API de un consumo. | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
 | `DailyTimesheet` | Día (pantalla «Horas») | Revisión diaria de una persona: una línea por partida con horas sugeridas y coste, más lo "sin tarea"; al confirmar fija horas y congela la imputación del día (D62, D70, D71). | — |
 | `TimeEntry` | Imputación de horas | Horas de una partida en un día confirmado, exportadas (D71). | `time_entry` Redmine |

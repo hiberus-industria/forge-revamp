@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forge.devhi.com.es/contracts/usage-event.v1.schema.json",
+  "title": "UsageEvent",
+  "description": "Contrato canónico CLI → API (forge.usage.v1). Un consumo: una llamada a un modelo. Solo cambios aditivos; los campos desconocidos se ignoran (D112), por eso no hay additionalProperties: false. Ver docs/architecture/03-domain.md.",
+  "type": "object",
+  "required": [
+    "schema",
+    "eventId",
+    "occurredAt",
+    "deviceId",
+    "tool",
+    "parserRev",
+    "session",
+    "provider",
+    "model",
+    "tokens",
+    "speed",
+    "reported",
+    "context",
+    "durationMs",
+    "estimated"
+  ],
+  "properties": {
+    "schema": {
+      "description": "Versión del contrato.",
+      "type": "string",
+      "const": "forge.usage.v1"
+    },
+    "eventId": {
+      "description": "\"sha256:\" + hex en minúsculas de sha256 de las partes de origen unidas por \\x1f (D110).",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "occurredAt": {
+      "description": "Instante de la llamada, UTC, RFC 3339.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "deviceId": {
+      "description": "uuid v7 asignado al registrar el dispositivo.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "tool": {
+      "title": "Tool",
+      "type": "object",
+      "required": ["kind", "version"],
+      "properties": {
+        "kind": {
+          "description": "Harness que origina el uso. Cadena validada por patrón, no un enum.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "version": {
+          "description": "Versión del harness tal como la detecta el recolector; null si no se conoce.",
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    },
+    "parserRev": {
+      "description": "Revisión del recolector (D56). Una mayor sustituye las medidas (D114).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "session": {
+      "title": "Session",
+      "type": "object",
+      "required": ["externalId"],
+      "properties": {
+        "externalId": {
+          "description": "Id de la sesión en el harness.",
+          "type": "string",
+          "minLength": 1
+        },
+        "parentExternalId": {
+          "description": "Id externo de la sesión padre de un subagente (D109).",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "title": {
+          "description": "Reservado: títulos opt-in fuera del MVP (D80). Siempre null.",
+          "type": "null"
+        }
+      }
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "object",
+      "required": ["raw"],
+      "properties": {
+        "raw": {
+          "description": "Proveedor tal como lo nombra la herramienta.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "model": {
+      "title": "Model",
+      "type": "object",
+      "required": ["raw"],
+      "properties": {
+        "raw": {
+          "description": "Modelo tal como lo nombra la herramienta.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "tokens": {
+      "title": "Tokens",
+      "description": "input excluye la caché; output excluye reasoning (D111). reasoning = 0 significa «sin desglose».",
+      "type": "object",
+      "required": ["input", "output", "cacheRead", "cacheWrite5m", "cacheWrite1h", "reasoning"],
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheRead": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheWrite5m": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheWrite1h": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "speed": {
+      "description": "fast se factura más caro (D57).",
+      "type": "string",
+      "enum": ["standard", "fast"]
+    },
+    "reported": {
+      "title": "Reported",
+      "description": "Lo que dijo la herramienta, tal cual; null si no lo da.",
+      "type": "object",
+      "required": ["costUsd", "credits"],
+      "properties": {
+        "costUsd": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "credits": {
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "context": {
+      "title": "Context",
+      "type": "object",
+      "required": ["repo", "branch", "path", "pathKind"],
+      "properties": {
+        "repo": {
+          "description": "Repositorio canónico host/owner/name; null si no es un repo git.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "branch": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "path": {
+          "description": "Ruta relativa al home (~), separador '/', sin nombre de usuario.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "pathKind": {
+          "description": "Convención de la ruta original; null si no hay ruta.",
+          "type": ["string", "null"],
+          "enum": ["posix", "windows", "wsl", null]
+        }
+      }
+    },
+    "durationMs": {
+      "description": "Duración de la llamada; null si la fuente no la da.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "initiator": {
+      "description": "Origen de la llamada (D89); null si la fuente no lo da.",
+      "type": ["string", "null"],
+      "enum": ["user", "agent", "subagent", "compaction", null]
+    },
+    "effort": {
+      "description": "Nivel de razonamiento normalizado (D89); null si es el por defecto o desconocido.",
+      "type": ["string", "null"],
+      "enum": ["low", "medium", "high", "max", null]
+    },
+    "contextLimit": {
+      "description": "Prompt máximo que permite el harness para ese modelo, en tokens (D107).",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "estimated": {
+      "description": "true si la fuente no da tokens exactos.",
+      "type": "boolean"
+    }
+  }
+}

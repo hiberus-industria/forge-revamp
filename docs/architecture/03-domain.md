@@ -118,6 +118,7 @@ Fuente de verdad: `contracts/usage-event.v1.schema.json` (JSON Schema 2020-12). 
 Notas:
 
 - **`eventId`** (D110): `"sha256:"` + hex en minúsculas de sha256 sobre los bytes UTF-8 de las partes unidas por `\x1f` (primera parte, `tool.kind`; enteros en decimal sin ceros a la izquierda). Una parte con `\x1f` hace el registro malformado. Formato validado por el schema (`^sha256:[0-9a-f]{64}$`) y vectores fijos en `contracts/fixtures/event-id.json`.
+- **Obligatorios y nulos** (P1.1): todos los campos son obligatorios salvo `session.parentExternalId`, `session.title`, `initiator`, `effort` y `contextLimit`, que pueden faltar (ausente = `null`). Admiten `null`: `tool.version`, `reported.*`, `context.*`, `durationMs` y los opcionales. `occurredAt` es RFC 3339 con cualquier desfase; el CLI lo emite en UTC.
 - **Campos desconocidos** (D112): el servidor los ignora (no hay `additionalProperties: false`); un campo nuevo se publica antes en el servidor que en el CLI.
 - `tool.kind` es una cadena (`^[a-z][a-z0-9_]*$`), no un enum: añadir un harness no cambia el contrato.
 - **Semántica de `tokens`**: `input` = tokens de entrada **no cacheados** (excluye `cacheRead` y `cacheWrite*`), como Anthropic. Las ACL cuyas fuentes incluyen la caché en el input (p. ej. Copilot CLI) restan antes de emitir. Igual con la salida: `output` **excluye** `reasoning` (disjuntos; D111). Copilot CLI y Claude Code lo incluyen y restan; VS Code no lo desglosa y envía todo en `output` con `reasoning = 0`, que significa «sin desglose», no «sin razonamiento».

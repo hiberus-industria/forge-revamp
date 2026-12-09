@@ -1,0 +1,44 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:c2eb5e6335c9e07417f867e503ae50a12d66480b2c233f8aecc57f408285e0fe",
+  "occurredAt": "2026-12-03T16:45:00.5+01:00",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": {
+    "kind": "copilot_cli",
+    "version": "1.0.124"
+  },
+  "parserRev": 1,
+  "session": {
+    "externalId": "sess-42"
+  },
+  "provider": {
+    "raw": "github-copilot"
+  },
+  "model": {
+    "raw": "claude-opus-5.5"
+  },
+  "tokens": {
+    "input": 800,
+    "output": 150,
+    "cacheRead": 32000,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 0,
+    "reasoning": 90
+  },
+  "speed": "fast",
+  "reported": {
+    "costUsd": null,
+    "credits": 7.5
+  },
+  "context": {
+    "repo": null,
+    "branch": null,
+    "path": "~/scratch",
+    "pathKind": "windows"
+  },
+  "durationMs": null,
+  "initiator": "compaction",
+  "effort": "max",
+  "contextLimit": 200000,
+  "estimated": false
+}

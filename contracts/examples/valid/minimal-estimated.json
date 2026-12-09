@@ -1,0 +1,41 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:5c2ceaf4299d9e17ab5e518e7da4a56e22a905d54450dbe54f1493fe5febcfbe",
+  "occurredAt": "2026-12-01T00:00:00Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": {
+    "kind": "copilot_vscode",
+    "version": null
+  },
+  "parserRev": 1,
+  "session": {
+    "externalId": "chat-1"
+  },
+  "provider": {
+    "raw": "github-copilot"
+  },
+  "model": {
+    "raw": "gpt-5.4"
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 0,
+    "reasoning": 0
+  },
+  "speed": "standard",
+  "reported": {
+    "costUsd": null,
+    "credits": 1
+  },
+  "context": {
+    "repo": null,
+    "branch": null,
+    "path": null,
+    "pathKind": null
+  },
+  "durationMs": null,
+  "estimated": true
+}

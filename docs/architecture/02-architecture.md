@@ -26,7 +26,7 @@
 
 | Contenedor | Tecnología | Responsabilidad |
 |---|---|---|
-| `forge` CLI + daemon | Go 1.23+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, statusline, resumen de «Horas» |
+| `forge` CLI + daemon | Go 1.25+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, statusline, resumen de «Horas» |
 | `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
 | `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
@@ -39,6 +39,7 @@
 forge/
 ├─ contracts/
 │  ├─ usage-event.v1.schema.json     # contrato canónico CLI → API (fuente de verdad)
+│  ├─ examples/{valid,invalid}/      # eventos de ejemplo: CI exige que schema, Zod y Go coincidan
 │  ├─ fixtures/event-id.json         # vectores de la serialización de eventId (D110)
 │  └─ openapi.yaml                    # API REST (genera cliente TS para web y tipos Go)
 ├─ cli/                               # módulo Go
@@ -47,7 +48,7 @@ forge/
 │     ├─ collect/                     # ACL de harnesses (uno por paquete)
 │     │  ├─ collector.go              # interfaz Collector + registro
 │     │  ├─ claudecode/  copilotcli/  copilotvscode/  opencode/   (kiro/ en fase posterior)
-│     ├─ event/                       # tipos del contrato UsageEvent v1 (generados)
+│     ├─ event/                       # tipos del contrato UsageEvent v1 (generados), Validate con el schema embebido, ID (D110)
 │     ├─ queue/                       # cola local SQLite + envío con reintentos
 │     ├─ gitctx/                      # cwd → repo canónico, rama
 │     ├─ auth/                        # device flow Keycloak, almacenamiento de tokens
@@ -58,6 +59,7 @@ forge/
 ├─ server/
 │  ├─ config/work-calendar/        # calendario laboral, un YAML por año (D108)
 │  └─ src/
+│     ├─ shared/contracts/            # Zod de usage-event.v1 (generado, `make gen`)
 │     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock, WorkCalendar
 │     ├─ shared/audit/                # audit_log de solo añadir, puerto audit.record (D116)
 │     ├─ modules/

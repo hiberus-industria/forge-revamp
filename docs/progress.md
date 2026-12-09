@@ -6,7 +6,7 @@
 
 | Paquete | Estado | Fecha | Notas |
 |---|---|---|---|
-| P1.1 Monorepo, contratos y CI | ⏳ pendiente | | |
+| P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI aún sin ejecutar en GitHub (primer push) |
 | P1.2 Servidor base, autenticación y despliegue | ⏳ | | |
 | P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
@@ -38,9 +38,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete:
+- Paquete: — (P1.1 cerrado)
 - Plan (3-7 pasos):
-- Siguiente paso concreto:
+- Siguiente paso concreto: P1.2 (servidor base, autenticación y despliegue). Antes, resolver la duda de accesos a Hetzner y comprobar que el primer push deja CI en verde.
 
 ## Decisiones tomadas durante la implementación
 
@@ -93,6 +93,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-09 · pre-P1.1 · Correcciones de documento de la auditoría aplicadas por tema (contrato y ACL, imputación y «Horas», valoración y datos, CLI ↔ API, seguridad y operación, reglas de lectura, API y pantallas, plan): 60 hallazgos con la propuesta más simple, listados en `docs/review/findings.md`, apartado «Correcciones de documento aplicadas». Cambios de criterio a revisar: `sweep_runs` pasa a `shared` (una fila por job); claves Redmine con estado inválido tras un 401; periodos de los filtros en meses naturales con el mes en curso provisional; tokens de la SPA en memoria con CSP; anillo de claves `ENCRYPTION_KEYS_FILE`; todo en UTC con conversión explícita a Madrid; P3.3 antes de P3.2. Queda repartir P1.4, P2.1, P2.4a y P3.4.
 - 2026-12-09 · pre-P1.1 · Paquetes repartidos para que quepan en una sesión (F167, F175, F184, F195): P1.4 → P1.4a (ejecutor D104 con recolector `fake`, cursores, resync y diagnóstico), P1.4b (Claude Code) y P1.4c (opencode, en paralelo a P1.4b); P2.1 → P2.1a (SPA base) y P2.1b (pricing); P2.4a → P2.4a1 («Horas» en el servidor, calendario y contexto activo) y P2.4a2 (envío a Redmine y sus disparadores); P3.4 → P3.4a (vistas, reglas y API) y P3.4b (SPA y línea de la PR). 27 paquetes. Actualizados las fases, su README, D69 y la tabla de estado.
 - 2026-12-09 · pre-P1.1 · Los hallazgos de decisión pendientes (temas D–I) se reparten en una línea «Decide al empezar» en el paquete que los usa (16 paquetes, de P1.2 a P3.4a); quedan las referencias a los paquetes antiguos solo en el historial de `progress.md`.
+
+- 2026-12-09 · P1.1 · Monorepo: workspaces pnpm (`server`, `web`) y módulo Go `github.com/hiberus-industria/forge/cli` (ruta elegida por el nombre final del repo, no por `forge-revamp`). Go 1.25+ (lo exigen las dependencias; 02 decía 1.23+). Lint TS con **Biome** (formato + lint; excluye YAML y desactiva el lint en `*.gen.ts`), Go con golangci-lint v2 (sin `misspell`: los comentarios van en español). `web` es un placeholder hasta P2.1a. `make dev` sale con error hasta P1.2.
+- 2026-12-09 · P1.1 · Generación del contrato con librerías: **json-schema-to-zod** (TS, `z.object` en `strip`, D112) y **go-jsonschema** como `go tool`, envuelto en `cli/internal/event/gen` (`go generate`). go-jsonschema no comprueba `format` (uuid, date-time) ni `minimum`, así que el CLI valida con el **propio schema embebido** (`event.Validate`, santhosh-tekuri/jsonschema): el mismo veredicto que Ajv en el servidor. Los enums que admiten `null` salen envueltos (`Value interface{}`): constructores `NewInitiator`/`NewEffort`/`NewPathKind`, y el generador pasa su `MarshalJSON` a receptor valor (con puntero, un valor serializaba `{"Value":…}`). `anyOf` + `$ref` rompe go-jsonschema (métodos duplicados); quicktype no se probó. `make check-gen` en CI exige lo generado al día.
+- 2026-12-09 · P1.1 · Forma del contrato: obligatorios todos salvo `session.parentExternalId`, `session.title` (solo `null`), `initiator`, `effort` y `contextLimit` (ausente = `null`); `tool.version`, `reported.*`, `context.*` y `durationMs` obligatorios pero nulables; `occurredAt` RFC 3339 con cualquier desfase. Ingesta: cuerpo `{events: [...]}` y un evento inválido va a `rejected[]` (motivo `invalid`) sin rechazar el lote. Actualizados 03 y 09. El log y la métrica por campo ignorado (D112) quedan para la ingesta (P1.3a).
 
 ## Dudas abiertas
 

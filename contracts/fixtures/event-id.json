@@ -1,0 +1,60 @@
+{
+  "description": "Vectores fijos de eventId (D110): \"sha256:\" + hex en minúsculas de sha256 sobre los bytes UTF-8 de las partes unidas por U+001F. Cambiar la fórmula es cambiar el contrato.",
+  "separator": "\u001f",
+  "vectors": [
+    {
+      "name": "una sola parte",
+      "parts": ["claude_code"],
+      "eventId": "sha256:d1c012d2c1f4e8ec31a393a3c34ca5ec663e15e5cf51e6fae6c38de2006db471"
+    },
+    {
+      "name": "opencode: tool.kind + id de mensaje",
+      "parts": ["opencode", "msg_01JF3Q9Z8K2X7M4N5P6R"],
+      "eventId": "sha256:a7992e044b7edb399ee882017d53d7867d2b1ffd6109036df4fbd4852930396e"
+    },
+    {
+      "name": "claude code: sesión + uuid de línea",
+      "parts": [
+        "claude_code",
+        "8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f",
+        "b7e1f0a2-93c4-4d5e-8f60-718293a4b5c6"
+      ],
+      "eventId": "sha256:bec07f5b99ef0937a7d75a6c9958c91c8517e3412f8325ac18cd04503b51ced0"
+    },
+    {
+      "name": "entero en decimal sin ceros a la izquierda",
+      "parts": ["copilot_cli", "sess-42", "17"],
+      "eventId": "sha256:c2eb5e6335c9e07417f867e503ae50a12d66480b2c233f8aecc57f408285e0fe"
+    },
+    {
+      "name": "separación: (a, bc)",
+      "parts": ["a", "bc"],
+      "eventId": "sha256:624ce4e22aa197da43bff3bcb4717e5be15ee5272a4a2e42d0be6713c426db57"
+    },
+    {
+      "name": "separación: (ab, c)",
+      "parts": ["ab", "c"],
+      "eventId": "sha256:9617c506357d3d46bb660dbde5253de2da791e361df51c47ba4aaa18091bc693"
+    },
+    {
+      "name": "parte vacía al final",
+      "parts": ["a", ""],
+      "eventId": "sha256:69fc94c033d1f48cef62e24c0833e6baac18b6282855d12124d25f4c0bb75ac5"
+    },
+    {
+      "name": "UTF-8 multibyte",
+      "parts": ["opencode", "sesión-ñandú-€"],
+      "eventId": "sha256:c40b77b56e110988f5078a77b5bdcab2bab5b3ceb2a7412b65b4db97a9740522"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "una parte contiene el separador",
+      "parts": ["opencode", "msg\u001f01"]
+    },
+    {
+      "name": "sin partes",
+      "parts": []
+    }
+  ]
+}

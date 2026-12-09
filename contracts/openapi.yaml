@@ -1,0 +1,226 @@
+openapi: 3.1.0
+info:
+  title: Forge API
+  version: 0.1.0
+  description: |
+    API REST de Forge. Prefijo `/v1`, JSON, errores RFC 9457
+    (`application/problem+json`), autenticación Bearer JWT de Keycloak y
+    paginación por cursor. Ver `docs/architecture/09-api-spa.md`.
+    Cada paquete añade aquí sus endpoints.
+  license:
+    name: Propietaria (Hiberus)
+    identifier: LicenseRef-Hiberus-Proprietary
+servers:
+  - url: https://forge.devhi.com.es
+    description: Producción
+  - url: http://localhost:3000
+    description: Local (`make dev`)
+security:
+  - bearerAuth: []
+tags:
+  - name: health
+    description: Estado del servicio
+  - name: me
+    description: La persona autenticada
+  - name: ingest
+    description: Ingesta de consumos desde el CLI
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      tags: [health]
+      summary: Comprobación de vida
+      security: []
+      responses:
+        "200":
+          description: El servicio responde.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+  /v1/me:
+    get:
+      operationId: getMe
+      tags: [me]
+      summary: Persona autenticada, rol y contadores del menú
+      description: |
+        Si la persona no existe se crea en el primer acceso (P1.2). Los
+        contadores del menú (D95) se añaden en los paquetes que los calculan.
+      responses:
+        "200":
+          description: La persona del token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ingest/events:
+    post:
+      operationId: ingestEvents
+      tags: [ingest]
+      summary: Ingesta idempotente de un lote de consumos
+      description: |
+        Upsert por `eventId` (D114): mismo `parserRev` o menor → `duplicated`;
+        `parserRev` mayor → `superseded` (solo se sustituyen las medidas). Un
+        evento inválido no rechaza el lote: se devuelve en `rejected`. Los
+        campos desconocidos se ignoran (D112). Lote ≤ 500 eventos, cuerpo
+        ≤ 1 MB comprimido y ≤ 10 MB descomprimido; se admite
+        `Content-Encoding: gzip`. El `deviceId` de cada evento debe ser de la
+        persona del token (si no, 403).
+      parameters:
+        - name: Content-Encoding
+          in: header
+          required: false
+          schema:
+            type: string
+            enum: [gzip]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestRequest"
+      responses:
+        "200":
+          description: Resultado por evento del lote.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "429":
+          description: Más de 60 lotes por minuto del dispositivo.
+          headers:
+            Retry-After:
+              description: Segundos que esperar antes de reintentar.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token de Keycloak (audiencia `forge-api`).
+  responses:
+    Unauthorized:
+      description: Sin token o token no válido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Problem:
+      description: Error (RFC 9457).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      description: Detalle de error RFC 9457.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+    Role:
+      type: string
+      enum: [forge-user, forge-manager]
+    Me:
+      type: object
+      required: [id, email, name, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Role"
+    UsageEvent:
+      $ref: "./usage-event.v1.schema.json"
+    IngestRequest:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/UsageEvent"
+    RejectReason:
+      type: string
+      description: Lista cerrada de motivos de rechazo (D114).
+      enum: [invalid, conflict, immutable_changed, clock]
+    IngestResponse:
+      type: object
+      required: [accepted, duplicated, superseded, rejected]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: Eventos nuevos.
+        duplicated:
+          type: integer
+          minimum: 0
+          description: Ya existían con el mismo `parserRev` o menor.
+        superseded:
+          type: integer
+          minimum: 0
+          description: Medidas sustituidas por un `parserRev` mayor.
+        rejected:
+          type: array
+          items:
+            type: object
+            required: [index, reason]
+            properties:
+              index:
+                type: integer
+                minimum: 0
+                description: Posición del evento en el lote.
+              eventId:
+                type:
+                  - string
+                  - "null"
+                description: El `eventId` si se pudo leer.
+              reason:
+                $ref: "#/components/schemas/RejectReason"
+              detail:
+                type: string

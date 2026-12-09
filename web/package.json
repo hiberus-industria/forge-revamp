@@ -1,0 +1,14 @@
+{
+  "name": "@forge/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "echo 'web: nada que generar todavía (el cliente OpenAPI llega en P2.1a)'",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:bec07f5b99ef0937a7d75a6c9958c91c8517e3412f8325ac18cd04503b51ced0",
+  "occurredAt": "2026-12-04T10:31:22.120Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": {
+    "kind": "claude_code",
+    "version": "2.1.340"
+  },
+  "parserRev": 1,
+  "session": {
+    "externalId": "8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f",
+    "parentExternalId": null,
+    "title": null
+  },
+  "provider": {
+    "raw": "anthropic"
+  },
+  "model": {
+    "raw": "claude-sonnet-5-5-20261015"
+  },
+  "tokens": {
+    "input": 1200,
+    "output": 830,
+    "cacheRead": 54000,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 2100,
+    "reasoning": 312
+  },
+  "speed": "standard",
+  "reported": {
+    "costUsd": null,
+    "credits": null
+  },
+  "context": {
+    "repo": "github.com/hiberus-i50/vw-picking",
+    "branch": "56-cambiar-color-boton",
+    "path": "~/dev/vw-picking/web",
+    "pathKind": "posix"
+  },
+  "durationMs": 4210,
+  "initiator": "user",
+  "effort": "default",
+  "contextLimit": null,
+  "estimated": false
+}

@@ -1,0 +1,18 @@
+{
+  "name": "forge",
+  "private": true,
+  "packageManager": "pnpm@9.9.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "gen": "pnpm -r run gen",
+    "lint": "biome ci . && pnpm -r run typecheck && redocly lint contracts/openapi.yaml",
+    "format": "biome format --write .",
+    "test": "pnpm -r run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@redocly/cli": "^2.89.0"
+  }
+}

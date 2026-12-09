@@ -1,0 +1,45 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:a7992e044b7edb399ee882017d53d7867d2b1ffd6109036df4fbd4852930396e",
+  "occurredAt": "2026-12-05T08:02:11Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": {
+    "kind": "opencode",
+    "version": "2.5.0"
+  },
+  "parserRev": 2,
+  "session": {
+    "externalId": "ses_sub_7Hq2",
+    "parentExternalId": "ses_root_3Kd9"
+  },
+  "provider": {
+    "raw": "litellm"
+  },
+  "model": {
+    "raw": "gpt-5.4-mini"
+  },
+  "tokens": {
+    "input": 5400,
+    "output": 220,
+    "cacheRead": 0,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 0,
+    "reasoning": 480
+  },
+  "speed": "standard",
+  "reported": {
+    "costUsd": 0.0123,
+    "credits": null
+  },
+  "context": {
+    "repo": "github.com/hiberus-i50/osiris-servidor",
+    "branch": "feat/71-exportar-csv",
+    "path": "~/dev/osiris-servidor",
+    "pathKind": "wsl"
+  },
+  "durationMs": 1830,
+  "initiator": "subagent",
+  "effort": null,
+  "contextLimit": null,
+  "estimated": false
+}

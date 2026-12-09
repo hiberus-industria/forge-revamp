@@ -67,13 +67,19 @@ docs/       Documentación
 - Migraciones SQL versionadas y solo hacia delante.
 - Fechas en UTC en almacenamiento; zona `Europe/Madrid` en presentación y para "día" en horas/cierre.
 
-## Comandos (se completan en P1.1)
+## Comandos
+
+Requisitos: Node 22+ con pnpm 9 (`corepack enable`) y Go 1.25+.
 
 ```
-make dev        # levanta postgres + keycloak + server + web en local
-make test       # todos los tests
-make lint
+make install    # pnpm install + go mod download
+make gen        # genera Zod (server) y tipos Go (cli) desde contracts/; commitea el resultado
+make test       # todos los tests (server, web, cli)
+make lint       # biome, tsc, redocly, golangci-lint
+make dev        # postgres + keycloak + server + web en local (llega en P1.2)
 cd cli && go test ./...
 ```
+
+Un cambio en `contracts/usage-event.v1.schema.json` exige `make gen` y un ejemplo en `contracts/examples/` (ver `contracts/README.md`).
 
 Skills de diseño para agentes (frontend-design, design-taste-frontend, shadcn, find-skills): no se versionan; se instalan desde `skills-lock.json` con `npx skills install`.

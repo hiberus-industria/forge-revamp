@@ -4,3 +4,24 @@
 
 # macOS
 .DS_Store
+
+# Node / TypeScript
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Go
+cli/bin/
+cli/dist/
+
+# Entorno local
+.env
+.env.*
+!.env.example
+
+# Editores
+.idea/
+.vscode/
+*.swp

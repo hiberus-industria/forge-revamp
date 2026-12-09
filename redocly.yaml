@@ -1,0 +1,5 @@
+extends:
+  - recommended
+rules:
+  no-server-example.com: off   # el servidor local (`make dev`) es intencionado
+  operation-4xx-response: off  # /healthz es público y no tiene errores de cliente

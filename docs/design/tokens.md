@@ -71,6 +71,7 @@ Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esta opci�
 | Separaciones | 32 px tras la cabecera de la pantalla; 24 px tras la barra de filtros y entre hojas; 48 px antes de un título de sección |
 | Ancho máximo del contenido | 1200 px; navegación de 240 px |
 | Medida de texto | 760 px en la cabecera |
+| Columna de acción de la cabecera | 268 px (240 px de nota al margen + 28 px de relleno de hoja), botón a todo su ancho; 100 % en móvil |
 | Separación entre filas | Borde inferior de 1 px `rule` que cruza la fila entera (todas las columnas); la última fila de la tabla, sin borde; discontinuo para filas secundarias (PR, herramientas) |
 | Cabecera de grupo | Una fila de una sola celda: 14 / 20 en 650, subtotal en `graphite` 400, enlace opcional a la derecha y regla inferior de 1 px en `ink` |
 

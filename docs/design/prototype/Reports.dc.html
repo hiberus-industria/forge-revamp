@@ -84,8 +84,15 @@ body { margin: 0 }
 .ph-lead { font-size: 20px; line-height: 28px; color: var(--graph); margin-top: 12px; text-wrap: balance }
 .ph-meta { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--graph) }
 .ph-meta a { color: var(--ink) }
-.ph-act { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 280px }
+/* La acción ocupa la columna del margen: mismo borde izquierdo que las notas al margen de las hojas
+   (240 px de columna + 28 px de relleno de la hoja). El botón llena la columna y la nota se ajusta a su ancho. */
+.ph-act { flex: 0 0 268px; display: flex; flex-direction: column; align-items: stretch; gap: 8px }
+.ph-act > .btn { width: 100% }
+.ph-act.row { flex-direction: row; flex-wrap: wrap }
+.ph-act.row > .btn { width: auto; flex: none }
+.ph-act.row > .btn.primary { flex: 1 1 auto }
 .ph-act .t14 { color: var(--graph) }
+.ph-act > a.t14 { align-self: flex-end } /* un enlace de escape no ocupa la columna: va al borde, como el de una hoja */
 
 /* Filtros de la pantalla: siempre sobre el papel, entre la cabecera y la primera hoja. */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: -8px 0 24px }
@@ -216,7 +223,7 @@ a.tr { text-decoration: none; color: inherit }
   .page { padding: 24px 16px 48px }
   .ph h1 { font-size: 28px; line-height: 36px }
   .ph-lead { font-size: 16px; line-height: 24px }
-  .ph-act { max-width: none }
+  .ph-act { flex: 1 1 100% }
   .sheet { padding: 20px 16px }
   .table.stackable { grid-template-columns: minmax(0,1fr) !important }
   .table.stackable .tr > * { border-bottom-color: transparent; padding: 0 }
@@ -284,7 +291,7 @@ a.tr { text-decoration: none; color: inherit }
 <h1>{{h1}}</h1>
 <p class="ph-lead">{{h1b}}</p>
 </div>
-<div class="ph-act" style="flex-direction:row">
+<div class="ph-act row">
 <button class="btn primary lg" onClick="{{print}}">{{printCta}}</button>
 <button class="btn lg" onClick="{{excel}}">Excel</button>
 </div>

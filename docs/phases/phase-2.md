@@ -61,12 +61,13 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 ## P2.4a · «Horas» en el servidor y envío a Redmine
 
 **Objetivo:** calcular el día de cada persona, confirmarlo y llevar sus horas a Redmine sin duplicados (D62, D70–D72).
-**Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas», § horas sugeridas), `07-data-model.md` (§ timesheets, `confirmed_days`), `09-api-spa.md` (§ API: Horas, contexto activo), `04-acl.md` (§ Redmine, reconciliación).
+**Lee:** `AGENTS.md`, `05-attribution.md` (§ revisión diaria: «Horas», § horas sugeridas), `decisions.md` (D108), `07-data-model.md` (§ timesheets, `confirmed_days`), `09-api-spa.md` (§ API: Horas, contexto activo), `04-acl.md` (§ Redmine, reconciliación).
 **Entregables:**
-- Módulo `timesheets`: ventanas por persona-día (D72), una línea por tarea con desglose por issue (D71), grupos "sin tarea" del día (repo y rama, o carpeta), recientes y tareas asignadas para el selector, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada fija de D84 + horas ya imputadas en Redmine).
+- Módulo `timesheets`: ventanas por persona-día (D72), una línea por tarea con desglose por issue (D71), grupos "sin tarea" del día (repo y rama, o carpeta), recientes y tareas asignadas para el selector, confirmar (registra en `attribution` con `confirmDay`) / reabrir, usos nuevos tras confirmar, aviso de jornada (jornada del día según el calendario laboral, D84, D108, + horas ya imputadas en Redmine).
+- `WorkCalendar` en `shared/kernel` y su carga en `main/` desde `server/config/work-calendar/*.yaml` (D108), con validación Zod del fichero.
 - Exportación a Redmine con el job `timesheets.export` (`TimeEntrySink`): una entrada por tarea-día sin actividad (la pone Redmine, D87), reconciliación por el marcador `[Forge]`, `PUT`/`DELETE` al reconfirmar.
 - API `/v1/me/timesheets…` (líneas, "Sin tarea" agrupado, `assign`, `confirm`, `reopen`), `/v1/me/assign-targets` (tareas Redmine e issues de GitHub) y contexto activo.
-**Aceptación:** tests de ventanas (uso aislado = 0,25 h; alternar entre dos tareas no suma más que el tiempo real); dos issues con la misma tarea → una entrada; dos issues con tareas distintas → dos entradas; no se puede confirmar con usos sin tarea; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.
+**Aceptación:** test del calendario: con `2026.yaml`, las horas de cada mes coinciden con `expected_monthly_hours` (1.976 h al año), el 15 de agosto (sábado festivo) y el 4 de julio (sábado en intensiva) dan 0 h, el 13 de octubre da 7 h y el 2.º día laborable de enero de 2026 es el 5; tests de ventanas (uso aislado = 0,25 h; alternar entre dos tareas no suma más que el tiempo real); dos issues con la misma tarea → una entrada; dos issues con tareas distintas → dos entradas; no se puede confirmar con usos sin tarea; confirmar dos veces no duplica en Redmine; un fallo sin respuesta + reintento no duplica (reconciliación); reabrir y cambiar horas actualiza la entrada de Forge y no toca las entradas manuales.
 **Fuera de alcance:** SPA.
 
 ## P2.4b · Horas, Tu trabajo y Ajustes en la SPA
@@ -94,7 +95,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Objetivo:** que los managers vean si se están perdiendo datos y puedan pedir una relectura, antes del despliegue (D102, D104, D105).
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ API: Salud, Dispositivos, Yo; navegación; pantalla Salud), `07-data-model.md` (§ identity: `device_status`, `resync_requests`; `sweep_runs` en valuation y attribution), `04-acl.md` (§ Cambios de formato), `10-cross-cutting.md` (§ observabilidad propia), `DESIGN.md`, `docs/design/visual-direction.md` (§ Salud), `11-insights.md` (§ 7 estados de dispositivo).
 **Entregables:**
-- `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, relecturas y su avance, dispositivos, imputación, servidor con trabajos fallidos y último barrido).
+- `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, relecturas y su avance, dispositivos, imputación, servidor con trabajos fallidos, último barrido y, desde el 1 de noviembre, el aviso de calendario laboral del año siguiente sin cargar, D108).
 - `POST /v1/admin/resync-requests` (manager, D104): crea una petición por dispositivo con ese harness (y versión) en su último heartbeat (`resync_requests`, `resync_request_devices`); el heartbeat la entrega y registra cuándo se hizo.
 - Barridos `valuation.value` y `attribution.resolve` registran cada pasada en su `sweep_runs`; consulta de pendientes por motivo. Retención por harness en la configuración del servidor.
 - SPA `/health` (Gestión, solo manager) y su contador en el menú (`GET /me`); el checklist de Cierre de mes enlaza a Salud cuando exista (P3.3).

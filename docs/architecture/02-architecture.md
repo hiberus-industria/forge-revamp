@@ -55,8 +55,9 @@ forge/
 │     ├─ api/                         # cliente HTTP del servidor
 │     └─ tui/                         # componentes Bubble Tea (setup, use) + theme
 ├─ server/
+│  ├─ config/work-calendar/        # calendario laboral, un YAML por año (D108)
 │  └─ src/
-│     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock
+│     ├─ shared/kernel/               # tipos base: Money, Ids, Result, DateRange, Clock, WorkCalendar
 │     ├─ modules/
 │     │  ├─ identity/                 # personas, dispositivos, permisos
 │     │  ├─ catalog/                  # clientes, proyectos, partidas, work items

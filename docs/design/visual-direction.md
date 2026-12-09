@@ -186,7 +186,7 @@ Sin confirmar.
 - Lo que no llegó por rama va a **«Sin tarea»**, agrupado solo dentro del día por repositorio y rama o por carpeta. Se asigna a una tarea de Redmine o a una issue de GitHub, con las usadas en los últimos días primero. No se recuerda nada para otros días (D85).
 - El botón «Confirmar y enviar a Redmine» mantiene siempre su nombre: está desactivado mientras quede algo «sin tarea», y el motivo lo da la cabecera del grupo.
 - **Confirmar** (`⌘↵`): las cifras pasan de lápiz a tinta fila a fila de izquierda a derecha (~500 ms, escalonado) y después el día se rellena en la tira del mes. Con `prefers-reduced-motion`, el cambio es instantáneo. El estado confirmado cambia también el texto («Reabrir día»).
-- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 00 para tu jornada de 8 h 30»). La jornada es fija (D84): 8 h 30 de lunes a jueves, 7 h los viernes.
+- Aviso de jornada en grafito, sin alarma («Te faltan 1 h 00 para tu jornada de 8 h 30»). La jornada del día sale del calendario laboral (D84, D108): 8 h 30 de lunes a jueves y 7 h los viernes, salvo festivos y días de jornada reducida (7 h: julio y agosto, semana del Pilar…).
 - Teclado: `j`/`k` moverse, `+`/`−` 15 min, `⌘↵` confirmar. Sin fila de leyenda en pantalla.
 
 ## Proyectos (`/projects`, todos; Gestión)
@@ -253,7 +253,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Tres pestañas, como en Catálogo: **Cuenta**, **Dispositivos** y **Privacidad**. Un número en lápiz rojo en la pestaña avisa de algo por resolver. Abre en la pestaña del problema.
 - **Cuenta**:
   - Redmine: con qué usuario estás conectado, la clave enmascarada y el último envío; «Cambiar clave», con validación en línea, o «Quitar». Sin clave, los días se confirman igual y las horas quedan pendientes.
-  - «Tu ficha»: jornada (fija, D84) y acceso (de Keycloak), solo lectura.
+  - «Tu ficha»: jornada y calendario laboral del año (festivos y días de jornada reducida, D84, D108) y acceso (de Keycloak), solo lectura.
 - **Dispositivos** («Tus dispositivos», con «Añadir un dispositivo», que muestra el comando de instalación):
   - Una fila por dispositivo con su estado; se despliega para ver sus herramientas, qué lee de cada una y su estado, y cuántos usos se descartaron por ser de canales que no paga Hiberus.
   - El dispositivo sin conexión (sin heartbeat > 48 h) sale en rojo y desplegado, con la última señal y qué hacer («Si está encendido, ejecuta `forge doctor` en una terminal de Windows.»). Si otro dispositivo de la persona sí envía, se dice como un hecho («Tu Ubuntu en WSL sí envía.»), sin deducir qué falla (D106). Con heartbeat y sin uso: «Sin uso desde el …», en grafito, sin contar como problema.

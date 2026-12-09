@@ -78,7 +78,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 - **Confirmar día**: exige que no quede nada "Sin tarea" (el botón dice cuántos faltan), fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada, el día se confirma igual y las horas quedan pendientes de envío, con aviso.
 - **Reabrir día** (mientras el mes esté abierto): descongela y recalcula; al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas** (04 § Redmine, reconciliación).
 - **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan con normalidad pero no cambian las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir.
-- **Recordatorio**: si el día laborable anterior tiene actividad sin confirmar → statusline/toast `◇ ayer sin confirmar`; en la SPA, el contador de días en «Horas» del menú y la acción principal de Tu trabajo («Confirmar el jueves 17»). Las pestañas de la semana y la tira del mes llevan a los días pasados.
+- **Recordatorio**: si algún día pasado tiene actividad sin confirmar, sea laborable o no (no depende del calendario laboral, D108) → statusline/toast `◇ ayer sin confirmar`; en la SPA, el contador de días en «Horas» del menú y la acción principal de Tu trabajo («Confirmar el jueves 17»). Las pestañas de la semana y la tira del mes llevan a los días pasados.
 - **Sin "saltar"**: un día sin confirmar sigue pendiente; al cerrar el mes, lo no imputado queda como "Sin imputar" (D50).
 
 ## Horas sugeridas (D34, D72)
@@ -87,7 +87,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 - La duración de cada ventana se reparte entre las líneas del día **en proporción al número de usos** de cada una en esa ventana.
 - Redondeo por línea al 0,25 h más cercano, mínimo 0,25 h si la línea tiene usos. El total del día no supera el tiempo real de actividad (salvo redondeo).
 - Son una **pista**, no un cronómetro: la persona edita las horas antes de confirmar.
-- Aviso si la suma del día más lo ya imputado en Redmine supera la jornada del día (D84): 8,5 h de lunes a jueves, 7 h los viernes, igual para todos y fija en la configuración de `timesheets`.
+- Aviso si la suma del día más lo ya imputado en Redmine supera la jornada del día según el calendario laboral (D84, D108): 8,5 h de lunes a jueves y 7 h los viernes, salvo festivos (0 h) y días de jornada reducida (7 h: julio y agosto, semana del Pilar…). Igual para todos.
 - Al confirmar: una `TimeEntry` por tarea-día → `POST /time_entries` con reconciliación (D70), sin actividad: Redmine pone su predeterminada (D87).
 
 ## Recálculo

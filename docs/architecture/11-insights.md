@@ -174,7 +174,7 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | **VS Code sin configurar** | Fallo de `doctor` en la comprobación de VS Code | rojo | «No llega su Copilot de VS Code.» |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
 
-Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (barrido atrasado: sin terminar bien en 15 min, o con pendientes sin motivo conocido > 1 h).
+Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (barrido atrasado: sin terminar bien en 15 min, o con pendientes sin motivo conocido > 1 h; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 
 `h1` de Salud: el problema con el plazo más corto. `h1` de Ajustes: el primer problema de la persona.
 
@@ -185,7 +185,7 @@ Salud además lista, en este orden (D105): versiones por revisar (con «Se pierd
 | Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |
 | Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, recolector en pausa (D33, D50, D104) | según D33 |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
-| Cierre de mes | Por persona, días laborables con uso sin confirmar: «Faltan el {días}.»; dispositivo sin conexión o herramienta en pausa en el mes: aviso en grafito con enlace a Salud | — |
+| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.»; dispositivo sin conexión o herramienta en pausa en el mes: aviso en grafito con enlace a Salud | — |
 | Tu gasto del mes | Previsión lineal (D82): «A este ritmo, {mes} acabará en {importe}.» Sin rojo | — |
 
 ## 9. Todos los umbrales
@@ -213,6 +213,7 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 | Persona: sesiones con contexto alto | ≥ 5 en el periodo | rojo |
 | Dispositivo sin conexión | 48 h sin heartbeat | Salud, Ajustes |
 | Barrido atrasado | 15 min / 1 h | Salud |
+| Calendario del año siguiente sin cargar | desde el 1 de noviembre | Salud (D108) |
 | Formato no reconocido (CLI) | 20 % de ≥ 20 registros; 24 h sin eventos con actividad | D104 |
 
 ## 10. Read models

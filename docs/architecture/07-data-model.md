@@ -137,6 +137,8 @@ sweep_runs(job PRIMARY KEY /*valuation.value*/, last_started_at, last_finished_a
 
 ## timesheets
 
+El calendario laboral (D108) **no tiene tabla**: son ficheros YAML por año en `server/config/work-calendar/` que el servidor lee al arrancar.
+
 ```sql
 -- «Horas» (D62): una confirmación por persona-día; una línea por tarea (D71)
 daily_timesheets(person_id, day date, status /*open|confirmed*/, confirmed_at NULL,

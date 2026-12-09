@@ -64,6 +64,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - 2026-12-09 · pre-P1.1 · Reglas de lectura (D106) y límite de contexto y compactaciones de Claude Code (D107). Nuevo `architecture/11-insights.md` con todo texto o color calculado: lo normal, las cinco notas (hecho + consejo fijo, una por issue; R3 pasa a medirse por issue), titulares por pantalla, catálogo fijo de cuatro hallazgos de Equipo, trazo típico, notas de Proyectos (variación y concentración), estados de dispositivo desde el heartbeat («sin conexión» en vez de «sin envíos»), todos los umbrales y lo descartado. Un solo umbral de contexto (70 %) y una sola definición de sesión con contexto alto. Prueba real con Claude Code 2.1.340: la compactación va a `subagents/model-calls/` (su coste se perdía), `/clear` abre sesión nueva, en `-p` no hay `origin`; Copilot fija el prompt máximo por modelo (200.000 en Claude Opus 5.5) → `contextLimit` opcional en el contrato y límite efectivo en el servidor (`v_context_limits`). Actualizados decisiones (D95, D105), AGENTS, 03, 04, 07, 09, 10, ADR-12, fases 1–3, investigación, `visual-direction.md` y el prototipo (Tu trabajo, Issues, ficha, Equipo, Proyectos, Salud, Ajustes, Estados vacíos). El lienzo publicado está pendiente de volver a publicar.
 
+- 2026-12-09 · pre-P1.1 · Calendario laboral (D108): la jornada de cada día sale de un YAML por año con festivos y días de jornada reducida (intensiva de julio y agosto, semana del Pilar, Nochebuena), copiado del calendario de RRHH y validado contra sus totales mensuales. `WorkCalendar` en `shared/kernel`; sin tabla. El recordatorio de días sin confirmar ya no depende del calendario. Actualizados D84, D100, 02, 03, 05, 06, 07, 09, 11, `visual-direction.md` y P2.4a/P2.4d.
+
 ## Dudas abiertas
 
 - [x] P1.5 · Conversión `nano_aiu` → créditos: créditos = nano/1e9, USD = nano/1e11 (verificado: docs GitHub + opencode + 1742/1742 filas locales). Ver 04-acl.
@@ -87,7 +89,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] Redmine: no se usan subproyectos (2026-12-06).
 - [x] Plan · La lectura de GitHub (issues, ramas vinculadas, campo «Redmine») se adelanta a F2 como P2.3c, antes del despliegue; en F3, P3.1 queda solo con el coste por PR (2026-12-08).
 - [ ] P2.4a · Comprobar por API que `POST /time_entries.json` sin `activity_id` crea la entrada con la actividad predeterminada (en la web sale rellena; D87). Si la rechaza, leer la predeterminada de `/enumerations/time_entry_activities.json` (`is_default`) y enviarla.
-- [ ] Antes de P2.4a · **Festivos**: no hay calendario. Afecta a «ayer sin confirmar», a la tira de Cierre de mes, al aviso de jornada (D84) y a la fecha objetivo de cierre (D100). Propuesta a decidir: lista fija de fechas en la configuración de `timesheets` (vacía = solo fines de semana) y recordatorio basado en «el último día con actividad sin confirmar».
+- [x] Antes de P2.4a · **Festivos y jornada**: calendario laboral por año en `server/config/work-calendar/AAAA.yaml`, copiado del PDF de RRHH y validado contra sus totales mensuales (D108, 2026-12-09). 2026 cargado.
+- [ ] Antes del 31-12-2026 · Pedir a RRHH el calendario laboral de Zaragoza de 2027 y crear `2027.yaml` (lo necesita la fecha objetivo del cierre de diciembre, D100). Comprobar sus totales con los del PDF.
 - [ ] P2.2 · models.dev: comprobar que publica precios > 0 para `github-copilot`; si no, el Copilot calculado por tokens usa `api_price_provider`.
 - [x] Antes de P1.4 · Ampliación de la captura y nueva redacción de D4: decidido en D88–D94 (2026-12-08).
 - [ ] Tras el primer mes de uso · Revisar los umbrales de D104 (20 % de malformados con ≥ 20 registros, 24 h de fuente activa sin datos) con los falsos positivos reales; están en `config.toml` del CLI.

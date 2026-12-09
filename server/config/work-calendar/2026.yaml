@@ -1,0 +1,49 @@
+# Calendario laboral de Forge (D108). Un fichero por año, copiado del calendario
+# oficial de RRHH. Lo valida un test: las horas de cada mes calculadas con este
+# fichero deben coincidir con `expected_monthly_hours` (los totales impresos en el
+# documento). Prioridad: festivo > jornada reducida > regla general.
+# La jornada reducida nunca se aplica a sábados ni domingos.
+year: 2026
+source: "CALENDARIO LABORAL 2026 - ZARAGOZA v2 (RRHH Hiberus)"
+
+# Regla general (D84): horas por día de la semana.
+default_hours: { mon: 8.5, tue: 8.5, wed: 8.5, thu: 8.5, fri: 7, sat: 0, sun: 0 }
+
+# Horas de un día de jornada reducida (08:00-15:00).
+reduced_hours: 7
+
+expected_monthly_hours:
+  1: 154
+  2: 164
+  3: 172.5
+  4: 157
+  5: 164
+  6: 181
+  7: 161
+  8: 147
+  9: 181
+  10: 166.5
+  11: 164
+  12: 164
+
+holidays:
+  2026-01-01: Año Nuevo
+  2026-01-06: Epifanía del Señor
+  2026-01-29: San Valero
+  2026-03-05: Cincomarzada
+  2026-04-02: Jueves Santo
+  2026-04-03: Viernes Santo
+  2026-04-23: San Jorge
+  2026-05-01: Fiesta del Trabajo
+  2026-08-15: Asunción de la Virgen   # sábado: no se traslada
+  2026-10-12: Nuestra Señora del Pilar
+  2026-11-02: Todos los Santos        # trasladado del domingo 1
+  2026-12-07: Día de la Constitución  # trasladado del domingo 6
+  2026-12-08: Inmaculada Concepción
+  2026-12-25: Natividad del Señor
+
+# Días o rangos (inclusivos) de jornada reducida.
+reduced:
+  - 2026-07-01..2026-08-31   # jornada intensiva de verano
+  - 2026-10-13..2026-10-15   # semana del Pilar
+  - 2026-12-24               # Nochebuena

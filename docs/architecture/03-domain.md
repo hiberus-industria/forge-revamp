@@ -61,6 +61,7 @@ reporting    → todos (solo lectura)
 | `attribution` | `Attribution`, `ManualAssignment` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)` |
 | `valuation` | `Valuation`, `Period` | Valorar consumos, cierre/reapertura | `valuationsFor`, `closePeriod`, `isClosed` |
 | `timesheets` | `DailyTimesheet`, `TimeEntry` | «Horas»: ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
+| `shared/kernel` | `WorkCalendar` (valor) | Jornada de cada día (D84, D108): `hoursOn(day)`, `isWorkingDay(day)`, `nthWorkingDay(month, n)`. Se construye en `main/` con los YAML de `server/config/work-calendar/`; lo usan `timesheets` (aviso de jornada), `valuation` (fecha objetivo de cierre, D100) y `reporting` (tira de Cierre de mes) | — |
 | `reporting` | (read models) | Dashboards (Tu trabajo, Proyectos, Equipo), lista de issues, ficha de la issue (`WorkUnitView`), notas de la semana (reglas fijas, D91), informes y coste por PR | consultas |
 
 ## Invariantes clave

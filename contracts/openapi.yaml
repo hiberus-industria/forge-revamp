@@ -24,6 +24,8 @@ tags:
     description: La persona autenticada
   - name: ingest
     description: Ingesta de consumos desde el CLI
+  - name: devices
+    description: Dispositivos de la persona y su heartbeat
 paths:
   /healthz:
     get:
@@ -105,6 +107,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "413":
           $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
         "429":
           description: Más de 60 lotes por minuto del dispositivo.
           headers:
@@ -117,6 +121,155 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ingest/channels:
+    get:
+      operationId: listIngestChannels
+      tags: [ingest]
+      summary: Canales que paga Hiberus
+      description: |
+        Herramienta + proveedor que el CLI debe enviar (D58); el resto lo
+        descarta en local y solo lo cuenta en el heartbeat. `provider = "*"`
+        es el comodín de la herramienta; la entrada exacta gana.
+      responses:
+        "200":
+          description: Lista cerrada de canales.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [toolKind, provider]
+                      properties:
+                        toolKind:
+                          type: string
+                        provider:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/devices:
+    post:
+      operationId: registerDevice
+      tags: [devices]
+      summary: Registro idempotente del dispositivo
+      description: |
+        Reutiliza el `deviceId` guardado si es de la persona y no está
+        revocado; si no, el dispositivo vivo con el mismo `machineHash`. Un
+        dispositivo revocado no se reactiva: se crea otro (D123). Actualiza
+        etiqueta, SO y arquitectura.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRegistration"
+      responses:
+        "200":
+          description: Dispositivo existente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "201":
+          description: Dispositivo nuevo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/devices/heartbeat:
+    post:
+      operationId: deviceHeartbeat
+      tags: [devices]
+      summary: Estado del dispositivo y de sus recolectores
+      description: |
+        Guarda el último estado (D104): versión del CLI, recolectores y
+        canales descartados (D58). Responde la versión mínima del CLI y las
+        relecturas pendientes del dispositivo, que confirma en `resyncDone`
+        del siguiente heartbeat. `collectors` y `doctor` ≤ 64 KB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Heartbeat"
+      responses:
+        "200":
+          description: Instrucciones para el dispositivo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeartbeatReply"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: El dispositivo no es de la persona o está revocado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/devices:
+    get:
+      operationId: listMyDevices
+      tags: [devices]
+      summary: Dispositivos vivos de la persona con su último estado
+      responses:
+        "200":
+          description: Dispositivos no revocados.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Device"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/devices/{id}:
+    delete:
+      operationId: revokeMyDevice
+      tags: [devices]
+      summary: Revoca un dispositivo
+      description: |
+        Deja de aceptar su ingesta y su heartbeat (403). Idempotente.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Revocado.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
 components:
@@ -234,3 +387,190 @@ components:
                 $ref: "#/components/schemas/RejectReason"
               detail:
                 type: string
+    DeviceOs:
+      type: string
+      enum: [darwin, linux, windows, wsl]
+    DeviceRegistration:
+      type: object
+      required: [label, os, arch, machineHash]
+      properties:
+        deviceId:
+          description: El que guarda el CLI en `state.db`, si lo tiene.
+          type:
+            - string
+            - "null"
+          format: uuid
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        os:
+          $ref: "#/components/schemas/DeviceOs"
+        arch:
+          type: string
+          minLength: 1
+          maxLength: 50
+        machineHash:
+          description: sha256 (hex en minúsculas) del id de máquina del SO; nunca el id en claro.
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    CollectorStatus:
+      type: object
+      required:
+        [toolKind, detected, harnessVersion, testedRange, state, reason, since, malformed, lastEventAt]
+      properties:
+        toolKind:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+        detected:
+          type: boolean
+        harnessVersion:
+          type:
+            - string
+            - "null"
+        testedRange:
+          description: Versiones del harness cubiertas por las fixtures del recolector.
+          type:
+            - object
+            - "null"
+          required: [min, max]
+          properties:
+            min:
+              type:
+                - string
+                - "null"
+            max:
+              type:
+                - string
+                - "null"
+        state:
+          type: string
+          enum: [ok, untested, paused]
+        reason:
+          type:
+            - string
+            - "null"
+        since:
+          type:
+            - string
+            - "null"
+          format: date-time
+        malformed:
+          description: Registros malformados por motivo.
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        lastEventAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    DiscardedChannel:
+      type: object
+      required: [toolKind, providerRaw, count]
+      properties:
+        toolKind:
+          type: string
+        providerRaw:
+          type: string
+        count:
+          type: integer
+          minimum: 0
+    Heartbeat:
+      type: object
+      required: [deviceId, cliVersion, collectors, discardedChannels, doctor]
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        cliVersion:
+          type: string
+        collectors:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/CollectorStatus"
+        discardedChannels:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/DiscardedChannel"
+        doctor:
+          description: Último resultado de `forge doctor`.
+          type:
+            - object
+            - "null"
+        resyncDone:
+          description: Relecturas ya hechas por el dispositivo.
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+    ResyncRequest:
+      type: object
+      required: [id, toolKind, toolVersion, since, minCliVersion]
+      properties:
+        id:
+          type: string
+          format: uuid
+        toolKind:
+          type: string
+        toolVersion:
+          description: Nulo = todas las versiones.
+          type:
+            - string
+            - "null"
+        since:
+          type: string
+          format: date
+        minCliVersion:
+          type: string
+    HeartbeatReply:
+      type: object
+      required: [minCliVersion, resyncRequests]
+      properties:
+        minCliVersion:
+          description: Por debajo, el daemon se actualiza solo.
+          type: string
+        resyncRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResyncRequest"
+    Device:
+      type: object
+      required: [id, label, os, arch, createdAt, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        os:
+          $ref: "#/components/schemas/DeviceOs"
+        arch:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        status:
+          description: Último heartbeat; nulo si aún no ha llegado ninguno.
+          type:
+            - object
+            - "null"
+          required: [at, cliVersion, collectors, discardedChannels]
+          properties:
+            at:
+              type: string
+              format: date-time
+            cliVersion:
+              type: string
+            collectors:
+              type: array
+              items:
+                $ref: "#/components/schemas/CollectorStatus"
+            discardedChannels:
+              type: array
+              items:
+                $ref: "#/components/schemas/DiscardedChannel"

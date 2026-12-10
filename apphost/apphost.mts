@@ -75,6 +75,8 @@ const serverParameters = async () => ({
   // Agente OTLP local (`http://alloy:4318`), que reenvía al backend de observabilidad (D130).
   otelEndpoint: await builder.addParameter("otel-endpoint"),
   otelHeaders: await builder.addParameter("otel-headers", { secret: true }),
+  // Versión mínima del CLI que publica el heartbeat (X.Y.Z; vacío = 0.0.0).
+  minCliVersion: await builder.addParameter("min-cli-version"),
 });
 
 const local = isRun ? await localDependencies() : null;
@@ -127,6 +129,8 @@ const api = await builder
   .withHttpEndpoint(isRun ? { env: "PORT", port: 3000 } : { env: "PORT", targetPort: 8080 })
   .withHttpHealthCheck({ path: "/healthz" });
 await configure(api, "forge-api");
+// Solo la API responde al heartbeat del CLI (08 § Daemon).
+await api.withEnvironment("FORGE_MIN_CLI_VERSION", server ? server.minCliVersion : "0.0.0");
 await api
   .publishAsDockerFile(async (container: ContainerResource) => {
     await container

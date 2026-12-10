@@ -15,6 +15,7 @@ services:
       OTEL_SERVICE_NAME: "forge-api"
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
       TZ: "UTC"
+      FORGE_MIN_CLI_VERSION: "${MIN_CLI_VERSION}"
     ports:
       - "3000:8080"
     expose:

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { buildApp } from "../../src/main/app.ts";
 import { createIdentityModule } from "../../src/modules/identity/index.ts";
+import { createUsageModule } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import {
   checkServerVersion,
@@ -40,16 +41,21 @@ beforeAll(async () => {
       .setIssuedAt()
       .setExpirationTime(opts.expired ? Math.floor(Date.now() / 1000) - 3600 : "5m")
       .sign(privateKey);
+  const db = createDatabase(pool);
+  const audit = postgresAuditRecorder(db, systemClock);
   const identity = createIdentityModule({
-    db: createDatabase(pool),
+    db,
+    audit,
     clock: systemClock,
+    minCliVersion: "0.0.0",
     identityProvider: keycloakIdentityProvider({
       issuer: ISSUER,
       audience: AUDIENCE,
       keys: createLocalJWKSet({ keys: [jwk] }),
     }),
   });
-  app = buildApp({ logger: createLogger("forge-api", "silent"), identity });
+  const usage = createUsageModule({ db, devices: identity.devices, audit, clock: systemClock });
+  app = buildApp({ logger: createLogger("forge-api", "silent"), identity, usage });
 }, 180_000);
 
 afterAll(async () => {

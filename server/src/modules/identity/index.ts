@@ -1,31 +1,47 @@
 // API pública del módulo identity: lo único que pueden importar otros módulos y main/.
+import type { AuditRecorder } from "../../shared/audit/index.ts";
 import type { Database } from "../../shared/db/client.ts";
 import type { Clock } from "../../shared/kernel/index.ts";
+import { postgresDeviceRepository } from "./adapters/out/postgres-device-repository.ts";
 import { postgresPersonRepository } from "./adapters/out/postgres-person-repository.ts";
 import { type Authenticate, authenticate } from "./application/authenticate.ts";
+import { type Devices, devices } from "./application/devices.ts";
 import type { IdentityProvider } from "./application/ports.ts";
 
+export { deviceRoutes, myDeviceRoutes } from "./adapters/in/devices-http.ts";
 export { type AuthenticatedEnv, meRoutes, requirePerson } from "./adapters/in/http.ts";
 export type {
   Authenticate,
   AuthenticationError,
   CurrentPerson,
 } from "./application/authenticate.ts";
+export type { Devices } from "./application/devices.ts";
 export type { IdentityProvider } from "./application/ports.ts";
+export type { DeviceId } from "./domain/device.ts";
 export type { Person, PersonId, Role, VerifiedIdentity } from "./domain/person.ts";
 
 export interface IdentityModule {
   readonly authenticate: Authenticate;
+  readonly devices: Devices;
 }
 
 export const createIdentityModule = (deps: {
   db: Database;
   identityProvider: IdentityProvider;
+  audit: AuditRecorder;
   clock: Clock;
+  /** Versión mínima del CLI que publica el heartbeat (`FORGE_MIN_CLI_VERSION`). */
+  minCliVersion: string;
 }): IdentityModule => ({
   authenticate: authenticate({
     identityProvider: deps.identityProvider,
     persons: postgresPersonRepository(deps.db),
     clock: deps.clock,
+  }),
+  devices: devices({
+    repository: postgresDeviceRepository(deps.db),
+    audit: deps.audit,
+    clock: deps.clock,
+    minCliVersion: deps.minCliVersion,
   }),
 });

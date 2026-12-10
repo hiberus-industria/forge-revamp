@@ -21,8 +21,9 @@ persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D
         redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave (identity.setRedmineUser, D116)
         created_at, deactivated_at)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
-        machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at,
-        UNIQUE(person_id, machine_hash))   -- registro idempotente; la última señal y la versión, solo en device_status (D123)
+        machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at)
+        -- UNIQUE(person_id, machine_hash) WHERE revoked_at IS NULL: registro idempotente; uno revocado no impide
+        -- dar de alta otro en la misma máquina; la última señal y la versión, solo en device_status (D123)
 device_status(device_id PRIMARY KEY → devices, at, cli_version,
         collectors jsonb          /*por recolector: detectado, versión del harness, rango probado, estado ok|untested|paused,
                                     motivo y desde cuándo, registros malformados por motivo, último evento (D104)*/,
@@ -94,7 +95,7 @@ usage_events(
   provider_raw, model_raw,                       -- suscripción y modelo canónico se resuelven al valorar y van en valuations (D117)
   occurred_at timestamptz, period char(7),       -- 'YYYY-MM' Europe/Madrid
   tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning bigint,
-  reported_cost_usd NULL, reported_credits NULL,
+  reported_cost_usd numeric NULL, reported_credits numeric NULL,   -- sin escala: lo reportado, sin redondear
   ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en «Horas»*/, ctx_path_kind,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,

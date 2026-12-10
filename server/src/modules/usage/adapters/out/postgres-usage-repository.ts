@@ -1,0 +1,187 @@
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import type { Database } from "../../../../shared/db/client.ts";
+import { type Id, newId, periodOf } from "../../../../shared/kernel/index.ts";
+import type { ChannelRepository, UsageRepository, UsageWrite } from "../../application/ports.ts";
+import type { ChannelMapping, SubscriptionId } from "../../domain/channel.ts";
+import type {
+  DeviceId,
+  IncomingUsage,
+  Measures,
+  PersonId,
+  StoredUsage,
+} from "../../domain/usage-event.ts";
+import { channelMappings, sessions, usageEvents } from "./schema.ts";
+
+type EventRow = typeof usageEvents.$inferSelect;
+type SessionRow = typeof sessions.$inferSelect;
+
+/** Número → `numeric` sin redondear (lo que reporta el harness). */
+const decimal = (n: number | null): string | null => (n === null ? null : String(n));
+const number = (s: string | null): number | null => (s === null ? null : Number(s));
+
+const measureColumns = (m: Measures) => ({
+  modelRaw: m.modelRaw,
+  tokInput: m.tokens.input,
+  tokOutput: m.tokens.output,
+  tokCacheRead: m.tokens.cacheRead,
+  tokCacheWrite5m: m.tokens.cacheWrite5m,
+  tokCacheWrite1h: m.tokens.cacheWrite1h,
+  tokReasoning: m.tokens.reasoning,
+  reportedCostUsd: decimal(m.reportedCostUsd),
+  reportedCredits: decimal(m.reportedCredits),
+  speed: m.speed,
+  durationMs: m.durationMs,
+  initiator: m.initiator,
+  effort: m.effort,
+  contextLimit: m.contextLimit,
+  estimated: m.estimated,
+});
+
+const toStored = (row: EventRow, session: SessionRow): StoredUsage => ({
+  id: row.id as Id<"UsageEvent">,
+  eventId: row.eventId,
+  personId: row.personId as PersonId,
+  parserRev: row.parserRev,
+  identity: {
+    occurredAt: row.occurredAt,
+    deviceId: row.deviceId as DeviceId,
+    toolKind: row.toolKind,
+    session: { externalId: session.externalId, parentExternalId: session.parentExternalId },
+    context: {
+      repo: row.ctxRepo,
+      branch: row.ctxBranch,
+      path: row.ctxPath,
+      pathKind: row.ctxPathKind as StoredUsage["identity"]["context"]["pathKind"],
+    },
+    providerRaw: row.providerRaw,
+  },
+  measures: {
+    modelRaw: row.modelRaw,
+    tokens: {
+      input: row.tokInput,
+      output: row.tokOutput,
+      cacheRead: row.tokCacheRead,
+      cacheWrite5m: row.tokCacheWrite5m,
+      cacheWrite1h: row.tokCacheWrite1h,
+      reasoning: row.tokReasoning,
+    },
+    reportedCostUsd: number(row.reportedCostUsd),
+    reportedCredits: number(row.reportedCredits),
+    speed: row.speed as Measures["speed"],
+    durationMs: row.durationMs,
+    initiator: row.initiator as Measures["initiator"],
+    effort: row.effort as Measures["effort"],
+    contextLimit: row.contextLimit,
+    estimated: row.estimated,
+  },
+});
+
+const sessionKey = (deviceId: string, toolKind: string, externalId: string): string =>
+  JSON.stringify([deviceId, toolKind, externalId]);
+
+/** Una fila por sesión del lote, con el intervalo de sus consumos. */
+const sessionsOf = (inserts: readonly IncomingUsage[]) => {
+  const byKey = new Map<string, typeof sessions.$inferInsert>();
+  for (const { identity } of inserts) {
+    const key = sessionKey(identity.deviceId, identity.toolKind, identity.session.externalId);
+    const at = identity.occurredAt;
+    const current = byKey.get(key);
+    byKey.set(key, {
+      id: current?.id ?? newId<"Session">(),
+      deviceId: identity.deviceId,
+      toolKind: identity.toolKind,
+      externalId: identity.session.externalId,
+      parentExternalId: current?.parentExternalId ?? identity.session.parentExternalId,
+      startedAt: current && current.startedAt < at ? current.startedAt : at,
+      lastEventAt: current && current.lastEventAt > at ? current.lastEventAt : at,
+    });
+  }
+  return [...byKey.values()];
+};
+
+export const postgresUsageRepository = (db: Database): UsageRepository => ({
+  async findByEventIds(eventIds) {
+    if (!eventIds.length) return new Map();
+    const rows = await db
+      .select()
+      .from(usageEvents)
+      .innerJoin(sessions, eq(sessions.id, usageEvents.sessionId))
+      .where(inArray(usageEvents.eventId, [...eventIds]));
+    return new Map(rows.map((r) => [r.usage_events.eventId, toStored(r.usage_events, r.sessions)]));
+  },
+
+  async save({ personId, ingestedAt, inserts, replacements }: UsageWrite) {
+    return db.transaction(async (tx) => {
+      const raced = new Set<string>();
+      if (inserts.length) {
+        const saved = await tx
+          .insert(sessions)
+          .values(sessionsOf(inserts))
+          .onConflictDoUpdate({
+            target: [sessions.deviceId, sessions.toolKind, sessions.externalId],
+            set: {
+              parentExternalId: sql`coalesce(${sessions.parentExternalId}, excluded.parent_external_id)`,
+              startedAt: sql`least(${sessions.startedAt}, excluded.started_at)`,
+              lastEventAt: sql`greatest(${sessions.lastEventAt}, excluded.last_event_at)`,
+            },
+          })
+          .returning();
+        const sessionIds = new Map(
+          saved.map((s) => [sessionKey(s.deviceId, s.toolKind, s.externalId), s.id]),
+        );
+        const rows = inserts.map((u) => {
+          const { identity } = u;
+          const sessionId = sessionIds.get(
+            sessionKey(identity.deviceId, identity.toolKind, identity.session.externalId),
+          );
+          if (!sessionId) throw new Error(`Sin sesión para ${u.eventId}`);
+          return {
+            id: newId<"UsageEvent">(),
+            eventId: u.eventId,
+            personId,
+            deviceId: identity.deviceId,
+            sessionId,
+            toolKind: identity.toolKind,
+            toolVersion: u.toolVersion,
+            providerRaw: identity.providerRaw,
+            occurredAt: identity.occurredAt,
+            period: periodOf(identity.occurredAt),
+            ctxRepo: identity.context.repo,
+            ctxBranch: identity.context.branch,
+            ctxPath: identity.context.path,
+            ctxPathKind: identity.context.pathKind,
+            parserRev: u.parserRev,
+            ingestedAt,
+            ...measureColumns(u.measures),
+          };
+        });
+        const inserted = await tx
+          .insert(usageEvents)
+          .values(rows)
+          .onConflictDoNothing({ target: usageEvents.eventId })
+          .returning({ eventId: usageEvents.eventId });
+        const done = new Set(inserted.map((r) => r.eventId));
+        for (const r of rows) if (!done.has(r.eventId)) raced.add(r.eventId);
+      }
+      for (const r of replacements) {
+        await tx
+          .update(usageEvents)
+          .set({
+            ...measureColumns(r.measures),
+            parserRev: r.parserRev,
+            measuresReplacedAt: ingestedAt,
+          })
+          // Si otra petición ya subió más la revisión, gana la suya.
+          .where(and(eq(usageEvents.id, r.existing.id), lt(usageEvents.parserRev, r.parserRev)));
+      }
+      return { raced };
+    });
+  },
+});
+
+export const postgresChannelRepository = (db: Database): ChannelRepository => ({
+  async all(): Promise<ChannelMapping[]> {
+    const rows = await db.select().from(channelMappings);
+    return rows.map((r) => ({ ...r, subscriptionId: r.subscriptionId as SubscriptionId }));
+  },
+});

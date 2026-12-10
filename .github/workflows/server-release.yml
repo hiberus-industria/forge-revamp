@@ -43,6 +43,7 @@ jobs:
       Parameters__keycloak-jwks-url: unused
       Parameters__otel-endpoint: unused
       Parameters__otel-headers: unused
+      Parameters__min-cli-version: unused
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

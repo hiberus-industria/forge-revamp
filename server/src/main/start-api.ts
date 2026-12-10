@@ -2,6 +2,8 @@
 import { serve } from "@hono/node-server";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
 import { createIdentityModule } from "../modules/identity/index.ts";
+import { createUsageModule } from "../modules/usage/index.ts";
+import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
 import {
   checkServerVersion,
@@ -29,16 +31,21 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   logger.info("migrations applied");
 
   const db = createDatabase(pool);
+  const clock = systemClock;
+  const audit = postgresAuditRecorder(db, clock);
   const identity = createIdentityModule({
     db,
-    clock: systemClock,
+    audit,
+    clock,
+    minCliVersion: config.FORGE_MIN_CLI_VERSION,
     identityProvider: keycloakIdentityProvider({
       issuer: config.KEYCLOAK_ISSUER,
       audience: config.KEYCLOAK_AUDIENCE,
       ...(config.KEYCLOAK_JWKS_URL ? { jwksUrl: config.KEYCLOAK_JWKS_URL } : {}),
     }),
   });
-  const app = buildApp({ logger, identity });
+  const usage = createUsageModule({ db, devices: identity.devices, audit, clock });
+  const app = buildApp({ logger, identity, usage });
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>
     logger.info({ port: info.port }, "forge-api listening"),
   );

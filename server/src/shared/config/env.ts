@@ -16,6 +16,17 @@ const schema = z.object({
   KEYCLOAK_JWKS_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   PORT: z.coerce.number().int().positive().default(8080),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  /**
+   * Versión mínima del CLI que publica el heartbeat; por debajo, el daemon se actualiza solo (08).
+   * Vacío = `0.0.0` (el compose generado siempre declara la variable).
+   */
+  FORGE_MIN_CLI_VERSION: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/, "versión X.Y.Z")
+      .default("0.0.0"),
+  ),
   /** Segundos que el worker espera a que forge-api aplique las migraciones (D125). */
   SCHEMA_WAIT_SECONDS: z.coerce.number().int().positive().default(300),
 });

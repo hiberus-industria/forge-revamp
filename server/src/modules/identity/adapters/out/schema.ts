@@ -8,7 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
-  unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { identitySchema } from "../../../../shared/db/schemas.ts";
@@ -42,7 +42,11 @@ export const devices = identitySchema.table(
     revokedAt: timestamp("revoked_at", tz),
   },
   (t) => [
-    unique("devices_person_machine_key").on(t.personId, t.machineHash),
+    // Un solo dispositivo vivo por máquina y persona; uno revocado no se reactiva y no impide
+    // registrar otro en la misma máquina (D123).
+    uniqueIndex("devices_person_machine_active_key")
+      .on(t.personId, t.machineHash)
+      .where(sql`${t.revokedAt} IS NULL`),
     check("devices_os_check", sql`${t.os} IN ('darwin', 'linux', 'windows', 'wsl')`),
   ],
 );

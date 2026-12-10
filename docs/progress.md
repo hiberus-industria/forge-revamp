@@ -9,7 +9,7 @@
 | P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI en verde en GitHub |
 | P1.2 Servidor base, autenticación y despliegue | ✅ | 2026-12-10 | `server-v0.1.0` desplegada: `/healthz` ok, migraciones aplicadas, trazas, métricas y logs en Grafana |
 | P1.2b Aspire, OpenTelemetry y `Result` | ✅ | 2026-12-09 | D128–D130; local con `aspire run`, compose generado, OTEL al dashboard (local) y a `otel.devhi.com.es` (servidor) |
-| P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
+| P1.3a Ingesta en el servidor | ✅ | 2026-12-10 | Dispositivos, heartbeat, ingesta idempotente y canales; sin desplegar (commit local) |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
 | P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
@@ -39,9 +39,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.2 (cerrado con el primer despliegue, 2026-12-10).
-- Plan (hecho): (1) decidir D128–D130 con el usuario; (2) AppHost TypeScript con Postgres, Keycloak, API y worker y entorno Compose `hetzner`; (3) OpenTelemetry en el servidor; (4) `Result` en arranque y ACL; (5) `deploy/compose/` generado + CI; (6) tests y docs.
-- Siguiente paso concreto: P1.3a (ingesta en el servidor). Versiones nuevas del servidor: `deploy/README.md` § Versiones nuevas.
+- Paquete: P1.3a (cerrado, 2026-12-10).
+- Hecho: `identity` con `POST /v1/devices`, `POST /v1/devices/heartbeat`, `GET /v1/me/devices` y `DELETE /v1/me/devices/{id}`; `usage` con `POST /v1/ingest/events` (gzip, límites, 60 lotes/min, D56/D112/D114) y `GET /v1/ingest/channels`; `pricing.subscriptions` y `usage.channel_mappings` con su seed; OpenAPI, AppHost (`MIN_CLI_VERSION`) y compose regenerado.
+- Siguiente paso concreto: P1.3b (núcleo CLI y centro `~/forge`) en la pista de recolección, o P2.1a (SPA base) en la de servidor (D102). Antes de usar la ingesta desde el CLI, publicar una `server-v*` con este paquete.
 
 ## Decisiones tomadas durante la implementación
 
@@ -118,6 +118,12 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.2 · Revisado D126 con la infraestructura real del área: `forge-api` publica el puerto 3000 (8080 en el contenedor) para el proxy inverso existente; fuera las labels de Traefik, las redes `proxy`/`postgres` y `TRAEFIK_*`; red externa `alloy` para la telemetría (`OTEL_ENDPOINT=http://alloy:4318`); fuera `deploy/db/create.sql` (la BD se da de alta con el RBAC del área). `deploy/README.md` reescrito en genérico: el repo es público y no documenta la infraestructura interna.
 - 2026-12-10 · P1.2 · Primer despliegue: `server-v0.1.0` (`:0.1.0` y `:latest`) en Harbor; `forge-api` y `forge-worker` sanos, migraciones aplicadas, `GET /healthz` 200 y `GET /v1/me` 401 sin token por `https://forge.devhi.com.es`; trazas en Tempo, métricas en Prometheus y logs en Loki con `service.namespace=forge`, sin duplicados. `/healthz` no genera trazas (filtrado a propósito).
 - 2026-12-10 · P1.2 · Actualizaciones: timer en el servidor cada 5 min (`pull` + `up -d` si cambió `:latest`, espera a `forge-api` sano y lo deja en el log). Descartados Watchtower (otro contenedor con el socket de Docker), webhook desde CI (endpoint de despliegue expuesto) y runner propio de GitHub (riesgo en repo público). Si cambia el compose, sigue copiándose a mano.
+- 2026-12-10 · P1.3a · `devices`: la unicidad `(person_id, machine_hash)` pasa a índice parcial `WHERE revoked_at IS NULL`. Motivo: con la restricción completa, registrar de nuevo una máquina con su dispositivo revocado chocaba, y D123 pide crear otro. Actualizado 07.
+- 2026-12-10 · P1.3a · `reported_cost_usd` y `reported_credits` en `numeric` sin escala: se guarda lo que reporta el harness sin redondear (los créditos de Copilot traen hasta 9 decimales); la valoración redondea a `numeric(18,6)`. Actualizado 07.
+- 2026-12-10 · P1.3a · Límite de 60 lotes/min por dispositivo en memoria (ventana fija en `forge-api`, una sola instancia); se pierde al reiniciar, sin consecuencias. `minCliVersion` sale de `FORGE_MIN_CLI_VERSION` (parámetro `MIN_CLI_VERSION` del `.env`; vacío = `0.0.0`).
+- 2026-12-10 · P1.3a · Seed de suscripciones solo en `pricing.subscriptions` (`copilot`, `claude_enterprise`, `litellm`; Kiro llega más tarde); `subscription_unit_prices` y el precio de Copilot los crea P2.1b. La FK `channel_mappings → pricing.subscriptions` se declara en la migración del seed: un módulo no importa el esquema de otro.
+- 2026-12-10 · P1.3a · Ingesta: un `eventId` repetido dentro del lote se compara con su aparición anterior, como si llegara en otro lote; si dos peticiones insertan el mismo consumo a la vez, la que pierde lo cuenta como `duplicated`. La sustitución de medidas no toca `tool.version` (ni medida ni inmutable en D114) y se audita (`usage.replaceMeasures`, antes y después). Lote con algún dispositivo ajeno o revocado → 403 entero; codificación distinta de gzip → 415.
+- 2026-12-10 · P1.3a · Heartbeat: el CLI confirma las relecturas hechas en `resyncDone`; las pendientes se marcan entregadas al responder. `GET /v1/me/devices` lista solo los no revocados, sin `doctor`.
 
 ## Dudas abiertas
 

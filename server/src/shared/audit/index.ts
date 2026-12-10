@@ -12,4 +12,6 @@ export interface AuditEntry {
 /** Puerto `audit.record` (D116): solo añade, nunca modifica ni borra. */
 export interface AuditRecorder {
   record(entry: AuditEntry): Promise<void>;
+  /** Varias entradas en una sola escritura (p. ej. las sustituciones de medidas de un lote). */
+  recordAll(entries: readonly AuditEntry[]): Promise<void>;
 }

@@ -448,6 +448,44 @@ components:
           description: sha256 (hex en minúsculas) del id de máquina del SO; nunca el id en claro.
           type: string
           pattern: "^[0-9a-f]{64}$"
+    DoctorReport:
+      description: >-
+        Resumen de `forge doctor` para el servidor: solo las comprobaciones que
+        no están bien, con identificador, nivel y código fijos (sin rutas,
+        textos ni valores). Alimenta `/admin/health` y Ajustes › Dispositivos.
+      type: object
+      required: [checkedAt, source, cliVersion, checks]
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [command, daemon]
+        cliVersion:
+          type: string
+        checks:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [id, status, code]
+            properties:
+              id:
+                description: >-
+                  Comprobación: `forge.service`, `forge.session`, `forge.server`,
+                  `forge.version`, `forge.queue`, `collector.<toolKind>` o la de
+                  un harness (`vscode.settings`, `vscode.server_env`,
+                  `vscode.agent_host`, `vscode.telemetry_file`,
+                  `vscode.telemetry_size`, `vscode.ssh_remote`,
+                  `claude_code.transcripts`, `opencode.litellm_prices`).
+                type: string
+              status:
+                type: string
+                enum: [warn, fail]
+              code:
+                description: Motivo, p. ej. `service_not_installed`, `settings_missing`, `paused_format_unrecognized`.
+                type: string
     CollectorStatus:
       type: object
       required:
@@ -531,10 +569,12 @@ components:
           items:
             $ref: "#/components/schemas/DiscardedChannel"
         doctor:
-          description: Último resultado de `forge doctor`.
-          type:
-            - object
-            - "null"
+          description: >-
+            Último resultado de `forge doctor` o de la comprobación horaria del
+            daemon (P1.7a); null si aún no hay ninguno.
+          anyOf:
+            - $ref: "#/components/schemas/DoctorReport"
+            - type: "null"
         resyncDone:
           description: Relecturas ya hechas por el dispositivo.
           type: array

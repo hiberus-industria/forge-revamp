@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,14 +42,7 @@ func newLoginCmd() *cobra.Command {
 				return err
 			}
 			defer func() { err = errors.Join(err, db.Close()) }()
-			deps := login.Deps{
-				ServerURL: l.server, HTTP: httpClient(), Store: l.credentials(), DB: db,
-				MachineHash: machine.Hash, DeviceLabel: machine.Label(), Now: time.Now,
-			}
-			if !noBrowser {
-				deps.OpenBrowser = browser.Open
-			}
-			if err := tui.RunLogin(cmd.Context(), os.Stdout, deps); err != nil {
+			if err := tui.RunLogin(cmd.Context(), os.Stdout, loginDeps(l, db, noBrowser)); err != nil {
 				return err
 			}
 			// Con la sesión ya iniciada, el daemon puede leer y enviar.
@@ -58,6 +52,18 @@ func newLoginCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador: solo mostrar la dirección y el código")
 	return cmd
+}
+
+// loginDeps son las piezas del login (forge login y forge setup).
+func loginDeps(l local, db *sql.DB, noBrowser bool) login.Deps {
+	deps := login.Deps{
+		ServerURL: l.server, HTTP: httpClient(), Store: l.credentials(), DB: db,
+		MachineHash: machine.Hash, DeviceLabel: machine.Label(), Now: time.Now,
+	}
+	if !noBrowser {
+		deps.OpenBrowser = browser.Open
+	}
+	return deps
 }
 
 func newLogoutCmd() *cobra.Command {

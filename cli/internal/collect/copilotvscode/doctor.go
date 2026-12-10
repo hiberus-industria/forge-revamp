@@ -1,0 +1,295 @@
+package copilotvscode
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
+)
+
+// Umbrales de forge doctor para VS Code (08 § Comandos, D30, D76).
+const (
+	// MaxFileSize: a partir de aquí doctor avisa (el fichero solo crece si el
+	// recolector está en pausa o tuvo errores, D104).
+	MaxFileSize = 200 << 20
+	// staleSlack es lo que puede ir el fichero por detrás de la última
+	// sesión de chat sin que se avise (VS Code escribe al terminar cada
+	// llamada; la sesión se guarda también al abrirla o renombrarla).
+	staleSlack = 10 * time.Minute
+	// remoteRecent es la ventana en la que un workspace ssh-remote con chat
+	// cuenta para el aviso de D76.
+	remoteRecent = 30 * 24 * time.Hour
+)
+
+// targets son los ficheros de configuración de VS Code de este equipo.
+type targets struct {
+	settings  string // settings.json de usuario; "" si VS Code no está
+	serverEnv string // ~/.vscode-server/server-env-setup (WSL); "" si no aplica
+}
+
+func (c *Collector) targets(env collect.Env) targets {
+	var t targets
+	p := vscode.SettingsPath(env.GOOS, env.UserHome, env.Getenv)
+	if isDir(filepath.Dir(p)) {
+		t.settings = p
+	}
+	if p, ok := vscode.ServerEnvSetupPath(env.GOOS, env.UserHome, env.Getenv); ok && isDir(filepath.Dir(p)) {
+		t.serverEnv = p
+	}
+	return t
+}
+
+func isDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
+func (c *Collector) outFile(env collect.Env) string { return vscode.OutFile(env.GOOS, env.ForgeHome) }
+
+// Targets describe lo que Configure cambiaría (collect.Configurer).
+func (c *Collector) Targets(env collect.Env) []string {
+	t := c.targets(env)
+	var out []string
+	if t.settings != "" {
+		out = append(out, "VS Code: settings de usuario (telemetría de Copilot Chat a ~/forge, sin contenido) — "+t.settings)
+	}
+	if t.serverEnv != "" {
+		out = append(out, "VS Code Remote-WSL: "+t.serverEnv)
+	}
+	return out
+}
+
+// Configure activa la telemetría de Copilot Chat hacia el centro Forge
+// (collect.Configurer): settings de usuario y, en WSL, server-env-setup.
+func (c *Collector) Configure(env collect.Env) ([]string, error) {
+	t := c.targets(env)
+	var changed []string
+	if t.settings != "" {
+		ok, err := vscode.ApplySettings(t.settings, c.outFile(env))
+		if err != nil {
+			return changed, err
+		}
+		if ok {
+			changed = append(changed, t.settings)
+		}
+	}
+	if t.serverEnv != "" {
+		ok, err := vscode.ApplyServerEnv(t.serverEnv, c.outFile(env), env.ForgeExe)
+		if err != nil {
+			return changed, err
+		}
+		if ok {
+			changed = append(changed, t.serverEnv)
+		}
+	}
+	return changed, nil
+}
+
+// Diagnose son las comprobaciones de VS Code de forge doctor (D30, D76).
+func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Finding {
+	t := c.targets(env)
+	if t.settings == "" && t.serverEnv == "" {
+		return nil // sin VS Code en este equipo
+	}
+	var out []collect.Finding
+	configured := true
+	if t.settings != "" {
+		f, agentHost := settingsFindings(t.settings, c.outFile(env))
+		configured = configured && f.Status == collect.CheckOK
+		out = append(out, f)
+		if agentHost != nil {
+			out = append(out, *agentHost)
+		}
+	}
+	if t.serverEnv != "" {
+		f := serverEnvFinding(t.serverEnv, c.outFile(env), env.ForgeExe)
+		configured = configured && f.Status == collect.CheckOK
+		out = append(out, f)
+	}
+	if configured {
+		out = append(out, c.fileFindings(env)...)
+	}
+	if f, ok := c.remoteFinding(env); ok {
+		out = append(out, f)
+	}
+	return out
+}
+
+const fixConfig = "forge doctor --fix"
+
+func settingsFindings(path, outfile string) (collect.Finding, *collect.Finding) {
+	f := collect.Finding{ID: "vscode.settings", Title: "VS Code: telemetría de Copilot Chat"}
+	st, err := vscode.CheckSettings(path, outfile)
+	switch {
+	case err != nil:
+		f.Status, f.Code = collect.CheckFail, "settings_unreadable"
+		f.Detail = fmt.Sprintf("No se pueden leer los settings de usuario (%s): %v", path, err)
+		f.Fix = "Corrige el JSON de los settings de VS Code y vuelve a ejecutar forge doctor --fix"
+		return f, nil
+	case len(st.Missing) > 0 || len(st.Different) > 0:
+		f.Status, f.Code, f.Fixable = collect.CheckFail, "settings_missing", true
+		if len(st.Missing) == 0 {
+			f.Code = "settings_different"
+		}
+		f.Detail = "Faltan o cambiaron: " + strings.Join(append(st.Missing, st.Different...), ", ") +
+			". Sin ellos no llega el uso de Copilot en VS Code."
+		f.Fix = fixConfig
+	default:
+		f.Status, f.Detail = collect.CheckOK, "Activa y sin contenido (captureContent=false)."
+	}
+	if len(st.Forbidden) == 0 {
+		return f, nil
+	}
+	return f, &collect.Finding{
+		ID: "vscode.agent_host", Status: collect.CheckWarn, Code: "agent_host_enabled",
+		Title:  "VS Code: OTEL del Agent Host activado",
+		Detail: vscode.KeyAgentHostEnabled + " está a true: duplicaría el uso de Copilot CLI y del agente Claude, que Forge ya lee.",
+		Fix:    "Quita " + vscode.KeyAgentHostEnabled + " de los settings de usuario de VS Code",
+	}
+}
+
+func serverEnvFinding(path, outfile, exe string) collect.Finding {
+	f := collect.Finding{ID: "vscode.server_env", Title: "VS Code Remote-WSL: server-env-setup"}
+	st, err := vscode.CheckServerEnv(path, outfile, exe)
+	switch {
+	case err != nil:
+		f.Status, f.Code = collect.CheckFail, "server_env_unreadable"
+		f.Detail = fmt.Sprintf("No se puede leer %s: %v", path, err)
+		f.Fix = "Revisa las marcas del bloque de Forge en ese fichero y ejecuta forge doctor --fix"
+	case len(st.Missing) > 0:
+		f.Status, f.Code, f.Fixable = collect.CheckFail, "server_env_missing", true
+		f.Detail, f.Fix = "Falta el bloque de Forge: el uso de Copilot en VS Code conectado a esta distro no llega.", fixConfig
+	case !st.OK():
+		f.Status, f.Code, f.Fixable = collect.CheckFail, "server_env_different", true
+		f.Detail, f.Fix = "El bloque de Forge cambió (otra ruta del binario o editado a mano).", fixConfig
+	default:
+		f.Status, f.Detail = collect.CheckOK, "Bloque de Forge presente."
+	}
+	return f
+}
+
+// fileFindings miran el fichero de telemetría: que VS Code escriba en él si
+// hay sesiones de chat más nuevas y que no crezca sin límite.
+func (c *Collector) fileFindings(env collect.Env) []collect.Finding {
+	p := File(env.ForgeHome)
+	info, err := os.Stat(p)
+	newest := c.newestChat(env)
+	f := collect.Finding{ID: "vscode.telemetry_file", Title: "VS Code: fichero de telemetría"}
+	switch {
+	case err != nil && newest.IsZero():
+		f.Status, f.Detail = collect.CheckOK, "Aún sin sesiones de chat: VS Code lo creará al usar Copilot."
+	case err != nil:
+		f.Status, f.Code = collect.CheckFail, "telemetry_missing"
+		f.Detail = "Hay sesiones de chat pero VS Code no ha escrito " + p + "."
+		f.Fix = "Reinicia VS Code para que aplique la configuración"
+	case newest.After(info.ModTime().Add(staleSlack)):
+		f.Status, f.Code = collect.CheckWarn, "telemetry_stale"
+		f.Detail = "La última sesión de chat (" + newest.Local().Format("02/01 15:04") +
+			") es posterior a lo último escrito en el fichero (" + info.ModTime().Local().Format("02/01 15:04") + ")."
+		f.Fix = "Reinicia VS Code; si sigue, ejecuta forge doctor --fix"
+	default:
+		f.Status, f.Detail = collect.CheckOK, "VS Code escribe en "+p+"."
+	}
+	out := []collect.Finding{f}
+	if err == nil && info.Size() > MaxFileSize {
+		out = append(out, collect.Finding{
+			ID: "vscode.telemetry_size", Status: collect.CheckWarn, Code: "telemetry_too_large",
+			Title:  "VS Code: fichero de telemetría grande",
+			Detail: fmt.Sprintf("Ocupa %d MB: Forge no lo vacía mientras su lectura está en pausa o con errores.", info.Size()>>20),
+			Fix:    "Mira el estado del recolector de VS Code arriba; si está en pausa, actualiza Forge (forge update)",
+		})
+	}
+	return out
+}
+
+// newestChat es la fecha de la sesión de chat guardada más reciente (solo
+// la fecha de modificación de los ficheros, sin abrirlos).
+func (c *Collector) newestChat(env collect.Env) time.Time {
+	roots := storageRoots
+	if c.StorageRoots != nil {
+		roots = c.StorageRoots
+	}
+	var newest time.Time
+	for _, root := range roots(env) {
+		globs := []string{
+			filepath.Join(root, "*", "chatSessions", "*"),
+			filepath.Join(filepath.Dir(root), "globalStorage", "emptyWindowChatSessions", "*"),
+		}
+		for _, g := range globs {
+			m, _ := filepath.Glob(g)
+			for _, p := range m {
+				if info, err := os.Stat(p); err == nil && info.ModTime().After(newest) {
+					newest = info.ModTime()
+				}
+			}
+		}
+	}
+	return newest
+}
+
+// remoteFinding avisa de workspaces Remote-SSH con chat reciente: su uso se
+// ejecuta en el servidor remoto y no se recoge (D76).
+func (c *Collector) remoteFinding(env collect.Env) (collect.Finding, bool) {
+	roots := storageRoots
+	if c.StorageRoots != nil {
+		roots = c.StorageRoots
+	}
+	since := c.now().Add(-remoteRecent)
+	n := 0
+	for _, root := range roots(env) {
+		dirs, _ := filepath.Glob(filepath.Join(root, "*"))
+		for _, d := range dirs {
+			if !recentChat(d, since) || !sshRemote(filepath.Join(d, "workspace.json")) {
+				continue
+			}
+			n++
+		}
+	}
+	if n == 0 {
+		return collect.Finding{}, false
+	}
+	return collect.Finding{
+		ID: "vscode.ssh_remote", Status: collect.CheckWarn, Code: "ssh_remote_workspaces",
+		Title:  "VS Code: workspaces por SSH",
+		Detail: fmt.Sprintf("%d workspace(s) Remote-SSH con chat en los últimos 30 días: ese uso se ejecuta en el servidor remoto y Forge no lo recoge.", n),
+		Fix:    "Nada que arreglar en este equipo (Remote-SSH queda fuera, D76)",
+	}, true
+}
+
+func recentChat(dir string, since time.Time) bool {
+	m, _ := filepath.Glob(filepath.Join(dir, "chatSessions", "*"))
+	for _, p := range m {
+		if info, err := os.Stat(p); err == nil && info.ModTime().After(since) {
+			return true
+		}
+	}
+	return false
+}
+
+// sshRemote dice si un workspace.json apunta a una carpeta Remote-SSH. Solo
+// se lee el esquema y la autoridad de la URI.
+func sshRemote(path string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var ws struct {
+		Folder    string `json:"folder"`
+		Workspace string `json:"workspace"`
+	}
+	if json.Unmarshal(raw, &ws) != nil {
+		return false
+	}
+	for _, u := range []string{ws.Folder, ws.Workspace} {
+		if strings.HasPrefix(u, "vscode-remote://ssh-remote") {
+			return true
+		}
+	}
+	return false
+}

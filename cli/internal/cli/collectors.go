@@ -11,6 +11,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/collect/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
+	"github.com/hiberus-industria/forge/cli/internal/service"
 )
 
 // fakeHarnessEnv añade el harness inventado de ficheros (collect/fake.File)
@@ -29,8 +30,9 @@ func collectors() collect.Registry {
 
 func (l local) collectEnv() collect.Env {
 	home, _ := os.UserHomeDir()
+	exe, _ := service.Executable()
 	return collect.Env{
-		UserHome: home, ForgeHome: l.home.Root(), GOOS: runtime.GOOS, Getenv: os.Getenv,
+		UserHome: home, ForgeHome: l.home.Root(), ForgeExe: exe, GOOS: runtime.GOOS, Getenv: os.Getenv,
 		Git: gitctx.NewResolver(home, gitctx.NewSSHResolver().Resolve),
 	}
 }

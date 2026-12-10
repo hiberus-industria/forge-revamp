@@ -150,16 +150,26 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Aceptación:** `forge update` contra un servidor de descargas falso (`httptest`) con el daemon corriendo en Windows termina sin errores y el daemon queda en la versión nueva (la prueba con releases reales va en P1.7); tras `forge update`, un recolector en pausa se reintenta al arrancar.
 **Fuera de alcance:** instalador, setup y servidor de descargas (P1.7).
 
-## P1.7 · Instalador, setup, doctor y releases
+## P1.7a · Setup y doctor
 
-**Objetivo:** instalación en un comando, guiada y verificable.
-**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos setup/doctor, § instalación, § distribución), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución), `04-acl.md` (§ Copilot en VS Code (Remote-WSL/SSH), § opencode v2 (configuración de LiteLLM)).
-**Decide al empezar**: cómo verifica `install.sh`/`install.ps1` la firma ed25519 de `checksums.txt` (F117 quedó resuelto para `forge update` en D131). Cada decisión se anota como nueva D en `decisions.md`.
+**Objetivo:** dejar Forge listo y verificable en un equipo con un solo comando, y que el servidor sepa cuándo un equipo falla.
+**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos setup/doctor), `04-acl.md` (§ Copilot en VS Code (Remote-WSL/SSH), § opencode v2 (configuración de LiteLLM)).
+**Decidido al empezar** (2026-12-10, con el usuario): P1.7 se divide en P1.7a y P1.7b; el instalador solo verifica el SHA-256 (D132); `doctor` en el heartbeat con identificador, nivel y código (D133).
 **Entregables:**
-- `forge setup` (Bubble Tea/Huh): login → crear `~/forge` → detección → activar config de harnesses → servicio → backfill desde día 1 del mes con progreso y resumen (usos y coste local enviados; el recuento «imputados / sin tarea» llega en P2.5 con `forge timesheet`).
-- El daemon ejecuta las comprobaciones de `doctor` cada hora y envía sus fallos en el heartbeat (`device_status.doctor`); `forge doctor --fix` reaplica la configuración de los harnesses.
+- `forge setup` (Bubble Tea/Huh): login (si hace falta) → crear `~/forge` → detección → confirmar y activar la configuración de los harnesses → servicio → backfill desde el día 1 del mes con progreso y resumen (usos enviados y coste que informa cada harness; el recuento «imputados / sin tarea» llega en P2.5 con `forge timesheet`). El backfill lo hace el daemon en su primera pasada; setup lo sigue en `state.db`.
+- El daemon ejecuta las comprobaciones de `doctor` cada hora y envía sus fallos en el heartbeat (`device_status.doctor`, D133); `forge doctor --fix` reaplica la configuración de los harnesses y el servicio.
 - `forge doctor` con las comprobaciones de `08-cli.md` (incluidas las de VS Code, D30, el aviso de workspaces `ssh-remote`, D76, y los modelos de LiteLLM sin precio en la configuración de opencode, D101; el estado de cada recolector: versión frente a su rango probado, en pausa con motivo, malformados, D104).
-- GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64; archivos y `checksums.txt` con el nombre de 08 § Actualización, firmado con `FORGE_RELEASE_SIGNING_KEY`, D131; `-X main.version` sin «v») que publica los artefactos en el servidor (cómo, ver *Dudas abiertas*); servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `GET /v1/cli/versions` (`{latest, min}`).
-- `forge uninstall` quita también lo que añade el instalador (PATH de usuario y entrada de «Aplicaciones instaladas» en Windows) y lo que `forge setup` ponga en Claude Code y opencode.
-**Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`); `doctor` detecta servicio parado (y el fallo llega a `device_status.doctor` en el siguiente heartbeat; `doctor --fix` lo corrige si es de configuración), telemetría de VS Code desactivada, un recolector en pausa y una versión de harness no probada; reinicio de máquina → daemon vuelve a correr.
+**Aceptación:** `doctor` detecta servicio parado (y el fallo llega a `device_status.doctor` en el siguiente heartbeat; `doctor --fix` lo corrige si es de configuración), telemetría de VS Code desactivada, un recolector en pausa y una versión de harness no probada (tests).
+**Fuera de alcance:** releases, instaladores y servidor de descargas (P1.7b); statusline de Claude Code y plugin de opencode (P2.5), y por tanto quitarlos en `forge uninstall`.
+
+## P1.7b · Releases e instalador
+
+**Objetivo:** instalación en un comando y releases firmadas servidas desde el dominio Forge.
+**Lee:** `AGENTS.md`, `08-cli.md` (§ instalación, § distribución, § actualización), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución).
+**Decide al empezar**: cómo llegan los artefactos al servidor sin SSH (ver *Dudas abiertas* en `progress.md`). Cada decisión se anota como nueva D en `decisions.md`.
+**Entregables:**
+- GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64; archivos y `checksums.txt` con el nombre de 08 § Actualización, firmado con `FORGE_RELEASE_SIGNING_KEY`, D131; `-X main.version` sin «v») que publica los artefactos en el servidor; servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `GET /v1/cli/versions` (`{latest, min}`).
+- `install.sh`/`install.ps1` (verifican el SHA-256, D132) que terminan en `forge setup` (con `</dev/tty` bajo `curl | bash`).
+- `forge uninstall` quita también lo que añade el instalador (PATH de usuario y entrada de «Aplicaciones instaladas» en Windows).
+**Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`), `forge update` con releases reales en Windows, `doctor` en verde tras instalar; reinicio de máquina → daemon vuelve a correr.
 **Fuera de alcance:** statusline (P2.5).

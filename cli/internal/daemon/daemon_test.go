@@ -15,6 +15,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
+	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -414,5 +415,54 @@ func TestNoSelfUpdateWhenUpToDateOrDevBuild(t *testing.T) {
 		if calls != 0 {
 			t.Fatalf("version %s: updated", version)
 		}
+	}
+}
+
+func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
+	ctx := context.Background()
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}},
+		replies: []api.HeartbeatReply{{MinCLIVersion: "0.5.0"}}}
+	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	must(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+	runs := 0
+	running := false // el servicio está parado hasta la segunda comprobación
+	d, err := New(Config{DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: "0.4.0",
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Doctor: func(ctx context.Context) error {
+			runs++
+			r := doctor.Report{CheckedAt: time.Now().UTC(), Source: doctor.SourceDaemon, Version: "0.4.0",
+				Checks: []collect.Finding{{ID: "forge.service", Status: collect.CheckOK}}}
+			if !running {
+				r.Checks[0] = collect.Finding{ID: "forge.service", Status: collect.CheckFail, Code: "service_not_installed"}
+			}
+			return doctor.Save(ctx, db, r)
+		}})
+	must(t, err)
+	now := time.Now()
+	d.SetClock(func() time.Time { return now })
+
+	must(t, d.Pass(ctx))
+	hb := srv.heartbeats[0].Doctor
+	checks, _ := hb["checks"].([]any)
+	if runs != 1 || len(checks) != 1 || hb["source"] != doctor.SourceDaemon {
+		t.Fatalf("first heartbeat doctor = %v (runs %d)", hb, runs)
+	}
+	if v, _ := statedb.Get(ctx, db, MinCLIVersionKey); v != "0.5.0" {
+		t.Fatalf("min cli version = %q", v)
+	}
+
+	running = true
+	now = now.Add(30 * time.Minute)
+	must(t, d.Pass(ctx))
+	if runs != 1 {
+		t.Fatal("doctor ran again before an hour")
+	}
+	now = now.Add(31 * time.Minute)
+	must(t, d.Pass(ctx))
+	checks, _ = srv.heartbeats[2].Doctor["checks"].([]any)
+	if runs != 2 || len(checks) != 0 {
+		t.Fatalf("after an hour runs=%d doctor=%v", runs, srv.heartbeats[2].Doctor)
 	}
 }

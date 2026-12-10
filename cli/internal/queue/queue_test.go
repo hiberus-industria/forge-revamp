@@ -291,3 +291,40 @@ func TestWholeBatchClientErrorIsDeadLettered(t *testing.T) {
 		t.Fatalf("stats = %+v", st)
 	}
 }
+
+func TestSentTotalsCountWhatTheServerHasByTool(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	events := evs(t, 0, 3)
+	cost, credits := 0.25, 3.0
+	events[0].Reported = event.Reported{CostUSD: &cost}
+	events[1].Reported = event.Reported{CostUSD: &cost, Credits: &credits}
+	other := ev(t, 9, 1)
+	other.Tool.Kind = "other"
+	if _, err := q.Enqueue(ctx, append(events, other)); err != nil {
+		t.Fatal(err)
+	}
+	// El segundo se rechaza: no cuenta como enviado.
+	if _, err := NewSender(db, q, &fakeIngester{reject: map[int]string{2: "conflict"}}).Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SentTotals(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SentTotal{{ToolKind: "fake", Events: 2, CostUSD: 0.5, Credits: 3}, {ToolKind: "other", Events: 1}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("totals = %+v, want %+v", got, want)
+	}
+	// Se acumula entre envíos.
+	if _, err := q.Enqueue(ctx, evs(t, 10, 12)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSender(db, q, &fakeIngester{}).Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := SentTotals(ctx, db); got[0].Events != 4 {
+		t.Fatalf("fake events after second flush = %d, want 4", got[0].Events)
+	}
+}

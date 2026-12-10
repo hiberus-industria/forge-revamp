@@ -1,0 +1,138 @@
+package cli
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"charm.land/huh/v2"
+	"github.com/spf13/cobra"
+
+	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/service"
+	"github.com/hiberus-industria/forge/cli/internal/setup"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/tui"
+	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
+)
+
+// backfillTimeout es lo máximo que setup espera al backfill del mes; después
+// el daemon sigue solo y forge status muestra el avance.
+const backfillTimeout = 10 * time.Minute
+
+func newSetupCmd() *cobra.Command {
+	var yes, noBrowser bool
+	cmd := &cobra.Command{
+		Use:   "setup",
+		Short: "Deja Forge listo en este equipo: sesión, harnesses, servicio y el uso del mes",
+		Args:  cobra.NoArgs,
+		// setup instala el servicio él mismo.
+		Annotations: map[string]string{noEnsure: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) (err error) {
+			ctx := cmd.Context()
+			l, err := openLocal()
+			if err != nil {
+				return err
+			}
+			db, err := statedb.Open(ctx, l.home.StateDB())
+			if err != nil {
+				return err
+			}
+			defer func() { err = errors.Join(err, db.Close()) }()
+
+			// 1. Sesión (si ya la hay y el equipo está registrado, no se repite).
+			if need, err := needsLogin(ctx, l, db); err != nil {
+				return err
+			} else if need {
+				if err := tui.RunLogin(ctx, os.Stdout, loginDeps(l, db, noBrowser)); err != nil {
+					return err
+				}
+			}
+
+			// 2. Harnesses y confirmación de lo que se va a cambiar.
+			reg, env := collectors(), l.collectEnv()
+			hs := setup.Detect(reg, env)
+			configure := func() ([]string, error) { return setup.Configure(reg, env) }
+			if targets := setup.Targets(hs); len(targets) > 0 && !yes && interactive() {
+				ok, err := confirmConfig(ctx, targets)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					configure = nil
+				}
+			}
+
+			// 3. Servicio y backfill del mes (lo hace el daemon).
+			w, err := setup.NewWatcher(ctx, db, daemon.LastPassKey, time.Now())
+			if err != nil {
+				return err
+			}
+			res, err := tui.RunSetup(ctx, os.Stdout, tui.SetupDeps{
+				ForgeHome: l.home.Root(), Harnesses: hs, Configure: configure,
+				InstallService: setupService(l), Watcher: w, Timeout: backfillTimeout,
+			})
+			if err != nil {
+				return err
+			}
+			if res.Failed {
+				return tui.SilentError{Err: errors.New("setup did not finish")}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "configurar los harnesses sin preguntar")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador en el login")
+	return cmd
+}
+
+// needsLogin: sin credenciales válidas o sin dispositivo registrado.
+func needsLogin(ctx context.Context, l local, db *sql.DB) (bool, error) {
+	if _, err := l.credentials().Load(); errors.Is(err, credentials.ErrNotLoggedIn) || errors.Is(err, credentials.ErrUnreadable) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	id, err := optional(statedb.Get(ctx, db, daemon.DeviceIDKey))
+	return id == "", err
+}
+
+func interactive() bool { return theme.IsTerminal(os.Stdin) && theme.IsTerminal(os.Stdout) }
+
+// confirmConfig pregunta antes de tocar la configuración de los harnesses.
+func confirmConfig(ctx context.Context, targets []string) (bool, error) {
+	ok := true
+	desc := "· " + strings.Join(targets, "\n· ") +
+		"\n\nSolo se añade lo de Forge y se guarda una copia (.forge-backup). forge uninstall lo quita."
+	err := huh.NewForm(huh.NewGroup(
+		huh.NewConfirm().Title("Forge va a configurar:").Description(desc).
+			Affirmative("Sí, configurar").Negative("Ahora no").Value(&ok),
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase)).RunWithContext(ctx)
+	if errors.Is(err, huh.ErrUserAborted) {
+		return false, tui.SilentError{Err: err}
+	}
+	if err != nil {
+		return false, fmt.Errorf("confirm harness configuration: %w", err)
+	}
+	return ok, nil
+}
+
+// setupService instala el servicio y espera al daemon.
+func setupService(l local) func(ctx context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		if err := installService(l)(ctx); err != nil {
+			return "", err
+		}
+		e, err := service.DefaultEnv(l.home)
+		if err != nil {
+			return "", err
+		}
+		st, err := service.Check(ctx, e)
+		return st.Mechanism, err
+	}
+}

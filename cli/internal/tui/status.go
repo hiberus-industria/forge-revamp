@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
@@ -36,20 +37,7 @@ type Collector struct {
 	Since   time.Time
 }
 
-// harnessNames son los nombres que ve la persona.
-var harnessNames = map[string]string{
-	"claude_code": "Claude Code",
-	"opencode":    "opencode",
-	"copilot_cli": "Copilot CLI",
-	"vscode":      "Copilot en VS Code",
-}
-
-func harnessName(kind string) string {
-	if n, ok := harnessNames[kind]; ok {
-		return n
-	}
-	return kind
-}
+func harnessName(kind string) string { return collect.DisplayName(kind) }
 
 // RenderStatus pinta las tarjetas de forge status.
 func RenderStatus(th theme.Theme, s Status, now time.Time) string {

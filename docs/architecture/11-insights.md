@@ -173,7 +173,7 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | **Herramienta en pausa** | Algún recolector `paused` (D104) | rojo | «{herramienta} en pausa desde el {día}.» + qué pasa con los datos + plazo de retención |
 | **Versión no probada** | Algún recolector `untested` | grafito | «Se lee. Falta su fixture.» |
 | **Forge antiguo** | CLI < `minCliVersion` | rojo | «Forge {versión}: no recibe relecturas.» |
-| **VS Code sin configurar** | Fallo de `doctor` en la comprobación de VS Code | rojo | «No llega su Copilot de VS Code.» |
+| **VS Code sin configurar** | Fallo (`fail`) de `doctor` en `vscode.settings`, `vscode.server_env` o `vscode.telemetry_file` (D133) | rojo | «No llega su Copilot de VS Code.» |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
 | **Envío a Redmine fallido** (de la persona, no del dispositivo) | Clave inválida (401) o algún envío `failed` | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes |
 

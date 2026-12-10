@@ -74,6 +74,13 @@ var migrations = []string{
 		tool_kind TEXT NOT NULL,
 		done_at   TEXT NOT NULL
 	);`,
+	// 3 · P1.7a: lo enviado por herramienta (resumen de forge setup).
+	`CREATE TABLE sent_totals (
+		tool_kind TEXT PRIMARY KEY,
+		events    INTEGER NOT NULL,
+		cost_usd  REAL    NOT NULL,
+		credits   REAL    NOT NULL
+	);`,
 }
 
 // Open abre (o crea) la base y la deja en la última versión. Varios procesos

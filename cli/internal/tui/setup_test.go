@@ -1,0 +1,96 @@
+package tui
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/setup"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
+)
+
+type acceptAll struct{}
+
+func (acceptAll) Ingest(_ context.Context, events []json.RawMessage) (api.IngestResult, error) {
+	return api.IngestResult{Accepted: len(events), Rejected: []api.RejectedEvent{}}, nil
+}
+
+func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	ctx := context.Background()
+	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// El «daemon»: al instalar el servicio lee 3 usos de opencode, los envía
+	// y marca la pasada.
+	daemonPass := func() {
+		id, _ := event.ID("opencode", "1")
+		cost := 1.5
+		e := event.UsageEvent{Schema: event.SchemaVersion, EventID: id, OccurredAt: time.Now().UTC(), DeviceID: "d",
+			Tool: event.Tool{Kind: "opencode"}, ParserRev: 1, Session: event.Session{ExternalID: "s"},
+			Provider: event.Provider{Raw: "litellm"}, Model: event.Model{Raw: "m"}, Speed: "standard",
+			Reported: event.Reported{CostUSD: &cost}}
+		q := queue.New(db)
+		if _, err := q.Enqueue(ctx, []event.UsageEvent{e}); err != nil {
+			t.Error(err)
+		}
+		if _, err := queue.NewSender(db, q, acceptAll{}).Flush(ctx); err != nil {
+			t.Error(err)
+		}
+		if err := statedb.Set(ctx, db, "last_pass", time.Now().UTC().Format(time.RFC3339)); err != nil {
+			t.Error(err)
+		}
+	}
+	var out bytes.Buffer
+	res, err := RunSetup(ctx, &out, SetupDeps{
+		ForgeHome: "/home/anon/forge",
+		Harnesses: []setup.Harness{{Kind: "opencode", Name: "opencode", Version: "2.4.3", Installed: true}},
+		Configure: func() ([]string, error) { return []string{"/home/anon/.config/Code/User/settings.json"}, nil },
+		InstallService: func(context.Context) (string, error) {
+			go func() { time.Sleep(20 * time.Millisecond); daemonPass() }()
+			return "systemd --user", nil
+		},
+		Watcher: w, Timeout: 5 * time.Second, Poll: 10 * time.Millisecond,
+	})
+	if err != nil || res.Failed {
+		t.Fatalf("res=%+v err=%v\n%s", res, err, out.String())
+	}
+	got := out.String()
+	for _, want := range []string{"✓ Centro Forge", "opencode 2.4.3", "settings.json", "✓ Servicio", "systemd --user",
+		"✓ Uso del mes", "1 uso enviado desde el día 1", "1,50 $ según el harness", "Listo"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("falta %q en:\n%s", want, got)
+		}
+	}
+}
+
+func TestPlainSetupWithoutServiceSkipsTheBackfill(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	var out bytes.Buffer
+	res, err := RunSetup(context.Background(), &out, SetupDeps{
+		ForgeHome:      "/home/anon/forge",
+		InstallService: func(context.Context) (string, error) { return "", errors.New("systemctl: not found") },
+	})
+	if err != nil || !res.Failed {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	for _, want := range []string{"Ninguno detectado", "Sin aplicar", "✗ Servicio", "systemctl: not found", "forge doctor --fix"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("falta %q en:\n%s", want, out.String())
+		}
+	}
+}

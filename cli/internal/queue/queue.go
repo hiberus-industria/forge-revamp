@@ -133,6 +133,9 @@ func (q *Queue) Settle(ctx context.Context, batch []Item, dead []DeadLetter) err
 			return errors.Join(fmt.Errorf("dead-letter %s: %w", it.EventID, err), tx.Rollback())
 		}
 	}
+	if err := addSent(ctx, tx, batch, dead); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
 	if len(batch) > 0 {
 		seqs := make([]any, len(batch))
 		for i, it := range batch {
@@ -147,6 +150,89 @@ func (q *Queue) Settle(ctx context.Context, batch []Item, dead []DeadLetter) err
 		return fmt.Errorf("commit settle: %w", err)
 	}
 	return nil
+}
+
+// sentPayload es lo que se suma de cada evento enviado.
+type sentPayload struct {
+	Tool struct {
+		Kind string `json:"kind"`
+	} `json:"tool"`
+	Reported *struct {
+		CostUSD *float64 `json:"costUsd"`
+		Credits *float64 `json:"credits"`
+	} `json:"reported"`
+}
+
+// addSent suma a sent_totals los eventos del lote que ya están en el
+// servidor (todos menos los rechazados).
+func addSent(ctx context.Context, tx *sql.Tx, batch []Item, dead []DeadLetter) error {
+	rejected := make(map[int]bool, len(dead))
+	for _, d := range dead {
+		rejected[d.Index] = true
+	}
+	totals := map[string]*SentTotal{}
+	for i, it := range batch {
+		if rejected[i] {
+			continue
+		}
+		var p sentPayload
+		if json.Unmarshal(it.Payload, &p) != nil || p.Tool.Kind == "" {
+			continue // un payload ilegible no impide cerrar el lote
+		}
+		t := totals[p.Tool.Kind]
+		if t == nil {
+			t = &SentTotal{ToolKind: p.Tool.Kind}
+			totals[p.Tool.Kind] = t
+		}
+		t.Events++
+		if p.Reported != nil && p.Reported.CostUSD != nil {
+			t.CostUSD += *p.Reported.CostUSD
+		}
+		if p.Reported != nil && p.Reported.Credits != nil {
+			t.Credits += *p.Reported.Credits
+		}
+	}
+	for _, t := range totals {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO sent_totals (tool_kind, events, cost_usd, credits) VALUES (?, ?, ?, ?)
+			ON CONFLICT (tool_kind) DO UPDATE SET events = events + excluded.events,
+				cost_usd = cost_usd + excluded.cost_usd, credits = credits + excluded.credits`,
+			t.ToolKind, t.Events, t.CostUSD, t.Credits)
+		if err != nil {
+			return fmt.Errorf("add sent totals: %w", err)
+		}
+	}
+	return nil
+}
+
+// SentTotal es lo enviado de una herramienta desde que existe el centro:
+// consumos y el coste que informó el propio harness (sin valorar).
+type SentTotal struct {
+	ToolKind string
+	Events   int64
+	CostUSD  float64
+	Credits  float64
+}
+
+// SentTotals lee lo enviado por herramienta, ordenado por tool.kind.
+func SentTotals(ctx context.Context, db *sql.DB) ([]SentTotal, error) {
+	rows, err := db.QueryContext(ctx, "SELECT tool_kind, events, cost_usd, credits FROM sent_totals ORDER BY tool_kind")
+	if err != nil {
+		return nil, fmt.Errorf("read sent totals: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SentTotal
+	for rows.Next() {
+		var t SentTotal
+		if err := rows.Scan(&t.ToolKind, &t.Events, &t.CostUSD, &t.Credits); err != nil {
+			return nil, fmt.Errorf("scan sent totals: %w", err)
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate sent totals: %w", err)
+	}
+	return out, nil
 }
 
 // Stats resume la cola para status, doctor y métricas.

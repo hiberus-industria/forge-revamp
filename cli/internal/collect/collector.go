@@ -32,6 +32,9 @@ func FormatError(format string, args ...any) error {
 type Env struct {
 	// UserHome es el home de la persona (de él cuelgan las fuentes).
 	UserHome string
+	// ForgeExe es la ruta absoluta del binario forge (la configuración de un
+	// harness puede arrancar el daemon con ella, p. ej. VS Code en WSL).
+	ForgeExe string
 	// ForgeHome es la raíz de ~/forge (p. ej. telemetry/ para VS Code).
 	ForgeHome string
 	// GOOS es el sistema operativo ("linux", "darwin", "windows").
@@ -137,6 +140,50 @@ type FixtureExtractor interface {
 // la pasada: se registra y se reintenta en la siguiente.
 type SourceCleaner interface {
 	AfterCommit(ctx context.Context, env Env, cur Cursor) (next Cursor, changed bool, err error)
+}
+
+// Niveles de una comprobación de forge doctor.
+const (
+	CheckOK   = "ok"
+	CheckWarn = "warn"
+	CheckFail = "fail"
+)
+
+// Finding es una comprobación de forge doctor (08 § Comandos).
+type Finding struct {
+	// ID identifica la comprobación ("vscode.settings"); estable: viaja en el
+	// heartbeat y el servidor lo usa en /admin/health.
+	ID string
+	// Status es CheckOK, CheckWarn o CheckFail.
+	Status string
+	// Code es el motivo en un código fijo, sin valores ("settings_missing").
+	// Es lo único que viaja al servidor además de ID y Status.
+	Code string
+	// Title y Detail son el texto para la persona (es-ES). Detail puede
+	// llevar rutas locales: no sale del equipo.
+	Title, Detail string
+	// Fix es el remedio sugerido.
+	Fix string
+	// Fixable: forge doctor --fix lo arregla (reaplica la configuración).
+	Fixable bool
+}
+
+// Diagnoser lo implementa un recolector con comprobaciones propias de su
+// harness para forge doctor (configuración, avisos). Solo lee metadatos y
+// las claves de configuración que necesita (D4).
+type Diagnoser interface {
+	Diagnose(ctx context.Context, env Env) []Finding
+}
+
+// Configurer lo implementa un recolector cuyo harness necesita
+// configuración para que Forge lo lea (08 § Configuración de harnesses).
+type Configurer interface {
+	// Targets describe lo que Configure tocaría en este equipo (vacío = el
+	// harness no está o no hace falta nada), para pedir confirmación.
+	Targets(env Env) []string
+	// Configure deja la configuración de Forge: cambios mínimos e
+	// idempotentes, con copia de seguridad. Devuelve los ficheros cambiados.
+	Configure(env Env) (changed []string, err error)
 }
 
 // Registry son los recolectores que conoce este CLI.

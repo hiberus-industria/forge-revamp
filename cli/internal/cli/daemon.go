@@ -159,7 +159,7 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	d, err := daemon.New(daemon.Config{
 		DB: db, API: client, Ingester: client, Version: version, Log: log,
 		Collectors: reg, Env: l.collectEnv(), Policy: l.cfg.Policy(), IdleExit: o.idleExit,
-		Update: selfUpdater(l, version, log),
+		Update: selfUpdater(l, version, log), Doctor: daemonDoctor(l, db, version),
 	})
 	if err != nil {
 		return err

@@ -23,6 +23,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -37,6 +38,9 @@ const (
 	LastPassKey = "daemon_last_pass_at"
 	// LastSentKey es la hora de la última pasada que envió algún lote.
 	LastSentKey = "daemon_last_sent_at"
+	// MinCLIVersionKey es la última versión mínima del CLI que dio el
+	// servidor en el heartbeat (forge doctor la compara sin red).
+	MinCLIVersionKey = "min_cli_version"
 )
 
 // ErrNotRegistered indica que el equipo aún no tiene dispositivo: no se lee nada.
@@ -75,6 +79,10 @@ type Daemon struct {
 	update     func(ctx context.Context) error
 	wantUpdate bool
 	lastUpdate time.Time
+	// diagnose ejecuta y guarda las comprobaciones de forge doctor (nil =
+	// nunca); lastDoctor limita a una por hora.
+	diagnose   func(ctx context.Context) error
+	lastDoctor time.Time
 	log        *slog.Logger
 	tracer     trace.Tracer
 	m          metrics
@@ -101,7 +109,14 @@ type Config struct {
 	// mayor o una relectura que pide un CLI más nuevo. nil = sin
 	// auto-actualización (desarrollo).
 	Update func(ctx context.Context) error
+	// Doctor ejecuta las comprobaciones de forge doctor y guarda el informe
+	// (internal/doctor): al arrancar y cada hora. El heartbeat envía el
+	// último guardado, sea suyo o de un forge doctor. nil = sin comprobación.
+	Doctor func(ctx context.Context) error
 }
+
+// doctorEvery es cada cuánto comprueba el daemon lo mismo que forge doctor.
+const doctorEvery = time.Hour
 
 // updateRetry es cada cuánto se reintenta una auto-actualización fallida.
 const updateRetry = time.Hour
@@ -125,6 +140,7 @@ func New(c Config) (*Daemon, error) {
 		version:  c.Version,
 		idleExit: c.IdleExit,
 		update:   c.Update,
+		diagnose: c.Doctor,
 		log:      c.Log,
 		tracer:   otel.Tracer(telemetry.Scope),
 		m:        m,
@@ -173,6 +189,7 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 	d.flush(ctx)
+	d.doctor(ctx)
 	// Con el envío bloqueado (sesión caducada, dispositivo revocado) el
 	// heartbeat también fallaría: se espera al próximo forge login.
 	if b, err := d.sender.Blocked(ctx); err != nil {
@@ -207,6 +224,21 @@ func (d *Daemon) selfUpdate(ctx context.Context) {
 		return
 	}
 	d.wantUpdate = false
+}
+
+// doctor ejecuta las comprobaciones de forge doctor si toca (al arrancar y
+// cada hora); su informe va en el heartbeat. Un fallo solo se registra.
+func (d *Daemon) doctor(ctx context.Context) {
+	if d.diagnose == nil || (!d.lastDoctor.IsZero() && d.now().Sub(d.lastDoctor) < doctorEvery) {
+		return
+	}
+	d.lastDoctor = d.now()
+	ctx, span := d.tracer.Start(ctx, "forge.doctor.run")
+	err := d.diagnose(ctx)
+	endSpan(span, err)
+	if err != nil {
+		d.log.WarnContext(ctx, "doctor checks failed", "error", err)
+	}
 }
 
 // needs dice si min es posterior a la versión en uso (una compilación de
@@ -346,15 +378,26 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
+	report, _, err := doctor.Load(ctx, d.db)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
 	reply, err := d.api.SendHeartbeat(ctx, api.Heartbeat{
 		DeviceID:          deviceID,
 		CLIVersion:        d.version,
 		Collectors:        statuses,
 		DiscardedChannels: discarded,
+		Doctor:            report,
 		ResyncDone:        done,
 	})
 	switch {
 	case err == nil:
+		if reply.MinCLIVersion != "" {
+			if err := statedb.Set(ctx, d.db, MinCLIVersionKey, reply.MinCLIVersion); err != nil {
+				d.log.WarnContext(ctx, "cannot record minimum CLI version", "error", err)
+			}
+		}
 		if d.needs(reply.MinCLIVersion) {
 			d.wantUpdate = true
 		}

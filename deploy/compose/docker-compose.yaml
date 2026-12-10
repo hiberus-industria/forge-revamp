@@ -15,10 +15,13 @@ services:
       OTEL_SERVICE_NAME: "forge-api"
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
       TZ: "UTC"
+      LOG_LEVEL: "info"
+      SCHEMA_WAIT_SECONDS: "300"
       FORGE_MIN_CLI_VERSION: "${MIN_CLI_VERSION}"
       KEYCLOAK_CLI_CLIENT_ID: "forge-cli"
       FORGE_CLI_RELEASES_REPO: "hiberus-industria/forge-revamp"
       FORGE_RELEASE_PUBLIC_KEY: "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8="
+      FORGE_DOWNLOADS_CACHE_DIR: "/tmp/forge-downloads"
     ports:
       - "3000:8080"
     expose:
@@ -45,6 +48,8 @@ services:
       OTEL_SERVICE_NAME: "forge-worker"
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
       TZ: "UTC"
+      LOG_LEVEL: "info"
+      SCHEMA_WAIT_SECONDS: "300"
     depends_on:
       forge-api:
         condition: "service_started"

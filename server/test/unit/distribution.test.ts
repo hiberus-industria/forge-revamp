@@ -16,6 +16,7 @@ import {
   createDistributionModule,
   diskReleaseCache,
 } from "../../src/modules/distribution/index.ts";
+import { RELEASE_PUBLIC_KEY } from "../../src/shared/config/env.ts";
 import type { Clock } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import {
@@ -345,5 +346,6 @@ describe("clave pública de las releases", () => {
     )?.[1];
     expect(goKey).toBeTruthy();
     expect(apphostKey).toBe(goKey);
+    expect(RELEASE_PUBLIC_KEY).toBe(goKey);
   });
 });

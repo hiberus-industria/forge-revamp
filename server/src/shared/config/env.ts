@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import { err, ok, type Result } from "../kernel/index.ts";
 
+/** Clave pública de las releases del CLI: `cli/internal/update/key.go` (un test lo comprueba). */
+export const RELEASE_PUBLIC_KEY = "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=";
+
 /**
  * Configuración del proceso, validada en el arranque. Las variables `OTEL_*` no están aquí: las lee
  * el SDK de OpenTelemetry según la especificación (D130, `main/instrumentation.ts`).
@@ -33,11 +36,16 @@ const schema = z.object({
   ),
   /**
    * Clave pública ed25519 de las releases del CLI (32 bytes en base64, la misma que lleva el CLI,
-   * D131): el proxy de `/downloads` no sirve nada que no firme (D134).
+   * D131): el proxy de `/downloads` no sirve nada que no firme (D134). Con valor por defecto para
+   * que una imagen nueva arranque con el compose anterior (el servidor trae `:latest` solo, D126).
    */
-  FORGE_RELEASE_PUBLIC_KEY: z
-    .string()
-    .refine((v) => Buffer.from(v, "base64").length === 32, "clave ed25519 de 32 bytes en base64"),
+  FORGE_RELEASE_PUBLIC_KEY: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .string()
+      .refine((v) => Buffer.from(v, "base64").length === 32, "clave ed25519 de 32 bytes en base64")
+      .default(RELEASE_PUBLIC_KEY),
+  ),
   /** Repositorio público (`owner/name`) de cuyas GitHub Releases `cli-v*` salen las descargas. */
   FORGE_CLI_RELEASES_REPO: z
     .string()

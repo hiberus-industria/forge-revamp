@@ -31,10 +31,10 @@ Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue
 | `KEYCLOAK_JWKS_URL` | Vacío, salvo que el contenedor no llegue al JWKS del issuer |
 | `OTEL_ENDPOINT` | `http://alloy:4318` (sin `/v1/traces`: el SDK añade la ruta de cada señal). Vacío = sin telemetría |
 | `OTEL_HEADERS` | Vacío, salvo que el endpoint pida autenticación (`clave=valor,clave2=valor2`) |
-| `MIN_CLI_VERSION` | Versión mínima del CLI (`X.Y.Z`) que publica el heartbeat; por debajo, el daemon se actualiza solo. Vacío = `0.0.0` |
+| `MIN_CLI_VERSION` | Versión mínima del CLI (`X.Y.Z`) que publica el heartbeat; por debajo, el daemon se actualiza solo. Ponerla siempre explícita (vacío = `0.0.0`) |
 | `FORGE_TAG` | Opcional: versión de la imagen; por defecto `latest`. Fijarla detiene las actualizaciones automáticas |
 
-Si falta o no es válida alguna variable, el contenedor sale con código 1 y un log `fatal` que dice cuál.
+Si falta o no es válida alguna variable, el contenedor sale con código 1 y un log `fatal` que dice cuál. Las variables nuevas de una versión llevan valor por defecto, así que una imagen nueva arranca con el compose anterior; aun así, al cambiar el compose generado hay que copiarlo al servidor, porque es el que dice qué valores corren.
 
 ## Primera versión
 

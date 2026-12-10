@@ -121,7 +121,10 @@ const configure = async (
       .withEnvironment("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
       .withEnvironment("OTEL_SERVICE_NAME", service)
       .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=production")
-      .withEnvironment("TZ", "UTC");
+      .withEnvironment("TZ", "UTC")
+      // Explícitos aunque coincidan con el valor por defecto de env.ts: el compose dice lo que corre.
+      .withEnvironment("LOG_LEVEL", "info")
+      .withEnvironment("SCHEMA_WAIT_SECONDS", "300");
   }
 };
 
@@ -150,7 +153,8 @@ await api
   // `/install.sh`, `/install.ps1`, `/downloads/*` y `/v1/cli/versions` (D134). Necesita salida
   // HTTPS a GitHub; la caché va al disco del contenedor y se rellena sola tras un redespliegue.
   .withEnvironment("FORGE_CLI_RELEASES_REPO", CLI_RELEASES_REPO)
-  .withEnvironment("FORGE_RELEASE_PUBLIC_KEY", RELEASE_PUBLIC_KEY);
+  .withEnvironment("FORGE_RELEASE_PUBLIC_KEY", RELEASE_PUBLIC_KEY)
+  .withEnvironment("FORGE_DOWNLOADS_CACHE_DIR", "/tmp/forge-downloads");
 await api
   .publishAsDockerFile(async (container: ContainerResource) => {
     await container

@@ -2,7 +2,7 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev dev-login dev-status gen check-gen publish check-publish test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev dev-login dev-status cli-windows gen check-gen publish check-publish test test-ts test-go lint lint-ts lint-go format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
@@ -14,6 +14,7 @@ help:
 	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, daemon y dashboard"
 	@echo "make dev-login  forge login del daemon de desarrollo contra la API local (con make dev en marcha)"
 	@echo "make dev-status forge status del daemon de desarrollo"
+	@echo "make cli-windows  compila forge.exe y forge-daemon.exe en cli/dist/windows (pruebas manuales; las releases, P1.7)"
 	@echo "make publish    genera deploy/compose/ (docker-compose.yaml + .env) con aspire publish"
 	@echo "make check-publish  falla si deploy/compose/ no está al día"
 
@@ -38,6 +39,12 @@ dev-login:
 
 dev-status:
 	$(DEV_FORGE) status
+
+# Solo compila: desde WSL no se ejecuta ningún .exe (el antivirus de los equipos lo bloquea).
+# El supervisor va sin consola (-H=windowsgui) y junto a forge.exe (08 § Servicio sin administrador).
+cli-windows:
+	cd cli && GOOS=windows GOARCH=amd64 go build -o dist/windows/forge.exe ./cmd/forge
+	cd cli && GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o dist/windows/forge-daemon.exe ./cmd/forge-daemon
 
 publish:
 	aspire publish --output-path deploy/compose --non-interactive

@@ -1,0 +1,273 @@
+// Package service instala y arranca el daemon como servicio de usuario, sin
+// administrador (08 § Servicio sin administrador, D6, D14):
+//
+//   - macOS: LaunchAgent con KeepAlive.
+//   - Linux: systemd --user con Restart=on-failure.
+//   - WSL2: arranque bajo demanda (forge daemon --ensure desde los ficheros de
+//     arranque del shell y desde server-env-setup de VS Code) y salida por
+//     inactividad; si la distro tiene systemd, además el servicio de usuario.
+//   - Windows: valor Forge en HKCU\…\Run → supervisor forge-daemon.exe.
+//
+// Ensure es la segunda red: cualquier comando forge lo llama y arranca el
+// daemon si no corre.
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/home"
+)
+
+// Platform es el mecanismo de servicio que toca.
+type Platform string
+
+// Plataformas.
+const (
+	MacOS   Platform = "darwin"
+	Linux   Platform = "linux"
+	WSL     Platform = "wsl"
+	Windows Platform = "windows"
+)
+
+// DetectPlatform devuelve la plataforma de este proceso.
+func DetectPlatform() Platform {
+	switch runtime.GOOS {
+	case "darwin":
+		return MacOS
+	case "windows":
+		return Windows
+	}
+	if IsWSL() {
+		return WSL
+	}
+	return Linux
+}
+
+// IsWSL dice si el proceso corre en una distro de WSL. WSL_DISTRO_NAME no
+// llega a los procesos que lanza systemd: se mira también el kernel.
+func IsWSL() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		return true
+	}
+	b, err := os.ReadFile("/proc/sys/kernel/osrelease")
+	return err == nil && strings.Contains(strings.ToLower(string(b)), "microsoft")
+}
+
+// Env es lo que el servicio necesita del sistema. Los campos de función se
+// sustituyen en los tests.
+type Env struct {
+	Platform Platform
+	// UserHome es el home del usuario (no ~/forge).
+	UserHome string
+	// Forge es el centro Forge (~/forge).
+	Forge home.Home
+	// Exe es la ruta absoluta del binario forge.
+	Exe string
+	// UID es el id de usuario (launchctl gui/<uid>).
+	UID    int
+	Getenv func(string) string
+	// Run ejecuta un comando del sistema (launchctl, systemctl) y espera.
+	Run func(ctx context.Context, name string, args ...string) error
+	// Spawn arranca un proceso desacoplado de este (sin consola, sin esperar).
+	Spawn func(exe string, args ...string) error
+	// SystemdBooted dice si el sistema arrancó con systemd.
+	SystemdBooted func() bool
+}
+
+// DefaultEnv es el entorno real de este proceso.
+func DefaultEnv(forge home.Home) (Env, error) {
+	uh, err := os.UserHomeDir()
+	if err != nil {
+		return Env{}, fmt.Errorf("resolve user home: %w", err)
+	}
+	exe, err := Executable()
+	if err != nil {
+		return Env{}, err
+	}
+	return Env{
+		Platform: DetectPlatform(), UserHome: uh, Forge: forge, Exe: exe, UID: os.Getuid(),
+		Getenv: os.Getenv, Run: run, Spawn: Spawn,
+		SystemdBooted: func() bool {
+			_, err := os.Stat("/run/systemd/system")
+			return err == nil
+		},
+	}, nil
+}
+
+// Executable es la ruta absoluta y sin enlaces del binario en curso.
+func Executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("resolve forge binary: %w", err)
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	return exe, nil
+}
+
+func run(ctx context.Context, name string, args ...string) error {
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// SupervisorName es el binario del supervisor de Windows, junto a forge.exe.
+const SupervisorName = "forge-daemon.exe"
+
+// Supervisor es la ruta del supervisor de Windows junto al binario forge.
+func (e Env) Supervisor() string { return filepath.Join(filepath.Dir(e.Exe), SupervisorName) }
+
+// Status es el estado de la instalación del servicio.
+type Status struct {
+	// Mechanism describe el mecanismo («LaunchAgent», «systemd --user»…).
+	Mechanism string
+	// Installed: el servicio está registrado (sin él solo queda --ensure).
+	Installed bool
+	// Running: hay un daemon corriendo en este centro.
+	Running bool
+	// Problems son los fallos de la instalación (forge doctor, P1.7).
+	Problems []string
+}
+
+// ErrUnsupported indica una plataforma sin servicio.
+var ErrUnsupported = errors.New("service not supported on this platform")
+
+// Install registra el servicio y arranca el daemon. Es idempotente:
+// reescribe la definición con la ruta actual del binario.
+func Install(ctx context.Context, e Env) error {
+	switch e.Platform {
+	case MacOS:
+		return installLaunchd(ctx, e)
+	case Linux:
+		return installSystemd(ctx, e)
+	case WSL:
+		if err := installProfiles(e); err != nil {
+			return err
+		}
+		if e.systemdUser(ctx) {
+			return installSystemd(ctx, e)
+		}
+		_, err := Ensure(ctx, e)
+		return err
+	case Windows:
+		if err := setRunKey(runValue(e)); err != nil {
+			return err
+		}
+		_, err := Ensure(ctx, e)
+		return err
+	}
+	return fmt.Errorf("%w: %s", ErrUnsupported, e.Platform)
+}
+
+// Uninstall quita el servicio. Con launchd y systemd además para el daemon;
+// en Windows y WSL sin systemd el daemon sigue hasta que termine la sesión.
+func Uninstall(ctx context.Context, e Env) error {
+	switch e.Platform {
+	case MacOS:
+		return uninstallLaunchd(ctx, e)
+	case Linux:
+		return uninstallSystemd(ctx, e)
+	case WSL:
+		return errors.Join(uninstallProfiles(e), uninstallSystemd(ctx, e))
+	case Windows:
+		return deleteRunKey()
+	}
+	return fmt.Errorf("%w: %s", ErrUnsupported, e.Platform)
+}
+
+// Check describe la instalación del servicio.
+func Check(ctx context.Context, e Env) (Status, error) {
+	var st Status
+	var err error
+	switch e.Platform {
+	case MacOS:
+		st, err = checkLaunchd(e)
+	case Linux:
+		st, err = checkSystemd(e)
+	case WSL:
+		st, err = checkWSL(ctx, e)
+	case Windows:
+		st, err = checkRunKey(e)
+	default:
+		return Status{}, fmt.Errorf("%w: %s", ErrUnsupported, e.Platform)
+	}
+	if err != nil {
+		return st, err
+	}
+	st.Running, err = Running(e)
+	return st, err
+}
+
+// Running dice si hay un daemon (o, en Windows, su supervisor) en este centro.
+func Running(e Env) (bool, error) {
+	locks := []string{e.Forge.DaemonLock()}
+	if e.Platform == Windows {
+		locks = append(locks, e.Forge.SupervisorLock())
+	}
+	for _, l := range locks {
+		held, err := Held(l)
+		if err != nil || held {
+			return held, err
+		}
+	}
+	return false, nil
+}
+
+// WaitRunning espera hasta timeout a que haya un daemon (tras Install o
+// Ensure, el proceso nuevo tarda un momento en tomar el lock).
+func WaitRunning(e Env, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if ok, err := Running(e); err == nil && ok {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Ensure arranca el daemon si no corre (08 § Daemon, segunda red): por el
+// gestor de servicios si el servicio está instalado (así sigue vigilándolo)
+// y, si no, como proceso desacoplado. started = lo ha arrancado.
+func Ensure(ctx context.Context, e Env) (started bool, err error) {
+	running, err := Running(e)
+	if err != nil || running {
+		return false, err
+	}
+	switch e.Platform {
+	case MacOS:
+		if fileExists(e.plistPath()) && startLaunchd(ctx, e) == nil {
+			return true, nil
+		}
+	case Linux, WSL:
+		if fileExists(e.unitPath()) && e.Run(ctx, "systemctl", "--user", "start", unitName) == nil {
+			return true, nil
+		}
+	case Windows:
+		if fileExists(e.Supervisor()) {
+			return true, e.Spawn(e.Supervisor())
+		}
+	}
+	return true, e.Spawn(e.Exe, "daemon")
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}

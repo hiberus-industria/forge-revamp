@@ -128,17 +128,27 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Aceptación:** tests con fixtures; editar settings dos veces no duplica claves y conserva comentarios; una sesión Copilot CLI lanzada desde VS Code se cuenta una sola vez; el truncado no pierde líneas escritas durante la lectura (test con escritor concurrente); con el recolector en pausa o con líneas malformadas en la última pasada, el fichero no se trunca; Copilot CLI sin la columna `total_nano_aiu` pausa; una fila con `input_tokens` menor que la caché cuenta como malformada.
 **Fuera de alcance:** Kiro.
 
-## P1.6 · Daemon y servicio en los cuatro SO
+## P1.6a · Daemon y servicio en los cuatro SO
 
 **Objetivo:** funcionamiento desatendido y autorrecuperable en macOS, Linux, WSL2 y Windows, sin admin.
-**Lee:** `AGENTS.md`, `08-cli.md` (§ daemon, § servicio sin administrador, § actualización), `04-acl.md` (§ Cambios de formato).
+**Lee:** `AGENTS.md`, `08-cli.md` (§ daemon, § servicio sin administrador), `04-acl.md` (§ Cambios de formato).
 **Entregables:**
-- `forge daemon` (bucle 60 s, heartbeat con el estado de cada recolector, D104, ejecución de las peticiones de relectura que llegan en su respuesta (actualizándose antes si piden un CLI más nuevo) y confirmación en el heartbeat siguiente, logs en `~/forge/logs/` rotados), `forge daemon --ensure` (lockfile en `~/forge/state/`).
-- `internal/service`: LaunchAgent (`KeepAlive`), `systemd --user` (`Restart=on-failure`), WSL (systemd o arranque bajo demanda + salida por inactividad), Windows (`HKCU\…\Run` → supervisor `forge-daemon.exe`).
+- `forge daemon` con logs en `~/forge/logs/` (rotación diaria, 7 días) y lockfile en `~/forge/state/` (un solo daemon por centro); `forge daemon --ensure`. El bucle de 60 s, el heartbeat con el estado de cada recolector (D104) y las peticiones de relectura ya existen (P1.3b1, P1.4a).
+- `internal/service`: LaunchAgent (`KeepAlive`), `systemd --user` (`Restart=on-failure`), WSL (systemd o arranque bajo demanda + salida por inactividad), Windows (`HKCU\…\Run` → supervisor `forge-daemon.exe`). Comando oculto `forge service install|uninstall|status` para probarlo hasta que `forge setup` y `doctor` (P1.7) lo usen.
 - `--ensure` desde cualquier comando `forge` (incluida la statusline) como segunda red.
-- `forge update` (sustitución por renombrado en Windows) y `forge uninstall [--purge]`.
-**Aceptación:** matar el proceso del daemon → vuelve en < 1 min (Windows y macOS); `forge update` contra un servidor de descargas falso (`httptest`) con el daemon corriendo en Windows termina sin errores y el daemon queda en la versión nueva (la prueba con releases reales va en P1.7); en WSL sin systemd, abrir un terminal o VS Code Remote arranca el daemon y tras 30 min sin actividad se detiene; una petición de relectura en la respuesta del heartbeat se ejecuta una sola vez y se confirma; tras `forge update`, un recolector en pausa se reintenta al arrancar.
-**Fuera de alcance:** instalador y setup (P1.7).
+**Aceptación:** matar el proceso del daemon → vuelve en < 1 min (Windows y macOS); en WSL sin systemd, abrir un terminal o VS Code Remote arranca el daemon y tras 30 min sin actividad se detiene; una petición de relectura en la respuesta del heartbeat se ejecuta una sola vez y se confirma (ya cubierto en P1.4a).
+**Fuera de alcance:** `forge update`, auto-actualización y `forge uninstall` (P1.6b); instalador y setup (P1.7).
+
+## P1.6b · Actualización y desinstalación
+
+**Objetivo:** cambiar de versión y quitar Forge sin perder datos ni dejar restos.
+**Lee:** `AGENTS.md`, `08-cli.md` (§ actualización, § servicio sin administrador, § configuración de harnesses), `04-acl.md` (§ Cambios de formato).
+**Entregables:**
+- `forge update` (sustitución por renombrado en Windows, señal de reinicio al daemon y al supervisor, borrado de los `.old` al arrancar).
+- Auto-actualización del daemon cuando el heartbeat trae un `minCliVersion` mayor, también antes de ejecutar una relectura que pide un CLI más nuevo.
+- `forge uninstall [--purge]`: servicio, binarios y config de harnesses (quita solo lo que puso Forge; las copias de seguridad se quedan), conserva `~/forge` salvo `--purge`.
+**Aceptación:** `forge update` contra un servidor de descargas falso (`httptest`) con el daemon corriendo en Windows termina sin errores y el daemon queda en la versión nueva (la prueba con releases reales va en P1.7); tras `forge update`, un recolector en pausa se reintenta al arrancar.
+**Fuera de alcance:** instalador, setup y servidor de descargas (P1.7).
 
 ## P1.7 · Instalador, setup, doctor y releases
 

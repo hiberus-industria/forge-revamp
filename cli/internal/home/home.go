@@ -63,6 +63,12 @@ func (h Home) Credentials() string { return filepath.Join(h.State(), "credential
 // CredentialsLock serializa el refresco del token entre procesos.
 func (h Home) CredentialsLock() string { return filepath.Join(h.State(), "credentials.lock") }
 
+// DaemonLock lo retiene el daemon mientras corre: uno solo por centro.
+func (h Home) DaemonLock() string { return filepath.Join(h.State(), "daemon.lock") }
+
+// SupervisorLock lo retiene el supervisor de Windows (forge-daemon.exe).
+func (h Home) SupervisorLock() string { return filepath.Join(h.State(), "supervisor.lock") }
+
 // State contiene el estado interno (state.db, credenciales, lock del daemon).
 func (h Home) State() string { return filepath.Join(h.root, "state") }
 

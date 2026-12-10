@@ -22,15 +22,23 @@ func TestStatusSending(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	out := render(t, Status{
 		Server: "http://localhost:3000", LoggedIn: true, Name: "Ana", Email: "ana@forge.test",
-		DeviceID: "dev-1", Pending: 1234, LastPass: now.Add(-2 * time.Minute), LastSent: now.Add(-3 * time.Minute),
+		DeviceID: "dev-1", Running: true, Pending: 1234, LastPass: now.Add(-2 * time.Minute), LastSent: now.Add(-3 * time.Minute),
 	})
-	for _, want := range []string{"Ana · ana@forge.test", "✓ activa", "dev-1", "última pasada hace 2 min", "✓ enviando", "1.234 usos", "hace 3 min"} {
+	for _, want := range []string{"Ana · ana@forge.test", "✓ activa", "dev-1", "en marcha · última pasada hace 2 min", "✓ enviando", "1.234 usos", "hace 3 min"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("falta %q en:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "\x1b[") {
 		t.Error("con NO_COLOR no debe haber secuencias ANSI")
+	}
+}
+
+func TestStatusDaemonStopped(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	out := render(t, Status{LoggedIn: true, DeviceID: "d", LastPass: now.Add(-time.Hour)})
+	if !strings.Contains(out, "parado · última pasada hace 1 h") {
+		t.Errorf("daemon parado:\n%s", out)
 	}
 }
 

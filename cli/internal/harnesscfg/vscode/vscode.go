@@ -18,6 +18,8 @@ package vscode
 import (
 	"path"
 	"strings"
+
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
 
 // Claves de los settings de usuario que deja Forge (scope application).
@@ -34,7 +36,7 @@ const (
 )
 
 // BackupSuffix es la extensión de la copia de seguridad del original.
-const BackupSuffix = ".forge-backup"
+const BackupSuffix = textfile.BackupSuffix
 
 // Status es el resultado de comprobar una configuración. Vacío = bien.
 type Status struct {

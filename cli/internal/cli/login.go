@@ -48,7 +48,12 @@ func newLoginCmd() *cobra.Command {
 			if !noBrowser {
 				deps.OpenBrowser = browser.Open
 			}
-			return tui.RunLogin(cmd.Context(), os.Stdout, deps)
+			if err := tui.RunLogin(cmd.Context(), os.Stdout, deps); err != nil {
+				return err
+			}
+			// Con la sesión ya iniciada, el daemon puede leer y enviar.
+			autoEnsure(cmd)
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador: solo mostrar la dirección y el código")
@@ -57,9 +62,10 @@ func newLoginCmd() *cobra.Command {
 
 func newLogoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout",
-		Short: "Cierra la sesión en este equipo (lo pendiente se conserva)",
-		Args:  cobra.NoArgs,
+		Use:         "logout",
+		Short:       "Cierra la sesión en este equipo (lo pendiente se conserva)",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noEnsure: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			l, err := openLocal()
 			if err != nil {

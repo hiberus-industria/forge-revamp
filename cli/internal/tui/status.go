@@ -21,6 +21,7 @@ type Status struct {
 	Blocked     *queue.Blocked
 	Pending     int64
 	DeadLetter  int64
+	Running     bool      // hay un daemon con el lock del centro
 	LastPass    time.Time // cero: el daemon aún no ha pasado
 	LastSent    time.Time
 	// Collectors son los recolectores con el harness instalado (D104).
@@ -80,10 +81,15 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 	} else {
 		device = append(device, row{"Dispositivo", th.Text.Render(s.DeviceID)})
 	}
-	if s.LastPass.IsZero() {
-		device = append(device, row{"Daemon", th.Muted.Render(theme.IconPending + " aún no ha hecho ninguna pasada")})
-	} else {
-		device = append(device, row{"Daemon", th.Text.Render("última pasada " + theme.Ago(s.LastPass, now))})
+	switch {
+	case !s.Running && s.LastPass.IsZero():
+		device = append(device, row{"Daemon", th.Error.Render(theme.IconPending + " parado; aún no ha hecho ninguna pasada")})
+	case !s.Running:
+		device = append(device, row{"Daemon", th.Error.Render(theme.IconPending+" parado") + th.Muted.Render(" · última pasada "+theme.Ago(s.LastPass, now))})
+	case s.LastPass.IsZero():
+		device = append(device, row{"Daemon", th.Text.Render("en marcha") + th.Muted.Render(" · aún no ha hecho ninguna pasada")})
+	default:
+		device = append(device, row{"Daemon", th.Text.Render("en marcha · última pasada " + theme.Ago(s.LastPass, now))})
 	}
 
 	send := sendState(th, s, now)

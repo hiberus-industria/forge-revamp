@@ -42,6 +42,10 @@ const (
 // ErrNotRegistered indica que el equipo aún no tiene dispositivo: no se lee nada.
 var ErrNotRegistered = errors.New("device is not registered: run forge login")
 
+// ErrIdle indica que el daemon se para por inactividad (WSL, 08 § Servicio
+// sin administrador): no hubo uso en las fuentes durante Config.IdleExit.
+var ErrIdle = errors.New("no harness activity: daemon stops until the next terminal or forge command")
+
 // channelsMaxAge es cada cuánto se pide de nuevo la lista de canales.
 const channelsMaxAge = 15 * time.Minute
 
@@ -60,11 +64,16 @@ type Daemon struct {
 	api      API
 	runner   *collect.Runner
 	registry collect.Registry
+	env      collect.Env
 	version  string
-	log      *slog.Logger
-	tracer   trace.Tracer
-	m        metrics
-	now      func() time.Time
+	// idleExit > 0: Run termina con ErrIdle tras ese tiempo sin uso en las
+	// fuentes; lastActive es el último uso visto (o el arranque).
+	idleExit   time.Duration
+	lastActive time.Time
+	log        *slog.Logger
+	tracer     trace.Tracer
+	m          metrics
+	now        func() time.Time
 }
 
 // Config son las dependencias del daemon.
@@ -78,6 +87,10 @@ type Config struct {
 	Policy     collect.Policy
 	Version    string
 	Log        *slog.Logger
+	// IdleExit > 0 para el daemon tras ese tiempo sin uso en las fuentes de
+	// los harnesses (WSL: 30 min, para no mantener encendida su máquina
+	// virtual). 0 = nunca.
+	IdleExit time.Duration
 }
 
 // New crea un daemon.
@@ -95,21 +108,30 @@ func New(c Config) (*Daemon, error) {
 		api:      c.API,
 		runner:   collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
 		registry: c.Collectors,
+		env:      c.Env,
 		version:  c.Version,
+		idleExit: c.IdleExit,
 		log:      c.Log,
 		tracer:   otel.Tracer(telemetry.Scope),
 		m:        m,
 		now:      time.Now,
+		// El arranque cuenta como actividad: lo arrancó un terminal, VS
+		// Code o un comando forge.
+		lastActive: time.Now(),
 	}, nil
 }
 
-// Run hace una pasada al arrancar y otra cada interval hasta que se cancela ctx.
+// Run hace una pasada al arrancar y otra cada interval hasta que se cancela
+// ctx (nil) o, con IdleExit, hasta que no hay uso en las fuentes (ErrIdle).
 func (d *Daemon) Run(ctx context.Context, interval time.Duration) error {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		if err := d.Pass(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			d.log.WarnContext(ctx, "daemon pass failed", "error", err)
+		}
+		if d.Idle(ctx) {
+			return ErrIdle
 		}
 		select {
 		case <-ctx.Done():
@@ -150,6 +172,27 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 	return d.mark(ctx, LastPassKey)
 }
 
+// Idle dice si toca parar por inactividad: con IdleExit, ningún recolector
+// ha visto uso en su fuente (Activity, D104: barato y sin leer contenido) ni
+// ha leído consumos desde hace IdleExit.
+func (d *Daemon) Idle(ctx context.Context) bool {
+	if d.idleExit <= 0 {
+		return false
+	}
+	now := d.now()
+	for _, c := range d.registry {
+		if c.Activity(d.env, d.lastActive) {
+			d.lastActive = now
+			return false
+		}
+	}
+	if now.Sub(d.lastActive) < d.idleExit {
+		return false
+	}
+	d.log.InfoContext(ctx, "no harness activity, stopping", "since", d.lastActive.UTC().Format(time.RFC3339))
+	return true
+}
+
 // mark guarda la hora de un hito para forge status.
 func (d *Daemon) mark(ctx context.Context, key string) error {
 	return statedb.Set(ctx, d.db, key, d.now().UTC().Format(time.RFC3339))
@@ -159,6 +202,7 @@ func (d *Daemon) mark(ctx context.Context, key string) error {
 func (d *Daemon) SetClock(now func() time.Time) {
 	d.now = now
 	d.runner.SetClock(now)
+	d.lastActive = now()
 }
 
 // collect lee las fuentes y encola lo que paga Hiberus. Sin lista de canales
@@ -204,6 +248,9 @@ func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, deviceID s
 	span.SetAttributes(attribute.String("forge.collector.status", out.Status), attribute.Bool("forge.collector.ran", out.Ran))
 	if err != nil {
 		return err
+	}
+	if out.Events > 0 {
+		d.lastActive = d.now()
 	}
 	attrs := metric.WithAttributes(kind)
 	d.m.read.Add(ctx, int64(out.Events), attrs)

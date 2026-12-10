@@ -81,6 +81,7 @@ make gen            # genera Zod (server) y tipos Go (cli) desde contracts/; com
 make test           # todos los tests (server, web, cli)
 make lint           # biome, tsc (también del AppHost), redocly, golangci-lint
 make dev            # aspire run: Postgres, Keycloak, API, worker y dashboard (la web llega en P2.1a)
+make cli-windows    # compila forge.exe y forge-daemon.exe en cli/dist/windows (sin ejecutarlos: nunca lances un .exe desde WSL)
 make publish        # aspire publish → deploy/compose/; commitea el resultado (CI lo comprueba)
 aspire otel traces forge-api   # trazas (también logs, spans) del entorno local, sin abrir el dashboard
 cd cli && go test ./...

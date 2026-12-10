@@ -16,7 +16,8 @@
 | P1.4b Recolector Claude Code | ✅ | 2026-12-10 | `collect/claudecode` registrado en el daemon; sondas `claude` en verde con 2.1.341 (la de compactación fuerza `autoCompactEnabled`) |
 | P1.4c Recolector opencode v2 | ✅ | 2026-12-10 | `collect/opencode` registrado en el daemon; sondas `opencode` (turns y la nueva compaction) en verde con 2.4.3 |
 | P1.5 Recolectores Copilot CLI y VS Code | ✅ | 2026-12-10 | `collect/copilotcli`, `collect/copilotvscode` (con truncado) y `harnesscfg/vscode`; comprobaciones (c), (d), (e) y truncado en Windows en verde con ficheros reales |
-| P1.6 Daemon y servicio en los cuatro SO | ⏳ | | pista recolección |
+| P1.6a Daemon y servicio en los cuatro SO | ✅ | 2026-12-10 | `internal/service` (LaunchAgent, `systemd --user`, WSL bajo demanda, clave Run + supervisor), lock, `--ensure`, logs rotados, salida por inactividad en WSL; probado en WSL real (systemd y bajo demanda). **Pendiente** la prueba manual en Windows y macOS (checklist en *Dudas abiertas*) |
+| P1.6b Actualización y desinstalación | ⏳ | | pista recolección |
 | P1.7 Instalador, setup, doctor y releases | ⏳ | | pista recolección |
 | P2.1a SPA base | ⏳ | | pista servidor, tras P1.3a (paralela a P1.3b–P1.7, D102) |
 | P2.1b Pricing | ⏳ | | pista servidor |
@@ -40,10 +41,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.5 (cerrado, 2026-12-10).
-- Hecho: `collect/copilotcli` (BD en solo lectura, columnas por nombre, cursor por `id` con reinicio si la BD se recrea, rama por reflog y si no `sessions.branch`, versión con `copilot --version`); `collect/copilotvscode` (fichero OTEL del extension host: solo spans `chat` e `invoke_agent`, retención de las llamadas de un turno hasta su `invoke_agent` raíz, carpeta desde `workspaceStorage` también en WSL, `contextLimit`, `effort`, filtro de doble conteo con Copilot CLI y truncado); `collect.SourceCleaner` en el ejecutor (limpieza de la fuente solo tras una pasada aceptada sin malformados); `harnesscfg/vscode` (settings JSONC con `hujson` sin reformatear, copia de seguridad y escritura atómica; bloque en `server-env-setup` de Remote-WSL; `Check` para `doctor`). Los dos recolectores están registrados en el daemon.
-- Comprobaciones con ficheros reales (VS Code 1.150, Copilot Chat 0.78.0, Windows + WSL): (c) `server-env-setup` funciona, (d) `input_tokens` incluye la caché, (e) la carpeta sale del `workspaceStorage` de Windows, `max_prompt_tokens` presente, NES sin nano AIU y truncado en Windows con VS Code abierto sin pérdidas. Sonda `copilot turns` en verde con 1.0.117. Sobre datos locales: Copilot CLI 264 filas y 0 malformadas; VS Code 4 llamadas de pago y 0 malformadas.
-- Siguiente paso concreto: P1.6 (daemon y servicio). `forge setup` y `doctor --fix` (P1.7) llamarán a `harnesscfg/vscode` (`ApplySettings`, `ApplyServerEnv`, `Check*`).
+- Paquete: P1.6a (cerrado, 2026-12-10). P1.6 se dividió al empezarlo: P1.6a (daemon y servicio) y P1.6b (actualización y desinstalación), ver `phases/phase-1.md`.
+- Hecho: `forge daemon` con un solo proceso por centro (`state/daemon.lock`; un segundo sale con código 3), logs en `~/forge/logs/daemon-AAAA-MM-DD.log` (7 días, `internal/logfile`) y salida limpia por inactividad en WSL (30 min sin `Activity` ni consumos). `internal/service`: LaunchAgent, `systemd --user`, WSL bajo demanda (bloque marcado en `.profile`/`.bashrc`/`.zshrc` con la ruta absoluta del binario; con systemd, además la unidad) y clave Run → `forge-daemon.exe` (`cmd/forge-daemon` + `internal/supervisor`, espera 1 s → 5 min). `service.Ensure` en `forge daemon --ensure`, antes de cualquier comando y tras `forge login`. Comando oculto `forge service install|uninstall|status`. `forge status` dice si el daemon está en marcha. Bloques marcados y escritura atómica extraídos a `harnesscfg/textfile` (lo usan `harnesscfg/vscode` y el servicio); `server-env-setup` usa ya la ruta absoluta del binario (`ApplyServerEnv(path, outfile, forgeExe)`). `make cli-windows` compila `forge.exe` y `forge-daemon.exe` (sin consola).
+- Probado en WSL real (Ubuntu 22.04 con systemd): `kill -9` → systemd lo relanza en 11 s; parada limpia + `--ensure` → arranca por `systemctl`; bajo demanda (sin bus de usuario, `HOME` temporal) un `bash -i` arranca el daemon; inactividad → sale con 0; dos `--ensure` dejan un solo daemon; `service uninstall` deja los dotfiles idénticos al original.
+- Siguiente paso concreto: la prueba manual en Windows (checklist abajo) y, cuando haya un Mac, la de macOS; después P1.6b (`forge update`, auto-actualización por `minCliVersion`, `forge uninstall`). Para P1.6b: Windows necesitará una señal de reinicio (fichero en `state/`) que vigilen el daemon y el supervisor; en Unix basta re-ejecutar el binario.
 
 ## Decisiones tomadas durante la implementación
 
@@ -155,6 +156,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.5 · Truncado del fichero de VS Code como enganche del ejecutor (`collect.SourceCleaner.AfterCommit`), llamado solo tras guardar una pasada aceptada sin malformados; el cursor resultante (offset 0) se guarda a continuación. No se trunca con un turno retenido.
 - 2026-12-10 · P1.5 · Copilot CLI: una BD sin `assistant_usage_events` y con `schema_version < 6` (CLI antigua, vista en Windows) no da eventos ni pausa; con `schema_version ≥ 6` sin la tabla, `ErrFormat`. `total_nano_aiu` nulo → malformado. Versión con `copilot --version` (54 ms), cacheada 1 h.
 - 2026-12-10 · P1.5 · Fixtures sin datos de trabajo real, como en P1.4b y P1.4c: Copilot CLI desde la sesión de la sonda (6 llamadas) más casos a mano; VS Code desde las sesiones de prueba de esta sesión (Remote-WSL y Windows), con `forge debug fixtures`, que solo copia la lista blanca, y los spans de otras extensiones como `other`.
+- 2026-12-10 · P1.6a · El daemon que encuentra el lock ocupado sale con código 3, no 0: con `Restart=on-failure` systemd lo reintenta cada 10 s y toma el relevo cuando el daemon arrancado por `--ensure` termina. La salida por inactividad (WSL) sí es 0, para que systemd no la relance.
+- 2026-12-10 · P1.6a · `--ensure` automático solo con sesión iniciada (fichero de credenciales) y sin `FORGE_HOME`/`FORGE_NO_ENSURE`: en desarrollo el daemon lo lanza Aspire, y `go run` dejaría daemons huérfanos. Con el servicio instalado, `--ensure` arranca por el gestor (`systemctl --user start`, `launchctl kickstart`, supervisor) para que siga vigilándolo; si falla, proceso desacoplado.
+- 2026-12-10 · P1.6a · Comando oculto `forge service install|uninstall|status`: P1.6a necesita instalar el servicio para probarlo y `forge setup` llega en P1.7, que lo reutiliza (igual `doctor` con `service.Check`).
+- 2026-12-10 · P1.6a · Nunca se ejecutan `.exe` desde WSL (Cortex XDR bloquea ejecutables lanzados desde `\\wsl.localhost`, «Control de medios»; provocó una incidencia al lanzar por error `GOOS=windows go run golangci-lint`). Con `GOOS=windows` solo `go build`/`go vet`; el lint de Windows, con el binario de Linux de golangci-lint y `GOOS=windows`. Las pruebas en Windows son manuales.
 - 2026-12-10 · P1.5 · `harnesscfg/vscode` no usa `Patch`/`Format` de hujson (meten las claves en una línea o reformatean el fichero): edita el árbol conservando sangrado, comentarios, coma final y CRLF. La copia `settings.json.forge-backup` se crea una sola vez (guarda el original anterior a Forge).
 
 ## Dudas abiertas
@@ -204,6 +209,17 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] P1.2b · Redes `proxy` y `postgres`: ya no se usan; la única red externa es `alloy` (2026-12-10).
 - [x] P1.2b · Primera ejecución de `aspire do push` en GitHub Actions: `server-v0.1.0` publicada en Harbor (2026-12-10).
 - [x] P1.4b · La compactación automática no saltaba en la sonda con 2.1.341: no era un cambio de Claude Code, sino `autoCompactEnabled: false` en la configuración local, que anula `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. La sonda lo fuerza con `--settings` (2026-12-10).
+
+## Verificaciones manuales del servicio (P1.6a)
+
+Binarios: `make cli-windows` → `cli/dist/windows/`. Copiarlos a una carpeta **local** de Windows (no ejecutarlos desde `\\wsl.localhost`: el antivirus lo bloquea), p. ej. `%LOCALAPPDATA%\Programs\forge\`. En macOS: `go build -o ~/.local/bin/forge ./cmd/forge`.
+
+- [ ] Windows · `forge.exe service install` → valor `Forge` en `HKCU\…\Run` apuntando a `forge-daemon.exe`, y `forge.exe service status` dice «en marcha» (sin ventanas de consola visibles).
+- [ ] Windows · Matar `forge.exe` (el daemon) en el Administrador de tareas → vuelve en < 1 min (el supervisor espera 1 s); `logs\supervisor-*.log` lo registra.
+- [ ] Windows · Cerrar sesión y volver a entrar → supervisor y daemon en marcha.
+- [ ] Windows · Ningún aviso del antivirus ni de SmartScreen en todo lo anterior (si salta, anotarlo aquí con el componente del aviso).
+- [ ] Windows · `forge.exe service uninstall` → sin valor en `Run`; matar a mano `forge-daemon.exe` y `forge.exe` (la parada desde el CLI llega con P1.6b).
+- [ ] macOS · `forge service install` → `launchctl print gui/$UID/com.hiberus.forge` cargado; `kill` del daemon → vuelve en < 1 min (`ThrottleInterval` 10 s); `forge service uninstall` lo quita.
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)
 

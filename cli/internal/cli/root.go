@@ -4,16 +4,12 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 
 	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/home"
-	"github.com/hiberus-industria/forge/cli/internal/tui"
 )
 
 // NewRoot construye el comando raíz.
@@ -24,30 +20,27 @@ func NewRoot(version string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version,
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			autoEnsure(cmd)
+		},
 	}
 	root.SetVersionTemplate("forge {{.Version}}\n")
 	root.AddCommand(newVersionCmd(version), newLoginCmd(), newLogoutCmd(), newStatusCmd(), newDaemonCmd(version),
-		newResyncCmd(), newDebugCmd())
+		newResyncCmd(), newDebugCmd(), newServiceCmd())
 	return root
 }
 
 // Execute ejecuta el CLI y devuelve el código de salida.
 func Execute(ctx context.Context, version string) int {
-	if err := NewRoot(version).ExecuteContext(ctx); err != nil {
-		// La UI ya explicó el error: solo el código de salida.
-		if !errors.As(err, new(tui.SilentError)) {
-			fmt.Fprintln(os.Stderr, "forge:", err)
-		}
-		return 1
-	}
-	return 0
+	return exitStatus(NewRoot(version).ExecuteContext(ctx))
 }
 
 func newVersionCmd(version string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "version",
-		Short: "Muestra la versión",
-		Args:  cobra.NoArgs,
+		Use:         "version",
+		Short:       "Muestra la versión",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noEnsure: "true"},
 		Run: func(cmd *cobra.Command, _ []string) {
 			cmd.Println("forge", version)
 		},

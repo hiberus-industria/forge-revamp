@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/tailscale/hujson"
+
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
 
 // setting es una clave con el valor que deja Forge.
@@ -35,18 +37,18 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 // difieren y añade las claves que faltan al final del objeto. Sin cambios no
 // escribe (changed = false). Un JSONC inválido es un error y no se toca.
 func ApplySettings(path, outfile string) (changed bool, err error) {
-	t, err := load(path, 0o644)
+	t, err := textfile.Load(path, 0o644)
 	if err != nil {
 		return false, err
 	}
-	bom, src := splitBOM(t.data)
+	bom, src := splitBOM(t.Data)
 	v, err := parseSettings(src)
 	if err != nil {
-		return false, fmt.Errorf("parse VS Code settings %s: %w", t.path, err)
+		return false, fmt.Errorf("parse VS Code settings %s: %w", t.Path, err)
 	}
 	obj, ok := v.Value.(*hujson.Object)
 	if !ok {
-		return false, fmt.Errorf("VS Code settings %s: top-level value is not an object", t.path)
+		return false, fmt.Errorf("VS Code settings %s: top-level value is not an object", t.Path)
 	}
 	newline := "\n"
 	if bytes.Contains(src, []byte("\r\n")) {
@@ -58,24 +60,24 @@ func ApplySettings(path, outfile string) (changed bool, err error) {
 	if !changed {
 		return false, nil
 	}
-	return true, t.save(append(bom, v.Pack()...))
+	return true, t.Save(append(bom, v.Pack()...))
 }
 
 // CheckSettings compara los settings de usuario (path) con los de Forge. Un
 // fichero ausente da todas las claves como Missing.
 func CheckSettings(path, outfile string) (Status, error) {
-	t, err := load(path, 0o644)
+	t, err := textfile.Load(path, 0o644)
 	if err != nil {
 		return Status{}, err
 	}
-	_, src := splitBOM(t.data)
+	_, src := splitBOM(t.Data)
 	v, err := parseSettings(src)
 	if err != nil {
-		return Status{}, fmt.Errorf("parse VS Code settings %s: %w", t.path, err)
+		return Status{}, fmt.Errorf("parse VS Code settings %s: %w", t.Path, err)
 	}
 	obj, ok := v.Value.(*hujson.Object)
 	if !ok {
-		return Status{}, fmt.Errorf("VS Code settings %s: top-level value is not an object", t.path)
+		return Status{}, fmt.Errorf("VS Code settings %s: top-level value is not an object", t.Path)
 	}
 	var st Status
 	for _, s := range wanted(outfile) {

@@ -13,6 +13,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/tui"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
@@ -69,6 +70,9 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 		return s, err
 	}
 	s.Pending, s.DeadLetter = stats.Pending, stats.DeadLetter
+	if s.Running, err = service.Held(l.home.DaemonLock()); err != nil {
+		return s, err
+	}
 	if s.LastPass, err = optionalTime(statedb.Get(ctx, db, daemon.LastPassKey)); err != nil {
 		return s, err
 	}

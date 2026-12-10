@@ -1,4 +1,8 @@
-package vscode
+// Package textfile edita ficheros de configuración de otros (harnesses,
+// shells): lectura que sigue enlaces simbólicos, copia de seguridad del
+// original anterior a Forge, escritura atómica y bloques marcados de Forge
+// dentro de ficheros de la persona.
+package textfile
 
 import (
 	"errors"
@@ -8,22 +12,26 @@ import (
 	"path/filepath"
 )
 
-// target es un fichero de configuración ya leído.
-type target struct {
+// BackupSuffix es la extensión de la copia de seguridad del original.
+const BackupSuffix = ".forge-backup"
+
+// File es un fichero de configuración ya leído.
+type File struct {
 	// path es la ruta real: si la de la persona es un enlace simbólico (p. ej.
 	// dotfiles), se escribe en el fichero al que apunta, sin romper el enlace.
-	path   string
-	data   []byte
-	exists bool
-	perm   fs.FileMode
+	Path   string
+	Data   []byte
+	Exists bool
+	Perm   fs.FileMode
 }
 
-// load lee un fichero de configuración; si no existe, exists = false.
-func load(p string, newPerm fs.FileMode) (target, error) {
+// Load lee un fichero de configuración; si no existe, Exists = false y Perm =
+// newPerm (los permisos con los que se creará).
+func Load(p string, newPerm fs.FileMode) (File, error) {
 	if resolved, err := filepath.EvalSymlinks(p); err == nil {
 		p = resolved
 	}
-	t := target{path: p, perm: newPerm}
+	t := File{Path: p, Perm: newPerm}
 	info, err := os.Stat(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return t, nil
@@ -38,19 +46,19 @@ func load(p string, newPerm fs.FileMode) (target, error) {
 	if err != nil {
 		return t, fmt.Errorf("read %s: %w", p, err)
 	}
-	t.data, t.exists, t.perm = data, true, info.Mode().Perm()
+	t.Data, t.Exists, t.Perm = data, true, info.Mode().Perm()
 	return t, nil
 }
 
-// save guarda data: copia de seguridad del original (solo la primera vez:
+// Save guarda data: copia de seguridad del original (solo la primera vez:
 // guarda el anterior a Forge) y escritura atómica con los mismos permisos.
-func (t target) save(data []byte) error {
-	if t.exists {
-		if err := backup(t.path+BackupSuffix, t.data, t.perm); err != nil {
+func (t File) Save(data []byte) error {
+	if t.Exists {
+		if err := backup(t.Path+BackupSuffix, t.Data, t.Perm); err != nil {
 			return err
 		}
 	}
-	return writeAtomic(t.path, data, t.perm)
+	return WriteAtomic(t.Path, data, t.Perm)
 }
 
 func backup(p string, data []byte, perm fs.FileMode) error {
@@ -71,9 +79,9 @@ func backup(p string, data []byte, perm fs.FileMode) error {
 	return nil
 }
 
-// writeAtomic escribe en un temporal del mismo directorio y lo renombra
+// WriteAtomic escribe en un temporal del mismo directorio y lo renombra
 // sobre p: quien lea p ve el fichero viejo o el nuevo, nunca uno a medias.
-func writeAtomic(p string, data []byte, perm fs.FileMode) (err error) {
+func WriteAtomic(p string, data []byte, perm fs.FileMode) (err error) {
 	dir := filepath.Dir(p)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", dir, err)

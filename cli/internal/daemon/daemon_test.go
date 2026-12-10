@@ -295,3 +295,51 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+func TestIdleExitAfterNoActivity(t *testing.T) {
+	harness := filepath.Join(t.TempDir(), "harness")
+	must(t, os.MkdirAll(filepath.Join(harness, "usage"), 0o755))
+	src := fake.NewFile(harness)
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.FileKind, Provider: "*"}}}
+	db, err := statedb.Open(context.Background(), filepath.Join(t.TempDir(), "state.db"))
+	must(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{src},
+		Policy: collect.DefaultPolicy(), Version: "test", IdleExit: 30 * time.Minute,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	must(t, err)
+	now := time.Now()
+	d.SetClock(func() time.Time { return now })
+	ctx := context.Background()
+
+	now = now.Add(29 * time.Minute)
+	if d.Idle(ctx) {
+		t.Fatal("idle before 30 min")
+	}
+	// Uso en la fuente a los 29 min: el plazo vuelve a empezar.
+	f := filepath.Join(harness, "usage", "a.jsonl")
+	must(t, os.WriteFile(f, nil, 0o644))
+	must(t, os.Chtimes(f, now, now))
+	now = now.Add(time.Second)
+	if d.Idle(ctx) {
+		t.Fatal("activity must reset the idle timer")
+	}
+	now = now.Add(29 * time.Minute)
+	if d.Idle(ctx) {
+		t.Fatal("idle before 30 min since the last activity")
+	}
+	now = now.Add(time.Minute)
+	if !d.Idle(ctx) {
+		t.Fatal("want idle after 30 min without activity")
+	}
+}
+
+func TestNoIdleExitByDefault(t *testing.T) {
+	d, _ := setup(t, &fakeServer{})
+	now := time.Now()
+	d.SetClock(func() time.Time { return now })
+	now = now.Add(24 * time.Hour)
+	if d.Idle(context.Background()) {
+		t.Fatal("idle exit must be off without IdleExit")
+	}
+}

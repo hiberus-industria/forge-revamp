@@ -3,119 +3,70 @@ package vscode
 import (
 	"bytes"
 	"fmt"
-	"strings"
+
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
 
-// Marcas del bloque de Forge en server-env-setup. Lo de fuera es de la
-// persona y no se toca.
-const (
-	blockStart = "# >>> forge >>>"
-	blockEnd   = "# <<< forge <<<"
-)
+// markers delimitan el bloque de Forge en server-env-setup. Lo de fuera es de
+// la persona y no se toca.
+var markers = textfile.ShellMarkers
+
+// blockStart es la marca de inicio del bloque (Status la nombra).
+var blockStart = markers.Start
 
 // serverEnvBlock es el bloque de Forge para un outfile de la distro. Las
 // variables tienen precedencia sobre los settings de Windows, que en remoto
 // no se pueden sobrescribir (verificado en Remote-WSL, P1.5); la última línea
-// arranca el daemon de la distro al abrir VS Code Remote (P1.6).
-func serverEnvBlock(outfile string) string {
-	return blockStart + "\n" +
+// arranca el daemon de la distro al abrir VS Code Remote (P1.6a). Va con la
+// ruta absoluta del binario: el PATH de VS Code Server no tiene por qué
+// incluir ~/.local/bin.
+func serverEnvBlock(outfile, forgeExe string) string {
+	exe := textfile.ShellQuote(forgeExe)
+	return markers.Start + "\n" +
 		"# Lo gestiona Forge (forge doctor --fix lo repara): telemetría de Copilot Chat en el centro Forge.\n" +
 		"export COPILOT_OTEL_ENABLED=true\n" +
-		"export COPILOT_OTEL_FILE_EXPORTER_PATH=" + shellQuote(outfile) + "\n" +
+		"export COPILOT_OTEL_FILE_EXPORTER_PATH=" + textfile.ShellQuote(outfile) + "\n" +
 		"export COPILOT_OTEL_CAPTURE_CONTENT=false\n" +
-		"command -v forge >/dev/null 2>&1 && (forge daemon --ensure >/dev/null 2>&1 &)\n" +
-		blockEnd + "\n"
-}
-
-// shellQuote entrecomilla para sh con comillas simples.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+		"[ -x " + exe + " ] && (" + exe + " daemon --ensure >/dev/null 2>&1 &)\n" +
+		markers.End + "\n"
 }
 
 // ApplyServerEnv deja el bloque de Forge en server-env-setup (path): lo crea
 // al final si no está y lo sustituye si cambió; el resto del fichero se
-// conserva. Sin cambios no escribe (changed = false).
-func ApplyServerEnv(path, outfile string) (changed bool, err error) {
-	t, err := load(path, 0o644)
+// conserva. Sin cambios no escribe (changed = false). forgeExe es la ruta
+// absoluta del binario forge de la distro.
+func ApplyServerEnv(path, outfile, forgeExe string) (changed bool, err error) {
+	t, err := textfile.Load(path, 0o644)
 	if err != nil {
 		return false, err
 	}
-	next, err := withBlock(t.data, serverEnvBlock(outfile))
+	next, err := markers.WithBlock(t.Data, serverEnvBlock(outfile, forgeExe))
 	if err != nil {
-		return false, fmt.Errorf("VS Code server-env-setup %s: %w", t.path, err)
+		return false, fmt.Errorf("VS Code server-env-setup %s: %w", t.Path, err)
 	}
-	if t.exists && bytes.Equal(next, t.data) {
+	if t.Exists && bytes.Equal(next, t.Data) {
 		return false, nil
 	}
-	return true, t.save(next)
+	return true, t.Save(next)
 }
 
 // CheckServerEnv comprueba que server-env-setup tiene el bloque de Forge
 // tal cual. Missing = sin bloque (o sin fichero); Different = bloque editado
 // o con otra ruta.
-func CheckServerEnv(path, outfile string) (Status, error) {
-	t, err := load(path, 0o644)
+func CheckServerEnv(path, outfile, forgeExe string) (Status, error) {
+	t, err := textfile.Load(path, 0o644)
 	if err != nil {
 		return Status{}, err
 	}
-	start, end, err := findBlock(t.data)
+	start, end, err := markers.Find(t.Data)
 	if err != nil {
-		return Status{}, fmt.Errorf("VS Code server-env-setup %s: %w", t.path, err)
+		return Status{}, fmt.Errorf("VS Code server-env-setup %s: %w", t.Path, err)
 	}
 	switch {
 	case start < 0:
-		return Status{Missing: []string{blockStart}}, nil
-	case string(t.data[start:end]) != serverEnvBlock(outfile):
-		return Status{Different: []string{blockStart}}, nil
+		return Status{Missing: []string{markers.Start}}, nil
+	case string(t.Data[start:end]) != serverEnvBlock(outfile, forgeExe):
+		return Status{Different: []string{markers.Start}}, nil
 	}
 	return Status{}, nil
-}
-
-// withBlock devuelve data con block en lugar del bloque de Forge, o al final
-// si no lo hay.
-func withBlock(data []byte, block string) ([]byte, error) {
-	start, end, err := findBlock(data)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	if start >= 0 {
-		out.Write(data[:start])
-		out.WriteString(block)
-		out.Write(data[end:])
-		return out.Bytes(), nil
-	}
-	out.Write(data)
-	if len(data) > 0 && !bytes.HasSuffix(data, []byte("\n")) {
-		out.WriteByte('\n')
-	}
-	out.WriteString(block)
-	return out.Bytes(), nil
-}
-
-// findBlock da el rango [start, end) del bloque de Forge, incluido el '\n'
-// de la marca final; start = -1 si no hay bloque. Una marca sin su pareja es
-// un error: no se adivina dónde acaba.
-func findBlock(data []byte) (start, end int, err error) {
-	start, end = -1, -1
-	off := 0
-	for _, line := range bytes.SplitAfter(data, []byte("\n")) {
-		switch strings.TrimSpace(string(line)) {
-		case blockStart:
-			if start >= 0 {
-				return -1, -1, fmt.Errorf("duplicated %q marker", blockStart)
-			}
-			start = off
-		case blockEnd:
-			if start < 0 || end >= 0 {
-				return -1, -1, fmt.Errorf("unexpected %q marker", blockEnd)
-			}
-			end = off + len(line)
-		}
-		off += len(line)
-	}
-	if start >= 0 && end < 0 {
-		return -1, -1, fmt.Errorf("%q marker without %q", blockStart, blockEnd)
-	}
-	return start, end, nil
 }

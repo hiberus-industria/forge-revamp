@@ -342,13 +342,16 @@ func TestWindowsOutfileIsAValidJSONString(t *testing.T) {
 	}
 }
 
+// testExe es el binario forge de la distro en los tests de server-env-setup.
+const testExe = "/home/ana/.local/bin/forge"
+
 func TestServerEnv(t *testing.T) {
 	p := filepath.Join(t.TempDir(), ".vscode-server", "server-env-setup")
 	const before = "# de la persona\nexport FOO=1\n"
 	const after = "export BAR=2\n"
 
 	// Fichero nuevo: se crea con el directorio y 0644.
-	changed, err := ApplyServerEnv(p, outfile)
+	changed, err := ApplyServerEnv(p, outfile, testExe)
 	if err != nil || !changed {
 		t.Fatalf("create: %v, %v", changed, err)
 	}
@@ -357,18 +360,18 @@ func TestServerEnv(t *testing.T) {
 			t.Errorf("perm = %v, want 0644", info.Mode().Perm())
 		}
 	}
-	if got := read(t, p); got != serverEnvBlock(outfile) {
+	if got := read(t, p); got != serverEnvBlock(outfile, testExe) {
 		t.Fatalf("new file = %q", got)
 	}
 
 	// Con líneas ajenas y un bloque viejo: se sustituye en su sitio.
-	old := strings.Replace(serverEnvBlock("/viejo/path.jsonl"), "CAPTURE_CONTENT=false", "CAPTURE_CONTENT=true", 1)
+	old := strings.Replace(serverEnvBlock("/viejo/path.jsonl", testExe), "CAPTURE_CONTENT=false", "CAPTURE_CONTENT=true", 1)
 	write(t, p, before+old+after)
-	if changed, err = ApplyServerEnv(p, outfile); err != nil || !changed {
+	if changed, err = ApplyServerEnv(p, outfile, testExe); err != nil || !changed {
 		t.Fatalf("replace: %v, %v", changed, err)
 	}
 	got := read(t, p)
-	if got != before+serverEnvBlock(outfile)+after {
+	if got != before+serverEnvBlock(outfile, testExe)+after {
 		t.Fatalf("replaced file:\n%s", got)
 	}
 	if strings.Count(got, blockStart) != 1 {
@@ -377,25 +380,25 @@ func TestServerEnv(t *testing.T) {
 	if read(t, p+BackupSuffix) != before+old+after {
 		t.Fatal("backup is not the original")
 	}
-	if changed, err = ApplyServerEnv(p, outfile); err != nil || changed {
+	if changed, err = ApplyServerEnv(p, outfile, testExe); err != nil || changed {
 		t.Fatalf("second apply: %v, %v", changed, err)
 	}
-	if st, err := CheckServerEnv(p, outfile); err != nil || !st.OK() {
+	if st, err := CheckServerEnv(p, outfile, testExe); err != nil || !st.OK() {
 		t.Fatalf("check: %+v, %v", st, err)
 	}
-	if st, _ := CheckServerEnv(p, "/otra.jsonl"); len(st.Different) != 1 {
+	if st, _ := CheckServerEnv(p, "/otra.jsonl", testExe); len(st.Different) != 1 {
 		t.Fatalf("check other outfile: %+v", st)
 	}
 
 	// Sin bloque y sin '\n' final: se añade al final en su propia línea.
 	write(t, p, "export FOO=1")
-	if st, _ := CheckServerEnv(p, outfile); len(st.Missing) != 1 {
+	if st, _ := CheckServerEnv(p, outfile, testExe); len(st.Missing) != 1 {
 		t.Fatalf("check without block: %+v", st)
 	}
-	if _, err := ApplyServerEnv(p, outfile); err != nil {
+	if _, err := ApplyServerEnv(p, outfile, testExe); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, p); got != "export FOO=1\n"+serverEnvBlock(outfile) {
+	if got := read(t, p); got != "export FOO=1\n"+serverEnvBlock(outfile, testExe) {
 		t.Fatalf("appended:\n%s", got)
 	}
 }
@@ -404,7 +407,7 @@ func TestServerEnvBrokenMarkersAreAnError(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "server-env-setup")
 	bad := "export FOO=1\n" + blockStart + "\nexport X=1\n"
 	write(t, p, bad)
-	if _, err := ApplyServerEnv(p, outfile); err == nil {
+	if _, err := ApplyServerEnv(p, outfile, testExe); err == nil {
 		t.Fatal("want error for a start marker without end")
 	}
 	if read(t, p) != bad {
@@ -413,12 +416,15 @@ func TestServerEnvBrokenMarkersAreAnError(t *testing.T) {
 }
 
 func TestServerEnvQuotesThePath(t *testing.T) {
-	b := serverEnvBlock("/home/o'neil/forge/x.jsonl")
+	b := serverEnvBlock("/home/o'neil/forge/x.jsonl", testExe)
 	if !strings.Contains(b, `COPILOT_OTEL_FILE_EXPORTER_PATH='/home/o'\''neil/forge/x.jsonl'`) {
 		t.Fatalf("bad quoting:\n%s", b)
 	}
 	if !bytes.Contains([]byte(b), []byte("COPILOT_OTEL_CAPTURE_CONTENT=false")) {
 		t.Fatal("capture content must be false")
+	}
+	if !strings.Contains(b, `[ -x '/home/ana/.local/bin/forge' ] && ('/home/ana/.local/bin/forge' daemon --ensure >/dev/null 2>&1 &)`) {
+		t.Fatalf("daemon --ensure line must use the absolute binary:\n%s", b)
 	}
 }
 

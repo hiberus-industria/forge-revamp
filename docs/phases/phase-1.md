@@ -23,7 +23,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F118 (la auditoría no cubre asignaciones manuales, reaperturas de día, claves, alias ni accesos de managers al detalle ajeno); F124 (migraciones al arrancar, solo hacia delante, sin estrategia de marcha atrás); F125 (copias de seguridad y restauración sin RPO/RTO ni procedimiento). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `server/src/shared/kernel` (`Result`, `Money`, IDs uuid v7, `Clock`, `Period`); `server/src/main/{api.ts,worker.ts}` con Hono y pg-boss; logs pino.
-- Drizzle + migración inicial (esquemas por módulo, tablas de `identity` y de `shared` (`audit_log` y `sweep_runs`, con los puertos `audit.record` y `sweeps.record`), D116). `deploy/db/create.sql` (BD `forge` + usuario); comprobar que el Postgres es ≥ 15 (si no, actualizarlo: lo gestionamos nosotros).
+- Drizzle + migración inicial (esquemas por módulo, tablas de `identity` y de `shared` (`audit_log` y `sweep_runs`, con los puertos `audit.record` y `sweeps.record`), D116). ~~`deploy/db/create.sql`~~ (BD `forge` + usuario; retirado el 2026-12-10, la BD se da de alta con el procedimiento del área, D126); comprobar que el Postgres es ≥ 15 (si no, actualizarlo: lo gestionamos nosotros).
 - `deploy/keycloak/`: realm como código (clientes `forge-web`, `forge-cli` con device flow y `offline_access`, `forge-api`; roles `forge-user`/`forge-manager`) e instrucciones de importación.
 - Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`.
 - `dependency-cruiser` con las reglas de dependencia en CI.

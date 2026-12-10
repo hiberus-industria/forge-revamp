@@ -41,7 +41,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - Paquete: P1.2b (cerrado). P1.2 sigue pendiente solo del primer despliegue.
 - Plan (hecho): (1) decidir D128–D130 con el usuario; (2) AppHost TypeScript con Postgres, Keycloak, API y worker y entorno Compose `hetzner`; (3) OpenTelemetry en el servidor; (4) `Result` en arranque y ACL; (5) `deploy/compose/` generado + CI; (6) tests y docs.
-- Siguiente paso concreto: primer despliegue siguiendo `deploy/README.md` § Alta inicial con `deploy/compose/` (rellenar `.env`, incluido `OTEL_ENDPOINT`/`OTEL_HEADERS` de `otel.devhi.com.es`), etiquetar `server-v0.1.0` (primera ejecución de `aspire do push` en CI) y comprobar `/healthz` y las trazas en Grafana. Después, P1.3a.
+- Siguiente paso concreto: preparar el servidor de Forge en la infraestructura del área (procedimiento interno, fuera del repo) y hacer el primer despliegue siguiendo `deploy/README.md` (rellenar `.env`, etiquetar `server-v0.1.0`: primera ejecución de `aspire do push` en CI) y comprobar `/healthz` y las trazas en Grafana. Después, P1.3a.
 
 ## Decisiones tomadas durante la implementación
 
@@ -115,12 +115,14 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-09 · P1.2b · OpenTelemetry del servidor con `startNodeSdk` (sdk-node 0.302, configurado por `OTEL_*`) e instrumentaciones explícitas en vez de `auto-instrumentations-node`. ESM: hook síncrono de import-in-the-middle (`register-hooks.mjs`) si el Node lo permite y, si no, el asíncrono. HTTP ya usa las convenciones estables por defecto (sin `OTEL_SEMCONV_STABILITY_OPT_IN`). Se vacía lo pendiente en `beforeExit`. Comprobado con `aspire otel`: `GET /v1/me` → fetch del JWKS → `pg.query` en una traza y los logs con su `traceId`.
 - 2026-12-09 · P1.2b · `Result` aplicado: `loadEnv`, `checkServerVersion` (antes `assertServerVersion`), `waitForSchema` y `startApi`/`startWorker` devuelven `Result`; `main/run-service.ts` convierte el error en log `fatal` + código 1. Siguen como excepción (invariantes): `Money` de distinta moneda, `periodOf` imposible y persona inexistente al actualizar su perfil.
 - 2026-12-10 · P1.2 · Imágenes en Harbor bajo el proyecto `hiberus`: `registry.devhi.com.es/hiberus/forge/server` (antes `forge/server`). Cambiado `IMAGE` en el AppHost y regenerado `deploy/compose/`; D126, 10, `deploy/README.md` y el workflow actualizados.
+- 2026-12-10 · P1.2 · Revisado D126 con la infraestructura real del área: `forge-api` publica el puerto 3000 (8080 en el contenedor) para el proxy inverso existente; fuera las labels de Traefik, las redes `proxy`/`postgres` y `TRAEFIK_*`; red externa `alloy` para la telemetría (`OTEL_ENDPOINT=http://alloy:4318`); fuera `deploy/db/create.sql` (la BD se da de alta con el RBAC del área). `deploy/README.md` reescrito en genérico: el repo es público y no documenta la infraestructura interna.
 
 ## Dudas abiertas
 
 - [x] **Antes de P1.1** · Temas A (contrato `UsageEvent v1`) y C (fronteras entre módulos y periodo cerrado) de `docs/review/findings.md` resueltos (D109–D117, 2026-12-09).
 - [x] Antes de P1.2 · Accesos para desplegar en Hetzner: imagen en Harbor (`registry.devhi.com.es/hiberus/forge/server`, secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD`), sin SSH (el servidor trae las versiones con su automatismo) y Traefik con labels (D126, 2026-12-09).
-- [ ] P1.2 · Alta inicial en el servidor (`deploy/README.md`): versión del Postgres (≥ 15), que las copias diarias incluyen la BD `forge`, nombre del realm y URL de Keycloak, nombres de la red de Traefik, del entrypoint y del certresolver y de la red del Postgres (el compose trae `proxy`, `websecure`, `letsencrypt` y `postgres` por defecto). Confirmar **qué etiqueta sigue el automatismo** del servidor: el workflow publica `:<versión>` y `:latest`, y el compose usa `${FORGE_TAG:-latest}`.
+- [x] P1.2 · Topología del servidor revisada con el usuario (2026-12-10): servidor propio detrás del proxy inverso existente, Postgres 17 (≥ 15) y Keycloak por DNS, telemetría por el agente OTLP local (D126 revisado). El detalle no se documenta en el repo, que es público.
+- [ ] P1.2 · Sin automatismo que traiga las versiones al servidor nuevo: de momento, `docker compose pull && docker compose up -d` a mano. Decidir si se automatiza (y con qué etiqueta: el workflow publica `:<versión>` y `:latest`; el compose usa `${FORGE_TAG:-latest}`).
 - [ ] Antes de P1.7 · Sin SSH (D126), los artefactos del CLI ya no pueden subirse por SSH a `/srv/forge/downloads` (08 § Distribución). Decidir cómo llegan al servidor (p. ej. una imagen `registry.devhi.com.es/hiberus/forge/downloads` o servirlos desde la propia imagen del servidor).
 - [ ] Auditoría · Temas D–I (53 decisiones y 3 riesgos): repartidos en la línea «Decide al empezar» de cada paquete; se deciden al empezarlo. Antes de F2, repetir las pasadas P1–P7 de la auditoría sobre los documentos ya corregidos.
 - [x] P1.5 · Conversión `nano_aiu` → créditos: créditos = nano/1e9, USD = nano/1e11 (verificado: docs GitHub + opencode + 1742/1742 filas locales). Ver 04-acl.
@@ -157,8 +159,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [ ] D30 · Los logs de Copilot CLI muestran OTel configurado por managed settings de la organización (`exporter=otlp-http`, sin captura de contenido, exportación fallando). Confirmar con IT si hay configuración gestionada de Copilot CLI (D30 solo comprobó VS Code) y si afecta a la lectura local.
 - [x] Prototipo · Issues va en `/work-items` (API `GET /dashboards/work-items`) y los nombres de pantalla del prototipo son los de la app: Tu trabajo (`/`), Issues, Equipo (`/team`), Horas (`/timesheet`), Proyectos (`/projects`), Cierre de mes, Catálogo, Ajustes; el informe de cliente sale del menú (D95, 2026-12-08).
 
-- [ ] P1.2b · Datos del backend OTLP de `otel.devhi.com.es` para el `.env` del servidor: URL base OTLP/HTTP (¿`https://otel.devhi.com.es` o con puerto/ruta?), protocolo admitido (se envía `http/protobuf`) y autenticación (`OTEL_HEADERS`). Si solo admite gRPC, cambiar `OTEL_EXPORTER_OTLP_PROTOCOL` en el AppHost.
-- [ ] P1.2b · Confirmar en el servidor que las redes Docker se llaman `proxy` (Traefik) y `postgres`; si no, cambiar `NETWORKS` en `apphost/apphost.mts` y `make publish`.
+- [x] P1.2b · Backend OTLP: Forge envía por `http/protobuf` al agente local (`http://alloy:4318`, red Docker `alloy`), que reenvía con su propia autenticación; `OTEL_HEADERS` queda vacío (2026-12-10).
+- [x] P1.2b · Redes `proxy` y `postgres`: ya no se usan; la única red externa es `alloy` (2026-12-10).
 - [ ] P1.2b · Primera ejecución de `aspire do push` en GitHub Actions (instalación de la CLI con `aspire.dev/install.sh --version 17.0.1` y `Parameters__*` con guion): comprobado en local, no en CI.
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)

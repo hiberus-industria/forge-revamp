@@ -2,7 +2,7 @@ name: server-release
 
 # Publica la imagen de forge-api / forge-worker en Harbor al etiquetar `server-vX.Y.Z`.
 # La construye y publica Aspire (`aspire do push`, D129) desde apphost/apphost.mts.
-# El automatismo del servidor trae la versión nueva; no hay despliegue por SSH (D126).
+# No hay despliegue por SSH: el servidor trae la versión nueva (D126, deploy/README.md).
 on:
   push:
     tags: ["server-v*"]

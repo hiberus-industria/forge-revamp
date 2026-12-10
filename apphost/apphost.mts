@@ -1,8 +1,8 @@
 // AppHost de Forge (Aspire, D129): el mismo modelo sirve para
 //   · `aspire run`      entorno local: Postgres y Keycloak en contenedores, API y worker con recarga,
 //                       dashboard de Aspire con trazas, métricas y logs (OTLP, D130);
-//   · `aspire publish`  genera deploy/compose/ (docker-compose.yaml + .env) para Hetzner, donde
-//                       Postgres, Keycloak, Traefik y el backend OTLP ya existen (D8, D126);
+//   · `aspire publish`  genera deploy/compose/ (docker-compose.yaml + .env) para el servidor, donde
+//                       Postgres, Keycloak, el proxy inverso y el agente OTLP ya existen (D8, D126);
 //   · `aspire do push`  construye server/Dockerfile y publica la imagen en Harbor.
 // Los nombres de variables de los servicios son los de `server/src/shared/config/env.ts` y los
 // estándar `OTEL_*`: el servidor no sabe que lo orquesta Aspire.
@@ -26,17 +26,21 @@ const INSTRUMENTATION = ["--import", "./src/main/instrumentation.ts"];
 const builder = await createBuilder();
 const isRun = await builder.executionContext().isRunMode();
 
-// ── Destino de publicación: Docker Compose en el servidor Hetzner ─────────────────────────────
+// ── Destino de publicación: Docker Compose en el servidor ─────────────────────────────────────
 const hetzner = await builder
   .addDockerComposeEnvironment("hetzner")
   .withDashboard({ enabled: false });
-/** Redes Docker de la infraestructura existente (Traefik y Postgres). */
-const NETWORKS = { proxy: "proxy", db: "postgres" } as const;
+/**
+ * Red Docker externa del agente OTLP local del servidor (D130): los servicios envían la telemetría
+ * a `http://alloy:4318` y el agente la reenvía al backend. Postgres y Keycloak se alcanzan por
+ * nombre DNS y el proxy inverso entra por el puerto publicado (D126).
+ */
+const TELEMETRY_NETWORK = "alloy";
+/** Puerto del host por el que el proxy inverso llega a forge-api (en el contenedor, 8080). */
+const API_HOST_PORT = 3000;
 await hetzner.configureComposeFile(async (file) => {
   await file.name.set("forge");
-  // El modelo de compose de Aspire usa el nombre como clave: si el servidor usa otras redes, se
-  // cambian aquí y se vuelve a publicar.
-  for (const name of Object.values(NETWORKS)) await file.addNetwork(name, { external: true });
+  await file.addNetwork(TELEMETRY_NETWORK, { external: true });
 });
 // Solo variables que el servidor tiene que rellenar: las imágenes las fija el propio compose.
 await hetzner.configureEnvFile(async (vars) => {
@@ -65,10 +69,10 @@ const localDependencies = async () => {
 const serverParameters = async () => ({
   databaseUrl: await builder.addParameter("database-url", { secret: true }),
   keycloakIssuer: await builder.addParameter("keycloak-issuer"),
-  // Opcionales (vacío = sin definir): URL interna del JWKS si el contenedor no llega a la pública,
-  // y cabeceras de autenticación del backend OTLP.
+  // Opcionales (vacío = sin definir): URL del JWKS si el contenedor no llega a la del issuer,
+  // y cabeceras de autenticación si el endpoint OTLP las pide.
   keycloakJwksUrl: await builder.addParameter("keycloak-jwks-url"),
-  // Backend OTLP existente (Grafana/Loki/Tempo/Prometheus en otel.devhi.com.es, D130).
+  // Agente OTLP local (`http://alloy:4318`), que reenvía al backend de observabilidad (D130).
   otelEndpoint: await builder.addParameter("otel-endpoint"),
   otelHeaders: await builder.addParameter("otel-headers", { secret: true }),
 });
@@ -107,10 +111,10 @@ const configure = async (
 };
 
 /** Servicio de compose sobre la imagen de Harbor, con la etiqueta que fije `FORGE_TAG` (D125). */
-const composeService = async (svc: Service, networks: string[]): Promise<void> => {
+const composeService = async (svc: Service): Promise<void> => {
   await svc.image.set(`${REGISTRY}/${IMAGE}:\${FORGE_TAG:-latest}`);
   await svc.restart.set("unless-stopped");
-  for (const n of networks) await svc.networks.add(n);
+  await svc.networks.add(TELEMETRY_NETWORK);
 };
 
 // ── forge-api ─────────────────────────────────────────────────────────────────────────────────
@@ -118,7 +122,8 @@ const api = await builder
   .addNodeApp("forge-api", SERVER_DIR, "src/main/api.ts")
   .withPnpm({ install: false })
   .withRunScript("dev:api")
-  // Local: http://localhost:3000. Servidor: 8080 dentro de la red, solo a través de Traefik.
+  // Local: http://localhost:3000. Servidor: 8080 en el contenedor, publicado en el puerto
+  // API_HOST_PORT del host para el proxy inverso, que termina TLS (D126).
   .withHttpEndpoint(isRun ? { env: "PORT", port: 3000 } : { env: "PORT", targetPort: 8080 })
   .withHttpHealthCheck({ path: "/healthz" });
 await configure(api, "forge-api");
@@ -132,21 +137,8 @@ await api
   .withRemoteImageName(IMAGE)
   .withRemoteImageTag(IMAGE_TAG)
   .publishAsDockerComposeService(async (_resource, svc) => {
-    await composeService(svc, [NETWORKS.proxy, NETWORKS.db]);
-    // Traefik existente (labels); entrypoint y certresolver se pueden cambiar en el entorno.
-    // `${VAR:-defecto}` es interpolación de Docker Compose, no de JavaScript.
-    const labels: Record<string, string> = {
-      "traefik.enable": "true",
-      "traefik.docker.network": NETWORKS.proxy,
-      "traefik.http.routers.forge.rule": "Host(`forge.devhi.com.es`)",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: interpolación de Docker Compose
-      "traefik.http.routers.forge.entrypoints": "${TRAEFIK_ENTRYPOINT:-websecure}",
-      "traefik.http.routers.forge.tls": "true",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: interpolación de Docker Compose
-      "traefik.http.routers.forge.tls.certresolver": "${TRAEFIK_CERTRESOLVER:-letsencrypt}",
-      "traefik.http.services.forge.loadbalancer.server.port": "8080",
-    };
-    for (const [k, v] of Object.entries(labels)) await svc.labels.set(k, v);
+    await composeService(svc);
+    await svc.ports.add(`${API_HOST_PORT}:8080`);
   });
 
 // ── forge-worker: mismo código, otro entrypoint ───────────────────────────────────────────────
@@ -167,7 +159,7 @@ if (isRun) {
     .withArgs(["node", ...INSTRUMENTATION, "src/main/worker.ts"]);
   await configure(worker, "forge-worker");
   await worker.waitFor(api).publishAsDockerComposeService(async (_resource, svc) => {
-    await composeService(svc, [NETWORKS.db]);
+    await composeService(svc);
   });
 }
 

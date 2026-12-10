@@ -52,23 +52,24 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 - **Cambios de formato de los harnesses** (D104): un recolector en pausa avisa a la persona afectada (`forge status`, statusline, toast, contador de Ajustes) y a los managers (Salud con su contador en el menú, checklist de cierre). Sin email ni Teams en el MVP (D50). El plazo para publicar el arreglo es la retención del harness (Claude Code ~30 días).
 - La pantalla **Salud** responde con datos de negocio desde Postgres; la telemetría OTLP es para operar y depurar el servicio, no sustituye a Salud.
 
-## Despliegue (Hetzner, D8, D126)
+## Despliegue (D8, D126)
 
-`deploy/compose/` lo **genera Aspire** desde `apphost/apphost.mts` (`make publish`, D129) y se versiona; CI falla si no está al día. Se añade a la infraestructura existente, no la sustituye; runbook en `deploy/README.md`:
+`deploy/compose/` lo **genera Aspire** desde `apphost/apphost.mts` (`make publish`, D129) y se versiona; CI falla si no está al día. Se añade a la infraestructura existente del área, no la sustituye; lo que Forge necesita está en `deploy/README.md` (el aprovisionamiento de la infraestructura sigue los procedimientos internos del área y no se documenta en este repositorio, que es público):
 
 ```
 forge-api     imagen registry.devhi.com.es/hiberus/forge/server:${FORGE_TAG:-latest}, `node --import …instrumentation.ts src/main/api.ts`
-              → puerto interno 8080 (Traefik, labels), redes externas `proxy` y `postgres`
-forge-worker  misma imagen, `src/main/worker.ts`; red `postgres`
-(Postgres, Keycloak, Traefik y el backend OTLP existentes: parámetros en deploy/compose/.env)
+              → puerto 3000 del host (8080 en el contenedor), detrás del proxy inverso con TLS
+forge-worker  misma imagen, `src/main/worker.ts`
+ambos         red externa `alloy`: telemetría al agente OTLP local (http://alloy:4318)
+(Postgres, Keycloak, proxy inverso y agente OTLP existentes: parámetros en deploy/compose/.env)
 ```
 
 - Imagen única multi-stage para `server` (incluirá `web` compilada como estáticos servidos por la API, P2.1a). Node 22 ejecuta el TypeScript directamente (*type stripping*): sin paso de compilación.
-- Variables: las declara el AppHost (lo que el servidor tiene que rellenar son parámetros y salen en `deploy/compose/.env`): `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_JWKS_URL` (opcional, red interna), `OTEL_EXPORTER_OTLP_ENDPOINT`/`_HEADERS`/`_PROTOCOL`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC` (cada paquete añade las suyas; se validan con Zod al arrancar). **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
+- Variables: las declara el AppHost (lo que el servidor tiene que rellenar son parámetros y salen en `deploy/compose/.env`): `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_JWKS_URL` (opcional), `OTEL_EXPORTER_OTLP_ENDPOINT`/`_HEADERS`/`_PROTOCOL`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC` (cada paquete añade las suyas; se validan con Zod al arrancar). **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
 - **Migraciones (D125)**: solo hacia delante y compatibles con la versión anterior del código (expandir/contraer). Las aplica `forge-api` al arrancar, con bloqueo advisory; `forge-worker` espera a que el esquema tenga las migraciones de su imagen. Volver atrás = desplegar la imagen anterior (`FORGE_TAG`).
 - `forge-api` comprueba al arrancar que el Postgres es ≥ 15 y no arranca si no lo es.
-- CI (GitHub Actions): lint + tests + `aspire do push` (construye `server/Dockerfile` y publica en el **Harbor del área** `registry.devhi.com.es/hiberus/forge/server:<versión>` y `:latest`) en tag `server-v*`. La imagen lleva su `HEALTHCHECK` (`/healthz` en forge-api). Sin SSH: el automatismo del servidor trae la versión nueva (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
-- Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/forge-clients.json` (clientes y roles de Forge, importados en el realm existente).
+- CI (GitHub Actions): lint + tests + `aspire do push` (construye `server/Dockerfile` y publica en el **Harbor del área** `registry.devhi.com.es/hiberus/forge/server:<versión>` y `:latest`) en tag `server-v*`. La imagen lleva su `HEALTHCHECK` (`/healthz` en forge-api). Sin SSH desde CI: en el servidor, `docker compose pull && docker compose up -d` (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
+- Postgres ≥ 15 y Keycloak los gestiona el equipo: la BD `forge` y su usuario propietario se dan de alta con el procedimiento del área; `deploy/keycloak/forge-clients.json` trae los clientes y roles de Forge, que se importan en el realm existente.
 - **Copias (D127)**: las diarias del Postgres existente (RPO 24 h; comprobar que incluyen la BD `forge`). Restauración con relectura de los dispositivos desde la fecha de la copia y reconciliación `[Forge]` de Redmine; prueba trimestral. Procedimiento en `deploy/README.md`.
 
 ## Testing

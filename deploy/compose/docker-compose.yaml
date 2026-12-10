@@ -15,21 +15,14 @@ services:
       OTEL_SERVICE_NAME: "forge-api"
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
       TZ: "UTC"
+    ports:
+      - "3000:8080"
     expose:
       - "8080"
     networks:
       - "aspire"
-      - "proxy"
-      - "postgres"
+      - "alloy"
     restart: "unless-stopped"
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: "proxy"
-      traefik.http.routers.forge.rule: "Host(`forge.devhi.com.es`)"
-      traefik.http.routers.forge.entrypoints: "${TRAEFIK_ENTRYPOINT:-websecure}"
-      traefik.http.routers.forge.tls: "true"
-      traefik.http.routers.forge.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
-      traefik.http.services.forge.loadbalancer.server.port: "8080"
   forge-worker:
     image: "registry.devhi.com.es/hiberus/forge/server:${FORGE_TAG:-latest}"
     command:
@@ -53,12 +46,10 @@ services:
         condition: "service_started"
     networks:
       - "aspire"
-      - "postgres"
+      - "alloy"
     restart: "unless-stopped"
 networks:
   aspire:
     driver: "bridge"
-  proxy:
-    external: true
-  postgres:
+  alloy:
     external: true

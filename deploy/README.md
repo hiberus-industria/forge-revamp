@@ -1,41 +1,48 @@
 # Despliegue de Forge
 
-Forge se añade a la infraestructura que ya existe en el servidor Hetzner del área: Postgres, Keycloak, Traefik, el registro Harbor (`registry.devhi.com.es`) y el stack de observabilidad (Grafana/Loki/Tempo/Prometheus en `otel.devhi.com.es`). Decisiones: D8, D125, D126, D127, D129, D130. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
+Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor del área que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
 
-El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` (`make publish`) y CI comprueba que está al día. Un cambio (variable, label, red) se hace en el AppHost y se vuelve a publicar.
+El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` (`make publish`) y CI comprueba que está al día.
 
 | Fichero | Para qué |
 |---|---|
-| `compose/docker-compose.yaml` | `forge-api` y `forge-worker` en el servidor (labels de Traefik, redes `proxy` y `postgres`). Generado |
+| `compose/docker-compose.yaml` | `forge-api` (puerto 3000 del host → 8080) y `forge-worker`, ambos en la red externa `alloy`. Generado |
 | `compose/.env` | Parámetros que hay que rellenar en el servidor (plantilla vacía). Generado |
-| `db/create.sql` | Alta de la BD `forge` y su usuario |
 | `keycloak/forge-clients.json` | Clientes `forge-web`, `forge-cli`, `forge-api` y roles de Forge, para importarlos en el realm existente |
 | `keycloak/dev/forge-dev-realm.json` | Realm `forge-dev` que el AppHost importa en el Keycloak local (mismos clientes + usuarios de prueba) |
 
-## Alta inicial (una vez)
+## Qué necesita Forge
 
-1. **Postgres.** Comprobar la versión (`SELECT version();`): Forge necesita **≥ 15**. Crear la BD y el usuario como superusuario:
-   ```
-   psql -v forge_password="'<contraseña>'" -f deploy/db/create.sql
-   ```
-   Comprobar que las copias diarias incluyen la BD `forge` (D127).
-2. **Keycloak.** En el realm donde están las personas de Hiberus: *Realm settings › Action › Partial import* con `keycloak/forge-clients.json` (si un recurso ya existe, se omite). Comprobar en *Clients* que:
-   - `forge-web` tiene como *Valid redirect URIs* `https://forge.devhi.com.es/*`;
-   - `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant*;
-   - `forge-web` y `forge-cli` llevan el mapper `audience forge-api`.
+- **Postgres ≥ 15** con una BD `forge` y un usuario dedicado que sea su propietario (`forge-api` aplica las migraciones al arrancar). Las copias diarias deben incluir la BD `forge` (D127).
+- **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/*`, que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. Cada persona necesita el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
+- **Imagen**: `registry.devhi.com.es/hiberus/forge/server`, publicada por el workflow `server-release` con los secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD` del repositorio. El servidor tiene que poder hacer `pull`.
+- **Proxy inverso** con TLS para `https://forge.devhi.com.es` hacia el puerto 3000 de `forge-api`.
+- **Agente OTLP** alcanzable como `alloy:4318` en la red Docker externa `alloy` (D130). Si la red no existe, el compose no arranca.
 
-   Dar a cada persona el rol de cliente `forge-api › forge-user` (y `forge-manager` a quien gestione). Lo más cómodo es un grupo `forge` con esos roles. Sin ningún rol, la API responde 403.
-3. **Harbor.** Las imágenes van al proyecto `hiberus`, en el repositorio `forge/…` (`registry.devhi.com.es/hiberus/forge/server`). Si el proyecto no existe, crearlo; después, una cuenta robot con permiso de *push* en él. En GitHub (*Settings › Secrets and variables › Actions*) añadir `REGISTRY_USERNAME` y `REGISTRY_PASSWORD` con sus credenciales.
-4. **Servidor.** Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue y rellenar el `.env` (nunca se commitea relleno):
-   - `DATABASE_URL` (host del Postgres en la red Docker `postgres`) y `KEYCLOAK_ISSUER` (`https://<keycloak>/realms/<realm>`). Si el contenedor no llega a la URL pública de Keycloak, `KEYCLOAK_JWKS_URL` con la URL interna; si no, vacío;
-   - `OTEL_ENDPOINT`: URL base OTLP/HTTP del stack de observabilidad (`https://otel.devhi.com.es`, sin `/v1/traces`: el SDK añade la ruta de cada señal) y `OTEL_HEADERS` con la autenticación que pida (`Authorization=Basic …`, formato `clave=valor,clave2=valor2`). Vacío = sin telemetría;
-   - Traefik: el entrypoint y el certresolver por defecto son `websecure` y `letsencrypt`; si son otros, definir `TRAEFIK_ENTRYPOINT` y `TRAEFIK_CERTRESOLVER` en el `.env`. Las redes externas se llaman `proxy` y `postgres`; si el servidor usa otros nombres, cambiar `NETWORKS` en `apphost/apphost.mts` y `make publish`.
-5. **Primera versión.** Etiquetar y empujar: `git tag server-v0.1.0 && git push origin server-v0.1.0`. El workflow `server-release` publica `registry.devhi.com.es/hiberus/forge/server:0.1.0` y `:latest`. Arrancar (`docker compose up -d`) o esperar al automatismo.
-6. **Comprobar.** `curl https://forge.devhi.com.es/healthz` → `{"status":"ok"}`. Los logs de `forge-api` muestran `migrations applied` y `forge-api listening`, y los de `forge-worker`, `forge-worker started`. En Grafana: trazas de `forge-api` en Tempo (`service.namespace=forge`), logs en Loki y métricas en Prometheus. Si falta la configuración, el contenedor sale con código 1 y un log `fatal` que dice qué variable falla.
+## Parámetros (`compose/.env`)
+
+Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue y rellenar el `.env` (nunca se commitea relleno):
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | `postgres://<usuario>:<contraseña>@<host>:5432/forge` |
+| `KEYCLOAK_ISSUER` | `https://keycloak.devhi.com.es/realms/<realm>` |
+| `KEYCLOAK_JWKS_URL` | Vacío, salvo que el contenedor no llegue al JWKS del issuer |
+| `OTEL_ENDPOINT` | `http://alloy:4318` (sin `/v1/traces`: el SDK añade la ruta de cada señal). Vacío = sin telemetría |
+| `OTEL_HEADERS` | Vacío, salvo que el endpoint pida autenticación (`clave=valor,clave2=valor2`) |
+| `FORGE_TAG` | Opcional: versión de la imagen; por defecto `latest` |
+
+Si falta o no es válida alguna variable, el contenedor sale con código 1 y un log `fatal` que dice cuál.
+
+## Primera versión
+
+1. Etiquetar: `git tag server-v0.1.0 && git push origin server-v0.1.0`. El workflow publica `:0.1.0` y `:latest`.
+2. En el servidor: `docker compose pull && docker compose up -d`.
+3. Comprobar: `curl https://forge.devhi.com.es/healthz` → `{"status":"ok"}`. Los logs de `forge-api` muestran `migrations applied` y `forge-api listening`, y los de `forge-worker`, `forge-worker started`. En Grafana, trazas, logs y métricas con `service.namespace=forge`.
 
 ## Versiones nuevas
 
-`git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow pasa lint y tests y ejecuta `aspire do push` (construye `server/Dockerfile` y publica `:X.Y.Z` y `:latest`), y el automatismo del servidor la trae. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`) al servidor. `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
+`git tag server-vX.Y.Z && git push origin server-vX.Y.Z`; después, en el servidor, `docker compose pull && docker compose up -d`. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
 **Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`. Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
 

@@ -47,7 +47,7 @@ cli/        Go: CLI + daemon + TUI (Bubble Tea) + recolectores (ACL de harnesses
 server/     TypeScript: API + worker (monolito modular hexagonal)
 web/        TypeScript: SPA React
 contracts/  Contratos compartidos: usage-event.v1.schema.json, openapi.yaml
-deploy/     compose generado por Aspire (deploy/compose/), config Keycloak, SQL de alta, runbook
+deploy/     compose generado por Aspire (deploy/compose/), config Keycloak, guía de despliegue
 docs/       Documentación
 ```
 

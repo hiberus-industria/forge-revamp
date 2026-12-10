@@ -30,7 +30,7 @@ Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue
 | `KEYCLOAK_JWKS_URL` | Vacío, salvo que el contenedor no llegue al JWKS del issuer |
 | `OTEL_ENDPOINT` | `http://alloy:4318` (sin `/v1/traces`: el SDK añade la ruta de cada señal). Vacío = sin telemetría |
 | `OTEL_HEADERS` | Vacío, salvo que el endpoint pida autenticación (`clave=valor,clave2=valor2`) |
-| `FORGE_TAG` | Opcional: versión de la imagen; por defecto `latest` |
+| `FORGE_TAG` | Opcional: versión de la imagen; por defecto `latest`. Fijarla detiene las actualizaciones automáticas |
 
 Si falta o no es válida alguna variable, el contenedor sale con código 1 y un log `fatal` que dice cuál.
 
@@ -42,9 +42,9 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 
 ## Versiones nuevas
 
-`git tag server-vX.Y.Z && git push origin server-vX.Y.Z`; después, en el servidor, `docker compose pull && docker compose up -d`. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
+`git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow publica `:X.Y.Z` y mueve `:latest`; el servidor comprueba `:latest` cada pocos minutos y, si ha cambiado, hace `docker compose pull && docker compose up -d` y espera a que `forge-api` esté sano (cada despliegue queda en sus logs). Para desplegar al momento, ese mismo comando a mano. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
-**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`. Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
+**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
 
 ## Restaurar una copia (D127)
 

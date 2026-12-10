@@ -214,10 +214,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 Binarios: `make cli-windows` → `cli/dist/windows/`. Copiarlos a una carpeta **local** de Windows (no ejecutarlos desde `\\wsl.localhost`: el antivirus lo bloquea), p. ej. `%LOCALAPPDATA%\Programs\forge\`. En macOS: `go build -o ~/.local/bin/forge ./cmd/forge`.
 
-- [ ] Windows · `forge.exe service install` → valor `Forge` en `HKCU\…\Run` apuntando a `forge-daemon.exe`, y `forge.exe service status` dice «en marcha» (sin ventanas de consola visibles).
-- [ ] Windows · Matar `forge.exe` (el daemon) en el Administrador de tareas → vuelve en < 1 min (el supervisor espera 1 s); `logs\supervisor-*.log` lo registra.
-- [ ] Windows · Cerrar sesión y volver a entrar → supervisor y daemon en marcha.
-- [ ] Windows · Ningún aviso del antivirus ni de SmartScreen en todo lo anterior (si salta, anotarlo aquí con el componente del aviso).
+- [x] Windows · `forge.exe service install` → valor `Forge` en `HKCU\…\Run` apuntando a `forge-daemon.exe`, y `forge.exe service status` dice «en marcha» (sin ventanas de consola visibles). Hecho el 2026-12-10: valor `Forge` correcto y `forge` + `forge-daemon` en marcha.
+- [x] Windows · Matar `forge.exe` (el daemon) en el Administrador de tareas → vuelve en < 1 min (el supervisor espera 1 s); `logs\supervisor-*.log` lo registra. Hecho el 2026-12-10 con `Stop-Process -Force`: nuevo daemon 1,1 s después (`retry_in=1s`).
+- [x] Windows · Cerrar sesión y volver a entrar → supervisor y daemon en marcha. Hecho el 2026-12-10: los dos arrancan al iniciar sesión (mismo segundo) y `service status` dice «en marcha».
+- [ ] Windows · Ningún aviso del antivirus ni de SmartScreen en todo lo anterior (si salta, anotarlo aquí con el componente del aviso). A 2026-12-10, ningún aviso en instalación, reinicio del daemon ni inicio de sesión; se deja instalado unos días antes de cerrarlo.
 - [ ] Windows · `forge.exe service uninstall` → sin valor en `Run`; matar a mano `forge-daemon.exe` y `forge.exe` (la parada desde el CLI llega con P1.6b).
 - [ ] macOS · `forge service install` → `launchctl print gui/$UID/com.hiberus.forge` cargado; `kill` del daemon → vuelve en < 1 min (`ThrottleInterval` 10 s); `forge service uninstall` lo quita.
 

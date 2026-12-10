@@ -33,6 +33,8 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | opencode 2.5.0 | turns | 3 turnos → 3 filas `user` y cada una abre una llamada | ✅ | 2026-12-09 |
 | opencode 2.5.0 | turns | `session_v2.version` = versión del CLI al crear la sesión | ✅ | 2026-12-09 |
 | opencode 2.5.0 | turns | Las filas `user` solo traen `text`, `time`, `files` y `agents`: sin marca de origen | ✅ | 2026-12-09 |
+| opencode 2.4.3 | turns | 3 turnos → 3 filas `user` y cada una abre una llamada; `session_v2.version` = versión del CLI; las filas `user` de la persona solo traen `text`, `time` y `files` (también pueden traer `agents` y `skills`): sin marca de origen | ✅ | 2026-12-10 |
+| opencode 2.4.3 | compaction | Compactación pedida por API (`POST /api/session/{id}/compact`): deja una fila `type = 'compaction'` con `status = completed`, `model`, `tokens`, `cost` y `time.created`, **sin `time.completed`**, y con `summary` (texto, no se lee). `occurredAt` = `time.created` | ✅ | 2026-12-10 |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 
@@ -50,3 +52,8 @@ Leídas el 2026-12-09 en la máquina de desarrollo, solo con claves y contadores
 | Copilot CLI | `reasoning_tokens ≤ output_tokens` | 1.074 de 1.074 filas con razonamiento |
 | opencode | Avisos inyectados (trabajos en segundo plano, fin de un subagente) | Filas `type = 'synthetic'`, no `user`; 25 llamadas siguen a una fila `synthetic` (son `agent`) |
 | opencode | `output` sin razonamiento (D111) | `tokens.output` y `tokens.reasoning` por separado (sonda: 3 frente a 50) |
+| opencode | Filas `user` con `$.metadata` (2026-12-10) | Solo `metadata.automation` (las escribe una automatización de opencode, no la persona): 1 fila en 2.4.3 |
+| opencode | `time_updated` frente a `$.time.completed` en llamadas completadas | `time_updated ≥ completed` en 5.455 de 5.455 (como mucho 35 ms después) |
+| opencode | Llamadas completadas sin `$.tokens` | 10, todas sin `$.cost` (`finish = error` o abortadas): no son consumo |
+| opencode | Qué precede a una llamada de una sesión raíz (entre `user`, `synthetic`, `assistant`, `compaction`) | 337 filas `user` abren 337 llamadas; las filas `system` e `idle` nunca van entre `user` y su llamada |
+| opencode | Recolector P1.4c sobre la BD local (2026-12-10, sesiones 1.1.49–2.4.3) | 5.447 llamadas, 0 malformadas, 0 fallos de comprobaciones de sentido; 338 `user`, 997 `subagent`, 2 `compaction`; la segunda pasada no relee nada |

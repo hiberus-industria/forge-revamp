@@ -14,7 +14,7 @@
 | P1.3b2 Login, credenciales y `forge status` | ✅ | 2026-12-10 | `GET /v1/cli/config`; device flow, credenciales (DPAPI/0600) y refresco con lock; daemon en el AppHost; e2e con `aspire run`; publicado como `server-v0.3.0` y login probado contra producción |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ✅ | 2026-12-10 | `collect.Runner` con la política de D104 probada con `fake.File`; `forge resync`, `forge debug schema/fixtures`; estado por recolector en heartbeat y `forge status` |
 | P1.4b Recolector Claude Code | ✅ | 2026-12-10 | `collect/claudecode` registrado en el daemon; sondas `claude` en verde con 2.1.341 (la de compactación fuerza `autoCompactEnabled`) |
-| P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
+| P1.4c Recolector opencode v2 | ✅ | 2026-12-10 | `collect/opencode` registrado en el daemon; sondas `opencode` (turns y la nueva compaction) en verde con 2.4.3 |
 | P1.5 Recolectores Copilot CLI y VS Code | ⏳ | | pista recolección |
 | P1.6 Daemon y servicio en los cuatro SO | ⏳ | | pista recolección |
 | P1.7 Instalador, setup, doctor y releases | ⏳ | | pista recolección |
@@ -40,10 +40,11 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.4b (cerrado, 2026-12-10).
-- Hecho: `internal/collect/claudecode` (transcript principal, `subagents/agent-*.jsonl` y `model-calls`, por sesión y en ese orden); lista blanca sin ningún campo de contenido (test por reflexión); `initiator` con estado entre pasadas; `Detect` (versión del transcript más reciente, sin lanzar el binario), `Activity`, `Schema` y `Fixtures` (misma estructura de carpetas, sirve como `CLAUDE_CONFIG_DIR`). Fixtures: sondas de 2.1.341 extraídas con `forge debug fixtures` y una sesión interactiva escrita a mano con la estructura de 2.1.336 (sin datos reales). `Tested()` = 2.1.336–2.1.341. Pasado en local sobre los transcripts reales: 1.733 llamadas, 0 malformados, 103 turnos `user`.
-- Común: `collect.FileCursor.State` (estado opaco del parser, se descarta al releer desde 0) y `collect.ReadLinesWith`; `collect.Env.Git` (gitctx con alias SSH); `fixture.Rules.Project` deja vacío un id vacío.
-- Siguiente paso concreto: P1.4c (opencode). Se añade a `collectors()` en `cli/internal/cli/collectors.go`.
+- Paquete: P1.4c (cerrado, 2026-12-10).
+- Hecho: `internal/collect/opencode`: v2 (`session_v2` + `session_message`) y BD solo v1 (`session` + `message`), todas las `opencode*.db` de la carpeta de datos más `$OPENCODE_DB`; solo lectura con `busy_timeout`; lista blanca de rutas JSON (nunca `$.content`, `$.summary`, `$.error`, `$.text`); coste tal cual y créditos = coste × 100 solo con `github-copilot` y coste > 0 (D101); `initiator` por la fila anterior de la sesión (`synthetic` y automatizaciones no abren turno), `parentExternalId`, `effort` desde `variant`, `durationMs`; `Detect` (versión de la sesión más reciente), `Activity` (filas `user` nuevas), `Schema` y `Fixtures` (script SQL por BD). `Tested()` = 1.15.13–2.4.3. Pasado en local sobre la BD real: 5.447 llamadas, 0 malformadas, 338 turnos `user`; segunda pasada sin relecturas.
+- Sonda nueva `opencode compaction` (compactación por API): fila `compaction` con `status`, tokens y coste, sin `time.completed`. La sonda `turns` mira solo su sesión (las filas `user` de automatizaciones traen `metadata.automation`).
+- Común: `collect.ResolveContext` (repo, ruta y rama por reflog; Claude Code lo usa también) y `collect.FileIdentity`.
+- Siguiente paso concreto: P1.5 (Copilot CLI y VS Code). El aviso de `forge doctor` sobre modelos de LiteLLM sin precio en la configuración global de opencode (04 § opencode, D101) queda para P1.7 con `doctor`.
 
 ## Decisiones tomadas durante la implementación
 
@@ -148,6 +149,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.4b · El `initiator` necesita estado entre pasadas (el mensaje de la persona puede leerse en una pasada y su respuesta en la siguiente): `FileCursor` gana `state` opaco por fichero, que el ejecutor guarda con el cursor y se descarta si el fichero se relee desde 0. En `model-calls` el estado une envío y respuesta por `parentUuid`. Actualizado 04.
 - 2026-12-10 · P1.4b · `origin.kind = coordinator` (visto en datos reales, sin documentar) no abre turno: solo `human` (decidido con el usuario). Un usuario `human` con `isMeta` o `isCompactSummary` tampoco; una línea `<synthetic>` no consume el turno. Actualizado 04.
 - 2026-12-10 · P1.4b · Fixtures sin datos reales (decidido con el usuario, repo público): sondas + casos escritos a mano copiando solo la estructura. `effort` desconocido (p. ej. `xhigh`) → nulo. Rama desde `gitBranch` de la línea; si falta o es `HEAD`, reflog (D66).
+- 2026-12-10 · P1.4c · Cursor de opencode por BD con marca de agua de `time_updated` (más los `id` de ese milisegundo) y ventana de 24 h por `time_created` hacia atrás desde ella: cada llamada se emite una vez y una fila que se completa tarde se recoge. Motivo: con solo la ventana de 24 h, cada pasada reenviaba el último día y la comprobación de fuente activa sin datos (D104) no veía nunca una pasada vacía. Actualizado 04.
+- 2026-12-10 · P1.4c · Una fila `user` con `$.metadata.automation` (la escribe una automatización de opencode, visto en datos reales) no abre turno: la llamada que sigue es `agent`. Reversible subiendo `parserRev`. Llamadas completadas sin `$.tokens` ni `$.cost` (error o abortadas) no son consumo y no cuentan como malformadas. La compactación no guarda `$.time.completed`: `occurredAt` = `$.time.created` (sonda 2.4.3). Actualizados 04 y `harness-probes.md`.
+- 2026-12-10 · P1.4c · Fixtures sin datos de trabajo real, como en P1.4b: sesiones de las sondas de 2.4.3 (`forge debug fixtures`, script SQL) y casos escritos a mano con la estructura de 2.4.3 y de v1 1.15.13. La BD local real solo se usó para comprobar recuentos (sin versionarla).
 
 ## Dudas abiertas
 

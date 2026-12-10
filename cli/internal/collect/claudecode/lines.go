@@ -10,7 +10,6 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
-	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 )
 
 // line es la lista blanca de una línea de transcript (04 § Claude Code,
@@ -293,32 +292,7 @@ func effort(v string) *event.UsageEventEffort {
 // apunta Claude Code en la línea; si no la trae (o es HEAD), la del reflog en
 // ese momento (D66).
 func (t *translator) context(cwd, branch string, at time.Time) event.Context {
-	if cwd == "" {
-		return event.Context{}
-	}
-	var gc gitctx.Context
-	if t.env.Git != nil {
-		gc, _ = t.env.Git.Resolve(t.ctx, cwd)
-	}
-	if gc.Path == "" {
-		gc.Path, gc.PathKind = gitctx.NormalizePath(cwd, t.env.UserHome)
-	}
-	out := event.Context{Path: strPtr(gc.Path), Repo: strPtr(gc.Repo)}
-	if gc.PathKind != "" {
-		out.PathKind = event.NewPathKind(gc.PathKind)
-	}
-	if branch == "" || branch == "HEAD" {
-		branch, _ = gc.BranchAt(at)
-	}
-	out.Branch = strPtr(branch)
-	return out
-}
-
-func strPtr(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
+	return collect.ResolveContext(t.ctx, t.env, cwd, branch, at)
 }
 
 // lastVersion lee el campo version de la última línea que lo tenga en los

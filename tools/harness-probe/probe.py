@@ -165,8 +165,51 @@ def opencode_turns():
     check(f"{TURNS} filas user y cada una abre una llamada", types.count("user") == TURNS and starts == TURNS, f"{types.count('user')}/{starts}")
     ver = db.execute("select version from session_v2 where id = ?", (sid,)).fetchone()[0]
     check("session_v2.version = versión del CLI", ver in version(["opencode", "--version"]), ver)
-    keys = {k for (k,) in db.execute("select distinct key from session_message m, json_each(m.data) where m.type='user'")}
-    check("las filas user solo traen claves de estructura (sin marca de origen)", keys <= {"text", "time", "files", "agents"}, ",".join(sorted(keys)))
+    keys = {k for (k,) in db.execute("select distinct key from session_message m, json_each(m.data) where m.type='user' and m.session_id = ?", (sid,))}
+    check("las filas user de la persona solo traen claves de estructura (sin marca de origen)",
+          keys <= {"text", "time", "files", "agents", "skills"}, ",".join(sorted(keys)))
+    auto = {k for (k,) in db.execute("select distinct j.key from session_message m, json_each(m.data, '$.metadata') j where m.type='user'")}
+    print("   claves de $.metadata en filas user de la BD (automatizaciones):", sorted(auto))
+
+
+def opencode_compaction():
+    """Compactación pedida por API (POST /api/session/{id}/compact): qué fila deja y qué trae."""
+    w = workspace()
+    title = f"forge-probe-{int(time.time())}"
+    sh(["opencode", "run", *CHEAP["opencode"], "--title", title, PROMPT], w)
+    db = snapshot_db(OPENCODE_DB)
+    sid = db.execute("select id from session_v2 where title = ?", (title,)).fetchone()[0]
+    sh(["opencode", "api", "session.compact", "--param", f"sessionID={sid}", "-d", "{}"], w)
+    sh(["opencode", "api", "POST", f"/api/experimental/session/{sid}/wait"], w)
+    deadline = time.time() + 120
+    while True:
+        db = snapshot_db(OPENCODE_DB)
+        rows = db.execute("select id, type from session_message where session_id = ? order by seq", (sid,)).fetchall()
+        types = [t for _, t in rows]
+        done = [r for r in db.execute(
+            "select 1 from session_message where session_id = ? and type = 'compaction' "
+            "and (json_extract(data,'$.time.completed') is not null or json_extract(data,'$.status') in ('completed','failed'))",
+            (sid,))]
+        if done or time.time() > deadline:
+            break
+        time.sleep(3)
+    print("   tipos:", types)
+    comp = [i for i, t in rows if t == "compaction"]
+    check("la compactación deja una fila type = 'compaction'", bool(comp), ",".join(sorted(set(types))))
+    if not comp:
+        return
+    cid = comp[-1]
+    keys = lambda path: sorted(k for (k,) in db.execute(f"select j.key from session_message m, json_each(m.data, '{path}') j where m.id = ?", (cid,)))
+    print("   claves $:", keys("$"), "· $.time:", keys("$.time"), "· $.model:", keys("$.model"), "· $.tokens:", keys("$.tokens"))
+    st, done_t, cost, tin, tout, prov = db.execute(
+        "select json_extract(data,'$.status'), json_extract(data,'$.time.completed'), json_extract(data,'$.cost'), "
+        "json_extract(data,'$.tokens.input'), json_extract(data,'$.tokens.output'), json_extract(data,'$.model.providerID') "
+        "from session_message where id = ?", (cid,)).fetchone()
+    print(f"   status={st} time.completed={'sí' if done_t else 'no'} cost={cost} tokens.input={tin} tokens.output={tout} provider={prov}")
+    check("la fila compaction trae tokens y coste (cuesta, D89)", tin is not None and cost is not None)
+    check("la fila compaction se completa con $.time.completed o $.status", done_t is not None or st in ("completed", "failed"))
+    after = types[types.index("compaction") + 1:] if "compaction" in types else []
+    print("   filas tras la compactación:", after)
 
 
 SCENARIOS = {
@@ -174,6 +217,7 @@ SCENARIOS = {
     ("claude", "compaction"): claude_compaction,
     ("copilot", "turns"): copilot_turns,
     ("opencode", "turns"): opencode_turns,
+    ("opencode", "compaction"): opencode_compaction,
 }
 VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
 

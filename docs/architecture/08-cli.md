@@ -15,11 +15,11 @@ Un único binario Go por SO/arquitectura (más `forge-daemon.exe` en Windows, ve
 | `forge statusline` | Para Claude Code: lee JSON por stdin, ejecuta statusline previa si existía y añade al final el segmento Forge (`◆ #4821 hoy 11,30 €` con la tarea resuelta, `◇ sin tarea`, `◇ ayer sin confirmar`; desde el día 25, `◇ 2 días sin confirmar, cierre en 3 días`, contados hasta la fecha objetivo de cierre, D50, D100). Si `context_window.used_percentage` ≥ 70 %, añade `▲ contexto 78 %` (D91; el dato llega en el JSON, sin leer el transcript). Si algún recolector del equipo está en pausa, añade `◇ Forge no lee opencode 2.5` (D104; de cualquier harness, también de Claude Code) | < 50 ms, sin red (caché local) |
 | `forge context [--json]` | Tarea resuelta para el repo y la rama actuales (o el contexto activo) + gasto de hoy + días sin confirmar + recolectores en pausa (D104) (desde la caché del daemon). Lo usa el plugin de opencode para el toast | < 50 ms, sin red |
 | `forge doctor` | Diagnóstico: servicio activo, conectividad, token, versión mínima, cada recolector (detectado, versión del harness frente a su rango probado, estado: leyendo, versión no probada o en pausa con motivo y desde cuándo, fuente legible, último evento, registros malformados por motivo; D104; con una versión anterior al rango, recomienda actualizar el harness) y **VS Code** (D30): settings de telemetría presentes y apuntando a `~/forge/telemetry/vscode/`, `captureContent=false`, Agent Host sin activar, fichero escrito recientemente si hay sesiones de chat más nuevas, tamaño < 200 MB, en WSL `server-env-setup` presente; aviso si hay workspaces `ssh-remote` (fuera del MVP, D76) y, si Remote-WSL acaba fuera del MVP (plan de D76), también de los `wsl`; **Claude Code**: aviso si `CLAUDE_CODE_SKIP_PROMPT_HISTORY` está activo (desactiva los transcripts); **opencode**: aviso si algún modelo del proveedor `litellm` no tiene precio (`cost`) en la configuración global de opencode (D101). Los fallos van también en el heartbeat → `/admin/health` | Checklist ✓/⚠/✗ con remedio sugerido (`forge doctor --fix` reaplica la config) |
-| `forge update` | Auto-actualización desde `/downloads` | — |
+| `forge update` | Instala la última versión publicada (firmada, D131) y reinicia el daemon con ella (§ Actualización) | Texto: versión anterior → nueva y estado del daemon |
 | `forge resync --tool X --since AAAA-MM-DD` | Reinicia el cursor de un recolector y vuelve a leer desde esa fecha (inicio del día en Europe/Madrid; corrección de recolector D56 o canal recién mapeado D58). Anota la petición en `state.db` y la aplica el daemon en su siguiente pasada aceptada, como las que pide el servidor en la respuesta del heartbeat (solo el daemon escribe cursores). Un recolector en pausa **no** lo necesita: su cursor no avanzó (D104). No aplica a VS Code: su fichero se trunca tras leerlo | Confirmación en texto |
 | `forge daemon [--ensure]` | Proceso de fondo (lo lanza el servicio). Uno por centro: retiene `~/forge/state/daemon.lock` (el SO lo suelta si muere); si ya hay otro, sale con código 3 (systemd lo reintenta y toma el relevo). `--ensure`: si no corre, lo arranca por el gestor de servicios si está instalado (`systemctl --user start`, `launchctl kickstart`, supervisor en Windows) y si no como proceso desacoplado. Cualquier comando `forge` (incluida la statusline) hace ese `--ensure` al empezar, sin salida ni fallo: segunda red si el servicio falla. No lo hacen `daemon`, `service`, `version`, `logout`, sin sesión iniciada ni con `FORGE_HOME` (desarrollo) o `FORGE_NO_ENSURE`; `login` lo hace al terminar | — |
 | `forge service install\|uninstall\|status` | Oculto: instala, quita o comprueba el servicio de usuario (§ Servicio sin administrador). Lo usan `setup`, `doctor` y `uninstall` | Texto |
-| `forge uninstall [--purge]` | Deshace la instalación: servicio, binarios y config de harnesses (restaura copias); conserva `~/forge` para reinstalar sin perder cola ni cursores. `--purge` borra además `~/forge` | Confirmación |
+| `forge uninstall [--purge] [--yes]` | Deshace la instalación: servicio, binarios y config de harnesses (quita solo lo que puso Forge; las copias de seguridad se quedan); conserva `~/forge` para reinstalar sin perder cola ni cursores. `--purge` borra además `~/forge` (§ Desinstalación) | Confirmación |
 | `forge debug fixtures --tool X` | Extrae muestras **anonimizadas** de fuentes locales para tests (sin contenido) | — |
 | `forge debug schema --tool X` | Vuelca en `~/forge/diagnostics/` **solo la estructura** de la fuente (tablas, columnas, claves JSON, tipos de línea, recuentos; ningún valor) para diagnosticar un formato nuevo sin ver datos (D4, D104). Funciona también con el recolector en pausa. No envía nada: la persona lo revisa y lo adjunta a la incidencia | Ruta del fichero generado |
 
@@ -72,15 +72,31 @@ Todo lo de Forge en el equipo vive en una carpeta visible del home: `~/forge` (W
 
 macOS: LaunchAgent con `KeepAlive` (launchd relanza si cae). Linux: `Restart=on-failure` (un `kill` normal, SIGTERM, es una parada limpia y no se relanza; `kill -9` sí). Lo implementa `internal/service` (P1.6a).
 
-`forge setup` instala; `forge doctor` verifica; `forge uninstall` deshace servicio y config de harnesses (con `--purge`, también `~/forge`).
+`forge setup` instala; `forge doctor` verifica; `forge uninstall` deshace servicio y config de harnesses (con `--purge`, también `~/forge`; § Desinstalación).
 
 ## Actualización (`forge update`)
 
-1. Descargar la versión nueva, verificar SHA-256.
-2. macOS/Linux: sustituir el binario con `rename` atómico; reiniciar el servicio.
-3. Windows (no se puede sobrescribir un `.exe` en uso, pero sí renombrarlo): `forge.exe` → `forge.exe.old`, nuevo → `forge.exe`; igual con `forge-daemon.exe`; pedir al supervisor que se reinicie (fichero de señal en `~/forge/state/`); los `.old` se borran en el siguiente arranque.
-4. El daemon comprueba `minCliVersion` en cada heartbeat; si está por debajo, se actualiza solo.
-5. Tras actualizar, el daemon reintenta los recolectores en pausa al arrancar: si la versión nueva entiende el formato, siguen desde su cursor (D104).
+Lo implementa `internal/update` (P1.6b); la publicación la monta P1.7 con esta forma (D131):
+
+- `GET /v1/cli/versions` (público) → `{latest, min}`; `min` es el mismo `minCliVersion` del heartbeat.
+- `/downloads/<versión>/`: archivos de GoReleaser `forge_<versión>_<os>_<arch>.tar.gz` (`.zip` en Windows, con `forge.exe` y `forge-daemon.exe`), `checksums.txt` y `checksums.txt.sig` (firma ed25519 en base64 de `checksums.txt`).
+
+Pasos:
+1. Una sola actualización a la vez (`state/update.lock`; si está tomado, «ya hay una actualización en curso»). Una compilación de desarrollo (versión `dev`) no se actualiza.
+2. Si `latest` no es posterior a la versión en uso, no hace nada. Si lo es: descarga `checksums.txt` y su firma, la **verifica con la clave pública embebida** (F117, D131), descarga el archivo de este SO y arquitectura, comprueba su SHA-256 y extrae los binarios junto a los actuales. Cualquier fallo deja los binarios como estaban.
+3. macOS/Linux: `rename` atómico sobre el binario. Windows (no se puede sobrescribir un `.exe` en uso, pero sí renombrarlo): `forge.exe` → `forge.exe.old` y el nuevo en su sitio, igual con `forge-daemon.exe`; si el segundo falla, se deshace el primero. Los `.old` los borran el daemon y el supervisor al arrancar (y `forge update` al empezar).
+4. **Señal de reinicio** (`internal/control`): fichero `state/restart` con un valor único. El daemon y el supervisor anotan el valor al arrancar y lo comprueban cada 2 s: una señal anterior a su arranque no cuenta y nadie la borra. El daemon termina la pasada en curso, cierra todo y vuelve con el binario nuevo: en macOS y Linux se **re-ejecuta** en el mismo proceso (mismo PID: launchd, systemd y el arranque bajo demanda de WSL no notan nada); en Windows sale y el supervisor, que también vio la señal, deja de relanzar el viejo, suelta su lock y arranca el `forge-daemon.exe` nuevo, que lanza el `forge.exe` nuevo (si el daemon no sale en 30 s, lo mata).
+5. `forge update` espera hasta 45 s a que el daemon corra con la versión nueva (`state/daemon.json`: pid, versión y arranque, lo escribe el daemon al tomar su lock). Si no hay daemon (no había, o corría sin supervisor), lo arranca con `--ensure` cuando hay sesión iniciada.
+6. **Auto-actualización**: si el heartbeat trae un `minCliVersion` mayor que la versión en uso, o una relectura que pide un CLI más nuevo, el daemon hace lo mismo al final de la pasada; si falla, lo reintenta cada hora. La relectura se aplica cuando el servidor la vuelve a mandar al daemon ya actualizado. Sin auto-actualización con `FORGE_HOME` (desarrollo).
+7. Tras actualizar, el daemon reintenta los recolectores en pausa al arrancar: si la versión nueva entiende el formato, siguen desde su cursor (D104).
+
+## Desinstalación (`forge uninstall`)
+
+Lo implementa `internal/uninstall` (P1.6b). Pide confirmación (sin terminal, `--yes`) y sigue aunque falle un paso, para dejar el menor resto posible:
+1. Quita el servicio (launchd y systemd además paran el daemon) y, si sigue un daemon o el supervisor, emite la **señal de parada** (`state/stop`): el daemon sale limpio y el supervisor no lo relanza. Espera hasta 40 s.
+2. Quita de la configuración de los harnesses **solo lo que puso Forge**; las copias de seguridad (`*.forge-backup`) se quedan. VS Code: cada clave de Forge que conserve el valor de Forge vuelve al que tenía en la copia (el original anterior a Forge) o, si allí no estaba, se borra; una que la persona cambió después se queda. `server-env-setup` pierde el bloque de Forge (y se borra si solo tenía ese bloque y no hay copia). Los bloques de los ficheros de arranque del shell (WSL) los quita el servicio. La statusline de Claude Code y el plugin de opencode se añadirán aquí cuando `forge setup` los instale.
+3. Borra los binarios (y los `.old`). En Windows el `forge.exe` en uso no se puede borrar: queda como `forge.exe.old` y el mensaje final pide borrar la carpeta. La entrada del PATH y de «Aplicaciones instaladas» que crea `install.ps1` las quitará P1.7.
+4. Conserva `~/forge` (cola, cursores, credenciales) para reinstalar sin perder nada. `--purge` revoca la sesión en Keycloak (si hay red) y borra `~/forge`, solo si el daemon se ha parado (si no, lo volvería a crear).
 
 ## Configuración de harnesses (`harnesscfg`)
 
@@ -106,4 +122,4 @@ El script (corto y legible, sin ofuscar): detecta SO/arch → descarga de `/down
 
 ## Distribución
 
-GitHub Actions + GoReleaser en tag `cli-v*` → release en GitHub y **subida de los artefactos al servidor por SSH** (a `/srv/forge/downloads/<versión>/`, un volumen del host montado en `forge-api` que sobrevive a `up -d`) (el mismo acceso que el despliegue del servidor), que los sirve en `/downloads`. No depende de la GitHub App y el repo puede ser privado. El servidor publica `latestCliVersion` y `minCliVersion`.
+GitHub Actions + GoReleaser en tag `cli-v*` (archivos, `checksums.txt` y su firma ed25519 con el secreto `FORGE_RELEASE_SIGNING_KEY`, D131) → release en GitHub y **subida de los artefactos al servidor por SSH** (a `/srv/forge/downloads/<versión>/`, un volumen del host montado en `forge-api` que sobrevive a `up -d`) (el mismo acceso que el despliegue del servidor), que los sirve en `/downloads`. No depende de la GitHub App y el repo puede ser privado. El servidor publica `GET /v1/cli/versions` (`{latest, min}`) y `minCliVersion` en el heartbeat.

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/auth"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
+	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/home"
@@ -25,6 +27,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/telemetry"
+	"github.com/hiberus-industria/forge/cli/internal/update"
 )
 
 func newDaemonCmd(version string) *cobra.Command {
@@ -57,7 +60,17 @@ func newDaemonCmd(version string) *cobra.Command {
 			if !cmd.Flags().Changed("idle-exit") && service.DetectPlatform() == service.WSL {
 				idleExit = wslIdleExit
 			}
-			return runDaemon(ctx, version, reg, daemonOpts{interval: interval, once: once, idleExit: idleExit})
+			// La ruta del binario se fija al arrancar: tras forge update, en
+			// ella está el nuevo (en Linux /proc/self/exe ya diría «deleted»).
+			exe, err := service.Executable()
+			if err != nil {
+				return err
+			}
+			err = runDaemon(ctx, version, reg, daemonOpts{interval: interval, once: once, idleExit: idleExit, exe: exe})
+			if errors.Is(err, errRestart) {
+				return restartDaemon(exe)
+			}
+			return err
 		},
 	}
 	cmd.Flags().BoolVar(&ensure, "ensure", false, "arranca el daemon en segundo plano si no está corriendo")
@@ -90,7 +103,15 @@ type daemonOpts struct {
 	interval time.Duration
 	once     bool
 	idleExit time.Duration
+	exe      string
 }
+
+// errRestart: forge update instaló un binario nuevo y pidió el reinicio
+// (internal/control). runDaemon ya cerró todo; falta volver a arrancar.
+var errRestart = errors.New("restart requested by forge update")
+
+// signalPoll es cada cuánto mira el daemon las señales de update y uninstall.
+const signalPoll = 2 * time.Second
 
 func runDaemon(ctx context.Context, version string, reg collect.Registry, o daemonOpts) (err error) {
 	l, err := openLocal()
@@ -106,6 +127,9 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 		return err
 	}
 	defer func() { err = errors.Join(err, lock.Unlock()) }()
+	// Las señales que ya existían al arrancar no cuentan (internal/control).
+	signals := control.NewWatcher(l.home)
+	update.CleanOld(o.exe)
 
 	logs := logfile.New(l.home.Logs(), "daemon")
 	defer func() { _ = logs.Close() }()
@@ -135,9 +159,13 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	d, err := daemon.New(daemon.Config{
 		DB: db, API: client, Ingester: client, Version: version, Log: log,
 		Collectors: reg, Env: l.collectEnv(), Policy: l.cfg.Policy(), IdleExit: o.idleExit,
+		Update: selfUpdater(l, version, log),
 	})
 	if err != nil {
 		return err
+	}
+	if err := control.WriteDaemonInfo(l.home, control.DaemonInfo{PID: os.Getpid(), Version: version, StartedAt: time.Now().UTC()}); err != nil {
+		log.WarnContext(ctx, "cannot write daemon info", "error", err)
 	}
 	log.InfoContext(ctx, "daemon started", "version", version, "server", l.server, "home", l.home.Root(),
 		"pid", os.Getpid(), "idle_exit", o.idleExit.String())
@@ -147,14 +175,56 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 		}
 		return nil
 	}
-	err = d.Run(ctx, o.interval)
-	if errors.Is(err, daemon.ErrIdle) {
+	// forge update (reinicio) y forge uninstall (parada) avisan con una
+	// señal: la pasada en curso termina y el daemon sale limpio.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	var got control.Kind
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		if k, ok := signals.Wait(runCtx.Done(), signalPoll); ok {
+			got = k
+			cancelRun()
+		}
+	}()
+	err = d.Run(runCtx, o.interval)
+	cancelRun()
+	<-watched
+	switch {
+	case errors.Is(err, daemon.ErrIdle):
 		return nil // salida limpia: no se relanza (WSL)
+	case err != nil:
+		return err
+	case got == control.Restart:
+		log.InfoContext(ctx, "restarting with the updated binary")
+		return errRestart
+	case got == control.Stop:
+		log.InfoContext(ctx, "daemon stopped by forge uninstall")
+		return nil
 	}
-	if err == nil {
-		log.InfoContext(ctx, "daemon stopped")
+	log.InfoContext(ctx, "daemon stopped")
+	return nil
+}
+
+// selfUpdater es la auto-actualización del daemon (08 § Actualización). Sin
+// ella en desarrollo (FORGE_HOME): el daemon de Aspire es un go run.
+func selfUpdater(l local, version string, log *slog.Logger) func(context.Context) error {
+	if os.Getenv(home.DevEnv) != "" {
+		return nil
 	}
-	return err
+	return func(ctx context.Context) error {
+		u, err := update.New(l.server, l.home, version, runtime.GOOS, runtime.GOARCH)
+		if err != nil {
+			return err
+		}
+		res, err := u.Run(ctx)
+		if err != nil {
+			return err
+		}
+		log.InfoContext(ctx, "self-update done", "from", res.From, "to", res.To, "updated", res.Updated)
+		return nil
+	}
 }
 
 // ensureDaemon arranca el daemon si no corre (forge daemon --ensure). Sin

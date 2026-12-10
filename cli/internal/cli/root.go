@@ -26,7 +26,7 @@ func NewRoot(version string) *cobra.Command {
 	}
 	root.SetVersionTemplate("forge {{.Version}}\n")
 	root.AddCommand(newVersionCmd(version), newLoginCmd(), newLogoutCmd(), newStatusCmd(), newDaemonCmd(version),
-		newResyncCmd(), newDebugCmd(), newServiceCmd())
+		newResyncCmd(), newDebugCmd(), newServiceCmd(), newUpdateCmd(version), newUninstallCmd())
 	return root
 }
 

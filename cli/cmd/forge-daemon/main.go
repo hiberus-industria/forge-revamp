@@ -13,11 +13,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/logfile"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/supervisor"
+	"github.com/hiberus-industria/forge/cli/internal/update"
 )
 
 // version la fija el build de release (-ldflags "-X main.version=…").
@@ -51,7 +54,7 @@ func run() error {
 		log.Error("cannot take supervisor lock", "error", err)
 		return err
 	}
-	defer func() { _ = lock.Unlock() }()
+	defer func() { _ = lock.Unlock() }() // ya suelto tras un reinicio: no pasa nada
 
 	self, err := service.Executable()
 	if err != nil {
@@ -67,9 +70,55 @@ func run() error {
 		return fmt.Errorf("forge binary: %w", err)
 	}
 
+	update.CleanOld(exe)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	log.Info("supervisor started", "version", version, "daemon", exe)
-	supervisor.Run(ctx, supervisor.DefaultPolicy(), supervisor.DaemonStart(exe), log)
+
+	// forge update y forge uninstall avisan con una señal (internal/control):
+	// el daemon sale por su cuenta y el supervisor deja de relanzarlo. Si el
+	// daemon no sale en signalGrace, se le mata.
+	sig := control.NewWatcher(h)
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	go func() {
+		k, ok := sig.Wait(runCtx.Done(), signalPoll)
+		if !ok {
+			return
+		}
+		log.Info("signal received", "signal", string(k))
+		select {
+		case <-time.After(signalGrace):
+			log.Warn("daemon did not stop in time, killing it")
+			cancelRun()
+		case <-runCtx.Done():
+		}
+	}()
+	signalled := func() bool { _, ok := sig.Check(); return ok }
+	supervisor.Run(runCtx, supervisor.DefaultPolicy(), supervisor.DaemonStart(exe), log, signalled)
+	cancelRun()
+
+	if k, ok := sig.Check(); ok && k == control.Restart && ctx.Err() == nil {
+		// forge update ya puso el supervisor nuevo en esta ruta: se suelta el
+		// lock y se arranca para que lance el daemon nuevo.
+		if err := lock.Unlock(); err != nil {
+			log.Error("cannot release supervisor lock", "error", err)
+			return err
+		}
+		log.Info("restarting with the updated supervisor", "path", self)
+		if err := service.Spawn(self); err != nil {
+			log.Error("cannot start the updated supervisor", "error", err)
+			return err
+		}
+		return nil
+	}
+	log.Info("supervisor stopped")
 	return nil
 }
+
+// Comprobación de las señales y espera máxima a que el daemon salga.
+const (
+	signalPoll  = 2 * time.Second
+	signalGrace = 30 * time.Second
+)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,7 +27,7 @@ func TestRestartsWithBackoffAndResetsAfterHealthyRun(t *testing.T) {
 		d := runs[i]
 		return func() error { time.Sleep(d); return errors.New("exit status 1") }, nil
 	}
-	Run(ctx, p, start, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Run(ctx, p, start, slog.New(slog.NewTextHandler(io.Discard, nil)), never)
 
 	if len(starts) != len(runs)+1 {
 		t.Fatalf("starts = %d", len(starts))
@@ -49,7 +50,7 @@ func TestStopsWhenCancelled(t *testing.T) {
 	go func() {
 		Run(ctx, DefaultPolicy(), func(ctx context.Context) (func() error, error) {
 			return func() error { <-ctx.Done(); return ctx.Err() }, nil
-		}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		}, slog.New(slog.NewTextHandler(io.Discard, nil)), never)
 		close(done)
 	}()
 	cancel()
@@ -57,5 +58,31 @@ func TestStopsWhenCancelled(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("supervisor did not stop")
+	}
+}
+
+func never() bool { return false }
+
+// Con la señal de forge update o uninstall, el daemon sale por su cuenta y
+// el supervisor no lo relanza.
+func TestDoesNotRestartAfterSignal(t *testing.T) {
+	var starts atomic.Int32
+	var signalled atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		Run(context.Background(), Policy{Min: time.Millisecond, Max: time.Millisecond, Healthy: time.Hour},
+			func(context.Context) (func() error, error) {
+				starts.Add(1)
+				return func() error { signalled.Store(true); return nil }, nil
+			}, slog.New(slog.NewTextHandler(io.Discard, nil)), signalled.Load)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("supervisor did not stop")
+	}
+	if n := starts.Load(); n != 1 {
+		t.Fatalf("starts = %d, want 1", n)
 	}
 }

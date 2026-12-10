@@ -343,3 +343,76 @@ func TestNoIdleExitByDefault(t *testing.T) {
 		t.Fatal("idle exit must be off without IdleExit")
 	}
 }
+
+// El heartbeat pide un CLI más nuevo (minCliVersion o una relectura): el
+// daemon se actualiza tras la pasada; si falla, lo reintenta en una hora.
+func TestSelfUpdateWhenServerRequiresANewerCLI(t *testing.T) {
+	ctx := context.Background()
+	for name, reply := range map[string]api.HeartbeatReply{
+		"minCliVersion": {MinCLIVersion: "1.3.0"},
+		"resync": {MinCLIVersion: "0.0.0", ResyncRequests: []api.ResyncRequest{
+			{ID: "r", ToolKind: fake.Kind, Since: "2026-12-01", MinCLIVersion: "1.3.0"},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}, replies: []api.HeartbeatReply{reply}}
+			db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+			must(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+			must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+			calls := 0
+			fail := true
+			d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{fake.NewGenerator("hiberus", 1)},
+				Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+				Update: func(context.Context) error {
+					calls++
+					if fail {
+						return errors.New("download failed")
+					}
+					return nil
+				}})
+			must(t, err)
+			now := time.Now()
+			d.SetClock(func() time.Time { return now })
+
+			must(t, d.Pass(ctx))
+			if calls != 1 {
+				t.Fatalf("update calls = %d, want 1", calls)
+			}
+			now = now.Add(30 * time.Minute)
+			must(t, d.Pass(ctx))
+			if calls != 1 {
+				t.Fatal("retried before an hour")
+			}
+			now = now.Add(31 * time.Minute)
+			fail = false
+			must(t, d.Pass(ctx))
+			now = now.Add(2 * time.Hour)
+			must(t, d.Pass(ctx))
+			if calls != 2 {
+				t.Fatalf("update calls = %d, want 2 (retry, then done)", calls)
+			}
+		})
+	}
+}
+
+func TestNoSelfUpdateWhenUpToDateOrDevBuild(t *testing.T) {
+	ctx := context.Background()
+	for _, version := range []string{"1.3.0", "dev"} {
+		srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}},
+			replies: []api.HeartbeatReply{{MinCLIVersion: "1.3.0"}}}
+		db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+		must(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+		must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+		calls := 0
+		d, err := New(Config{DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: version,
+			Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Update: func(context.Context) error { calls++; return nil }})
+		must(t, err)
+		must(t, d.Pass(ctx))
+		if calls != 0 {
+			t.Fatalf("version %s: updated", version)
+		}
+	}
+}

@@ -25,17 +25,20 @@ func DefaultPolicy() Policy {
 // Start lanza el daemon y devuelve una función que espera a que termine.
 type Start func(ctx context.Context) (wait func() error, err error)
 
-// Run relanza el daemon hasta que se cancela ctx (fin de sesión). Al
-// cancelar, Start debe matar el proceso (exec.CommandContext lo hace).
-func Run(ctx context.Context, p Policy, start Start, log *slog.Logger) {
+// Run relanza el daemon hasta que se cancela ctx (fin de sesión) o, cuando
+// el daemon termina, signalled dice que hay que parar (forge update o
+// uninstall: el daemon sale por la misma señal y no debe relanzarse el
+// binario viejo). Al cancelar, Start debe matar el proceso
+// (exec.CommandContext lo hace).
+func Run(ctx context.Context, p Policy, start Start, log *slog.Logger, signalled func() bool) {
 	delay := p.Min
-	for ctx.Err() == nil {
+	for ctx.Err() == nil && !signalled() {
 		began := time.Now()
 		wait, err := start(ctx)
 		if err == nil {
 			err = wait()
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || signalled() {
 			return
 		}
 		ran := time.Since(began)

@@ -70,6 +70,11 @@ type Daemon struct {
 	// fuentes; lastActive es el último uso visto (o el arranque).
 	idleExit   time.Duration
 	lastActive time.Time
+	// update instala la última versión del CLI (nil = nunca); wantUpdate lo
+	// pide el heartbeat y lastUpdate limita los intentos a uno por hora.
+	update     func(ctx context.Context) error
+	wantUpdate bool
+	lastUpdate time.Time
 	log        *slog.Logger
 	tracer     trace.Tracer
 	m          metrics
@@ -91,7 +96,15 @@ type Config struct {
 	// los harnesses (WSL: 30 min, para no mantener encendida su máquina
 	// virtual). 0 = nunca.
 	IdleExit time.Duration
+	// Update instala la última versión del CLI y avisa del reinicio
+	// (internal/update). Se llama cuando el heartbeat trae un minCliVersion
+	// mayor o una relectura que pide un CLI más nuevo. nil = sin
+	// auto-actualización (desarrollo).
+	Update func(ctx context.Context) error
 }
+
+// updateRetry es cada cuánto se reintenta una auto-actualización fallida.
+const updateRetry = time.Hour
 
 // New crea un daemon.
 func New(c Config) (*Daemon, error) {
@@ -111,6 +124,7 @@ func New(c Config) (*Daemon, error) {
 		env:      c.Env,
 		version:  c.Version,
 		idleExit: c.IdleExit,
+		update:   c.Update,
 		log:      c.Log,
 		tracer:   otel.Tracer(telemetry.Scope),
 		m:        m,
@@ -169,7 +183,37 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 	if s, err := d.queue.Stats(ctx); err == nil {
 		d.m.queueSize.Record(ctx, s.Pending)
 	}
-	return d.mark(ctx, LastPassKey)
+	if err := d.mark(ctx, LastPassKey); err != nil {
+		return err
+	}
+	d.selfUpdate(ctx)
+	return nil
+}
+
+// selfUpdate instala la última versión si el servidor pide un CLI más nuevo
+// (08 § Actualización). Tras instalarla, la señal de reinicio hace que el
+// daemon vuelva con el binario nuevo; un fallo se reintenta en una hora.
+func (d *Daemon) selfUpdate(ctx context.Context) {
+	if !d.wantUpdate || d.update == nil || (!d.lastUpdate.IsZero() && d.now().Sub(d.lastUpdate) < updateRetry) {
+		return
+	}
+	d.lastUpdate = d.now()
+	ctx, span := d.tracer.Start(ctx, "forge.cli.self_update")
+	d.log.InfoContext(ctx, "server requires a newer CLI, updating", "version", d.version)
+	err := d.update(ctx)
+	endSpan(span, err)
+	if err != nil {
+		d.log.WarnContext(ctx, "self-update failed, will retry", "error", err, "retry_in", updateRetry.String())
+		return
+	}
+	d.wantUpdate = false
+}
+
+// needs dice si min es posterior a la versión en uso (una compilación de
+// desarrollo nunca lo necesita).
+func (d *Daemon) needs(minVersion string) bool {
+	c, ok := collect.CompareVersions(d.version, minVersion)
+	return ok && c < 0
 }
 
 // Idle dice si toca parar por inactividad: con IdleExit, ningún recolector
@@ -311,6 +355,9 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 	})
 	switch {
 	case err == nil:
+		if d.needs(reply.MinCLIVersion) {
+			d.wantUpdate = true
+		}
 		d.acceptResyncs(ctx, reply.ResyncRequests)
 		if err := collect.ForgetResyncDone(ctx, d.db, done); err != nil {
 			d.log.WarnContext(ctx, "cannot clear confirmed resyncs", "error", err)
@@ -384,15 +431,17 @@ func CollectorStatus(st collect.State, tested collect.VersionRange) api.Collecto
 
 // acceptResyncs anota las relecturas que pide el servidor (D104): las aplica
 // el ejecutor en la siguiente pasada del recolector y se confirman en el
-// heartbeat siguiente. Las que exigen un CLI más nuevo esperan a forge update.
+// heartbeat siguiente. Las que exigen un CLI más nuevo esperan a que el
+// daemon se actualice (el servidor las repite hasta que se confirman).
 func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
 	for _, r := range reqs {
 		if _, ok := d.registry.Find(r.ToolKind); !ok {
 			d.log.WarnContext(ctx, "resync for unknown collector ignored", "collector", r.ToolKind)
 			continue
 		}
-		if c, ok := collect.CompareVersions(d.version, r.MinCLIVersion); ok && c < 0 {
+		if d.needs(r.MinCLIVersion) {
 			d.log.InfoContext(ctx, "resync needs a newer CLI", "collector", r.ToolKind, "minCliVersion", r.MinCLIVersion)
+			d.wantUpdate = true
 			continue
 		}
 		since, err := collect.ParseSince(r.Since)

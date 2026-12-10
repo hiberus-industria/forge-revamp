@@ -69,6 +69,22 @@ func (h Home) DaemonLock() string { return filepath.Join(h.State(), "daemon.lock
 // SupervisorLock lo retiene el supervisor de Windows (forge-daemon.exe).
 func (h Home) SupervisorLock() string { return filepath.Join(h.State(), "supervisor.lock") }
 
+// UpdateLock lo retiene forge update (o el daemon al actualizarse solo):
+// una sola actualización a la vez.
+func (h Home) UpdateLock() string { return filepath.Join(h.State(), "update.lock") }
+
+// RestartSignal y StopSignal son las señales al daemon y al supervisor
+// (internal/control): reiniciarse con el binario nuevo tras forge update, o
+// pararse en forge uninstall.
+func (h Home) RestartSignal() string { return filepath.Join(h.State(), "restart") }
+
+// StopSignal ver RestartSignal.
+func (h Home) StopSignal() string { return filepath.Join(h.State(), "stop") }
+
+// DaemonInfo lo escribe el daemon al arrancar: pid y versión (forge update
+// comprueba con él que el daemon volvió con la versión nueva).
+func (h Home) DaemonInfo() string { return filepath.Join(h.State(), "daemon.json") }
+
 // State contiene el estado interno (state.db, credenciales, lock del daemon).
 func (h Home) State() string { return filepath.Join(h.root, "state") }
 

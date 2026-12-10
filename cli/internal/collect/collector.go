@@ -129,6 +129,16 @@ type FixtureExtractor interface {
 	Fixtures(ctx context.Context, env Env, dir string) ([]string, error)
 }
 
+// SourceCleaner lo implementa un recolector que limpia su fuente tras
+// consumirla (VS Code: truncar el fichero OTEL, D65). El ejecutor solo lo
+// llama tras guardar una pasada aceptada y sin registros malformados (en
+// pausa no hay pasada aceptada, D104). Devuelve el cursor que corresponde a
+// la fuente limpiada y si cambió; el ejecutor lo guarda. Un error no deshace
+// la pasada: se registra y se reintenta en la siguiente.
+type SourceCleaner interface {
+	AfterCommit(ctx context.Context, env Env, cur Cursor) (next Cursor, changed bool, err error)
+}
+
 // Registry son los recolectores que conoce este CLI.
 type Registry []Collector
 

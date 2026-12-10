@@ -15,7 +15,7 @@
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ✅ | 2026-12-10 | `collect.Runner` con la política de D104 probada con `fake.File`; `forge resync`, `forge debug schema/fixtures`; estado por recolector en heartbeat y `forge status` |
 | P1.4b Recolector Claude Code | ✅ | 2026-12-10 | `collect/claudecode` registrado en el daemon; sondas `claude` en verde con 2.1.341 (la de compactación fuerza `autoCompactEnabled`) |
 | P1.4c Recolector opencode v2 | ✅ | 2026-12-10 | `collect/opencode` registrado en el daemon; sondas `opencode` (turns y la nueva compaction) en verde con 2.4.3 |
-| P1.5 Recolectores Copilot CLI y VS Code | ⏳ | | pista recolección |
+| P1.5 Recolectores Copilot CLI y VS Code | ✅ | 2026-12-10 | `collect/copilotcli`, `collect/copilotvscode` (con truncado) y `harnesscfg/vscode`; comprobaciones (c), (d), (e) y truncado en Windows en verde con ficheros reales |
 | P1.6 Daemon y servicio en los cuatro SO | ⏳ | | pista recolección |
 | P1.7 Instalador, setup, doctor y releases | ⏳ | | pista recolección |
 | P2.1a SPA base | ⏳ | | pista servidor, tras P1.3a (paralela a P1.3b–P1.7, D102) |
@@ -40,11 +40,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.4c (cerrado, 2026-12-10).
-- Hecho: `internal/collect/opencode`: v2 (`session_v2` + `session_message`) y BD solo v1 (`session` + `message`), todas las `opencode*.db` de la carpeta de datos más `$OPENCODE_DB`; solo lectura con `busy_timeout`; lista blanca de rutas JSON (nunca `$.content`, `$.summary`, `$.error`, `$.text`); coste tal cual y créditos = coste × 100 solo con `github-copilot` y coste > 0 (D101); `initiator` por la fila anterior de la sesión (`synthetic` y automatizaciones no abren turno), `parentExternalId`, `effort` desde `variant`, `durationMs`; `Detect` (versión de la sesión más reciente), `Activity` (filas `user` nuevas), `Schema` y `Fixtures` (script SQL por BD). `Tested()` = 1.15.13–2.4.3. Pasado en local sobre la BD real: 5.447 llamadas, 0 malformadas, 338 turnos `user`; segunda pasada sin relecturas.
-- Sonda nueva `opencode compaction` (compactación por API): fila `compaction` con `status`, tokens y coste, sin `time.completed`. La sonda `turns` mira solo su sesión (las filas `user` de automatizaciones traen `metadata.automation`).
-- Común: `collect.ResolveContext` (repo, ruta y rama por reflog; Claude Code lo usa también) y `collect.FileIdentity`.
-- Siguiente paso concreto: P1.5 (Copilot CLI y VS Code). El aviso de `forge doctor` sobre modelos de LiteLLM sin precio en la configuración global de opencode (04 § opencode, D101) queda para P1.7 con `doctor`.
+- Paquete: P1.5 (cerrado, 2026-12-10).
+- Hecho: `collect/copilotcli` (BD en solo lectura, columnas por nombre, cursor por `id` con reinicio si la BD se recrea, rama por reflog y si no `sessions.branch`, versión con `copilot --version`); `collect/copilotvscode` (fichero OTEL del extension host: solo spans `chat` e `invoke_agent`, retención de las llamadas de un turno hasta su `invoke_agent` raíz, carpeta desde `workspaceStorage` también en WSL, `contextLimit`, `effort`, filtro de doble conteo con Copilot CLI y truncado); `collect.SourceCleaner` en el ejecutor (limpieza de la fuente solo tras una pasada aceptada sin malformados); `harnesscfg/vscode` (settings JSONC con `hujson` sin reformatear, copia de seguridad y escritura atómica; bloque en `server-env-setup` de Remote-WSL; `Check` para `doctor`). Los dos recolectores están registrados en el daemon.
+- Comprobaciones con ficheros reales (VS Code 1.150, Copilot Chat 0.78.0, Windows + WSL): (c) `server-env-setup` funciona, (d) `input_tokens` incluye la caché, (e) la carpeta sale del `workspaceStorage` de Windows, `max_prompt_tokens` presente, NES sin nano AIU y truncado en Windows con VS Code abierto sin pérdidas. Sonda `copilot turns` en verde con 1.0.117. Sobre datos locales: Copilot CLI 264 filas y 0 malformadas; VS Code 4 llamadas de pago y 0 malformadas.
+- Siguiente paso concreto: P1.6 (daemon y servicio). `forge setup` y `doctor --fix` (P1.7) llamarán a `harnesscfg/vscode` (`ApplySettings`, `ApplyServerEnv`, `Check*`).
 
 ## Decisiones tomadas durante la implementación
 
@@ -152,6 +151,11 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.4c · Cursor de opencode por BD con marca de agua de `time_updated` (más los `id` de ese milisegundo) y ventana de 24 h por `time_created` hacia atrás desde ella: cada llamada se emite una vez y una fila que se completa tarde se recoge. Motivo: con solo la ventana de 24 h, cada pasada reenviaba el último día y la comprobación de fuente activa sin datos (D104) no veía nunca una pasada vacía. Actualizado 04.
 - 2026-12-10 · P1.4c · Una fila `user` con `$.metadata.automation` (la escribe una automatización de opencode, visto en datos reales) no abre turno: la llamada que sigue es `agent`. Reversible subiendo `parserRev`. Llamadas completadas sin `$.tokens` ni `$.cost` (error o abortadas) no son consumo y no cuentan como malformadas. La compactación no guarda `$.time.completed`: `occurredAt` = `$.time.created` (sonda 2.4.3). Actualizados 04 y `harness-probes.md`.
 - 2026-12-10 · P1.4c · Fixtures sin datos de trabajo real, como en P1.4b: sesiones de las sondas de 2.4.3 (`forge debug fixtures`, script SQL) y casos escritos a mano con la estructura de 2.4.3 y de v1 1.15.13. La BD local real solo se usó para comprobar recuentos (sin versionarla).
+- 2026-12-10 · P1.5 · VS Code: un turno es una traza y su `invoke_agent` raíz se escribe al final. Las llamadas de una traza abierta se retienen (el cursor se queda en la primera; el estado guarda hasta dónde se leyó y qué trazas siguen abiertas) y se emiten al llegar la raíz, o sin ella a los 30 min. Una llamada sin span padre sale con `initiator` nulo (salvo compactación o subagente por su nombre). `tool.version` desde `resource.service.version` del span.
+- 2026-12-10 · P1.5 · Truncado del fichero de VS Code como enganche del ejecutor (`collect.SourceCleaner.AfterCommit`), llamado solo tras guardar una pasada aceptada sin malformados; el cursor resultante (offset 0) se guarda a continuación. No se trunca con un turno retenido.
+- 2026-12-10 · P1.5 · Copilot CLI: una BD sin `assistant_usage_events` y con `schema_version < 6` (CLI antigua, vista en Windows) no da eventos ni pausa; con `schema_version ≥ 6` sin la tabla, `ErrFormat`. `total_nano_aiu` nulo → malformado. Versión con `copilot --version` (54 ms), cacheada 1 h.
+- 2026-12-10 · P1.5 · Fixtures sin datos de trabajo real, como en P1.4b y P1.4c: Copilot CLI desde la sesión de la sonda (6 llamadas) más casos a mano; VS Code desde las sesiones de prueba de esta sesión (Remote-WSL y Windows), con `forge debug fixtures`, que solo copia la lista blanca, y los spans de otras extensiones como `other`.
+- 2026-12-10 · P1.5 · `harnesscfg/vscode` no usa `Patch`/`Format` de hujson (meten las claves en una línea o reformatean el fichero): edita el árbol conservando sangrado, comentarios, coma final y CRLF. La copia `settings.json.forge-backup` se crea una sola vez (guarda el original anterior a Forge).
 
 ## Dudas abiertas
 
@@ -168,7 +172,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] P2.3a · Redmine: la clave de un miembro devuelve las imputaciones de todos (verificado 2026-12-06, D52).
 - [x] Doble conteo VS Code verificado con prueba real (2026-12-06): Copilot SDK duplicado en el OTEL del Agent Host (no se activa), logs del extension host repiten tokens (se ignoran), spans sin repo (se saca de la carpeta). Ver 04-acl.
 - [x] Modo *native* del agente Claude de VS Code aclarado (docs VS Code + código): se activa al elegir un modelo del grupo Anthropic y usa las credenciales del `claude` CLI, incluido el login de suscripción (en Hiberus, Claude Enterprise). Ver 04-acl § Doble conteo.
-- [ ] P1.5 · Comprobaciones con ficheros reales: sesión *native* con `requestId`, (c) `server-env-setup` en Remote-WSL (lanza `forge daemon --ensure`; si no, `~/.profile` y, si tampoco, Remote-WSL fuera del MVP con aviso en `doctor`, D76), (d) caché en `input_tokens`, (e) carpeta desde el `workspaceStorage` de Windows en WSL, truncado del fichero OTEL en Windows con VS Code abierto.
+- [x] P1.5 · Comprobaciones con ficheros reales (2026-12-10): (c) `server-env-setup` se ejecuta en Remote-WSL y sus variables ganan (no hace falta el plan de D76), (d) `input_tokens` incluye la caché, (e) la carpeta sale del `workspaceStorage` de Windows, truncado en Windows con VS Code abierto sin pérdidas. Ver 04-acl y `harness-probes.md`.
+- [ ] Baja prioridad · Sesión *native* del agente Claude de VS Code con `requestId` (D60): en VS Code 1.150 el selector solo muestra el grupo Copilot; hay que añadir Anthropic con `+` y repetir. La sesión con un modelo de Copilot salió sin `requestId`, como predice la regla.
 - [ ] P1.7 · Verificar en equipos de Hiberus con antivirus activo: instalación, actualización y reinicio sin bloqueos ni avisos de SmartScreen (D64).
 - [x] Cierre de mes · Los días con uso sin confirmar **no bloquean** el cierre: el manager confirma que cierra con ellos como están (imputados por rama o «Sin imputar», sin horas enviadas). Solo bloquean los modelos sin decidir y los usos sin valorar (D50, 2026-12-08).
 - [x] *Fast mode* = 2× sobre todos los componentes (documentación oficial de Anthropic, 2026-12-06). Ver 06.
@@ -188,7 +193,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [ ] Tras el primer mes de uso · Revisar los umbrales de D104 (20 % de malformados con ≥ 20 registros, 24 h de fuente activa sin datos) con los falsos positivos reales; están en `config.toml` del CLI.
 - [x] P1.4 · Claude Code: la llamada de compactación **no** es una línea `assistant`; va a `<sesión>/subagents/model-calls/calls.jsonl.record` con su `usage` (verificado con una compactación manual en 2.1.340, 2026-12-09). El recolector la lee como `initiator = compaction` y se quita la heurística de caída del contexto (D107).
 - [x] P1.4 · Compactación **automática** de Claude Code: también va a `model-calls` con `source = compact` (sonda con `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=1`, 2.1.340, 2026-12-09). En los datos locales el fichero aparece desde 2.1.339, solo con `source = compact` (D113).
-- [ ] P1.5 · Confirmar en un fichero OTEL real que el span `chat` trae `copilot_chat.request.max_prompt_tokens` (`contextLimit`, D107).
+- [x] P1.5 · El span `chat` trae `copilot_chat.request.max_prompt_tokens` en todas las llamadas (`contextLimit`, D107; fichero real, 2026-12-10).
 - [ ] Tras el primer mes de uso · Revisar los umbrales de las reglas de lectura (`11-insights.md` § 9) con datos reales.
 - [x] Antes de P3.2/P3.4 · Diseñar Issues, ficha de la issue, Equipo y notas de la semana en el prototipo. Hecho el 2026-12-08: `Issues.dc.html`, `WorkItem.dc.html`, `Efficiency.dc.html` (Equipo), notas al margen en `Home.dc.html` (Tu trabajo) y statusline y comentario de la PR en `EmptyStates.dc.html`. Ver `visual-direction.md`.
 - [x] P1.4 · opencode: gasto de títulos y `generate` sin fila de mensaje. Medido: 0,05 % del coste; no se recupera (D101, 2026-12-09).

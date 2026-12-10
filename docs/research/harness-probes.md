@@ -35,6 +35,13 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | opencode 2.5.0 | turns | Las filas `user` solo traen `text`, `time`, `files` y `agents`: sin marca de origen | ✅ | 2026-12-09 |
 | opencode 2.4.3 | turns | 3 turnos → 3 filas `user` y cada una abre una llamada; `session_v2.version` = versión del CLI; las filas `user` de la persona solo traen `text`, `time` y `files` (también pueden traer `agents` y `skills`): sin marca de origen | ✅ | 2026-12-10 |
 | opencode 2.4.3 | compaction | Compactación pedida por API (`POST /api/session/{id}/compact`): deja una fila `type = 'compaction'` con `status = completed`, `model`, `tokens`, `cost` y `time.created`, **sin `time.completed`**, y con `summary` (texto, no se lee). `occurredAt` = `time.created` | ✅ | 2026-12-10 |
+| Copilot CLI 1.0.117 | turns | Las tres comprobaciones de 1.0.124 (3 filas `user` también en `-p` y al reanudar, `reasoning ≤ output`, sin versión en la BD); BD en schema 11 | ✅ | 2026-12-10 |
+| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | Remote-WSL | `~/.vscode-server/server-env-setup` se ejecuta al arrancar el servidor y `COPILOT_OTEL_*` ganan a los settings de Windows: el fichero se escribe en la distro | ✅ | 2026-12-10 |
+| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | Remote-WSL | La sesión está en el `workspaceStorage` de Windows; `workspace.json` = `vscode-remote://wsl%2B<distro>/…` | ✅ | 2026-12-10 |
+| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | chat | `input_tokens` incluye `cache_read` (41.505 frente a 40.448); `max_prompt_tokens` en todos los `chat`; un turno = una traza con el `invoke_agent` raíz escrito al final | ✅ | 2026-12-10 |
+| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | NES | Los spans `chat` de `XtabProvider` no traen `copilot_usage_nano_aiu` | ✅ | 2026-12-10 |
+| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | Windows | Truncar el fichero OTEL con VS Code abierto funciona y VS Code sigue escribiendo desde el byte 0, sin bytes nulos | ✅ | 2026-12-10 |
+| VS Code 1.150 (a mano) | agente Claude | Con un modelo del grupo Copilot (el único grupo visible) el transcript sale con `entrypoint = sdk-ts` y sin `requestId` (D60). El modo `native` sigue sin probar | ✅ | 2026-12-10 |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

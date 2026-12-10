@@ -363,3 +363,50 @@ func TestNotInstalledIsNotRead(t *testing.T) {
 		t.Fatalf("read an absent harness: %+v", out)
 	}
 }
+
+// cleaningFile es fake.File con limpieza de la fuente (como el truncado de
+// VS Code): cuenta las llamadas y deja una marca en el cursor.
+type cleaningFile struct {
+	*fake.File
+	calls int
+}
+
+func (c *cleaningFile) AfterCommit(_ context.Context, _ collect.Env, cur collect.Cursor) (collect.Cursor, bool, error) {
+	c.calls++
+	cur.SetFile("cleaned", collect.FileCursor{})
+	return cur, true, nil
+}
+
+func TestSourceIsCleanedOnlyAfterACleanAcceptedPass(t *testing.T) {
+	h := newHarness(t)
+	col := &cleaningFile{File: h.col}
+	run := func() collect.Outcome {
+		out, err := h.runner.Run(context.Background(), col, deviceID, h.sink)
+		must(t, err)
+		return out
+	}
+	at := h.now.Add(-time.Hour)
+
+	// Pasada con un malformado: se acepta, pero no se limpia.
+	h.write("a.jsonl", at, usage1("m1", at), `{"type":"usage","session":"s1","at":"`+at.Format(time.RFC3339)+`","in":1,"out":1}`)
+	if out := run(); out.Malformed != 1 || col.calls != 0 {
+		t.Fatalf("cleaned after a pass with malformed records: %+v, calls=%d", out, col.calls)
+	}
+
+	// Pasada limpia: se limpia y se guarda el cursor que devuelve.
+	h.write("a.jsonl", at, usage1("m2", at))
+	if out := run(); out.Events != 1 || col.calls != 1 {
+		t.Fatalf("not cleaned after a clean pass: %+v, calls=%d", out, col.calls)
+	}
+	if _, ok := h.cursor().Files["cleaned"]; !ok {
+		t.Fatalf("cursor returned by the cleanup not saved: %+v", h.cursor())
+	}
+
+	// En pausa (25 % malformados), no se limpia.
+	good := lines(30, func(i int) string { return usage1(fmt.Sprintf("g%d", i), at) })
+	bad := lines(10, func(i int) string { return usage2(fmt.Sprintf("b%d", i), at) })
+	h.write("a.jsonl", at, append(good, bad...)...)
+	if out := run(); out.Status != collect.StatusPaused || col.calls != 1 {
+		t.Fatalf("cleaned while paused: %+v, calls=%d", out, col.calls)
+	}
+}

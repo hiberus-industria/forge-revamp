@@ -219,7 +219,28 @@ func (r *Runner) Run(ctx context.Context, c Collector, deviceID string, sink Sin
 		}
 	}
 	out.Status = status
-	return out, r.commit(ctx, st, events, next, since, resyncs, sink, now)
+	if err := r.commit(ctx, st, events, next, since, resyncs, sink, now); err != nil {
+		return out, err
+	}
+	if cl, ok := c.(SourceCleaner); ok && malformed == 0 {
+		r.clean(ctx, cl, kind, next, since, now)
+	}
+	return out, nil
+}
+
+// clean deja que el recolector limpie su fuente tras una pasada aceptada sin
+// malformados y guarda el cursor resultante.
+func (r *Runner) clean(ctx context.Context, cl SourceCleaner, kind string, cur Cursor, since, now time.Time) {
+	next, changed, err := cl.AfterCommit(ctx, r.env, cur)
+	if err != nil {
+		r.log.WarnContext(ctx, "collector source cleanup failed", "collector", kind, "error", err)
+	}
+	if !changed {
+		return
+	}
+	if err := SaveCursor(ctx, r.db, kind, next, since, now); err != nil {
+		r.log.ErrorContext(ctx, "save cursor after source cleanup", "collector", kind, "error", err)
+	}
 }
 
 // check pone el deviceId y aplica las comprobaciones de sentido: lo que no

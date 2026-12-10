@@ -1,0 +1,175 @@
+{"attributes":{},"hrTime":[1796902606,338000000]}
+{"attributes":{},"hrTime":[1796902606,436000000]}
+{"attributes":{},"hrTime":[1796902607,351000000]}
+{"attributes":{},"hrTime":[1796902607,373000000]}
+{"attributes":{},"endTime":[1796902605,576634233],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-00a1eba4fda361f0","startTime":[1796902605,543000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,581297197],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-dfae81a0090ede0c","startTime":[1796902605,580000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,828060366],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-1e362f46b605ed64","startTime":[1796902605,581000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,841795067],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-7151e209699639bf","startTime":[1796902605,580000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,863649115],"name":"other","parentSpanContext":{"spanId":"anon-d9da1793d9f0b5f1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-c95e7ae9cf17ba9f","startTime":[1796902605,582000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,864001903],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-d9da1793d9f0b5f1","startTime":[1796902605,582000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,898235046],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-bbc679c7604f716c","startTime":[1796902605,864000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,902556238],"name":"other","parentSpanContext":{"spanId":"anon-1d723e3c305dd78b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-5bd34f859ecb3af2","startTime":[1796902605,900000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,902638193],"name":"other","parentSpanContext":{"spanId":"anon-1d723e3c305dd78b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-dfd80c087f359887","startTime":[1796902605,902000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902605,903722672],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-1d723e3c305dd78b","startTime":[1796902605,899000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902606,38365],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-6b163c3b507138fe","startTime":[1796902605,917000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902606,14890051],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-4e0fd9beb49b758c","startTime":[1796902606,14000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902606,20581053],"name":"other","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-2b4ae12699949a19","startTime":[1796902605,540000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{"copilot_chat.copilot_usage_nano_aiu":0,"copilot_chat.parent_chat_session_id":"anon-5a97c2eb24f12238","copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"title","gen_ai.operation.name":"chat","gen_ai.request.model":"gpt-4o-mini-2024-07-18","gen_ai.response.model":"gpt-4o-mini-2024-07-18","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":254,"gen_ai.usage.output_tokens":8},"endTime":[1796902606,436377425],"name":"chat gpt-4o-mini-2024-07-18","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-e4b48c6aee9cb1c8","startTime":[1796902605,879000000],"traceId":"anon-1606323f8afc3240"}
+{"attributes":{"gen_ai.operation.name":"embeddings","gen_ai.request.model":"metis-1024-I16-Binary"},"endTime":[1796902607,19606541],"name":"other","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-5822f0566730bf6f","startTime":[1796902606,398000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{},"endTime":[1796902607,315567056],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-b41a24adc3d68182","startTime":[1796902605,579000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,337274899],"name":"other","parentSpanContext":{"spanId":"anon-fc6aba4e5b7cba44"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-cb052293a46a0b8e","startTime":[1796902607,329000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{"copilot_chat.copilot_usage_nano_aiu":0,"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"progressMessages","gen_ai.operation.name":"chat","gen_ai.request.model":"gpt-4o-mini-2024-07-18","gen_ai.response.model":"gpt-4o-mini-2024-07-18","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":253,"gen_ai.usage.output_tokens":70},"endTime":[1796902607,351070438],"name":"chat gpt-4o-mini-2024-07-18","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-dff815b4bd38388e","startTime":[1796902606,494000000],"traceId":"anon-b14a4ad54aa8da6c"}
+{"attributes":{"copilot_chat.copilot_usage_nano_aiu":0,"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"progressMessages","gen_ai.operation.name":"chat","gen_ai.request.model":"gpt-4o-mini-2024-07-18","gen_ai.response.model":"gpt-4o-mini-2024-07-18","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":253,"gen_ai.usage.output_tokens":74},"endTime":[1796902607,372300218],"name":"chat gpt-4o-mini-2024-07-18","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-21e07448969726a5","startTime":[1796902606,504000000],"traceId":"anon-02ca88dfb29c107a"}
+{"attributes":{},"endTime":[1796902607,480246204],"name":"other","parentSpanContext":{"spanId":"anon-fc6aba4e5b7cba44"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-09f76b54987b5174","startTime":[1796902607,337000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,553646522],"name":"other","parentSpanContext":{"spanId":"anon-fc6aba4e5b7cba44"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-284ef0fe15dbe208","startTime":[1796902607,481000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,556216269],"name":"other","parentSpanContext":{"spanId":"anon-fc6aba4e5b7cba44"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-a063d426fe2b11ec","startTime":[1796902607,554000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,567803092],"name":"other","parentSpanContext":{"spanId":"anon-d91f2ac78184aa4b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-fc6aba4e5b7cba44","startTime":[1796902605,918000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,571996714],"name":"other","parentSpanContext":{"spanId":"anon-fc6aba4e5b7cba44"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-57aae88e501ea8e3","startTime":[1796902607,554000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,622236823],"name":"other","parentSpanContext":{"spanId":"anon-284ef0fe15dbe208"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-e2e6f72cb9cc6a14","startTime":[1796902607,622000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,627358093],"name":"other","parentSpanContext":{"spanId":"anon-d91f2ac78184aa4b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-24c34d6da973be7a","startTime":[1796902607,569000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,627008542],"name":"other","parentSpanContext":{"spanId":"anon-d91f2ac78184aa4b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-1a57be0a5681b38a","startTime":[1796902607,627000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,653694958],"name":"other","parentSpanContext":{"spanId":"anon-d91f2ac78184aa4b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-3be08666c5735a44","startTime":[1796902607,627000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,690762396],"name":"other","parentSpanContext":{"spanId":"anon-d91f2ac78184aa4b"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-63237bc3c5a5c4ba","startTime":[1796902607,654000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,691824759],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-d91f2ac78184aa4b","startTime":[1796902605,918000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,874713028],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-4dfe4254acd9d35e","startTime":[1796902607,873000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,883693252],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-8dc269b135704e1a","startTime":[1796902607,882000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,999106921],"name":"other","parentSpanContext":{"spanId":"anon-8c72ae4e6b97ada1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-a10154874728c9f8","startTime":[1796902607,999000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{},"endTime":[1796902607,999894830],"name":"other","parentSpanContext":{"spanId":"anon-2b4ae12699949a19"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-8c72ae4e6b97ada1","startTime":[1796902607,995000000],"traceId":"anon-9dd6907bb9f21177"}
+{"attributes":{"gen_ai.operation.name":"embeddings","gen_ai.request.model":"metis-1024-I16-Binary"},"endTime":[1796902608,448539317],"name":"other","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-6604c48575cdb7f5","startTime":[1796902608,55000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{"gen_ai.operation.name":"embeddings","gen_ai.request.model":"metis-1024-I16-Binary"},"endTime":[1796902608,588134708],"name":"other","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-8919499a7e7cf28a","startTime":[1796902608,56000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{"gen_ai.operation.name":"embeddings","gen_ai.request.model":"metis-1024-I16-Binary"},"endTime":[1796902608,657537673],"name":"other","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-cf96e51d2a170302","startTime":[1796902608,57000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{},"hrTime":[1796902611,323000000]}
+{"attributes":{},"hrTime":[1796902612,831000000]}
+{"attributes":{},"hrTime":[1796902612,982000000]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","copilot_chat.copilot_usage_nano_aiu":0,"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"summarizeVirtualTools","gen_ai.operation.name":"chat","gen_ai.request.model":"gpt-4o-mini-2024-07-18","gen_ai.response.model":"gpt-4o-mini-2024-07-18","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":960,"gen_ai.usage.output_tokens":443},"endTime":[1796902611,322580298],"name":"chat gpt-4o-mini-2024-07-18","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-0b9fb2838735c294","startTime":[1796902608,461000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","copilot_chat.copilot_usage_nano_aiu":0,"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"summarizeVirtualTools","gen_ai.operation.name":"chat","gen_ai.request.model":"gpt-4o-mini-2024-07-18","gen_ai.response.model":"gpt-4o-mini-2024-07-18","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1015,"gen_ai.usage.output_tokens":693},"endTime":[1796902612,831312510],"name":"chat gpt-4o-mini-2024-07-18","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-bbdb0d1898833fb7","startTime":[1796902608,602000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","gen_ai.operation.name":"execute_tool"},"endTime":[1796902612,980733015],"name":"execute_tool manage_todo_list","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-1d52c870313ed140","startTime":[1796902612,975000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{},"endTime":[1796902616,528046006],"name":"other","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-6443ee14a002764c","startTime":[1796902616,528000000],"traceId":"anon-ea55eeb63d7cb4c3"}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{},"hrTime":[1796902616,734000000]}
+{"attributes":{},"hrTime":[1796902616,746000000]}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","copilot_chat.copilot_usage_nano_aiu":124159500,"copilot_chat.request.max_prompt_tokens":921997,"copilot_chat.request.options":"{\"reasoning\":{\"effort\":\"medium\"}}","gen_ai.agent.name":"panel/editAgent","gen_ai.operation.name":"chat","gen_ai.request.model":"mai-code-2-flash","gen_ai.response.model":"mai-code-2-flash","gen_ai.usage.cache_read.input_tokens":7680,"gen_ai.usage.input_tokens":34438,"gen_ai.usage.output_tokens":13},"endTime":[1796902616,733414592],"name":"chat mai-code-2-flash","parentSpanContext":{"spanId":"anon-4eda9e8a1d718eb1"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-c68170a7b78c9ea1","startTime":[1796902613,62000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","gen_ai.agent.name":"GitHub Copilot Chat","gen_ai.operation.name":"invoke_agent","gen_ai.request.model":"mai-code-2-flash","gen_ai.response.model":"mai-code-2-flash","gen_ai.usage.cache_read.input_tokens":7680,"gen_ai.usage.input_tokens":34438,"gen_ai.usage.output_tokens":13,"github.copilot.git.branch":"anon-eca6a20ab4ced513"},"endTime":[1796902616,747911135],"name":"invoke_agent GitHub Copilot Chat","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-4eda9e8a1d718eb1","startTime":[1796902606,335000000],"traceId":"anon-c029f052b341a4f8"}
+{"attributes":{},"hrTime":[1796902623,969000000]}
+{"attributes":{},"hrTime":[1796902624,4000000]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","gen_ai.operation.name":"execute_tool"},"endTime":[1796902624,3576805],"name":"execute_tool manage_todo_list","parentSpanContext":{"spanId":"anon-f05f5e9d374864ce"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-49d56a46bbd86b48","startTime":[1796902623,999000000],"traceId":"anon-f3fd71e927284baf"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","copilot_chat.copilot_usage_nano_aiu":48345300,"copilot_chat.request.max_prompt_tokens":921997,"copilot_chat.request.options":"{\"reasoning\":{\"effort\":\"medium\"}}","gen_ai.agent.name":"panel/editAgent","gen_ai.operation.name":"chat","gen_ai.request.model":"mai-code-2-flash","gen_ai.response.model":"mai-code-2-flash","gen_ai.usage.cache_read.input_tokens":34304,"gen_ai.usage.input_tokens":41442,"gen_ai.usage.output_tokens":35},"endTime":[1796902631,327987324],"name":"chat mai-code-2-flash","parentSpanContext":{"spanId":"anon-f05f5e9d374864ce"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-d34a3ad63f445b8a","startTime":[1796902624,34000000],"traceId":"anon-f3fd71e927284baf"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","gen_ai.operation.name":"execute_tool"},"endTime":[1796902631,413977529],"name":"execute_tool list_dir","parentSpanContext":{"spanId":"anon-f05f5e9d374864ce"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-182d3e7c3818d654","startTime":[1796902631,374000000],"traceId":"anon-f3fd71e927284baf"}
+{"attributes":{},"endTime":[1796902631,432044571],"name":"other","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-d7265eae788ed81b","startTime":[1796902631,432000000],"traceId":"anon-cf9fb5e12675a106"}
+{"attributes":{},"hrTime":[1796902631,328000000]}
+{"attributes":{},"hrTime":[1796902631,341000000]}
+{"attributes":{},"hrTime":[1796902631,414000000]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{},"hrTime":[1796902634,97000000]}
+{"attributes":{},"hrTime":[1796902634,104000000]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","gen_ai.operation.name":"execute_hook"},"endTime":[1796902631,450049730],"name":"other","parentSpanContext":{"spanId":"anon-f05f5e9d374864ce"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-bf2e0dce19ab13d8","startTime":[1796902631,421000000],"traceId":"anon-f3fd71e927284baf"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","copilot_chat.copilot_usage_nano_aiu":23633100,"copilot_chat.request.max_prompt_tokens":921997,"copilot_chat.request.options":"{\"reasoning\":{\"effort\":\"medium\"}}","gen_ai.agent.name":"panel/editAgent","gen_ai.operation.name":"chat","gen_ai.request.model":"mai-code-2-flash","gen_ai.response.model":"mai-code-2-flash","gen_ai.usage.cache_read.input_tokens":40448,"gen_ai.usage.input_tokens":41505,"gen_ai.usage.output_tokens":30},"endTime":[1796902634,97258050],"name":"chat mai-code-2-flash","parentSpanContext":{"spanId":"anon-f05f5e9d374864ce"},"resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-8b1ac1d9f3440b90","startTime":[1796902631,444000000],"traceId":"anon-f3fd71e927284baf"}
+{"attributes":{"copilot_chat.chat_session_id":"anon-5a97c2eb24f12238","gen_ai.agent.name":"GitHub Copilot Chat","gen_ai.operation.name":"invoke_agent","gen_ai.request.model":"mai-code-2-flash","gen_ai.response.model":"mai-code-2-flash","gen_ai.usage.cache_read.input_tokens":74752,"gen_ai.usage.input_tokens":82947,"gen_ai.usage.output_tokens":65,"github.copilot.git.branch":"anon-eca6a20ab4ced513"},"endTime":[1796902634,107128063],"name":"invoke_agent GitHub Copilot Chat","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-f05f5e9d374864ce","startTime":[1796902623,969000000],"traceId":"anon-f3fd71e927284baf"}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{},"hrTime":[1796902678,117000000]}
+{"attributes":{},"hrTime":[1796902678,415000000]}
+{"attributes":{},"hrTime":[1796902679,315000000]}
+{"attributes":{},"hrTime":[1796902680,823000000]}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1277,"gen_ai.usage.output_tokens":40},"endTime":[1796902678,117080512],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-585acd8bd61bcf45","startTime":[1796902677,287000000],"traceId":"anon-592b859ea45d7e56"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1277,"gen_ai.usage.output_tokens":13},"endTime":[1796902678,415924432],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-0c14cdd75b30abb8","startTime":[1796902678,128000000],"traceId":"anon-22dba496a1ef55ce"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1281,"gen_ai.usage.output_tokens":22},"endTime":[1796902679,314955943],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-16951f0eaba0960b","startTime":[1796902678,728000000],"traceId":"anon-70b327401de614a1"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1365,"gen_ai.usage.output_tokens":16},"endTime":[1796902680,823482417],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-b15dafae7ef60c5d","startTime":[1796902680,514000000],"traceId":"anon-e8638ffaefe5eb96"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1364,"gen_ai.usage.output_tokens":15},"endTime":[1796902682,508689675],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-c874f10c6641c35c","startTime":[1796902682,256000000],"traceId":"anon-4296d8e700c51a11"}
+{"attributes":{},"hrTime":[1796902682,508000000]}
+{"attributes":{},"hrTime":[1796902686,397000000]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{},"hrTime":[1796902687,704000000]}
+{"attributes":{},"hrTime":[1796902688,407000000]}
+{"attributes":{},"hrTime":[1796902690,254000000]}
+{"attributes":{},"hrTime":[1796902691,185000000]}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1433,"gen_ai.usage.output_tokens":24},"endTime":[1796902685,751751259],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-24a838e0349684bc","startTime":[1796902685,183000000],"traceId":"anon-ac6efa9779e65290"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1445,"gen_ai.usage.output_tokens":16},"endTime":[1796902687,703963829],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-3ae9274c72e1b6cf","startTime":[1796902687,358000000],"traceId":"anon-0645567820cd2177"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1444,"gen_ai.usage.output_tokens":15},"endTime":[1796902688,407273066],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-7c9bff342a83401c","startTime":[1796902688,152000000],"traceId":"anon-7f2905b33f3509ef"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1513,"gen_ai.usage.output_tokens":30},"endTime":[1796902690,254498769],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-3477fcfce567b4e9","startTime":[1796902689,808000000],"traceId":"anon-40d2e0c391925a2b"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1543,"gen_ai.usage.output_tokens":16},"endTime":[1796902691,184338486],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-5537b531f791c26b","startTime":[1796902690,905000000],"traceId":"anon-6bf77a15f2560ae2"}
+{"attributes":{},"hrTime":[1796902693,668000000]}
+{"attributes":{},"hrTime":[1796902694,104000000]}
+{"attributes":{},"hrTime":[1796902696,90000000]}
+{"resource":{},"scopeMetrics":[]}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1591,"gen_ai.usage.output_tokens":20},"endTime":[1796902693,667704701],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-2b25e990cf0609ea","startTime":[1796902693,288000000],"traceId":"anon-0b47d70204c19cd3"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1591,"gen_ai.usage.output_tokens":28},"endTime":[1796902694,104002693],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-a53869556d2f4cbc","startTime":[1796902693,744000000],"traceId":"anon-95502ba4a2d8dedf"}
+{"attributes":{"copilot_chat.request.max_prompt_tokens":12285,"copilot_chat.request.options":"{}","gen_ai.agent.name":"XtabProvider","gen_ai.operation.name":"chat","gen_ai.request.model":"copilot-nes-pandia-25","gen_ai.response.model":"copilot-nes-pandia-25","gen_ai.usage.cache_read.input_tokens":0,"gen_ai.usage.input_tokens":1589,"gen_ai.usage.output_tokens":28},"endTime":[1796902696,90395555],"name":"chat copilot-nes-pandia-25","resource":{"attributes":{"service.name":"copilot-chat","service.version":"0.78.0"}},"spanId":"anon-d1bc1c9218cdd101","startTime":[1796902695,749000000],"traceId":"anon-4015e7729a260628"}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}
+{"resource":{},"scopeMetrics":[]}

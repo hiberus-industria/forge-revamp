@@ -6,6 +6,11 @@ linters:
     - gocritic
     - revive
     - wrapcheck
+  settings:
+    wrapcheck:
+      # Los paquetes del módulo ya devuelven errores envueltos con contexto (D128).
+      ignore-package-globs:
+        - github.com/hiberus-industria/forge/cli/*
   exclusions:
     generated: strict
     rules:

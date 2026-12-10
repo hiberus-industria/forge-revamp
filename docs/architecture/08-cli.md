@@ -36,7 +36,7 @@ Bucle cada 60 s (y al arrancar):
 ## Errores y telemetría propia (D128, D130)
 
 - **Errores**: `(T, error)` con contexto (`fmt.Errorf("…: %w", err)`); los esperados (fuente no reconocida, sin red, 401/403, registro malformado) son centinelas o tipos que el ejecutor y los comandos tratan con `errors.Is`/`errors.As`. `panic` solo ante invariantes rotas.
-- **OpenTelemetry Go** (`go.opentelemetry.io/otel` + `contrib/exporters/autoexport`, puente `otelslog` para `log/slog`), configurado con las variables estándar `OTEL_*` y `service.name=forge-cli`. Spans por pasada del daemon y por recolector, por envío de lote y por comando; métricas `forge.cli.*` (eventos leídos, encolados, enviados, rechazados, tamaño de la cola) sin atributos de persona. **Solo exporta si `OTEL_EXPORTER_OTLP_ENDPOINT` está definido** (desarrollo, con el CLI lanzado desde Aspire); en los equipos de la gente no sale nada y el diagnóstico sigue siendo `~/forge/logs`, `forge status` y el heartbeat. Lo implanta P1.3b.
+- **OpenTelemetry Go** (`go.opentelemetry.io/otel` + `contrib/exporters/autoexport`, puente `otelslog` para `log/slog`), configurado con las variables estándar `OTEL_*` y `service.name=forge-cli`. Spans por pasada del daemon y por recolector, por envío de lote y por comando; métricas `forge.cli.*` (eventos leídos, encolados, enviados, rechazados, tamaño de la cola) sin atributos de persona. **Solo exporta si `OTEL_EXPORTER_OTLP_ENDPOINT` está definido** (desarrollo, con el CLI lanzado desde Aspire); en los equipos de la gente no sale nada y el diagnóstico sigue siendo `~/forge/logs`, `forge status` y el heartbeat. Lo implanta P1.3b1.
 
 ## Centro Forge en el equipo (`~/forge`, D65)
 
@@ -55,7 +55,7 @@ Todo lo de Forge en el equipo vive en una carpeta visible del home: `~/forge` (W
 
 - **Regla de crecimiento**: todo lo nuevo que Forge necesite guardar en el equipo va en una carpeta de primer nivel con nombre en inglés y su línea en `README.md`. Nada fuera de `~/forge` salvo los binarios y la config de los harnesses.
 - **Binarios** en la ubicación estándar del SO (`~/.local/bin`; Windows `%LOCALAPPDATA%\Programs\forge`), no en `~/forge`: es lo que espera el antivirus para una app de usuario (D64) y lo que añade el PATH.
-- `state.db`: `device` (`deviceId` registrado, D123), `cursors`, `collector_state` (estado `ok | untested | paused`, motivo, desde, última actividad y último evento; D104), `outbox`, `git_cache(path → repo, branch, ttl)`, `context_cache`, `dead_letter`, `settings`.
+- `state.db` (SQLite, migraciones con `PRAGMA user_version`, solo hacia delante): `device` (`deviceId` registrado, D123), `cursors`, `collector_state` (estado `ok | untested | paused`, motivo, desde, última actividad y último evento; D104), `outbox`, `context_cache`, `dead_letter`, `discarded_channels` (totales acumulados por canal para el heartbeat, D58), `settings` (lista de canales cacheada, bloqueo del envío). La caché de `gitctx` (ruta → repo, 10 min) vive en memoria del daemon.
 - **Token**: solo el daemon refresca el token (lock en `state/`), para evitar carreras si Keycloak rota el refresh token; los demás comandos usan el access token vigente y, si el daemon no corre, lo arrancan con `--ensure`.
 - `forge uninstall` conserva `~/forge`; `--purge` lo borra.
 

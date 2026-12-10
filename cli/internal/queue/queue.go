@@ -1,0 +1,164 @@
+// Package queue es la cola local de envío (offline-first): tabla outbox de
+// state.db, deduplicada por eventId, y dead_letter para los rechazados.
+package queue
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/event"
+)
+
+// MaxBatch es el tamaño máximo de un lote de ingesta.
+const MaxBatch = 500
+
+// Queue es la cola persistente.
+type Queue struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+// New crea la cola sobre una state.db ya migrada.
+func New(db *sql.DB) *Queue { return &Queue{db: db, now: time.Now} }
+
+// Item es un evento en la cola.
+type Item struct {
+	Seq     int64
+	EventID string
+	Payload json.RawMessage
+}
+
+// Enqueue añade eventos. Un eventId ya encolado solo se sustituye si trae un
+// parserRev mayor (corrección de recolector, D56); si no, se ignora.
+func (q *Queue) Enqueue(ctx context.Context, events []event.UsageEvent) (int, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin enqueue: %w", err)
+	}
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO outbox (event_id, parser_rev, payload, enqueued_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (event_id) DO UPDATE SET parser_rev = excluded.parser_rev, payload = excluded.payload
+		WHERE excluded.parser_rev > outbox.parser_rev`)
+	if err != nil {
+		return 0, errors.Join(fmt.Errorf("prepare enqueue: %w", err), tx.Rollback())
+	}
+	defer func() { _ = stmt.Close() }()
+	now := q.now().UTC().Format(time.RFC3339Nano)
+	n := 0
+	for i := range events {
+		raw, err := json.Marshal(&events[i])
+		if err != nil {
+			return 0, errors.Join(fmt.Errorf("marshal event %s: %w", events[i].EventID, err), tx.Rollback())
+		}
+		res, err := stmt.ExecContext(ctx, events[i].EventID, events[i].ParserRev, raw, now)
+		if err != nil {
+			return 0, errors.Join(fmt.Errorf("enqueue %s: %w", events[i].EventID, err), tx.Rollback())
+		}
+		if k, _ := res.RowsAffected(); k > 0 {
+			n++
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit enqueue: %w", err)
+	}
+	return n, nil
+}
+
+// Peek devuelve los primeros eventos de la cola, en orden de llegada.
+func (q *Queue) Peek(ctx context.Context, limit int) ([]Item, error) {
+	rows, err := q.db.QueryContext(ctx, "SELECT seq, event_id, payload FROM outbox ORDER BY seq LIMIT ?", limit)
+	if err != nil {
+		return nil, fmt.Errorf("read outbox: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Item
+	for rows.Next() {
+		var it Item
+		var payload []byte
+		if err := rows.Scan(&it.Seq, &it.EventID, &payload); err != nil {
+			return nil, fmt.Errorf("scan outbox: %w", err)
+		}
+		it.Payload = payload
+		out = append(out, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate outbox: %w", err)
+	}
+	return out, nil
+}
+
+// DeadLetter es un evento apartado con su motivo.
+type DeadLetter struct {
+	Index  int // posición en el lote
+	Reason string
+	Detail string
+}
+
+// Settle cierra un lote enviado: borra de la cola todo el lote y pasa a
+// dead_letter los rechazados (por posición). Solo borra las filas tal como se
+// leyeron (seq): un evento sustituido mientras tanto por un parserRev mayor
+// conserva su nuevo seq y se envía en el siguiente lote.
+func (q *Queue) Settle(ctx context.Context, batch []Item, dead []DeadLetter) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin settle: %w", err)
+	}
+	now := q.now().UTC().Format(time.RFC3339Nano)
+	for _, d := range dead {
+		if d.Index < 0 || d.Index >= len(batch) {
+			continue // índice fuera del lote: el servidor no debería devolverlo
+		}
+		it := batch[d.Index]
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO dead_letter (event_id, payload, reason, detail, failed_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (event_id) DO UPDATE SET payload = excluded.payload, reason = excluded.reason,
+				detail = excluded.detail, failed_at = excluded.failed_at`,
+			it.EventID, []byte(it.Payload), d.Reason, nullable(d.Detail), now)
+		if err != nil {
+			return errors.Join(fmt.Errorf("dead-letter %s: %w", it.EventID, err), tx.Rollback())
+		}
+	}
+	if len(batch) > 0 {
+		seqs := make([]any, len(batch))
+		for i, it := range batch {
+			seqs[i] = it.Seq
+		}
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(seqs)), ",")
+		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE seq IN ("+ph+")", seqs...); err != nil {
+			return errors.Join(fmt.Errorf("delete settled batch: %w", err), tx.Rollback())
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit settle: %w", err)
+	}
+	return nil
+}
+
+// Stats resume la cola para status, doctor y métricas.
+type Stats struct {
+	Pending    int64
+	DeadLetter int64
+}
+
+// Stats cuenta pendientes y apartados.
+func (q *Queue) Stats(ctx context.Context) (Stats, error) {
+	var s Stats
+	err := q.db.QueryRowContext(ctx,
+		"SELECT (SELECT COUNT(*) FROM outbox), (SELECT COUNT(*) FROM dead_letter)").Scan(&s.Pending, &s.DeadLetter)
+	if err != nil {
+		return Stats{}, fmt.Errorf("count queue: %w", err)
+	}
+	return s, nil
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

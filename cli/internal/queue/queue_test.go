@@ -1,0 +1,293 @@
+package queue
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
+)
+
+func openDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := statedb.Open(context.Background(), filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func ev(t *testing.T, n, rev int) event.UsageEvent {
+	t.Helper()
+	id, err := event.ID("fake", "s", fmt.Sprint(n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event.UsageEvent{
+		Schema: event.SchemaVersion, EventID: id, OccurredAt: time.Unix(1_800_000_000, 0).UTC(),
+		DeviceID: "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e", Tool: event.Tool{Kind: "fake"}, ParserRev: rev,
+		Session: event.Session{ExternalID: "s"}, Provider: event.Provider{Raw: "p"}, Model: event.Model{Raw: "m"},
+		Speed: "standard",
+	}
+}
+
+func evs(t *testing.T, from, to int) []event.UsageEvent {
+	var out []event.UsageEvent
+	for i := from; i < to; i++ {
+		out = append(out, ev(t, i, 1))
+	}
+	return out
+}
+
+// fakeIngester simula el servidor: guarda lo recibido o falla con err.
+type fakeIngester struct {
+	err      error
+	reject   map[int]string // posición en el lote → motivo
+	received []string       // eventIds aceptados
+	batches  []int          // tamaño de cada lote
+}
+
+func (f *fakeIngester) Ingest(_ context.Context, events []json.RawMessage) (api.IngestResult, error) {
+	if f.err != nil {
+		return api.IngestResult{}, f.err
+	}
+	f.batches = append(f.batches, len(events))
+	res := api.IngestResult{Rejected: []api.RejectedEvent{}}
+	for i, raw := range events {
+		if reason, ok := f.reject[i]; ok {
+			res.Rejected = append(res.Rejected, api.RejectedEvent{Index: i, Reason: reason})
+			continue
+		}
+		var e struct {
+			EventID string `json:"eventId"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		f.received = append(f.received, e.EventID)
+		res.Accepted++
+	}
+	return res, nil
+}
+
+func stats(t *testing.T, q *Queue) Stats {
+	t.Helper()
+	s, err := q.Stats(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestEnqueueDedupesByEventIDAndKeepsHigherParserRev(t *testing.T) {
+	ctx := context.Background()
+	q := New(openDB(t))
+	if n, err := q.Enqueue(ctx, []event.UsageEvent{ev(t, 1, 1), ev(t, 2, 1)}); err != nil || n != 2 {
+		t.Fatalf("first enqueue: n=%d err=%v", n, err)
+	}
+	// Mismo eventId y mismo parserRev: no-op. parserRev mayor: sustituye.
+	n, err := q.Enqueue(ctx, []event.UsageEvent{ev(t, 1, 1), ev(t, 2, 2)})
+	if err != nil || n != 1 {
+		t.Fatalf("second enqueue: n=%d err=%v", n, err)
+	}
+	// parserRev menor: no baja.
+	if n, _ := q.Enqueue(ctx, []event.UsageEvent{ev(t, 2, 1)}); n != 0 {
+		t.Fatalf("lower parserRev replaced the queued event")
+	}
+	items, err := q.Peek(ctx, 10)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("peek: %d items, err=%v", len(items), err)
+	}
+	var e event.UsageEvent
+	if err := json.Unmarshal(items[1].Payload, &e); err != nil || e.ParserRev != 2 {
+		t.Fatalf("payload not replaced: rev=%d err=%v", e.ParserRev, err)
+	}
+}
+
+func TestOfflineAccumulatesAndSendsWhenBack(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	ing := &fakeIngester{err: fmt.Errorf("post: %w", errors.New("dial tcp: connection refused"))}
+	s := NewSender(db, q, ing)
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+
+	// Sin red: dos pasadas encolan y el envío falla sin perder nada.
+	for pass := range 2 {
+		if _, err := q.Enqueue(ctx, evs(t, pass*300, pass*300+300)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Flush(ctx); err == nil {
+			t.Fatal("flush without network succeeded")
+		}
+		now = now.Add(time.Hour) // pasado el backoff
+	}
+	if got := stats(t, q).Pending; got != 600 {
+		t.Fatalf("pending = %d, want 600", got)
+	}
+	// Dentro del backoff no se intenta.
+	ing.err = nil
+	s.failures, s.retryAt = 1, now.Add(time.Minute)
+	if _, err := s.Flush(ctx); !errors.Is(err, ErrBackoff) {
+		t.Fatalf("flush during backoff: %v", err)
+	}
+	// Vuelve la red: se envía todo en lotes de ≤ 500.
+	now = now.Add(time.Hour)
+	res, err := s.Flush(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Accepted != 600 || len(ing.batches) != 2 || ing.batches[0] != MaxBatch || ing.batches[1] != 100 {
+		t.Fatalf("res=%+v batches=%v", res, ing.batches)
+	}
+	if got := stats(t, q).Pending; got != 0 {
+		t.Fatalf("pending after flush = %d", got)
+	}
+}
+
+func TestBackoffGrowsUpTo15Minutes(t *testing.T) {
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(context.Background(), evs(t, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: 503}})
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	var waits []time.Duration
+	for range 8 {
+		_, _ = s.Flush(context.Background())
+		waits = append(waits, s.retryAt.Sub(now))
+		now = s.retryAt
+	}
+	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute, 15 * time.Minute}
+	for i := range want {
+		if waits[i] != want[i] {
+			t.Fatalf("waits = %v, want %v", waits, want)
+		}
+	}
+}
+
+func TestRejectedGoesToDeadLetterAndDoesNotBlock(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 3)); err != nil {
+		t.Fatal(err)
+	}
+	ing := &fakeIngester{reject: map[int]string{1: "conflict"}}
+	s := NewSender(db, q, ing)
+	res, err := s.Flush(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Accepted != 2 || res.Rejected != 1 {
+		t.Fatalf("res = %+v", res)
+	}
+	st := stats(t, q)
+	if st.Pending != 0 || st.DeadLetter != 1 {
+		t.Fatalf("stats = %+v", st)
+	}
+	var reason string
+	if err := db.QueryRow("SELECT reason FROM dead_letter").Scan(&reason); err != nil || reason != "conflict" {
+		t.Fatalf("dead letter reason = %q err=%v", reason, err)
+	}
+	// La cola sigue: lo siguiente se envía.
+	ing.reject = nil
+	if _, err := q.Enqueue(ctx, evs(t, 3, 4)); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Flush(ctx); err != nil || res.Accepted != 1 {
+		t.Fatalf("next flush res=%+v err=%v", res, err)
+	}
+}
+
+func TestUnauthorizedBlocksSendingAndKeepsQueue(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 2)); err != nil {
+		t.Fatal(err)
+	}
+	ing := &fakeIngester{err: fmt.Errorf("post: %w", &api.HTTPError{Status: http.StatusUnauthorized})}
+	s := NewSender(db, q, ing)
+	if _, err := s.Flush(ctx); !errors.Is(err, api.ErrUnauthorized) {
+		t.Fatalf("flush: %v", err)
+	}
+	b, err := ReadBlocked(ctx, db)
+	if err != nil || b == nil || b.Reason != BlockedSessionExpired {
+		t.Fatalf("blocked = %+v err=%v", b, err)
+	}
+	ing.err = nil
+	if _, err := s.Flush(ctx); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("flush while blocked: %v", err)
+	}
+	if got := stats(t, q).Pending; got != 2 {
+		t.Fatalf("queue lost events: pending=%d", got)
+	}
+	if err := Unblock(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Flush(ctx); err != nil || res.Accepted != 2 {
+		t.Fatalf("after unblock res=%+v err=%v", res, err)
+	}
+}
+
+func TestForbiddenBlocks(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: http.StatusForbidden}})
+	_, _ = s.Flush(ctx)
+	if b, _ := ReadBlocked(ctx, db); b == nil || b.Reason != BlockedForbidden {
+		t.Fatalf("blocked = %+v", b)
+	}
+}
+
+func TestRateLimitedWaitsRetryAfter(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: http.StatusTooManyRequests, RetryAfter: 42 * time.Second}})
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	if _, err := s.Flush(ctx); !errors.Is(err, api.ErrRateLimited) {
+		t.Fatalf("flush: %v", err)
+	}
+	if s.retryAt.Sub(now) != 42*time.Second {
+		t.Fatalf("retry in %v", s.retryAt.Sub(now))
+	}
+	if b, _ := ReadBlocked(ctx, db); b != nil {
+		t.Fatal("429 must not block sending")
+	}
+}
+
+func TestWholeBatchClientErrorIsDeadLettered(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 3)); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: http.StatusRequestEntityTooLarge}})
+	if _, err := s.Flush(ctx); err == nil {
+		t.Fatal("expected error")
+	}
+	if st := stats(t, q); st.Pending != 0 || st.DeadLetter != 3 {
+		t.Fatalf("stats = %+v", st)
+	}
+}

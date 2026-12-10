@@ -4,7 +4,7 @@
 
 | Fase | Resultado usable | Paquetes |
 |---|---|---|
-| [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1, P1.2, P1.2b, P1.3a, P1.3b, P1.4a–c, P1.5 – P1.7 |
+| [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1, P1.2, P1.2b, P1.3a, P1.3b1–2, P1.4a–c, P1.5 – P1.7 |
 | [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y tarea Redmine (sola por rama → issue de GitHub, o asignada en «Horas»); «Horas» envía las horas a Redmine; Tu trabajo con sus issues y su gasto del mes; statusline y toast. **Despliegue al equipo** | P2.1a, P2.1b, P2.2, P2.3a, P2.3b, P2.3c, P2.4a1, P2.4a2, P2.4b, P2.4c, P2.4d, P2.5 |
 | [F3 · Integraciones, decisión y cierre](phase-3.md) | Coste y resultado de cada PR, Issues y ficha de la issue, notas de la semana, Proyectos y Equipo, cierre mensual e informe cliente | P3.1, P3.2, P3.3, P3.4a–b |
 
@@ -22,7 +22,7 @@ P1.1 ─► P1.2 ─► P1.2b ─► P1.3a ─┬─► P1.3b ─► P1.4a ─�
             └─► P3.3 ────────────┘
 ```
 
-- Tras P1.3a hay **dos pistas independientes** (D102): recolección (P1.3b → P1.7) y servidor/SPA (P2.1a → P2.2). P2.1a espera a P1.3a porque completa sus suscripciones y necesita sus eventos. Se pueden llevar en sesiones paralelas (worktrees distintos).
+- Tras P1.3a hay **dos pistas independientes** (D102): recolección (P1.3b1 → P1.7) y servidor/SPA (P2.1a → P2.2). P2.1a espera a P1.3a porque completa sus suscripciones y necesita sus eventos. Se pueden llevar en sesiones paralelas (worktrees distintos).
 - **Migraciones**: solo las crea la pista de servidor. Si un paquete de la otra pista necesita una, la regenera tras rebasar y antes de fusionar (Drizzle encadena las migraciones y dos ramas en paralelo chocan).
 - La valoración y la imputación son **trabajos de barrido** (D102): al desplegar P2.2 y P2.3b procesan también todo lo ingerido en F1, sin pasos manuales.
 - P1.4, P2.1, P2.4a y P3.4 se repartieron en paquetes de una sesión (auditoría de 2026-12-09): P1.4a–c, P2.1a–b, P2.4a1–a2 y P3.4a–b. P1.4b y P1.4c pueden ir en paralelo.

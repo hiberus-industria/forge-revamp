@@ -41,7 +41,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `server/src/main/instrumentation.ts` (`startNodeSdk`, http, undici, pg, pino, runtime de Node; hooks ESM), span HTTP con `http.route`, pg-boss con propagación de contexto, `HEALTHCHECK` y `FORGE_VERSION` en la imagen.
 - `Result` ampliado en `shared/kernel`; arranque (`loadEnv`, versión de Postgres, espera del esquema) y ACL de Keycloak sin excepciones para lo esperado.
 **Aceptación:** `aspire run` deja todos los recursos sanos y `GET /v1/me` responde 200/401/403 con los usuarios de `forge-dev`; `aspire otel traces forge-api` muestra `GET /v1/me` con la llamada al JWKS y las consultas SQL en la misma traza, y los logs llevan su `traceId`; `aspire publish` es determinista y reproduce `deploy/compose/`; `aspire do push` publica `hiberus/forge/server:<tag>` en un registro; tests de `Result`, `loadEnv`, span por ruta y arranque del SDK.
-**Fuera de alcance:** OpenTelemetry en el CLI (P1.3b) y en la SPA (P2.1a); métricas de negocio (cada paquete las suyas).
+**Fuera de alcance:** OpenTelemetry en el CLI (P1.3b1) y en la SPA (P2.1a); métricas de negocio (cada paquete las suyas).
 
 ## P1.3a · Ingesta en el servidor
 
@@ -55,19 +55,32 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Aceptación:** tests (Testcontainers): mismo lote dos veces → `duplicated` = n; con `parserRev` mayor → `superseded` = n y solo cambian las medidas de D114; `parserRev` mayor con otro `occurredAt` → `immutable_changed`; `eventId` existente de otra persona → `conflict` sin tocar el original; `occurredAt` a 2 h vista → `clock`; dispositivo revocado o de otra persona → 403; registrar dos veces el mismo dispositivo (mismo `deviceId` o mismo `machine_hash`) devuelve el mismo id, y uno revocado crea otro (D123); `(claude_code, github-copilot)` resuelve Copilot y `(claude_code, anthropic)` Claude Ent.
 **Fuera de alcance:** CLI.
 
-## P1.3b · Núcleo CLI y centro `~/forge`
+## P1.3b1 · Núcleo CLI: centro `~/forge`, cola, API y `gitctx`
 
-**Objetivo:** el CLI se autentica, crea su centro en `~/forge`, registra el dispositivo y envía eventos de forma fiable.
-**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos login/status, § daemon, § centro Forge), `03-domain.md` (§ contrato), `04-acl.md` (§ ACL de harnesses: introducción y `gitctx`), `09-api-spa.md` (§ ingesta, dispositivos).
+**Objetivo:** el CLI crea su centro en `~/forge`, encola eventos de forma fiable y los envía con el filtro por canal; resuelve repo y rama con `gitctx`. (P1.3b se dividió en dos al empezar, 2026-12-10.)
+**Lee:** `AGENTS.md`, `08-cli.md` (§ daemon, § centro Forge, § errores y telemetría), `03-domain.md` (§ contrato), `04-acl.md` (§ ACL de harnesses: introducción y `gitctx`), `09-api-spa.md` (§ ingesta, dispositivos).
 **Entregables:**
-- CLI (`cobra`): `forge login/logout/status`; device flow Keycloak; credenciales en `~/forge/state/` (DPAPI en Windows, `0600` en macOS/Linux, D64); solo el daemon refresca el token (lock).
+- CLI (`cobra`) con el esqueleto de comandos y `forge daemon` (bucle con un recolector `fake`, oculto).
 - `internal/home`: estructura de `~/forge` (D65) y `README.md` generado.
-- `internal/queue` (SQLite `outbox`, dedupe por `eventId`, lotes ≤ 500 gzip, backoff, `dead_letter`) e `internal/api`.
+- `internal/queue` (SQLite `outbox`, dedupe por `eventId`, lotes ≤ 500 gzip, backoff, `dead_letter`) e `internal/api` (ingesta, canales, heartbeat, registro de dispositivo) sobre una fuente de token abstracta.
 - `internal/gitctx`: repo canónico desde `origin` (alias SSH resueltos con `ssh -G`, D66), `branchAt(repo, t)` desde el reflog (D66), normalización de rutas Windows/WSL/posix (relativas al home).
 - Filtro por canal antes de encolar (sin lista de canales no se lee nada) + contadores de descartados en el heartbeat (D58).
-- Errores Go según D128 y OpenTelemetry Go (`autoexport`, `otelslog`) según `08-cli.md` § Errores y telemetría propia (D130): solo exporta con `OTEL_EXPORTER_OTLP_ENDPOINT`. El daemon entra en el AppHost como recurso de desarrollo apuntando a la API local.
+- Errores Go según D128 y OpenTelemetry Go (`autoexport`, `otelslog`) según `08-cli.md` § Errores y telemetría propia (D130): solo exporta con `OTEL_EXPORTER_OTLP_ENDPOINT`.
 **Aceptación:** tests: sin red acumula y envía al volver; canal no mapeado no se envía y aparece en el contador; sin lista de canales no se descarta nada; un `rejected` va a `dead_letter` y no bloquea la cola; `branchAt` con un reflog de fixture devuelve la rama correcta antes y después de un checkout; `git@github-alias:org/repo` → `github.com/org/repo`.
-**Fuera de alcance:** recolectores reales (usar un recolector `fake`), servicio de SO.
+**Fuera de alcance:** login y credenciales (P1.3b2), recolectores reales (usar un recolector `fake`), servicio de SO.
+
+## P1.3b2 · Login, credenciales y `forge status`
+
+**Objetivo:** el CLI se autentica, guarda sus credenciales, registra el dispositivo y el daemon envía con un token que solo él refresca.
+**Lee:** `AGENTS.md`, `08-cli.md` (§ comandos login/status, § daemon, § centro Forge), `04-acl.md` (§ ACL de Keycloak), `09-api-spa.md` (§ dispositivos).
+**Entregables:**
+- Servidor: `GET /v1/cli/config` público con `{issuer, clientId}` de Keycloak, para que el CLI solo necesite la URL del servidor (por defecto la de producción; `FORGE_SERVER_URL` o `config.toml` la cambian). El issuer de producción no va en el repo.
+- `forge login/logout/status` con Bubble Tea y Lip Gloss (spinner, código grande, tarjetas; paquete `tui/theme`, respeta `NO_COLOR`); device flow Keycloak y registro idempotente del dispositivo (D123, `machine_hash`).
+- Credenciales en `~/forge/state/` (DPAPI en Windows, `0600` en macOS/Linux, D64); solo el daemon refresca el token (lock).
+- 401 sin refresco o 403 de dispositivo revocado → el daemon deja de enviar y `forge status` lo muestra.
+- El daemon entra en el AppHost como recurso de desarrollo apuntando a la API local.
+**Aceptación:** prueba de extremo a extremo con `aspire run` (login, registro, envío y heartbeat contra la API local); tests: device flow contra un Keycloak de prueba; credenciales ilegibles para otro usuario (`0600`) y cifradas en Windows; dos procesos no refrescan a la vez; `invalid_grant` para el envío sin perder la cola.
+**Fuera de alcance:** `forge setup` y el resto de la TUI (P1.7), servicio de SO.
 
 ## P1.4a · Ejecutor de recolectores: política D104, resync y diagnóstico
 

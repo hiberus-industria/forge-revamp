@@ -9,8 +9,9 @@
 | P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI en verde en GitHub |
 | P1.2 Servidor base, autenticación y despliegue | ✅ | 2026-12-10 | `server-v0.1.0` desplegada: `/healthz` ok, migraciones aplicadas, trazas, métricas y logs en Grafana |
 | P1.2b Aspire, OpenTelemetry y `Result` | ✅ | 2026-12-09 | D128–D130; local con `aspire run`, compose generado, OTEL al dashboard (local) y a `otel.devhi.com.es` (servidor) |
-| P1.3a Ingesta en el servidor | ✅ | 2026-12-10 | Dispositivos, heartbeat, ingesta idempotente y canales; sin desplegar (commit local) |
-| P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
+| P1.3a Ingesta en el servidor | ✅ | 2026-12-10 | Dispositivos, heartbeat, ingesta idempotente y canales; publicado como `server-v0.2.0` |
+| P1.3b1 Núcleo CLI: `~/forge`, cola, API y `gitctx` | ✅ | 2026-12-10 | `forge daemon` con recolector `fake`; token por `FORGE_ACCESS_TOKEN` hasta P1.3b2 |
+| P1.3b2 Login, credenciales y `forge status` | ⏳ | | pista recolección; añade `GET /v1/cli/config` al servidor |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
 | P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
 | P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
@@ -39,9 +40,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.3a (cerrado, 2026-12-10).
-- Hecho: `identity` con `POST /v1/devices`, `POST /v1/devices/heartbeat`, `GET /v1/me/devices` y `DELETE /v1/me/devices/{id}`; `usage` con `POST /v1/ingest/events` (gzip, límites, 60 lotes/min, D56/D112/D114) y `GET /v1/ingest/channels`; `pricing.subscriptions` y `usage.channel_mappings` con su seed; OpenAPI, AppHost (`MIN_CLI_VERSION`) y compose regenerado.
-- Siguiente paso concreto: P1.3b (núcleo CLI y centro `~/forge`) en la pista de recolección, o P2.1a (SPA base) en la de servidor (D102). Antes de usar la ingesta desde el CLI, publicar una `server-v*` con este paquete.
+- Paquete: P1.3b1 (cerrado, 2026-12-10).
+- Hecho: P1.3b dividido en P1.3b1 y P1.3b2; `server-v0.2.0` (P1.3a) etiquetada y publicada. CLI con cobra (`version`, `daemon`); `home` (`~/forge` y `README.md`), `statedb` (SQLite sin CGO, migraciones), `queue` (`outbox`, `dead_letter`, emisor con backoff, `Retry-After` y bloqueo por 401/403), `api` (ingesta gzip, canales, registro, heartbeat), `channels` (filtro D58, caché y contadores), `gitctx` (repo canónico, alias SSH, `branchAt`, rutas), `telemetry` (OTel solo con `OTEL_EXPORTER_OTLP_ENDPOINT`) y `daemon` (pasada con spans y métricas `forge.cli.*`).
+- Pendiente: prueba de extremo a extremo contra la API local (la instancia de Aspire en marcha no exponía el endpoint http de Keycloak); se hace en P1.3b2 con el daemon en el AppHost.
+- Siguiente paso concreto: P1.3b2 (login, credenciales, `status` y `GET /v1/cli/config`).
 
 ## Decisiones tomadas durante la implementación
 
@@ -124,6 +126,14 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.3a · Seed de suscripciones solo en `pricing.subscriptions` (`copilot`, `claude_enterprise`, `litellm`; Kiro llega más tarde); `subscription_unit_prices` y el precio de Copilot los crea P2.1b. La FK `channel_mappings → pricing.subscriptions` se declara en la migración del seed: un módulo no importa el esquema de otro.
 - 2026-12-10 · P1.3a · Ingesta: un `eventId` repetido dentro del lote se compara con su aparición anterior, como si llegara en otro lote; si dos peticiones insertan el mismo consumo a la vez, la que pierde lo cuenta como `duplicated`. La sustitución de medidas no toca `tool.version` (ni medida ni inmutable en D114) y se audita (`usage.replaceMeasures`, antes y después). Lote con algún dispositivo ajeno o revocado → 403 entero; codificación distinta de gzip → 415.
 - 2026-12-10 · P1.3a · Heartbeat: el CLI confirma las relecturas hechas en `resyncDone`; las pendientes se marcan entregadas al responder. `GET /v1/me/devices` lista solo los no revocados, sin `doctor`.
+- 2026-12-10 · P1.3b · Dividido en P1.3b1 (centro, cola, API, `gitctx`, filtro por canal, OTel, daemon con recolector `fake`) y P1.3b2 (login, credenciales, `status`): no cabía en una sesión.
+- 2026-12-10 · P1.3b2 · El CLI descubre Keycloak con `GET /v1/cli/config` (público, `{issuer, clientId}`): solo necesita la URL del servidor (producción por defecto; `FORGE_SERVER_URL` o `config.toml`). Motivo: el issuer de producción no puede ir en el repo público ni incrustado en binarios descargables con una URL distinta por entorno.
+- 2026-12-10 · P1.3b2 · `login` y `status` con Bubble Tea y Lip Gloss completos desde ya (spinner, código grande, tarjetas, `tui/theme`), no en P1.7.
+- 2026-12-10 · P1.3b1 · Envío: backoff en memoria de 30 s que se dobla hasta 15 min; 429 espera `Retry-After`; 401/403 (ingesta o heartbeat) bloquean el envío en `settings` hasta un nuevo login, sin perder la cola; un 4xx de lote entero (400, 413, 415…) pasa el lote a `dead_letter` con motivo `http_<status>` para no atascar la cola.
+- 2026-12-10 · P1.3b1 · Canales: lista cacheada en `settings`, se pide cada 15 min; si el servidor no responde vale la cacheada. Los descartados se envían como totales acumulados desde la instalación (el servidor guarda solo el último heartbeat; un total no se pierde si falla uno), los 200 mayores.
+- 2026-12-10 · P1.3b1 · `gitctx`: repo canónico en minúsculas, sin credenciales ni puerto, con subgrupos (`gitlab…/grupo/sub/proyecto`); `ssh -G -- alias` con 3 s de límite y caché por alias. `branchAt`: último `checkout: moving from A to B` hasta `t` → B; si no hay ninguno antes, el `from` del primero posterior; sin ningún checkout, la rama actual; HEAD desacoplado → nula. Una ruta que ya no existe no se atribuye al repo padre. `pathKind`: `windows` (unidad, UNC, `\\wsl$`), `wsl` (`/mnt/<unidad>/…`), `posix`; cualquier carpeta personal (`/home/<u>`, `/Users/<u>`, `C:/Users/<u>`, `/root`) pasa a `~`.
+- 2026-12-10 · P1.3b1 · El daemon sin `deviceId` en `state.db` no lee ni envía (lo registra `forge login`, P1.3b2). Hasta P1.3b2 el token llega por `FORGE_ACCESS_TOKEN` y el servidor por `FORGE_SERVER_URL` (por defecto `https://forge.devhi.com.es`). Los logs van a stderr; el fichero rotado en `~/forge/logs` llega con el servicio (P1.6).
+- 2026-12-10 · P1.3b1 · `golangci-lint`: `wrapcheck` ignora los paquetes del propio módulo, que ya envuelven sus errores con contexto (D128).
 
 ## Dudas abiertas
 

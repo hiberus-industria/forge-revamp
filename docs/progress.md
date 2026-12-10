@@ -13,7 +13,7 @@
 | P1.3b1 Núcleo CLI: `~/forge`, cola, API y `gitctx` | ✅ | 2026-12-10 | `forge daemon` con recolector `fake`; token por `FORGE_ACCESS_TOKEN` hasta P1.3b2 |
 | P1.3b2 Login, credenciales y `forge status` | ✅ | 2026-12-10 | `GET /v1/cli/config`; device flow, credenciales (DPAPI/0600) y refresco con lock; daemon en el AppHost; e2e con `aspire run`; publicado como `server-v0.3.0` y login probado contra producción |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ✅ | 2026-12-10 | `collect.Runner` con la política de D104 probada con `fake.File`; `forge resync`, `forge debug schema/fixtures`; estado por recolector en heartbeat y `forge status` |
-| P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
+| P1.4b Recolector Claude Code | ✅ | 2026-12-10 | `collect/claudecode` registrado en el daemon; sondas `claude` en verde con 2.1.341 (la de compactación fuerza `autoCompactEnabled`) |
 | P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
 | P1.5 Recolectores Copilot CLI y VS Code | ⏳ | | pista recolección |
 | P1.6 Daemon y servicio en los cuatro SO | ⏳ | | pista recolección |
@@ -40,10 +40,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.4a (cerrado, 2026-12-10).
-- Hecho: `internal/collect`: interfaz `Collector` (+ `SchemaDumper` y `FixtureExtractor` opcionales) y `Registry`; `Runner` con la política de D104 (malformado → cuenta y avanza; `ErrFormat`, > 20 % con ≥ 20 o 24 h de actividad sin datos → pausa sin cursor ni cola; reintento al arrancar y cada hora; versión no probada); comprobaciones de sentido comunes; `Cursor` por fichero (offset, tamaño, identidad dispositivo:inodo o volumen:índice; `ReadLines` hasta el último `\n`) y por marca de tiempo (`TimeFrom` con ventana); estado en `collector_state`, cursores en `cursors` (migración 2 de `state.db`); relecturas en `resync_requests`/`resync_done`. `collect/schema` (estructura JSONL y SQLite sin valores), `collect/fixture` (lista blanca y seudónimos), `collect/fake` (`Generator` para desarrollo y `File`, harness inventado para los tests). Daemon: encola y guarda cursor en una transacción, heartbeat con `collectors` y `resyncDone`, acepta `resyncRequests`. Comandos `forge resync`, `forge debug schema`, `forge debug fixtures`; `forge status` con la tarjeta «Harnesses»; umbrales en `[collectors]` de `config.toml`.
-- Sin prueba con `aspire run`: la aceptación del paquete son tests; el daemon de desarrollo sigue con el `Generator` (`--fake-collector`).
-- Siguiente paso concreto: P1.4b (Claude Code) y P1.4c (opencode), en paralelo. Cada uno se añade a `collectors()` en `cli/internal/cli/collectors.go`.
+- Paquete: P1.4b (cerrado, 2026-12-10).
+- Hecho: `internal/collect/claudecode` (transcript principal, `subagents/agent-*.jsonl` y `model-calls`, por sesión y en ese orden); lista blanca sin ningún campo de contenido (test por reflexión); `initiator` con estado entre pasadas; `Detect` (versión del transcript más reciente, sin lanzar el binario), `Activity`, `Schema` y `Fixtures` (misma estructura de carpetas, sirve como `CLAUDE_CONFIG_DIR`). Fixtures: sondas de 2.1.341 extraídas con `forge debug fixtures` y una sesión interactiva escrita a mano con la estructura de 2.1.336 (sin datos reales). `Tested()` = 2.1.336–2.1.341. Pasado en local sobre los transcripts reales: 1.733 llamadas, 0 malformados, 103 turnos `user`.
+- Común: `collect.FileCursor.State` (estado opaco del parser, se descarta al releer desde 0) y `collect.ReadLinesWith`; `collect.Env.Git` (gitctx con alias SSH); `fixture.Rules.Project` deja vacío un id vacío.
+- Siguiente paso concreto: P1.4c (opencode). Se añade a `collectors()` en `cli/internal/cli/collectors.go`.
 
 ## Decisiones tomadas durante la implementación
 
@@ -145,6 +145,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.4a · `Collect(ctx, env, cur, since)`: recibe `Env` y no el `deviceId`, que pone el ejecutor. Las comprobaciones de sentido comunes incluyen validar el evento contra el schema (`contract_invalid`). Encolar, contar descartados por canal, guardar cursor y estado van en una sola transacción (`queue.EnqueueTx`). Actualizado 04.
 - 2026-12-10 · P1.4a · `forge debug schema`: de cada valor solo su tipo; las claves que no parecen identificador (rutas, ids, texto) salen como `<key>`; el tipo de línea solo si es un identificador corto (si no, `<value>`); las fuentes se nombran con una etiqueta del recolector, nunca con su ruta. `forge debug fixtures` numera los ficheros (el nombre original puede llevar datos).
 - 2026-12-10 · P1.4a · `FORGE_DEV_FAKE_HARNESS=<carpeta>` añade el harness inventado de ficheros (`fake.File`) para probar a mano la política, `resync` y `debug`; solo desarrollo, no se documenta a las personas.
+- 2026-12-10 · P1.4b · El `initiator` necesita estado entre pasadas (el mensaje de la persona puede leerse en una pasada y su respuesta en la siguiente): `FileCursor` gana `state` opaco por fichero, que el ejecutor guarda con el cursor y se descarta si el fichero se relee desde 0. En `model-calls` el estado une envío y respuesta por `parentUuid`. Actualizado 04.
+- 2026-12-10 · P1.4b · `origin.kind = coordinator` (visto en datos reales, sin documentar) no abre turno: solo `human` (decidido con el usuario). Un usuario `human` con `isMeta` o `isCompactSummary` tampoco; una línea `<synthetic>` no consume el turno. Actualizado 04.
+- 2026-12-10 · P1.4b · Fixtures sin datos reales (decidido con el usuario, repo público): sondas + casos escritos a mano copiando solo la estructura. `effort` desconocido (p. ej. `xhigh`) → nulo. Rama desde `gitBranch` de la línea; si falta o es `HEAD`, reflog (D66).
 
 ## Dudas abiertas
 
@@ -191,6 +194,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] P1.2b · Backend OTLP: Forge envía por `http/protobuf` al agente local (`http://alloy:4318`, red Docker `alloy`), que reenvía con su propia autenticación; `OTEL_HEADERS` queda vacío (2026-12-10).
 - [x] P1.2b · Redes `proxy` y `postgres`: ya no se usan; la única red externa es `alloy` (2026-12-10).
 - [x] P1.2b · Primera ejecución de `aspire do push` en GitHub Actions: `server-v0.1.0` publicada en Harbor (2026-12-10).
+- [x] P1.4b · La compactación automática no saltaba en la sonda con 2.1.341: no era un cambio de Claude Code, sino `autoCompactEnabled: false` en la configuración local, que anula `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. La sonda lo fuerza con `--settings` (2026-12-10).
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)
 

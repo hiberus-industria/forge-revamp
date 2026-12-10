@@ -3,6 +3,7 @@ package collect
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,6 +32,11 @@ type FileCursor struct {
 	// ID es la identidad del fichero (dispositivo e inodo, o volumen e índice
 	// en Windows). Si cambia, es otro fichero con el mismo nombre.
 	ID string `json:"id"`
+	// State es estado propio del parser que debe sobrevivir entre pasadas
+	// (p. ej. un mensaje de la persona leído cuya respuesta aún no se ha
+	// escrito). Opaco para el ejecutor; se descarta si el fichero se relee
+	// desde 0. Solo estructura e ids, nunca contenido.
+	State json.RawMessage `json:"state,omitempty"`
 }
 
 // Clone copia el cursor para que un recolector lo modifique sin tocar el leído.
@@ -81,6 +87,29 @@ func (c *Cursor) AdvanceTime(t time.Time) {
 // está escribiendo. Devuelve el cursor tras el último '\n' procesado; si fn
 // falla, el error se devuelve y el cursor no sirve.
 func ReadLines(path string, prev FileCursor, fn func(line []byte) error) (FileCursor, error) {
+	return ReadLinesWith(path, prev, statelessParser(fn))
+}
+
+// LineParser es un parser de líneas con estado entre pasadas.
+type LineParser interface {
+	// Begin recibe el estado guardado; nil si el fichero se lee desde 0.
+	Begin(state json.RawMessage) error
+	// Line procesa una línea completa, sin el '\n'.
+	Line(line []byte) error
+	// End devuelve el estado que se guarda con el cursor.
+	End() (json.RawMessage, error)
+}
+
+type statelessParser func(line []byte) error
+
+func (statelessParser) Begin(json.RawMessage) error   { return nil }
+func (f statelessParser) Line(line []byte) error      { return f(line) }
+func (statelessParser) End() (json.RawMessage, error) { return nil, nil }
+
+// ReadLinesWith es ReadLines para un parser con estado: el estado de prev
+// llega a Begin si se sigue por donde se quedó, y el de End se guarda en el
+// cursor devuelto.
+func ReadLinesWith(path string, prev FileCursor, p LineParser) (FileCursor, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return prev, fmt.Errorf("open source file: %w", err)
@@ -94,9 +123,12 @@ func ReadLines(path string, prev FileCursor, fn func(line []byte) error) (FileCu
 	if err != nil {
 		return prev, err
 	}
-	start := prev.Offset
+	start, state := prev.Offset, prev.State
 	if prev.ID != id || info.Size() < prev.Offset {
-		start = 0
+		start, state = 0, nil
+	}
+	if err := p.Begin(state); err != nil {
+		return prev, err
 	}
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return prev, fmt.Errorf("seek source file: %w", err)
@@ -112,9 +144,13 @@ func ReadLines(path string, prev FileCursor, fn func(line []byte) error) (FileCu
 			return prev, fmt.Errorf("read source file: %w", err)
 		}
 		offset += int64(len(line))
-		if err := fn(bytes.TrimRight(line, "\r\n")); err != nil {
+		if err := p.Line(bytes.TrimRight(line, "\r\n")); err != nil {
 			return prev, err
 		}
 	}
-	return FileCursor{Offset: offset, Size: info.Size(), ID: id}, nil
+	end, err := p.End()
+	if err != nil {
+		return prev, err
+	}
+	return FileCursor{Offset: offset, Size: info.Size(), ID: id, State: end}, nil
 }

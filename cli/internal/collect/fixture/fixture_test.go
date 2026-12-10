@@ -29,3 +29,10 @@ func TestProjectKeepsOnlyWhitelistAndPseudonymizesIDs(t *testing.T) {
 		t.Error("pseudonyms are not stable and distinct")
 	}
 }
+
+func TestProjectKeepsEmptyIDsEmpty(t *testing.T) {
+	out := fixture.Rules{Pseudo: []string{"requestId"}}.Project(map[string]any{"requestId": ""})
+	if out["requestId"] != "" {
+		t.Errorf("empty id became %v", out["requestId"])
+	}
+}

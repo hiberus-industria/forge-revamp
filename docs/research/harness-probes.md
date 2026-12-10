@@ -24,6 +24,9 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | Claude Code 2.1.340 | turns | En `-p` las líneas `user` no traen `origin` → `initiator` nulo (D107) | ✅ | 2026-12-09 |
 | Claude Code 2.1.340 | turns | `usage.output_tokens_details.thinking_tokens` presente y ≤ `output_tokens`: `output` incluye el razonamiento (D111) | ✅ | 2026-12-09 |
 | Claude Code 2.1.340 | compaction | La compactación **automática** va a `subagents/model-calls/calls.jsonl.record` con `source = compact` y `usage`; el transcript marca `compact_boundary` con `trigger = auto` | ✅ | 2026-12-09 |
+| Claude Code 2.1.341 | turns | Las cinco comprobaciones de 2.1.340 (sesión al reanudar, 3 mensajes en `-p`, sin `origin` en `-p`, `thinking_tokens` presente y ≤ `output_tokens`) | ✅ | 2026-12-10 |
+| Claude Code 2.1.341 | compaction | La compactación **automática** (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=1`) va a `model-calls` con `source = compact`, `usage` y `requestId`; `compact_boundary` con `trigger = auto`. La sonda fuerza `autoCompactEnabled` con `--settings`: si está desactivado en `~/.claude/settings.json`, la variable no tiene efecto | ✅ | 2026-12-10 |
+| Claude Code 2.1.341 | turns | En `-p` las líneas llevan `entrypoint = sdk-cli` (no `sdk-ts`: no cambia el proveedor, D60) | ✅ | 2026-12-10 |
 | Copilot CLI 1.0.124 | turns | 3 turnos → 3 filas `initiator = user`, también en `-p` y al reanudar | ✅ | 2026-12-09 |
 | Copilot CLI 1.0.124 | turns | `reasoning_tokens ≤ output_tokens`: `output` incluye el razonamiento (D111) | ✅ | 2026-12-09 |
 | Copilot CLI 1.0.124 | turns | La BD no guarda la versión del CLI | ✅ | 2026-12-09 |
@@ -41,6 +44,8 @@ Leídas el 2026-12-09 en la máquina de desarrollo, solo con claves y contadores
 | Claude Code | `thinking_tokens` presente en las llamadas `assistant` | 14.589 de 14.591, nunca mayor que `output_tokens` |
 | Claude Code | El transcript no distingue la variante de contexto ampliado en `message.model` (F018) | Ningún `[1m]` ni marca en 14.580 llamadas |
 | Claude Code | `model-calls`: versiones y `source` vistos | Desde 2.1.339; solo `compact` |
+| Claude Code | Valores de `origin.kind` en líneas `user` (2026-12-10, 2.1.33x–2.1.341) | `human`, `peer`, `task-notification` y `coordinator` (1, en un subagente); sin `origin` en `tool_result` y meta |
+| Claude Code | Recolector P1.4b sobre todos los transcripts locales (2026-12-10) | 1.733 llamadas, 0 malformadas; 103 `user` frente a 104 mensajes `human` (el último, sin respuesta aún) |
 | Copilot CLI | Mensajes de la persona (`user.message` sin `source`) frente a filas `initiator = user` | 37 de 39; los 2 restantes son *steering* (mensaje escrito durante un turno) |
 | Copilot CLI | `reasoning_tokens ≤ output_tokens` | 1.074 de 1.074 filas con razonamiento |
 | opencode | Avisos inyectados (trabajos en segundo plano, fin de un subagente) | Filas `type = 'synthetic'`, no `user`; 25 llamadas siguen a una fila `synthetic` (son `agent`) |

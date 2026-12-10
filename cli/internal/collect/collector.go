@@ -14,6 +14,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 )
 
 // ErrFormat indica un formato no reconocido: falta la estructura esperada de
@@ -37,6 +38,22 @@ type Env struct {
 	GOOS string
 	// Getenv lee una variable de entorno (p. ej. CLAUDE_CONFIG_DIR).
 	Getenv func(string) string
+	// Git resuelve repo, rama y ruta normalizada de un directorio de trabajo
+	// (gitctx, cacheado por ruta). nil = sin contexto git (solo la ruta).
+	Git GitResolver
+}
+
+// GitResolver resuelve el contexto de trabajo de una ruta (gitctx.Resolver).
+type GitResolver interface {
+	Resolve(ctx context.Context, path string) (gitctx.Context, error)
+}
+
+// Env devuelve la variable name, o "" si Env no tiene Getenv.
+func (e Env) Env(name string) string {
+	if e.Getenv == nil {
+		return ""
+	}
+	return e.Getenv(name)
 }
 
 // Detection es lo que Detect averigua de un harness.

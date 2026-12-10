@@ -38,7 +38,9 @@ func (r Rules) Project(obj map[string]any) map[string]any {
 	}
 	for _, p := range r.Pseudo {
 		if v, ok := get(obj, p); ok {
-			if s, isStr := v.(string); isStr {
+			if s, isStr := v.(string); isStr && s == "" {
+				set(out, p, "") // vacío no identifica a nadie y puede tener significado
+			} else if isStr {
 				set(out, p, Pseudonym(s))
 			} else if v == nil {
 				set(out, p, nil)

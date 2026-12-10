@@ -5,7 +5,9 @@ import (
 	"runtime"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
+	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 )
 
 // fakeHarnessEnv añade el harness inventado de ficheros (collect/fake.File)
@@ -13,10 +15,10 @@ import (
 // D104, de forge resync y de forge debug; no se documenta a las personas.
 const fakeHarnessEnv = "FORGE_DEV_FAKE_HARNESS"
 
-// collectors son los recolectores de este CLI. Los reales llegan con P1.4b
-// (Claude Code), P1.4c (opencode) y P1.5 (Copilot).
+// collectors son los recolectores de este CLI. Faltan opencode (P1.4c) y
+// Copilot (P1.5).
 func collectors() collect.Registry {
-	reg := collect.Registry{}
+	reg := collect.Registry{claudecode.New()}
 	if dir := os.Getenv(fakeHarnessEnv); dir != "" {
 		reg = append(reg, fake.NewFile(dir))
 	}
@@ -25,5 +27,8 @@ func collectors() collect.Registry {
 
 func (l local) collectEnv() collect.Env {
 	home, _ := os.UserHomeDir()
-	return collect.Env{UserHome: home, ForgeHome: l.home.Root(), GOOS: runtime.GOOS, Getenv: os.Getenv}
+	return collect.Env{
+		UserHome: home, ForgeHome: l.home.Root(), GOOS: runtime.GOOS, Getenv: os.Getenv,
+		Git: gitctx.NewResolver(home, gitctx.NewSSHResolver().Resolve),
+	}
 }

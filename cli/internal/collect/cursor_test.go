@@ -1,6 +1,7 @@
 package collect_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -106,5 +107,40 @@ func TestParseSince(t *testing.T) {
 	}
 	if m := collect.MonthStart(time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC)); m.Month() != time.December {
 		t.Fatalf("month start in Madrid: %v", m)
+	}
+}
+
+// countParser cuenta líneas en su estado.
+type countParser struct{ n int }
+
+func (p *countParser) Begin(raw json.RawMessage) error {
+	p.n = 0
+	if len(raw) > 0 {
+		return json.Unmarshal(raw, &p.n)
+	}
+	return nil
+}
+func (p *countParser) Line([]byte) error             { p.n++; return nil }
+func (p *countParser) End() (json.RawMessage, error) { return json.Marshal(p.n) }
+
+func TestReadLinesWithCarriesStateAndDropsItOnReread(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.jsonl")
+	must(t, os.WriteFile(path, []byte("a\nb\n"), 0o644))
+	p := &countParser{}
+	fc, err := collect.ReadLinesWith(path, collect.FileCursor{}, p)
+	must(t, err)
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("c\n")
+	_ = f.Close()
+	fc, err = collect.ReadLinesWith(path, fc, p)
+	must(t, err)
+	if string(fc.State) != "3" {
+		t.Errorf("state %s, want 3", fc.State)
+	}
+	must(t, os.WriteFile(path, []byte("x\n"), 0o644)) // encoge: se relee desde 0
+	fc, err = collect.ReadLinesWith(path, fc, p)
+	must(t, err)
+	if string(fc.State) != "1" {
+		t.Errorf("state after reread %s, want 1", fc.State)
 	}
 }

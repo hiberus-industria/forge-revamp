@@ -99,11 +99,15 @@ def claude_turns():
 
 
 def claude_compaction():
+    # --settings fuerza autoCompactEnabled: si quien ejecuta la sonda lo tiene
+    # desactivado en ~/.claude/settings.json, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+    # no hace nada y no hay compactación automática.
     w = workspace()
     env = {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "1"}
-    sid = claude_run(w, env=env)
+    auto = ["--settings", json.dumps({"autoCompactEnabled": True})]
+    sid = claude_run(w, auto, env=env)
     for _ in range(2):
-        claude_run(w, ["--resume", sid], env=env)
+        claude_run(w, ["--resume", sid, *auto], env=env)
     d = os.path.join(cc_dir(sid), sid)
     rec = os.path.join(d, "subagents/model-calls/calls.jsonl.record")
     calls = [json.loads(l) for l in open(rec)] if os.path.exists(rec) else []
@@ -111,7 +115,8 @@ def claude_compaction():
     main = [json.loads(l) for l in open(d + ".jsonl")]
     bound = [l for l in main if l.get("subtype") == "compact_boundary"]
     check("compactación automática en model-calls con source=compact", any(a.get("source") == "compact" for a in came))
-    check("la llamada de compactación trae usage", all((a.get("came") or {}).get("usage") for a in came))
+    check("la llamada de compactación trae usage y requestId",
+          bool(came) and all((a.get("came") or {}).get("usage") and a["came"].get("requestId") for a in came))
     check("compact_boundary con trigger=auto", any((b.get("compactMetadata") or {}).get("trigger") == "auto" for b in bound))
 
 

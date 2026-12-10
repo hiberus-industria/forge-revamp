@@ -7,7 +7,7 @@
 | Paquete | Estado | Fecha | Notas |
 |---|---|---|---|
 | P1.1 Monorepo, contratos y CI | ✅ | 2026-12-09 | CI en verde en GitHub |
-| P1.2 Servidor base, autenticación y despliegue | 🔨 | 2026-12-09 | código y tests ✅; falta el alta inicial en el servidor y comprobar `https://forge.devhi.com.es/healthz` (`deploy/README.md`) |
+| P1.2 Servidor base, autenticación y despliegue | ✅ | 2026-12-10 | `server-v0.1.0` desplegada: `/healthz` ok, migraciones aplicadas, trazas, métricas y logs en Grafana |
 | P1.2b Aspire, OpenTelemetry y `Result` | ✅ | 2026-12-09 | D128–D130; local con `aspire run`, compose generado, OTEL al dashboard (local) y a `otel.devhi.com.es` (servidor) |
 | P1.3a Ingesta en el servidor | ⏳ | | pista recolección |
 | P1.3b Núcleo CLI y centro `~/forge` | ⏳ | | pista recolección |
@@ -39,9 +39,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.2b (cerrado). P1.2 sigue pendiente solo del primer despliegue.
+- Paquete: P1.2 (cerrado con el primer despliegue, 2026-12-10).
 - Plan (hecho): (1) decidir D128–D130 con el usuario; (2) AppHost TypeScript con Postgres, Keycloak, API y worker y entorno Compose `hetzner`; (3) OpenTelemetry en el servidor; (4) `Result` en arranque y ACL; (5) `deploy/compose/` generado + CI; (6) tests y docs.
-- Siguiente paso concreto: preparar el servidor de Forge en la infraestructura del área (procedimiento interno, fuera del repo) y hacer el primer despliegue siguiendo `deploy/README.md` (rellenar `.env`, etiquetar `server-v0.1.0`: primera ejecución de `aspire do push` en CI) y comprobar `/healthz` y las trazas en Grafana. Después, P1.3a.
+- Siguiente paso concreto: P1.3a (ingesta en el servidor). Versiones nuevas del servidor: `deploy/README.md` § Versiones nuevas.
 
 ## Decisiones tomadas durante la implementación
 
@@ -116,6 +116,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-09 · P1.2b · `Result` aplicado: `loadEnv`, `checkServerVersion` (antes `assertServerVersion`), `waitForSchema` y `startApi`/`startWorker` devuelven `Result`; `main/run-service.ts` convierte el error en log `fatal` + código 1. Siguen como excepción (invariantes): `Money` de distinta moneda, `periodOf` imposible y persona inexistente al actualizar su perfil.
 - 2026-12-10 · P1.2 · Imágenes en Harbor bajo el proyecto `hiberus`: `registry.devhi.com.es/hiberus/forge/server` (antes `forge/server`). Cambiado `IMAGE` en el AppHost y regenerado `deploy/compose/`; D126, 10, `deploy/README.md` y el workflow actualizados.
 - 2026-12-10 · P1.2 · Revisado D126 con la infraestructura real del área: `forge-api` publica el puerto 3000 (8080 en el contenedor) para el proxy inverso existente; fuera las labels de Traefik, las redes `proxy`/`postgres` y `TRAEFIK_*`; red externa `alloy` para la telemetría (`OTEL_ENDPOINT=http://alloy:4318`); fuera `deploy/db/create.sql` (la BD se da de alta con el RBAC del área). `deploy/README.md` reescrito en genérico: el repo es público y no documenta la infraestructura interna.
+- 2026-12-10 · P1.2 · Primer despliegue: `server-v0.1.0` (`:0.1.0` y `:latest`) en Harbor; `forge-api` y `forge-worker` sanos, migraciones aplicadas, `GET /healthz` 200 y `GET /v1/me` 401 sin token por `https://forge.devhi.com.es`; trazas en Tempo, métricas en Prometheus y logs en Loki con `service.namespace=forge`, sin duplicados. `/healthz` no genera trazas (filtrado a propósito).
 
 ## Dudas abiertas
 
@@ -161,7 +162,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - [x] P1.2b · Backend OTLP: Forge envía por `http/protobuf` al agente local (`http://alloy:4318`, red Docker `alloy`), que reenvía con su propia autenticación; `OTEL_HEADERS` queda vacío (2026-12-10).
 - [x] P1.2b · Redes `proxy` y `postgres`: ya no se usan; la única red externa es `alloy` (2026-12-10).
-- [ ] P1.2b · Primera ejecución de `aspire do push` en GitHub Actions (instalación de la CLI con `aspire.dev/install.sh --version 17.0.1` y `Parameters__*` con guion): comprobado en local, no en CI.
+- [x] P1.2b · Primera ejecución de `aspire do push` en GitHub Actions: `server-v0.1.0` publicada en Harbor (2026-12-10).
 
 ## Verificaciones manuales de instalación (P1.7, en equipos de Hiberus)
 

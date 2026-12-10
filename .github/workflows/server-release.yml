@@ -59,7 +59,7 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.REGISTRY_USERNAME }}
           password: ${{ secrets.REGISTRY_PASSWORD }}
-      # registry.devhi.com.es/forge/server:<versión> y :latest (la segunda reutiliza la caché).
+      # registry.devhi.com.es/hiberus/forge/server:<versión> y :latest (la segunda reutiliza la caché).
       - run: aspire do push --non-interactive
         env:
           FORGE_IMAGE_TAG: ${{ steps.version.outputs.version }}

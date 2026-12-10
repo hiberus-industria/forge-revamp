@@ -18,7 +18,7 @@ import {
 const SERVER_DIR = "../server";
 /** Harbor del área (D126). `FORGE_REGISTRY` solo para probar la publicación contra un registro local. */
 const REGISTRY = process.env.FORGE_REGISTRY ?? "registry.devhi.com.es";
-const IMAGE = "forge/server";
+const IMAGE = "hiberus/forge/server";
 /** Etiqueta que publica `aspire do push` (CI la fija desde `server-vX.Y.Z`). */
 const IMAGE_TAG = process.env.FORGE_IMAGE_TAG ?? "dev";
 const INSTRUMENTATION = ["--import", "./src/main/instrumentation.ts"];

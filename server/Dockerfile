@@ -1,6 +1,6 @@
 # Imagen única de forge-api y forge-worker (10 § Despliegue). La construye y publica Aspire
 # (`aspire do push`, D129) desde la raíz del repo; a mano:
-#   docker build -f server/Dockerfile -t registry.devhi.com.es/forge/server:dev .
+#   docker build -f server/Dockerfile -t registry.devhi.com.es/hiberus/forge/server:dev .
 # Node ejecuta el TypeScript directamente (type stripping, sin paso de compilación).
 # La SPA compilada se añadirá en P2.1a.
 

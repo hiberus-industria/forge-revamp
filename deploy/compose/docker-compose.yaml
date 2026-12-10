@@ -1,7 +1,7 @@
 name: "forge"
 services:
   forge-api:
-    image: "registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}"
+    image: "registry.devhi.com.es/hiberus/forge/server:${FORGE_TAG:-latest}"
     environment:
       NODE_ENV: "production"
       PORT: "8080"
@@ -31,7 +31,7 @@ services:
       traefik.http.routers.forge.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
       traefik.http.services.forge.loadbalancer.server.port: "8080"
   forge-worker:
-    image: "registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}"
+    image: "registry.devhi.com.es/hiberus/forge/server:${FORGE_TAG:-latest}"
     command:
       - "node"
       - "--import"

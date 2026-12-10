@@ -25,12 +25,12 @@ El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` 
    - `forge-web` y `forge-cli` llevan el mapper `audience forge-api`.
 
    Dar a cada persona el rol de cliente `forge-api › forge-user` (y `forge-manager` a quien gestione). Lo más cómodo es un grupo `forge` con esos roles. Sin ningún rol, la API responde 403.
-3. **Harbor.** Crear el proyecto `forge` y una cuenta robot con permiso de *push*. En GitHub (*Settings › Secrets and variables › Actions*) añadir `REGISTRY_USERNAME` y `REGISTRY_PASSWORD` con sus credenciales.
+3. **Harbor.** Las imágenes van al proyecto `hiberus`, en el repositorio `forge/…` (`registry.devhi.com.es/hiberus/forge/server`). Si el proyecto no existe, crearlo; después, una cuenta robot con permiso de *push* en él. En GitHub (*Settings › Secrets and variables › Actions*) añadir `REGISTRY_USERNAME` y `REGISTRY_PASSWORD` con sus credenciales.
 4. **Servidor.** Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue y rellenar el `.env` (nunca se commitea relleno):
    - `DATABASE_URL` (host del Postgres en la red Docker `postgres`) y `KEYCLOAK_ISSUER` (`https://<keycloak>/realms/<realm>`). Si el contenedor no llega a la URL pública de Keycloak, `KEYCLOAK_JWKS_URL` con la URL interna; si no, vacío;
    - `OTEL_ENDPOINT`: URL base OTLP/HTTP del stack de observabilidad (`https://otel.devhi.com.es`, sin `/v1/traces`: el SDK añade la ruta de cada señal) y `OTEL_HEADERS` con la autenticación que pida (`Authorization=Basic …`, formato `clave=valor,clave2=valor2`). Vacío = sin telemetría;
    - Traefik: el entrypoint y el certresolver por defecto son `websecure` y `letsencrypt`; si son otros, definir `TRAEFIK_ENTRYPOINT` y `TRAEFIK_CERTRESOLVER` en el `.env`. Las redes externas se llaman `proxy` y `postgres`; si el servidor usa otros nombres, cambiar `NETWORKS` en `apphost/apphost.mts` y `make publish`.
-5. **Primera versión.** Etiquetar y empujar: `git tag server-v0.1.0 && git push origin server-v0.1.0`. El workflow `server-release` publica `registry.devhi.com.es/forge/server:0.1.0` y `:latest`. Arrancar (`docker compose up -d`) o esperar al automatismo.
+5. **Primera versión.** Etiquetar y empujar: `git tag server-v0.1.0 && git push origin server-v0.1.0`. El workflow `server-release` publica `registry.devhi.com.es/hiberus/forge/server:0.1.0` y `:latest`. Arrancar (`docker compose up -d`) o esperar al automatismo.
 6. **Comprobar.** `curl https://forge.devhi.com.es/healthz` → `{"status":"ok"}`. Los logs de `forge-api` muestran `migrations applied` y `forge-api listening`, y los de `forge-worker`, `forge-worker started`. En Grafana: trazas de `forge-api` en Tempo (`service.namespace=forge`), logs en Loki y métricas en Prometheus. Si falta la configuración, el contenedor sale con código 1 y un log `fatal` que dice qué variable falla.
 
 ## Versiones nuevas

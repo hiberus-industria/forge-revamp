@@ -40,7 +40,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - `deploy/compose/` generado (`make publish`) y `make check-publish` en CI; `server-release` publica con `aspire do push`.
 - `server/src/main/instrumentation.ts` (`startNodeSdk`, http, undici, pg, pino, runtime de Node; hooks ESM), span HTTP con `http.route`, pg-boss con propagación de contexto, `HEALTHCHECK` y `FORGE_VERSION` en la imagen.
 - `Result` ampliado en `shared/kernel`; arranque (`loadEnv`, versión de Postgres, espera del esquema) y ACL de Keycloak sin excepciones para lo esperado.
-**Aceptación:** `aspire run` deja todos los recursos sanos y `GET /v1/me` responde 200/401/403 con los usuarios de `forge-dev`; `aspire otel traces forge-api` muestra `GET /v1/me` con la llamada al JWKS y las consultas SQL en la misma traza, y los logs llevan su `traceId`; `aspire publish` es determinista y reproduce `deploy/compose/`; `aspire do push` publica `forge/server:<tag>` en un registro; tests de `Result`, `loadEnv`, span por ruta y arranque del SDK.
+**Aceptación:** `aspire run` deja todos los recursos sanos y `GET /v1/me` responde 200/401/403 con los usuarios de `forge-dev`; `aspire otel traces forge-api` muestra `GET /v1/me` con la llamada al JWKS y las consultas SQL en la misma traza, y los logs llevan su `traceId`; `aspire publish` es determinista y reproduce `deploy/compose/`; `aspire do push` publica `hiberus/forge/server:<tag>` en un registro; tests de `Result`, `loadEnv`, span por ruta y arranque del SDK.
 **Fuera de alcance:** OpenTelemetry en el CLI (P1.3b) y en la SPA (P2.1a); métricas de negocio (cada paquete las suyas).
 
 ## P1.3a · Ingesta en el servidor

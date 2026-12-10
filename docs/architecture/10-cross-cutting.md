@@ -57,7 +57,7 @@ Objetivo: instalar sin trámites con IT y sin que el antivirus ni el sistema blo
 `deploy/compose/` lo **genera Aspire** desde `apphost/apphost.mts` (`make publish`, D129) y se versiona; CI falla si no está al día. Se añade a la infraestructura existente, no la sustituye; runbook en `deploy/README.md`:
 
 ```
-forge-api     imagen registry.devhi.com.es/forge/server:${FORGE_TAG:-latest}, `node --import …instrumentation.ts src/main/api.ts`
+forge-api     imagen registry.devhi.com.es/hiberus/forge/server:${FORGE_TAG:-latest}, `node --import …instrumentation.ts src/main/api.ts`
               → puerto interno 8080 (Traefik, labels), redes externas `proxy` y `postgres`
 forge-worker  misma imagen, `src/main/worker.ts`; red `postgres`
 (Postgres, Keycloak, Traefik y el backend OTLP existentes: parámetros en deploy/compose/.env)
@@ -67,7 +67,7 @@ forge-worker  misma imagen, `src/main/worker.ts`; red `postgres`
 - Variables: las declara el AppHost (lo que el servidor tiene que rellenar son parámetros y salen en `deploy/compose/.env`): `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_JWKS_URL` (opcional, red interna), `OTEL_EXPORTER_OTLP_ENDPOINT`/`_HEADERS`/`_PROTOCOL`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `ENCRYPTION_KEYS_FILE`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `GITHUB_WEBHOOK_SECRET`, `REDMINE_BASE_URL`, `PUBLIC_BASE_URL`, `TZ=UTC` (cada paquete añade las suyas; se validan con Zod al arrancar). **Zonas**: el proceso y la sesión de Postgres (`TimeZone=UTC` al conectar) trabajan en UTC; el «día», el `period` y las vistas convierten siempre de forma explícita con `AT TIME ZONE 'Europe/Madrid'` (SQL) o con `Clock`/`WorkCalendar` (TS). Nada depende de la zona del contenedor ni del Postgres compartido.
 - **Migraciones (D125)**: solo hacia delante y compatibles con la versión anterior del código (expandir/contraer). Las aplica `forge-api` al arrancar, con bloqueo advisory; `forge-worker` espera a que el esquema tenga las migraciones de su imagen. Volver atrás = desplegar la imagen anterior (`FORGE_TAG`).
 - `forge-api` comprueba al arrancar que el Postgres es ≥ 15 y no arranca si no lo es.
-- CI (GitHub Actions): lint + tests + `aspire do push` (construye `server/Dockerfile` y publica en el **Harbor del área** `registry.devhi.com.es/forge/server:<versión>` y `:latest`) en tag `server-v*`. La imagen lleva su `HEALTHCHECK` (`/healthz` en forge-api). Sin SSH: el automatismo del servidor trae la versión nueva (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
+- CI (GitHub Actions): lint + tests + `aspire do push` (construye `server/Dockerfile` y publica en el **Harbor del área** `registry.devhi.com.es/hiberus/forge/server:<versión>` y `:latest`) en tag `server-v*`. La imagen lleva su `HEALTHCHECK` (`/healthz` en forge-api). Sin SSH: el automatismo del servidor trae la versión nueva (D126). Un campo nuevo del contrato se publica en `server-v*` antes que en la `cli-v*` que lo emite (D112).
 - Postgres ≥ 15 y Keycloak los gestiona el equipo: `deploy/db/create.sql` (BD y usuario) y `deploy/keycloak/forge-clients.json` (clientes y roles de Forge, importados en el realm existente).
 - **Copias (D127)**: las diarias del Postgres existente (RPO 24 h; comprobar que incluyen la BD `forge`). Restauración con relectura de los dispositivos desde la fecha de la copia y reconciliación `[Forge]` de Redmine; prueba trimestral. Procedimiento en `deploy/README.md`.
 

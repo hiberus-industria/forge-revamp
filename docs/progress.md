@@ -11,7 +11,7 @@
 | P1.2b Aspire, OpenTelemetry y `Result` | ✅ | 2026-12-09 | D128–D130; local con `aspire run`, compose generado, OTEL al dashboard (local) y a `otel.devhi.com.es` (servidor) |
 | P1.3a Ingesta en el servidor | ✅ | 2026-12-10 | Dispositivos, heartbeat, ingesta idempotente y canales; publicado como `server-v0.2.0` |
 | P1.3b1 Núcleo CLI: `~/forge`, cola, API y `gitctx` | ✅ | 2026-12-10 | `forge daemon` con recolector `fake`; token por `FORGE_ACCESS_TOKEN` hasta P1.3b2 |
-| P1.3b2 Login, credenciales y `forge status` | ✅ | 2026-12-10 | `GET /v1/cli/config`; device flow, credenciales (DPAPI/0600) y refresco con lock; daemon en el AppHost; e2e con `aspire run` |
+| P1.3b2 Login, credenciales y `forge status` | ✅ | 2026-12-10 | `GET /v1/cli/config`; device flow, credenciales (DPAPI/0600) y refresco con lock; daemon en el AppHost; e2e con `aspire run`; publicado como `server-v0.3.0` y login probado contra producción |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
 | P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
 | P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
@@ -43,6 +43,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - Paquete: P1.3b2 (cerrado, 2026-12-10).
 - Hecho: servidor `GET /v1/cli/config` (público, `{issuer, clientId}`; `KEYCLOAK_CLI_CLIENT_ID`, por defecto `forge-cli`). CLI: `forge login` (device flow con `offline_access`, `GET /v1/me`, registro idempotente con sha256 del id de máquina, desbloqueo del envío), `logout` (revoca en Keycloak, conserva cola y `deviceId`), `status` (tarjetas, sin red); paquetes `config` (`server_url`), `auth` (ACL de Keycloak), `credentials` (DPAPI en Windows, `0600`, escritura atómica, `DaemonSource` con lock entre procesos), `machine`, `browser`, `login`, `tui` y `tui/theme` (paleta de `tokens.md`, `NO_COLOR`). El daemon usa las credenciales reales; `invalid_grant` o sin sesión → «sesión caducada» sin perder la cola; bloqueado no manda heartbeat. `forge-daemon` en el AppHost (`.forge-dev/`, consumos falsos de `claude_code`), `make dev-login`/`dev-status`, job de CI en Windows para DPAPI.
 - E2E con `aspire run` (2026-12-10): login como `ana` → dispositivo registrado, 11 eventos `claude_code/anthropic` en `usage.usage_events`, `device_status` con heartbeat, refresco del token contra Keycloak a los 5 min, trazas `forge-cli` en el dashboard; `logout` → «sesión caducada» con la cola intacta; nuevo login → reanuda con el mismo dispositivo.
+- Publicado como `server-v0.3.0` (2026-12-10): producción sirve `GET /v1/cli/config` y el login del CLI contra producción funciona.
 - Siguiente paso concreto: P1.4a (ejecutor de recolectores, D104).
 
 ## Decisiones tomadas durante la implementación

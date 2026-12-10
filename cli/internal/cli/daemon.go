@@ -14,6 +14,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/auth"
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
@@ -36,13 +37,13 @@ func newDaemonCmd(version string) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			var sources []daemon.Source
+			reg := collectors()
 			if fakeProvider != "" {
-				f := fake.New(fakeProvider, fakeCount)
-				f.Tool = fakeTool
-				sources = append(sources, f)
+				g := fake.NewGenerator(fakeProvider, fakeCount)
+				g.Tool = fakeTool
+				reg = append(reg, g)
 			}
-			return runDaemon(ctx, version, sources, interval, once)
+			return runDaemon(ctx, version, reg, interval, once)
 		},
 	}
 	cmd.Flags().DurationVar(&interval, "interval", time.Minute, "tiempo entre pasadas")
@@ -59,7 +60,7 @@ func newDaemonCmd(version string) *cobra.Command {
 	return cmd
 }
 
-func runDaemon(ctx context.Context, version string, sources []daemon.Source, interval time.Duration, once bool) (err error) {
+func runDaemon(ctx context.Context, version string, reg collect.Registry, interval time.Duration, once bool) (err error) {
 	l, err := openLocal()
 	if err != nil {
 		return err
@@ -84,7 +85,8 @@ func runDaemon(ctx context.Context, version string, sources []daemon.Source, int
 	tokens := &credentials.DaemonSource{Store: l.credentials(), Refresh: refresh}
 	client := api.New(l.server, tokens)
 	d, err := daemon.New(daemon.Config{
-		DB: db, API: client, Ingester: client, Sources: sources, Version: version, Log: log,
+		DB: db, API: client, Ingester: client, Version: version, Log: log,
+		Collectors: reg, Env: l.collectEnv(), Policy: l.cfg.Policy(),
 	})
 	if err != nil {
 		return err

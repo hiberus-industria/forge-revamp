@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestResolveServerURL(t *testing.T) {
@@ -43,5 +44,24 @@ func TestLoadInvalid(t *testing.T) {
 	}
 	if _, err := Load(path); err == nil {
 		t.Fatal("un config.toml roto debe dar error")
+	}
+}
+
+func TestPolicyFromConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[collectors]\nmalformed_ratio = 0.5\nactive_without_data = \"48h\"\nmalformed_min_records = -3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.Policy()
+	if p.MalformedRatio != 0.5 || p.ActiveWithoutData != 48*time.Hour {
+		t.Fatalf("policy = %+v", p)
+	}
+	// Lo que falta o no tiene sentido toma el valor de D104.
+	if p.MalformedMin != 20 || p.FutureSkew != time.Hour || p.PausedRetry != time.Hour {
+		t.Fatalf("defaults = %+v", p)
 	}
 }

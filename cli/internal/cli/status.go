@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
@@ -73,6 +74,15 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 	}
 	if s.LastSent, err = optionalTime(statedb.Get(ctx, db, daemon.LastSentKey)); err != nil {
 		return s, err
+	}
+	states, err := collect.ListStates(ctx, db)
+	if err != nil {
+		return s, err
+	}
+	for _, st := range states {
+		if st.Detected {
+			s.Collectors = append(s.Collectors, tui.Collector{Kind: st.Kind, Version: st.HarnessVersion, Status: st.Status, Since: st.StatusSince})
+		}
 	}
 	return s, nil
 }

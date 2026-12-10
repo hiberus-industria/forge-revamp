@@ -7,8 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 )
 
 // DefaultServerURL es el servidor de Forge de Hiberus.
@@ -19,7 +22,43 @@ const ServerURLEnv = "FORGE_SERVER_URL"
 
 // Config son las claves de config.toml. Las que falten toman su valor por defecto.
 type Config struct {
-	ServerURL string `toml:"server_url"`
+	ServerURL  string     `toml:"server_url"`
+	Collectors Collectors `toml:"collectors"`
+}
+
+// Collectors son los umbrales de D104 ([collectors] en config.toml). Los que
+// falten toman el valor de collect.DefaultPolicy.
+type Collectors struct {
+	MalformedRatio    *float64       `toml:"malformed_ratio"`
+	MalformedMin      *int           `toml:"malformed_min_records"`
+	ActiveWithoutData *time.Duration `toml:"active_without_data"`
+	FutureSkew        *time.Duration `toml:"future_skew"`
+	PausedRetry       *time.Duration `toml:"paused_retry"`
+}
+
+// Policy combina los umbrales de config.toml con los de D104.
+func (c Config) Policy() collect.Policy {
+	p := collect.DefaultPolicy()
+	k := c.Collectors
+	if k.MalformedRatio != nil && *k.MalformedRatio > 0 && *k.MalformedRatio <= 1 {
+		p.MalformedRatio = *k.MalformedRatio
+	}
+	if k.MalformedMin != nil && *k.MalformedMin > 0 {
+		p.MalformedMin = *k.MalformedMin
+	}
+	for _, d := range []struct {
+		src *time.Duration
+		dst *time.Duration
+	}{
+		{k.ActiveWithoutData, &p.ActiveWithoutData},
+		{k.FutureSkew, &p.FutureSkew},
+		{k.PausedRetry, &p.PausedRetry},
+	} {
+		if d.src != nil && *d.src > 0 {
+			*d.dst = *d.src
+		}
+	}
+	return p
 }
 
 // Load lee config.toml. Si no existe, devuelve la configuración vacía.

@@ -40,12 +40,25 @@ func (q *Queue) Enqueue(ctx context.Context, events []event.UsageEvent) (int, er
 	if err != nil {
 		return 0, fmt.Errorf("begin enqueue: %w", err)
 	}
+	n, err := q.EnqueueTx(ctx, tx, events)
+	if err != nil {
+		return 0, errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit enqueue: %w", err)
+	}
+	return n, nil
+}
+
+// EnqueueTx es Enqueue dentro de una transacción ajena: el ejecutor de
+// recolectores encola y guarda el cursor a la vez (D104).
+func (q *Queue) EnqueueTx(ctx context.Context, tx *sql.Tx, events []event.UsageEvent) (int, error) {
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO outbox (event_id, parser_rev, payload, enqueued_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT (event_id) DO UPDATE SET parser_rev = excluded.parser_rev, payload = excluded.payload
 		WHERE excluded.parser_rev > outbox.parser_rev`)
 	if err != nil {
-		return 0, errors.Join(fmt.Errorf("prepare enqueue: %w", err), tx.Rollback())
+		return 0, fmt.Errorf("prepare enqueue: %w", err)
 	}
 	defer func() { _ = stmt.Close() }()
 	now := q.now().UTC().Format(time.RFC3339Nano)
@@ -53,18 +66,15 @@ func (q *Queue) Enqueue(ctx context.Context, events []event.UsageEvent) (int, er
 	for i := range events {
 		raw, err := json.Marshal(&events[i])
 		if err != nil {
-			return 0, errors.Join(fmt.Errorf("marshal event %s: %w", events[i].EventID, err), tx.Rollback())
+			return 0, fmt.Errorf("marshal event %s: %w", events[i].EventID, err)
 		}
 		res, err := stmt.ExecContext(ctx, events[i].EventID, events[i].ParserRev, raw, now)
 		if err != nil {
-			return 0, errors.Join(fmt.Errorf("enqueue %s: %w", events[i].EventID, err), tx.Rollback())
+			return 0, fmt.Errorf("enqueue %s: %w", events[i].EventID, err)
 		}
 		if k, _ := res.RowsAffected(); k > 0 {
 			n++
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit enqueue: %w", err)
 	}
 	return n, nil
 }

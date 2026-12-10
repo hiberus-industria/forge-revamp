@@ -7,10 +7,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -24,6 +27,8 @@ type fakeServer struct {
 	channelsErr error
 	heartbeats  []api.Heartbeat
 	ingested    []json.RawMessage
+	// replies se devuelven en orden, una por heartbeat.
+	replies []api.HeartbeatReply
 }
 
 func (f *fakeServer) Channels(context.Context) ([]api.Channel, error) {
@@ -32,6 +37,11 @@ func (f *fakeServer) Channels(context.Context) ([]api.Channel, error) {
 
 func (f *fakeServer) SendHeartbeat(_ context.Context, hb api.Heartbeat) (api.HeartbeatReply, error) {
 	f.heartbeats = append(f.heartbeats, hb)
+	if len(f.replies) > 0 {
+		r := f.replies[0]
+		f.replies = f.replies[1:]
+		return r, nil
+	}
 	return api.HeartbeatReply{MinCLIVersion: "0.0.0"}, nil
 }
 
@@ -40,7 +50,7 @@ func (f *fakeServer) Ingest(_ context.Context, events []json.RawMessage) (api.In
 	return api.IngestResult{Accepted: len(events), Rejected: []api.RejectedEvent{}}, nil
 }
 
-func setup(t *testing.T, srv *fakeServer, sources ...Source) (*Daemon, *sql.DB) {
+func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon, *sql.DB) {
 	t.Helper()
 	ctx := context.Background()
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
@@ -51,7 +61,7 @@ func setup(t *testing.T, srv *fakeServer, sources ...Source) (*Daemon, *sql.DB) 
 	if err := statedb.Set(ctx, db, DeviceIDKey, deviceID); err != nil {
 		t.Fatal(err)
 	}
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Sources: sources, Version: "test",
+	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +71,7 @@ func setup(t *testing.T, srv *fakeServer, sources ...Source) (*Daemon, *sql.DB) 
 
 func TestUnmappedChannelIsNotSentAndIsCounted(t *testing.T) {
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "hiberus"}}}
-	d, _ := setup(t, srv, fake.New("hiberus", 2), fake.New("personal", 3))
+	d, _ := setup(t, srv, fake.NewGenerator("hiberus", 2), fake.NewGenerator("personal", 3))
 	if err := d.Pass(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +103,7 @@ func TestUnmappedChannelIsNotSentAndIsCounted(t *testing.T) {
 
 func TestWildcardChannelAllowsAnyProvider(t *testing.T) {
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
-	d, _ := setup(t, srv, fake.New("lo-que-sea", 2))
+	d, _ := setup(t, srv, fake.NewGenerator("lo-que-sea", 2))
 	if err := d.Pass(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +114,7 @@ func TestWildcardChannelAllowsAnyProvider(t *testing.T) {
 
 func TestWithoutChannelListNothingIsReadNorDiscarded(t *testing.T) {
 	srv := &fakeServer{channelsErr: errors.New("connection refused")}
-	src := fake.New("hiberus", 2)
+	src := fake.NewGenerator("hiberus", 2)
 	d, db := setup(t, srv, src)
 	if err := d.Pass(context.Background()); err != nil {
 		t.Fatal(err)
@@ -131,7 +141,7 @@ func TestWithoutChannelListNothingIsReadNorDiscarded(t *testing.T) {
 
 func TestUnregisteredDeviceReadsNothing(t *testing.T) {
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
-	d, db := setup(t, srv, fake.New("x", 1))
+	d, db := setup(t, srv, fake.NewGenerator("x", 1))
 	if err := statedb.Delete(context.Background(), db, DeviceIDKey); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +175,7 @@ func (f *forbiddenHeartbeat) SendHeartbeat(context.Context, api.Heartbeat) (api.
 func TestBlockedPassSkipsHeartbeatKeepsQueueAndMarksPass(t *testing.T) {
 	ctx := context.Background()
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
-	d, db := setup(t, srv, fake.New("anthropic", 2))
+	d, db := setup(t, srv, fake.NewGenerator("anthropic", 2))
 	if err := queue.Block(ctx, db, queue.BlockedSessionExpired, errors.New("invalid_grant"), d.now()); err != nil {
 		t.Fatal(err)
 	}
@@ -197,5 +207,91 @@ func TestBlockedPassSkipsHeartbeatKeepsQueueAndMarksPass(t *testing.T) {
 	}
 	if _, err := statedb.Get(ctx, db, LastSentKey); err != nil {
 		t.Fatalf("no marcó el envío: %v", err)
+	}
+}
+
+func TestHeartbeatReportsCollectorsAndRunsServerResyncs(t *testing.T) {
+	dir := t.TempDir()
+	harness := filepath.Join(dir, "harness")
+	must(t, os.MkdirAll(filepath.Join(harness, "usage"), 0o755))
+	must(t, os.WriteFile(filepath.Join(harness, "version"), []byte("1.2.0"), 0o644))
+	now := time.Now().UTC()
+	line := `{"type":"usage","id":"m1","session":"s","at":"` + now.Add(-time.Minute).Format(time.RFC3339) + `","provider":"anthropic","model":"m","in":1,"out":1}` + "\n"
+	must(t, os.WriteFile(filepath.Join(harness, "usage", "a.jsonl"), []byte(line), 0o644))
+
+	srv := &fakeServer{
+		channels: []api.Channel{{ToolKind: fake.FileKind, Provider: "*"}},
+		replies: []api.HeartbeatReply{{MinCLIVersion: "0.0.0", ResyncRequests: []api.ResyncRequest{
+			{ID: "r-1", ToolKind: fake.FileKind, Since: now.Format(time.DateOnly), MinCLIVersion: "1.0.0"},
+			{ID: "r-new-cli", ToolKind: fake.FileKind, Since: now.Format(time.DateOnly), MinCLIVersion: "9.0.0"},
+			{ID: "r-unknown", ToolKind: "kiro", Since: now.Format(time.DateOnly), MinCLIVersion: "1.0.0"},
+		}}},
+	}
+	db, err := statedb.Open(context.Background(), filepath.Join(dir, "state.db"))
+	must(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	must(t, statedb.Set(context.Background(), db, DeviceIDKey, deviceID))
+	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{fake.NewFile(harness)},
+		Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	must(t, err)
+
+	ctx := context.Background()
+	must(t, d.Pass(ctx))
+	hb := srv.heartbeats[0]
+	if len(hb.Collectors) != 1 {
+		t.Fatalf("collectors = %+v", hb.Collectors)
+	}
+	c := hb.Collectors[0]
+	if c.ToolKind != fake.FileKind || !c.Detected || c.State != "ok" || *c.HarnessVersion != "1.2.0" ||
+		*c.TestedRange.Max != "1.9.9" || c.LastEventAt == nil || c.Since != nil {
+		t.Fatalf("collector status = %+v", c)
+	}
+
+	// Pasada 2: aplica la relectura r-1 y la confirma. Lo releído se vuelve a
+	// enviar con el mismo eventId: el servidor lo deduplica.
+	must(t, d.Pass(ctx))
+	if got := srv.heartbeats[1].ResyncDone; len(got) != 1 || got[0] != "r-1" {
+		t.Fatalf("resyncDone = %v", got)
+	}
+	if len(srv.ingested) != 2 || eventID(srv.ingested[0]) != eventID(srv.ingested[1]) {
+		t.Fatalf("ingested %d, want the same event twice", len(srv.ingested))
+	}
+	// Pasada 3: ya confirmada, no se repite; la que pide un CLI más nuevo sigue fuera.
+	must(t, d.Pass(ctx))
+	if got := srv.heartbeats[2].ResyncDone; len(got) != 0 {
+		t.Fatalf("resyncDone repeated: %v", got)
+	}
+	var pending int
+	_ = db.QueryRow("SELECT COUNT(*) FROM resync_requests").Scan(&pending)
+	if pending != 0 {
+		t.Fatalf("pending resyncs = %d", pending)
+	}
+}
+
+func TestPausedCollectorIsReportedInHeartbeat(t *testing.T) {
+	dir := t.TempDir()
+	harness := filepath.Join(dir, "harness")
+	must(t, os.MkdirAll(harness, 0o755)) // sin usage/: estructura ausente
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.FileKind, Provider: "*"}}}
+	d, _ := setup(t, srv, fake.NewFile(harness))
+	must(t, d.Pass(context.Background()))
+	c := srv.heartbeats[0].Collectors[0]
+	if c.State != "paused" || c.Reason == nil || *c.Reason != collect.ReasonFormat || c.Since == nil {
+		t.Fatalf("collector status = %+v", c)
+	}
+}
+
+func eventID(raw json.RawMessage) string {
+	var e struct {
+		EventID string `json:"eventId"`
+	}
+	_ = json.Unmarshal(raw, &e)
+	return e.EventID
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }

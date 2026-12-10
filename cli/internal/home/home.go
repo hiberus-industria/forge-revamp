@@ -132,4 +132,12 @@ const defaultConfig = `# Configuración del CLI de Forge.
 
 # Servidor de Forge (por defecto, el de Hiberus). FORGE_SERVER_URL lo cambia.
 # server_url = "https://forge.devhi.com.es"
+
+# Umbrales de pausa de los recolectores (D104). Se revisan tras el primer mes.
+# [collectors]
+# malformed_ratio = 0.2          # fracción de registros malformados que pausa…
+# malformed_min_records = 20     # …en una pasada con al menos estos registros
+# active_without_data = "24h"    # fuente con actividad y sin datos durante este tiempo
+# future_skew = "1h"             # margen de una fecha en el futuro
+# paused_retry = "1h"            # cada cuánto se reintenta un recolector en pausa
 `

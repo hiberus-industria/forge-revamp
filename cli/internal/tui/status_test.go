@@ -48,3 +48,18 @@ func TestStatusBlocked(t *testing.T) {
 		t.Errorf("sin login:\n%s", none)
 	}
 }
+
+func TestStatusCollectors(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	out := render(t, Status{LoggedIn: true, DeviceID: "d", Collectors: []Collector{
+		{Kind: "claude_code", Version: "2.1.340", Status: "ok"},
+		{Kind: "opencode", Version: "2.5", Status: "paused", Since: now.Add(-3 * time.Hour)},
+		{Kind: "copilot_cli", Version: "1.0.130", Status: "untested"},
+	}})
+	for _, want := range []string{"Claude Code", "✓ leyendo", "en pausa", "opencode 2.5: Forge aún no entiende esta versión",
+		"se guarda en opencode", "Copilot CLI 1.0.130: versión no probada"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("falta %q en:\n%s", want, out)
+		}
+	}
+}

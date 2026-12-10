@@ -40,6 +40,40 @@ var migrations = []string{
 		count        INTEGER NOT NULL,
 		PRIMARY KEY (tool_kind, provider_raw)
 	);`,
+	// 2 · P1.4a: cursores y estado de los recolectores (D104) y relecturas (D56).
+	`CREATE TABLE cursors (
+		tool_kind    TEXT PRIMARY KEY,
+		cursor       TEXT NOT NULL,
+		since        TEXT NOT NULL,
+		updated_at   TEXT NOT NULL
+	);
+	CREATE TABLE collector_state (
+		tool_kind        TEXT PRIMARY KEY,
+		detected         INTEGER NOT NULL,
+		harness_version  TEXT,
+		status           TEXT NOT NULL,
+		reason           TEXT,
+		detail           TEXT,
+		status_since     TEXT NOT NULL,
+		created_at       TEXT NOT NULL,
+		last_attempt_at  TEXT,
+		last_output_at   TEXT,
+		quiet_since      TEXT,
+		last_event_at    TEXT,
+		malformed        TEXT NOT NULL
+	);
+	CREATE TABLE resync_requests (
+		id           TEXT PRIMARY KEY,
+		tool_kind    TEXT NOT NULL,
+		since        TEXT NOT NULL,
+		local        INTEGER NOT NULL,
+		requested_at TEXT NOT NULL
+	);
+	CREATE TABLE resync_done (
+		id        TEXT PRIMARY KEY,
+		tool_kind TEXT NOT NULL,
+		done_at   TEXT NOT NULL
+	);`,
 }
 
 // Open abre (o crea) la base y la deja en la última versión. Varios procesos

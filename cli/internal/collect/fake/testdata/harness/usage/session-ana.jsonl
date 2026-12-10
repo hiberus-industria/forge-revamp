@@ -1,0 +1,3 @@
+{"type":"usage","id":"msg_7f3a9c11","session":"8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f","at":"2026-12-04T10:31:22Z","provider":"anthropic","model":"claude-sonnet-5-5","in":1234,"out":830,"prompt":"refactoriza el módulo de pagos"}
+{"type":"user","text":"una respuesta privada","cwd":"/home/ana/dev/vw-picking"}
+{"type":"usage","id":"msg_7f3a9c12","session":"8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f","at":"2026-12-04T10:32:01Z","provider":"anthropic","model":"claude-sonnet-5-5","tokens":{"input":77,"output":91},"prompt":"y ahora los tests"}

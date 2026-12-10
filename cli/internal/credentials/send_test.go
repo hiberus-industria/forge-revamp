@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/auth/authtest"
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
@@ -43,11 +45,14 @@ func TestInvalidGrantBlocksSendingAndKeepsQueue(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	q := queue.New(db)
-	events, err := fake.New("anthropic", 3).Collect(ctx, "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e")
+	batch, _, err := fake.NewGenerator("anthropic", 3).Collect(ctx, collect.Env{}, collect.Cursor{}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.Enqueue(ctx, events); err != nil {
+	for i := range batch.Events {
+		batch.Events[i].DeviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
+	}
+	if _, err := q.Enqueue(ctx, batch.Events); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,8 +1,9 @@
 // Package daemon es el bucle de fondo del CLI (08 § Daemon): en cada pasada
 // lee las fuentes, filtra por canal, encola, envía y manda el heartbeat.
 //
-// En P1.3b1 las fuentes son simples (Source); el ejecutor con la política de
-// pausa de D104 y los cursores llegan en P1.4a.
+// Los recolectores los ejecuta collect.Runner con la política de D104: el
+// daemon le da el sink que filtra por canal y encola en la misma transacción
+// que guarda el cursor.
 package daemon
 
 import (
@@ -21,6 +22,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
+	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -43,12 +45,6 @@ var ErrNotRegistered = errors.New("device is not registered: run forge login")
 // channelsMaxAge es cada cuánto se pide de nuevo la lista de canales.
 const channelsMaxAge = 15 * time.Minute
 
-// Source es una fuente de consumos.
-type Source interface {
-	Kind() string
-	Collect(ctx context.Context, deviceID string) ([]event.UsageEvent, error)
-}
-
 // API es lo que el daemon usa del servidor, además del envío.
 type API interface {
 	channels.Lister
@@ -62,7 +58,8 @@ type Daemon struct {
 	sender   *queue.Sender
 	channels *channels.Store
 	api      API
-	sources  []Source
+	runner   *collect.Runner
+	registry collect.Registry
 	version  string
 	log      *slog.Logger
 	tracer   trace.Tracer
@@ -75,9 +72,12 @@ type Config struct {
 	DB       *sql.DB
 	API      API
 	Ingester queue.Ingester
-	Sources  []Source
-	Version  string
-	Log      *slog.Logger
+	// Collectors son los recolectores de este CLI.
+	Collectors collect.Registry
+	Env        collect.Env
+	Policy     collect.Policy
+	Version    string
+	Log        *slog.Logger
 }
 
 // New crea un daemon.
@@ -93,7 +93,8 @@ func New(c Config) (*Daemon, error) {
 		sender:   queue.NewSender(c.DB, q, c.Ingester),
 		channels: channels.NewStore(c.DB),
 		api:      c.API,
-		sources:  c.Sources,
+		runner:   collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
+		registry: c.Collectors,
 		version:  c.Version,
 		log:      c.Log,
 		tracer:   otel.Tracer(telemetry.Scope),
@@ -154,6 +155,12 @@ func (d *Daemon) mark(ctx context.Context, key string) error {
 	return statedb.Set(ctx, d.db, key, d.now().UTC().Format(time.RFC3339))
 }
 
+// SetClock cambia el reloj del daemon y del ejecutor (tests).
+func (d *Daemon) SetClock(now func() time.Time) {
+	d.now = now
+	d.runner.SetClock(now)
+}
+
 // collect lee las fuentes y encola lo que paga Hiberus. Sin lista de canales
 // no lee nada: así nada se descarta por error (08 § Daemon, D58).
 func (d *Daemon) collect(ctx context.Context, deviceID string) error {
@@ -165,37 +172,48 @@ func (d *Daemon) collect(ctx context.Context, deviceID string) error {
 	if err != nil {
 		return err
 	}
-	for _, src := range d.sources {
-		if err := d.collectOne(ctx, src, deviceID, filter); err != nil {
-			// Una fuente rota no para a las demás (la pausa de D104 llega en P1.4a).
-			d.log.WarnContext(ctx, "collector failed", "collector", src.Kind(), "error", err)
+	for _, c := range d.registry {
+		if err := d.collectOne(ctx, c, deviceID, filter); err != nil {
+			// Un fallo pasajero de un recolector no para a los demás; su
+			// cursor no se movió.
+			d.log.WarnContext(ctx, "collector failed", "collector", c.Kind(), "error", err)
 		}
 	}
 	return nil
 }
 
-func (d *Daemon) collectOne(ctx context.Context, src Source, deviceID string, filter channels.Filter) (err error) {
-	attrs := metric.WithAttributes(attribute.String("forge.collector", src.Kind()))
-	ctx, span := d.tracer.Start(ctx, "forge.collector.collect", trace.WithAttributes(attribute.String("forge.collector", src.Kind())))
+func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, deviceID string, filter channels.Filter) (err error) {
+	kind := attribute.String("forge.collector", c.Kind())
+	ctx, span := d.tracer.Start(ctx, "forge.collector.collect", trace.WithAttributes(kind))
 	defer func() { endSpan(span, err) }()
 
-	events, err := src.Collect(ctx, deviceID)
-	if err != nil {
-		return fmt.Errorf("collect %s: %w", src.Kind(), err)
+	var enqueued, discardedTotal int64
+	sink := func(ctx context.Context, tx *sql.Tx, events []event.UsageEvent) error {
+		keep, discarded := filter.Split(events)
+		n, err := d.queue.EnqueueTx(ctx, tx, keep)
+		if err != nil {
+			return err
+		}
+		enqueued = int64(n)
+		for _, k := range discarded {
+			discardedTotal += k
+		}
+		return channels.AddDiscardedTo(ctx, tx, discarded)
 	}
-	d.m.read.Add(ctx, int64(len(events)), attrs)
-	keep, discarded := filter.Split(events)
-	n, err := d.queue.Enqueue(ctx, keep)
+	out, err := d.runner.Run(ctx, c, deviceID, sink)
+	span.SetAttributes(attribute.String("forge.collector.status", out.Status), attribute.Bool("forge.collector.ran", out.Ran))
 	if err != nil {
 		return err
 	}
-	d.m.enqueued.Add(ctx, int64(n), attrs)
-	var total int64
-	for _, c := range discarded {
-		total += c
+	attrs := metric.WithAttributes(kind)
+	d.m.read.Add(ctx, int64(out.Events), attrs)
+	d.m.malformed.Add(ctx, int64(out.Malformed), attrs)
+	if out.Status == collect.StatusPaused || out.Held {
+		return nil // nada de esta pasada se encoló
 	}
-	d.m.discarded.Add(ctx, total, attrs)
-	return d.channels.AddDiscarded(ctx, discarded)
+	d.m.enqueued.Add(ctx, enqueued, attrs)
+	d.m.discarded.Add(ctx, discardedTotal, attrs)
+	return nil
 }
 
 func (d *Daemon) flush(ctx context.Context) {
@@ -227,20 +245,117 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
-	_, err = d.api.SendHeartbeat(ctx, api.Heartbeat{
+	statuses, err := d.collectorStatuses(ctx)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
+	done, err := collect.ResyncDone(ctx, d.db)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
+	reply, err := d.api.SendHeartbeat(ctx, api.Heartbeat{
 		DeviceID:          deviceID,
 		CLIVersion:        d.version,
-		Collectors:        []api.CollectorStatus{}, // estado por recolector: P1.4a
+		Collectors:        statuses,
 		DiscardedChannels: discarded,
+		ResyncDone:        done,
 	})
 	switch {
 	case err == nil:
+		d.acceptResyncs(ctx, reply.ResyncRequests)
+		if err := collect.ForgetResyncDone(ctx, d.db, done); err != nil {
+			d.log.WarnContext(ctx, "cannot clear confirmed resyncs", "error", err)
+		}
 	case errors.Is(err, api.ErrSessionExpired), errors.Is(err, api.ErrUnauthorized):
 		d.blockOn(ctx, queue.BlockedSessionExpired, err)
 	case errors.Is(err, api.ErrForbidden):
 		d.blockOn(ctx, queue.BlockedForbidden, err)
 	default:
 		d.log.WarnContext(ctx, "heartbeat failed", "error", err)
+	}
+}
+
+// collectorStatuses es el estado de cada recolector de este CLI para el
+// heartbeat (08 § Daemon, D104).
+func (d *Daemon) collectorStatuses(ctx context.Context) ([]api.CollectorStatus, error) {
+	states, err := collect.ListStates(ctx, d.db)
+	if err != nil {
+		return nil, err
+	}
+	out := []api.CollectorStatus{}
+	for _, st := range states {
+		c, ok := d.registry.Find(st.Kind)
+		if !ok {
+			continue // un recolector que este CLI ya no tiene
+		}
+		out = append(out, CollectorStatus(st, c.Tested()))
+	}
+	return out, nil
+}
+
+// CollectorStatus traduce el estado local al del heartbeat.
+func CollectorStatus(st collect.State, tested collect.VersionRange) api.CollectorStatus {
+	cs := api.CollectorStatus{
+		ToolKind:  st.Kind,
+		Detected:  st.Detected,
+		State:     st.Status,
+		Malformed: map[string]int{},
+	}
+	if st.HarnessVersion != "" {
+		v := st.HarnessVersion
+		cs.HarnessVersion = &v
+	}
+	if tested.Min != "" || tested.Max != "" {
+		r := api.TestedRange{}
+		if tested.Min != "" {
+			r.Min = &tested.Min
+		}
+		if tested.Max != "" {
+			r.Max = &tested.Max
+		}
+		cs.TestedRange = &r
+	}
+	if st.Status != collect.StatusOK {
+		since := st.StatusSince
+		cs.Since = &since
+	}
+	if st.Reason != "" {
+		reason := st.Reason
+		cs.Reason = &reason
+	}
+	for k, n := range st.Malformed {
+		cs.Malformed[k] = int(n)
+	}
+	if !st.LastEventAt.IsZero() {
+		t := st.LastEventAt
+		cs.LastEventAt = &t
+	}
+	return cs
+}
+
+// acceptResyncs anota las relecturas que pide el servidor (D104): las aplica
+// el ejecutor en la siguiente pasada del recolector y se confirman en el
+// heartbeat siguiente. Las que exigen un CLI más nuevo esperan a forge update.
+func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
+	for _, r := range reqs {
+		if _, ok := d.registry.Find(r.ToolKind); !ok {
+			d.log.WarnContext(ctx, "resync for unknown collector ignored", "collector", r.ToolKind)
+			continue
+		}
+		if c, ok := collect.CompareVersions(d.version, r.MinCLIVersion); ok && c < 0 {
+			d.log.InfoContext(ctx, "resync needs a newer CLI", "collector", r.ToolKind, "minCliVersion", r.MinCLIVersion)
+			continue
+		}
+		since, err := collect.ParseSince(r.Since)
+		if err != nil {
+			d.log.WarnContext(ctx, "resync with invalid date ignored", "collector", r.ToolKind, "error", err)
+			continue
+		}
+		if err := collect.RequestResync(ctx, d.db, collect.Resync{ID: r.ID, Kind: r.ToolKind, Since: since}, d.now()); err != nil {
+			d.log.WarnContext(ctx, "cannot record resync", "error", err)
+		}
 	}
 }
 
@@ -261,8 +376,8 @@ func endSpan(span trace.Span, err error) {
 // metrics son las métricas de negocio del CLI (forge.cli.*, D130), sin
 // atributos de persona.
 type metrics struct {
-	read, enqueued, discarded, sent, rejected metric.Int64Counter
-	queueSize                                 metric.Int64Gauge
+	read, malformed, enqueued, discarded, sent, rejected metric.Int64Counter
+	queueSize                                            metric.Int64Gauge
 }
 
 func newMetrics() (metrics, error) {
@@ -275,6 +390,7 @@ func newMetrics() (metrics, error) {
 		return c
 	}
 	out.read = counter("forge.cli.events.read", "Consumos leídos de las fuentes")
+	out.malformed = counter("forge.cli.events.malformed", "Registros descartados por malformados (D104)")
 	out.enqueued = counter("forge.cli.events.enqueued", "Consumos encolados para enviar")
 	out.discarded = counter("forge.cli.events.discarded", "Consumos descartados por canal (D58)")
 	out.sent = counter("forge.cli.events.sent", "Consumos que el servidor ya tiene")

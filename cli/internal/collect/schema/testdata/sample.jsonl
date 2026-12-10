@@ -1,0 +1,4 @@
+{"type":"usage","id":"msg_7f3a9c","session":"8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f","at":"2026-12-04T10:31:22Z","model":"claude-sonnet-5-5","tokens":{"input":1234,"output":830},"cwd":"/home/ana/dev/vw-picking","prompt":"refactoriza el módulo de pagos"}
+{"type":"user","text":"una respuesta privada","files":{"/home/ana/dev/vw-picking/web/app.ts":{"lines":120}}}
+{"type":"Línea con espacios","flag":true,"none":null,"list":["alpha-secret","beta-secret"]}
+esto no es json

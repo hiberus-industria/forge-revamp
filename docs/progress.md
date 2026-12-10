@@ -12,7 +12,7 @@
 | P1.3a Ingesta en el servidor | ✅ | 2026-12-10 | Dispositivos, heartbeat, ingesta idempotente y canales; publicado como `server-v0.2.0` |
 | P1.3b1 Núcleo CLI: `~/forge`, cola, API y `gitctx` | ✅ | 2026-12-10 | `forge daemon` con recolector `fake`; token por `FORGE_ACCESS_TOKEN` hasta P1.3b2 |
 | P1.3b2 Login, credenciales y `forge status` | ✅ | 2026-12-10 | `GET /v1/cli/config`; device flow, credenciales (DPAPI/0600) y refresco con lock; daemon en el AppHost; e2e con `aspire run`; publicado como `server-v0.3.0` y login probado contra producción |
-| P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
+| P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ✅ | 2026-12-10 | `collect.Runner` con la política de D104 probada con `fake.File`; `forge resync`, `forge debug schema/fixtures`; estado por recolector en heartbeat y `forge status` |
 | P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
 | P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
 | P1.5 Recolectores Copilot CLI y VS Code | ⏳ | | pista recolección |
@@ -40,11 +40,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.3b2 (cerrado, 2026-12-10).
-- Hecho: servidor `GET /v1/cli/config` (público, `{issuer, clientId}`; `KEYCLOAK_CLI_CLIENT_ID`, por defecto `forge-cli`). CLI: `forge login` (device flow con `offline_access`, `GET /v1/me`, registro idempotente con sha256 del id de máquina, desbloqueo del envío), `logout` (revoca en Keycloak, conserva cola y `deviceId`), `status` (tarjetas, sin red); paquetes `config` (`server_url`), `auth` (ACL de Keycloak), `credentials` (DPAPI en Windows, `0600`, escritura atómica, `DaemonSource` con lock entre procesos), `machine`, `browser`, `login`, `tui` y `tui/theme` (paleta de `tokens.md`, `NO_COLOR`). El daemon usa las credenciales reales; `invalid_grant` o sin sesión → «sesión caducada» sin perder la cola; bloqueado no manda heartbeat. `forge-daemon` en el AppHost (`.forge-dev/`, consumos falsos de `claude_code`), `make dev-login`/`dev-status`, job de CI en Windows para DPAPI.
-- E2E con `aspire run` (2026-12-10): login como `ana` → dispositivo registrado, 11 eventos `claude_code/anthropic` en `usage.usage_events`, `device_status` con heartbeat, refresco del token contra Keycloak a los 5 min, trazas `forge-cli` en el dashboard; `logout` → «sesión caducada» con la cola intacta; nuevo login → reanuda con el mismo dispositivo.
-- Publicado como `server-v0.3.0` (2026-12-10): producción sirve `GET /v1/cli/config` y el login del CLI contra producción funciona.
-- Siguiente paso concreto: P1.4a (ejecutor de recolectores, D104).
+- Paquete: P1.4a (cerrado, 2026-12-10).
+- Hecho: `internal/collect`: interfaz `Collector` (+ `SchemaDumper` y `FixtureExtractor` opcionales) y `Registry`; `Runner` con la política de D104 (malformado → cuenta y avanza; `ErrFormat`, > 20 % con ≥ 20 o 24 h de actividad sin datos → pausa sin cursor ni cola; reintento al arrancar y cada hora; versión no probada); comprobaciones de sentido comunes; `Cursor` por fichero (offset, tamaño, identidad dispositivo:inodo o volumen:índice; `ReadLines` hasta el último `\n`) y por marca de tiempo (`TimeFrom` con ventana); estado en `collector_state`, cursores en `cursors` (migración 2 de `state.db`); relecturas en `resync_requests`/`resync_done`. `collect/schema` (estructura JSONL y SQLite sin valores), `collect/fixture` (lista blanca y seudónimos), `collect/fake` (`Generator` para desarrollo y `File`, harness inventado para los tests). Daemon: encola y guarda cursor en una transacción, heartbeat con `collectors` y `resyncDone`, acepta `resyncRequests`. Comandos `forge resync`, `forge debug schema`, `forge debug fixtures`; `forge status` con la tarjeta «Harnesses»; umbrales en `[collectors]` de `config.toml`.
+- Sin prueba con `aspire run`: la aceptación del paquete son tests; el daemon de desarrollo sigue con el `Generator` (`--fake-collector`).
+- Siguiente paso concreto: P1.4b (Claude Code) y P1.4c (opencode), en paralelo. Cada uno se añade a `collectors()` en `cli/internal/cli/collectors.go`.
 
 ## Decisiones tomadas durante la implementación
 
@@ -140,6 +139,12 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.3b2 · Credenciales en `state/credentials` (JSON; DPAPI de usuario con entropía propia en Windows; `0600` y `state/` en `0700` en macOS/Linux) con escritura atómica. Refresco a menos de 1 min de caducar bajo `state/credentials.lock` (`gofrs/flock`), releyendo dentro del lock. `forge status` lee solo `state.db` y credenciales (el gasto del mes llega con `GET /v1/me/context`). El daemon guarda `daemon_last_pass_at` y `daemon_last_sent_at` en `settings`.
 - 2026-12-10 · P1.3b2 · `FORGE_HOME` cambia la carpeta del centro solo para desarrollo y tests (no se documenta a las personas; D65 sigue: carpeta fija). `--fake-tool` (oculto) para que los consumos falsos pasen el filtro por canal en desarrollo.
 - 2026-12-10 · P1.3b2 · Telemetría del CLI: el resource se crea sin schema propio (`NewSchemaless`): con semconv 1.37 chocaba con el schema 1.45 del SDK y el daemon no arrancaba con OTLP configurado (fallo latente de P1.3b1).
+- 2026-12-10 · P1.4a · Fuente activa sin datos: mientras `Activity` diga que hay uso y no salgan eventos ni errores, el ejecutor **retiene el cursor** (no solo al pausar). Motivo: un parser roto que ignora las líneas nuevas no debe saltárselas durante las 24 h previas a la pausa; cuesta releer la cola del fichero en cada pasada de ese periodo. Los contadores de malformados solo suman las pasadas aceptadas.
+- 2026-12-10 · P1.4a · `forge resync` no lee: anota la petición en `state.db` (`resync_requests`) y la aplica el daemon en su siguiente pasada aceptada, igual que las del servidor (cursor a cero, desde la fecha más antigua pendiente). Así solo el daemon escribe cursores. Sin barra de progreso por ahora. Las del servidor se confirman en `resyncDone` y se olvidan tras un heartbeat correcto; un id ya hecho no se repite; con `minCliVersion` mayor esperan a `forge update`; `toolVersion` se ignora (releer es idempotente). Actualizado 08.
+- 2026-12-10 · P1.4a · Fechas de backfill (inicio de mes, D25) y de relectura (`AAAA-MM-DD`) en Europe/Madrid, con `time/tzdata` embebido para Windows.
+- 2026-12-10 · P1.4a · `Collect(ctx, env, cur, since)`: recibe `Env` y no el `deviceId`, que pone el ejecutor. Las comprobaciones de sentido comunes incluyen validar el evento contra el schema (`contract_invalid`). Encolar, contar descartados por canal, guardar cursor y estado van en una sola transacción (`queue.EnqueueTx`). Actualizado 04.
+- 2026-12-10 · P1.4a · `forge debug schema`: de cada valor solo su tipo; las claves que no parecen identificador (rutas, ids, texto) salen como `<key>`; el tipo de línea solo si es un identificador corto (si no, `<value>`); las fuentes se nombran con una etiqueta del recolector, nunca con su ruta. `forge debug fixtures` numera los ficheros (el nombre original puede llevar datos).
+- 2026-12-10 · P1.4a · `FORGE_DEV_FAKE_HARNESS=<carpeta>` añade el harness inventado de ficheros (`fake.File`) para probar a mano la política, `resync` y `debug`; solo desarrollo, no se documenta a las personas.
 
 ## Dudas abiertas
 

@@ -34,16 +34,20 @@ Interfaz común (`cli/internal/collect/collector.go`):
 ```go
 type Collector interface {
     Kind() string                                   // "claude_code", "opencode", …
-    Detect(env Env) Detection                       // instalado? versión? rutas? telemetría activa?
+    Detect(env Env) Detection                       // instalado? versión? rutas?
     Tested() VersionRange                           // rango con fixtures (D104)
     Activity(env Env, since time.Time) bool         // ¿hubo actividad de uso en la fuente? Barato, sin leer contenido (D104)
-    Collect(ctx context.Context, cur Cursor, since time.Time) (Batch, Cursor, error)
+    Collect(ctx context.Context, env Env, cur Cursor, since time.Time) (Batch, Cursor, error)
 }
-// Batch = eventos + registros malformados (por motivo) + registros leídos.
+// Opcionales: SchemaDumper (forge debug schema) y FixtureExtractor (forge debug fixtures).
+// Batch = eventos + registros malformados (por motivo) + registros candidatos leídos (base del umbral).
 // error ErrFormat = formato no reconocido: el ejecutor pausa el recolector y no guarda el cursor.
+// Otro error = fallo pasajero: no pausa ni mueve el cursor; se reintenta en la siguiente pasada.
 ```
 
-- `since` = inicio del mes en curso en el primer run (backfill D25); después, cursor incremental.
+- El `deviceId` lo pone el ejecutor (`collect.Runner`), que también aplica las comprobaciones de sentido comunes y guarda, en una sola transacción de `state.db`, los eventos encolados, el cursor y el estado.
+- **Cursor** común (`collect.Cursor`): por fichero (offset tras el último `\n`, tamaño e identidad del fichero: dispositivo e inodo, o volumen e índice en Windows; si encoge o cambia de identidad se relee desde 0; `collect.ReadLines`) y por marca de tiempo (`TimeFrom` con ventana hacia atrás y suelo `since`).
+- `since` = inicio del mes en curso (Europe/Madrid) en el primer run (backfill D25), o la fecha de una relectura (D56); se guarda con el cursor y sirve de suelo.
 - Cada recolector resuelve `context.repo` y `branch` con `gitctx` (cacheado por ruta; si la ruta ya no existe, `repo=null` y se conserva `path`).
 - **Repo canónico** desde `origin`: `host/owner/name`. Tras renombrar o transferir el repo, el clon mantiene el `origin` viejo: el servidor lo casa por `repositories.aliases` (D118). Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
 - **Rama en el momento de la llamada** (D66): si la fuente no guarda la rama por llamada, `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o `t` anterior a la entrada más antigua → `branch = null` (el uso queda "Sin tarea" en «Horas», D85).
@@ -57,17 +61,17 @@ Los harnesses cambian sus ficheros y BD sin avisar, y en el equipo conviven vers
 |---|---|---|
 | **Registro malformado** | Falta un campo obligatorio o falla una comprobación de sentido | Se descarta y se cuenta por motivo; el cursor avanza |
 | **Formato no reconocido** | `ErrFormat`: falta la estructura esperada (tabla, columna, tipo de línea, ruta JSON clave). O fallan más del 20 % de los registros de una pasada con al menos 20 | El recolector pasa a **en pausa**: no se guarda el cursor ni se encola nada de esa pasada. Los demás recolectores siguen |
-| **Fuente activa sin datos** | Durante 24 h la fuente muestra actividad de uso (`Activity`, señal propia de cada harness) y el recolector no saca ni eventos ni errores | Igual que formato no reconocido. Cubre el filtro que deja de casar y devuelve 0 filas sin error. Un falso positivo solo cuesta un aviso: el cursor no se movió y el primer evento lo saca de la pausa |
+| **Fuente activa sin datos** | Durante 24 h la fuente muestra actividad de uso (`Activity`, señal propia de cada harness, desde la última pasada con datos) y el recolector no saca ni eventos ni errores | Desde la primera pasada así, el cursor se **retiene** (un parser que ignora las líneas nuevas no se las salta); a las 24 h, igual que formato no reconocido. Cubre el filtro que deja de casar y devuelve 0 filas sin error. Un falso positivo solo cuesta un aviso: el cursor no se movió y el primer evento lo saca de la pausa |
 | **Versión no probada** | `Detect` da una versión posterior al rango de `Tested()` | Se lee con el parser más reciente y se marca «versión no probada» en `doctor` y `/admin/health`. Si falla, entra uno de los casos anteriores |
 | **Versión antigua** | Versión anterior al rango | Se lee si se puede, con los campos ausentes a nulo (como `initiator`); `doctor` recomienda actualizar el harness |
 
 - **Reintento**: un recolector en pausa se vuelve a probar al arrancar el daemon (p. ej. tras `forge update`) y cada hora. Si el formato se reconoce, sigue desde su cursor: **no hace falta `resync`**.
 - **Plazo**: la pausa no pierde nada mientras el harness conserve los datos. Claude Code borra a los ~30 días (`cleanupPeriodDays`), Copilot CLI y opencode no podan (salvo un *revert* de opencode), y el fichero de VS Code no se trunca en pausa. Ese es el plazo para publicar un CLI con el arreglo.
-- **Comprobaciones de sentido** comunes: tokens, créditos y coste no negativos; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114). Las propias de cada harness, y su señal de actividad, están en su apartado. Son fijas: sin detección estadística.
+- **Comprobaciones de sentido** comunes: tokens, créditos y coste no negativos; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024; el evento cumple el schema del contrato. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114). Las propias de cada harness, y su señal de actividad, están en su apartado. Son fijas: sin detección estadística.
 - **Revisión de versión nueva**: cada versión marcada como no probada se revisa una vez (`forge debug schema` y `forge debug fixtures` en una máquina con esa versión), se añade su fixture y se amplía `Tested()`. Ahí es donde una persona detecta un **cambio de significado** (un campo que sigue existiendo pero cuenta otra cosa), que ninguna validación automática ve.
 - **Si un parser leyó mal sin dar error**: se corrige, se sube `parserRev` (D56) y un manager pide desde Salud (`/health`, D105) que los dispositivos afectados relean desde una fecha (respuesta del heartbeat, `09-api-spa.md`).
-- **Diagnóstico sin ver datos** (D4): `forge debug schema --tool X` vuelca en local solo la estructura de la fuente: tablas, columnas, claves JSON, tipos de línea y recuentos, sin ningún valor. La persona lo revisa y lo adjunta a la incidencia.
-- Umbrales (20 %, 20 registros, 24 h, 1 h) en la configuración del CLI, revisables tras el primer mes.
+- **Diagnóstico sin ver datos** (D4): `forge debug schema --tool X` vuelca en local solo la estructura de la fuente: tablas, columnas, claves JSON, tipos de línea y recuentos, sin ningún valor (`collect/schema`: de un valor solo su tipo; claves que parecen datos —rutas, ids, texto— como `<key>`; el tipo de línea solo si es un identificador corto; la fuente se nombra con una etiqueta, no con su ruta). La persona lo revisa y lo adjunta a la incidencia.
+- Umbrales (20 %, 20 registros, 24 h, 1 h de margen al futuro y 1 h de reintento) en `[collectors]` de `config.toml`, revisables tras el primer mes.
 
 ### Claude Code
 

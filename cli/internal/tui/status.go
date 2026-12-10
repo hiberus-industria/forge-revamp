@@ -23,6 +23,31 @@ type Status struct {
 	DeadLetter  int64
 	LastPass    time.Time // cero: el daemon aún no ha pasado
 	LastSent    time.Time
+	// Collectors son los recolectores con el harness instalado (D104).
+	Collectors []Collector
+}
+
+// Collector es el estado de un recolector para forge status.
+type Collector struct {
+	Kind    string
+	Version string // versión del harness
+	Status  string // ok | untested | paused
+	Since   time.Time
+}
+
+// harnessNames son los nombres que ve la persona.
+var harnessNames = map[string]string{
+	"claude_code": "Claude Code",
+	"opencode":    "opencode",
+	"copilot_cli": "Copilot CLI",
+	"vscode":      "Copilot en VS Code",
+}
+
+func harnessName(kind string) string {
+	if n, ok := harnessNames[kind]; ok {
+		return n
+	}
+	return kind
 }
 
 // RenderStatus pinta las tarjetas de forge status.
@@ -71,6 +96,9 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 	}
 
 	cards := []string{card(th, "Cuenta", account), card(th, "Este equipo", device), card(th, "Envío", send)}
+	if len(s.Collectors) > 0 {
+		cards = append(cards, card(th, "Harnesses", collectorRows(th, s.Collectors, now)))
+	}
 	b.WriteString(lipgloss.JoinVertical(lipgloss.Left, cards...))
 	return b.String()
 }
@@ -93,6 +121,31 @@ func sendState(th theme.Theme, s Status, now time.Time) []row {
 			{"Qué hacer", th.Text.Render("forge login · lo pendiente se conserva")},
 		}
 	}
+}
+
+// collectorRows dice qué lee Forge de cada harness (D104): en pausa, lo que
+// se use se guarda en el harness y se envía al actualizar Forge.
+func collectorRows(th theme.Theme, cs []Collector, now time.Time) []row {
+	var rows []row
+	for _, c := range cs {
+		name := harnessName(c.Kind)
+		label := name
+		if c.Version != "" {
+			label += " " + c.Version
+		}
+		switch c.Status {
+		case "paused":
+			rows = append(rows,
+				row{name, th.Error.Render(theme.IconFail+" en pausa") + th.Muted.Render(" "+theme.Ago(c.Since, now))},
+				row{"", th.Text.Render(label + ": Forge aún no entiende esta versión. Lo que uses se guarda en " +
+					name + " y se enviará al actualizar Forge.")})
+		case "untested":
+			rows = append(rows, row{name, th.Muted.Render(theme.IconPending + " " + label + ": versión no probada, se lee igual")})
+		default:
+			rows = append(rows, row{name, th.OK.Render(theme.IconDone+" leyendo") + th.Muted.Render(" "+c.Version)})
+		}
+	}
+	return rows
 }
 
 type row struct{ label, value string }

@@ -130,8 +130,18 @@ func (s *Store) load(ctx context.Context) (*cached, error) {
 // Son totales desde la instalación: el servidor guarda el último heartbeat, y
 // un total no se pierde si falla un heartbeat.
 func (s *Store) AddDiscarded(ctx context.Context, d map[api.DiscardedChannel]int64) error {
+	return AddDiscardedTo(ctx, s.db, d)
+}
+
+// Execer es *sql.DB o *sql.Tx.
+type Execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// AddDiscardedTo es AddDiscarded sobre una conexión o transacción dada.
+func AddDiscardedTo(ctx context.Context, db Execer, d map[api.DiscardedChannel]int64) error {
 	for ch, n := range d {
-		_, err := s.db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO discarded_channels (tool_kind, provider_raw, count) VALUES (?, ?, ?)
 			ON CONFLICT (tool_kind, provider_raw) DO UPDATE SET count = count + excluded.count`,
 			ch.ToolKind, ch.ProviderRaw, n)

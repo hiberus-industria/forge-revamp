@@ -26,7 +26,8 @@ func NewRoot(version string) *cobra.Command {
 		Version:       version,
 	}
 	root.SetVersionTemplate("forge {{.Version}}\n")
-	root.AddCommand(newVersionCmd(version), newLoginCmd(), newLogoutCmd(), newStatusCmd(), newDaemonCmd(version))
+	root.AddCommand(newVersionCmd(version), newLoginCmd(), newLogoutCmd(), newStatusCmd(), newDaemonCmd(version),
+		newResyncCmd(), newDebugCmd())
 	return root
 }
 
@@ -56,6 +57,7 @@ func newVersionCmd(version string) *cobra.Command {
 // local es el centro Forge, su configuración y el servidor resuelto.
 type local struct {
 	home   home.Home
+	cfg    config.Config
 	server string
 }
 
@@ -71,7 +73,7 @@ func openLocal() (local, error) {
 	if err != nil {
 		return local{}, err
 	}
-	return local{home: h, server: cfg.ResolveServerURL()}, nil
+	return local{home: h, cfg: cfg, server: cfg.ResolveServerURL()}, nil
 }
 
 func (l local) credentials() credentials.Store {

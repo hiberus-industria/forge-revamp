@@ -1,0 +1,70 @@
+package credentials_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+
+	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/auth/authtest"
+	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
+	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
+)
+
+// Con el refresh token rechazado (invalid_grant), el envío se para como
+// «sesión caducada» sin llamar a la API y sin perder la cola (08 § Daemon).
+func TestInvalidGrantBlocksSendingAndKeepsQueue(t *testing.T) {
+	ctx := context.Background()
+	k := authtest.New("forge-cli")
+	defer k.Close()
+	k.InvalidGrant.Store(true)
+
+	var ingests atomic.Int32
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		ingests.Add(1)
+		w.WriteHeader(500)
+	}))
+	defer forge.Close()
+
+	dir := t.TempDir()
+	s := store(dir)
+	if err := s.Save(stale(k)); err != nil {
+		t.Fatal(err)
+	}
+	db, err := statedb.Open(ctx, filepath.Join(dir, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	q := queue.New(db)
+	events, err := fake.New("anthropic", 3).Collect(ctx, "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Enqueue(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+
+	client := api.New(forge.URL, &credentials.DaemonSource{Store: s, Refresh: refresher})
+	sender := queue.NewSender(db, q, client)
+	if _, err := sender.Flush(ctx); !errors.Is(err, api.ErrSessionExpired) {
+		t.Fatalf("flush: %v", err)
+	}
+	b, err := queue.ReadBlocked(ctx, db)
+	if err != nil || b == nil || b.Reason != queue.BlockedSessionExpired {
+		t.Fatalf("bloqueo = %+v, %v", b, err)
+	}
+	st, err := q.Stats(ctx)
+	if err != nil || st.Pending != 3 || st.DeadLetter != 0 {
+		t.Fatalf("la cola cambió: %+v %v", st, err)
+	}
+	if ingests.Load() != 0 {
+		t.Fatal("no debe llamar a la API sin token")
+	}
+}

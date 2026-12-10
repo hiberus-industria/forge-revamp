@@ -44,7 +44,8 @@ func Setup(ctx context.Context, version string, out io.Writer, level slog.Level)
 	if !Enabled() {
 		return slog.New(local), func(context.Context) error { return nil }, nil
 	}
-	res, err := resource.Merge(resource.Default(), resource.NewWithAttributes(semconv.SchemaURL,
+	// Sin schema propio: así no choca con el del SDK al actualizarlo (Merge falla si difieren).
+	res, err := resource.Merge(resource.Default(), resource.NewSchemaless(
 		semconv.ServiceName(ServiceName), semconv.ServiceVersion(version)))
 	if err != nil {
 		return nil, nil, fmt.Errorf("build otel resource: %w", err)

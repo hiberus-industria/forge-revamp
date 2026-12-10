@@ -11,7 +11,7 @@
 | P1.2b Aspire, OpenTelemetry y `Result` | ✅ | 2026-12-09 | D128–D130; local con `aspire run`, compose generado, OTEL al dashboard (local) y a `otel.devhi.com.es` (servidor) |
 | P1.3a Ingesta en el servidor | ✅ | 2026-12-10 | Dispositivos, heartbeat, ingesta idempotente y canales; publicado como `server-v0.2.0` |
 | P1.3b1 Núcleo CLI: `~/forge`, cola, API y `gitctx` | ✅ | 2026-12-10 | `forge daemon` con recolector `fake`; token por `FORGE_ACCESS_TOKEN` hasta P1.3b2 |
-| P1.3b2 Login, credenciales y `forge status` | ⏳ | | pista recolección; añade `GET /v1/cli/config` al servidor |
+| P1.3b2 Login, credenciales y `forge status` | ✅ | 2026-12-10 | `GET /v1/cli/config`; device flow, credenciales (DPAPI/0600) y refresco con lock; daemon en el AppHost; e2e con `aspire run` |
 | P1.4a Ejecutor de recolectores (D104), resync y diagnóstico | ⏳ | | pista recolección |
 | P1.4b Recolector Claude Code | ⏳ | | pista recolección; paralelo a P1.4c |
 | P1.4c Recolector opencode v2 | ⏳ | | pista recolección; paralelo a P1.4b |
@@ -40,10 +40,10 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P1.3b1 (cerrado, 2026-12-10).
-- Hecho: P1.3b dividido en P1.3b1 y P1.3b2; `server-v0.2.0` (P1.3a) etiquetada y publicada. CLI con cobra (`version`, `daemon`); `home` (`~/forge` y `README.md`), `statedb` (SQLite sin CGO, migraciones), `queue` (`outbox`, `dead_letter`, emisor con backoff, `Retry-After` y bloqueo por 401/403), `api` (ingesta gzip, canales, registro, heartbeat), `channels` (filtro D58, caché y contadores), `gitctx` (repo canónico, alias SSH, `branchAt`, rutas), `telemetry` (OTel solo con `OTEL_EXPORTER_OTLP_ENDPOINT`) y `daemon` (pasada con spans y métricas `forge.cli.*`).
-- Pendiente: prueba de extremo a extremo contra la API local (la instancia de Aspire en marcha no exponía el endpoint http de Keycloak); se hace en P1.3b2 con el daemon en el AppHost.
-- Siguiente paso concreto: P1.3b2 (login, credenciales, `status` y `GET /v1/cli/config`).
+- Paquete: P1.3b2 (cerrado, 2026-12-10).
+- Hecho: servidor `GET /v1/cli/config` (público, `{issuer, clientId}`; `KEYCLOAK_CLI_CLIENT_ID`, por defecto `forge-cli`). CLI: `forge login` (device flow con `offline_access`, `GET /v1/me`, registro idempotente con sha256 del id de máquina, desbloqueo del envío), `logout` (revoca en Keycloak, conserva cola y `deviceId`), `status` (tarjetas, sin red); paquetes `config` (`server_url`), `auth` (ACL de Keycloak), `credentials` (DPAPI en Windows, `0600`, escritura atómica, `DaemonSource` con lock entre procesos), `machine`, `browser`, `login`, `tui` y `tui/theme` (paleta de `tokens.md`, `NO_COLOR`). El daemon usa las credenciales reales; `invalid_grant` o sin sesión → «sesión caducada» sin perder la cola; bloqueado no manda heartbeat. `forge-daemon` en el AppHost (`.forge-dev/`, consumos falsos de `claude_code`), `make dev-login`/`dev-status`, job de CI en Windows para DPAPI.
+- E2E con `aspire run` (2026-12-10): login como `ana` → dispositivo registrado, 11 eventos `claude_code/anthropic` en `usage.usage_events`, `device_status` con heartbeat, refresco del token contra Keycloak a los 5 min, trazas `forge-cli` en el dashboard; `logout` → «sesión caducada» con la cola intacta; nuevo login → reanuda con el mismo dispositivo.
+- Siguiente paso concreto: P1.4a (ejecutor de recolectores, D104).
 
 ## Decisiones tomadas durante la implementación
 
@@ -134,6 +134,11 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.3b1 · `gitctx`: repo canónico en minúsculas, sin credenciales ni puerto, con subgrupos (`gitlab…/grupo/sub/proyecto`); `ssh -G -- alias` con 3 s de límite y caché por alias. `branchAt`: último `checkout: moving from A to B` hasta `t` → B; si no hay ninguno antes, el `from` del primero posterior; sin ningún checkout, la rama actual; HEAD desacoplado → nula. Una ruta que ya no existe no se atribuye al repo padre. `pathKind`: `windows` (unidad, UNC, `\\wsl$`), `wsl` (`/mnt/<unidad>/…`), `posix`; cualquier carpeta personal (`/home/<u>`, `/Users/<u>`, `C:/Users/<u>`, `/root`) pasa a `~`.
 - 2026-12-10 · P1.3b1 · El daemon sin `deviceId` en `state.db` no lee ni envía (lo registra `forge login`, P1.3b2). Hasta P1.3b2 el token llega por `FORGE_ACCESS_TOKEN` y el servidor por `FORGE_SERVER_URL` (por defecto `https://forge.devhi.com.es`). Los logs van a stderr; el fichero rotado en `~/forge/logs` llega con el servicio (P1.6).
 - 2026-12-10 · P1.3b1 · `golangci-lint`: `wrapcheck` ignora los paquetes del propio módulo, que ya envuelven sus errores con contexto (D128).
+- 2026-12-10 · P1.3b2 · Desajuste de issuer en local: con Aspire 17 el endpoint `http` de Keycloak salía por https con el certificado de desarrollo, en el que el CLI (Go) no confía, y un token pedido por otra URL tenía otro `iss` (401). Keycloak va solo por http en local (`withoutHttpsCertificate`, issuer `http://localhost:8180/realms/forge-dev`) y el CLI toma siempre el issuer de `GET /v1/cli/config`, que es el `KEYCLOAK_ISSUER` con el que valida la API. En producción ya coinciden (issuer público).
+- 2026-12-10 · P1.3b2 · El CLI pide `offline_access` para que el daemon envíe semanas sin login. Los usuarios importados del realm de desarrollo no recibían los roles por defecto (Keycloak: «Offline tokens not allowed»): ahora llevan `default-roles-forge-dev`. En el realm de Hiberus, cada persona necesita `offline_access` (viene por defecto; `deploy/README.md`).
+- 2026-12-10 · P1.3b2 · Credenciales en `state/credentials` (JSON; DPAPI de usuario con entropía propia en Windows; `0600` y `state/` en `0700` en macOS/Linux) con escritura atómica. Refresco a menos de 1 min de caducar bajo `state/credentials.lock` (`gofrs/flock`), releyendo dentro del lock. `forge status` lee solo `state.db` y credenciales (el gasto del mes llega con `GET /v1/me/context`). El daemon guarda `daemon_last_pass_at` y `daemon_last_sent_at` en `settings`.
+- 2026-12-10 · P1.3b2 · `FORGE_HOME` cambia la carpeta del centro solo para desarrollo y tests (no se documenta a las personas; D65 sigue: carpeta fija). `--fake-tool` (oculto) para que los consumos falsos pasen el filtro por canal en desarrollo.
+- 2026-12-10 · P1.3b2 · Telemetría del CLI: el resource se crea sin schema propio (`NewSchemaless`): con semconv 1.37 chocaba con el schema 1.45 del SDK y el daemon no arrancaba con OTLP configurado (fallo latente de P1.3b1).
 
 ## Dudas abiertas
 

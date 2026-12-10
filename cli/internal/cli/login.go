@@ -1,0 +1,101 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/spf13/cobra"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"github.com/hiberus-industria/forge/cli/internal/auth"
+	"github.com/hiberus-industria/forge/cli/internal/browser"
+	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/login"
+	"github.com/hiberus-industria/forge/cli/internal/machine"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/tui"
+	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
+)
+
+func httpClient() *http.Client {
+	return &http.Client{Timeout: 30 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+}
+
+func newLoginCmd() *cobra.Command {
+	var noBrowser bool
+	cmd := &cobra.Command{
+		Use:   "login",
+		Short: "Inicia sesión con tu cuenta de Hiberus y registra este equipo",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) (err error) {
+			l, err := openLocal()
+			if err != nil {
+				return err
+			}
+			db, err := statedb.Open(cmd.Context(), l.home.StateDB())
+			if err != nil {
+				return err
+			}
+			defer func() { err = errors.Join(err, db.Close()) }()
+			deps := login.Deps{
+				ServerURL: l.server, HTTP: httpClient(), Store: l.credentials(), DB: db,
+				MachineHash: machine.Hash, DeviceLabel: machine.Label(), Now: time.Now,
+			}
+			if !noBrowser {
+				deps.OpenBrowser = browser.Open
+			}
+			return tui.RunLogin(cmd.Context(), os.Stdout, deps)
+		},
+	}
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador: solo mostrar la dirección y el código")
+	return cmd
+}
+
+func newLogoutCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "logout",
+		Short: "Cierra la sesión en este equipo (lo pendiente se conserva)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			l, err := openLocal()
+			if err != nil {
+				return err
+			}
+			th := theme.Detect(os.Stdout)
+			store := l.credentials()
+			c, err := store.Load()
+			if errors.Is(err, credentials.ErrNotLoggedIn) {
+				theme.Print(os.Stdout, th.Muted.Render("No había ninguna sesión iniciada."))
+				return nil
+			}
+			if err == nil {
+				revoke(cmd.Context(), c)
+			}
+			// Credenciales ilegibles también se borran: no sirven a nadie.
+			if err := store.WithLock(cmd.Context(), store.Delete); err != nil {
+				return err
+			}
+			theme.Print(os.Stdout, th.OK.Render(theme.IconDone+" Sesión cerrada.")+
+				th.Muted.Render(" Lo pendiente se enviará tras forge login."))
+			return nil
+		},
+	}
+}
+
+// revoke cierra la sesión offline en Keycloak. Si falla (sin red), el
+// refresh token caduca solo; borrar el fichero basta en el equipo.
+func revoke(ctx context.Context, c credentials.Credentials) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	kc, err := auth.Discover(ctx, httpClient(), c.Issuer, c.ClientID)
+	if err == nil {
+		err = kc.Revoke(ctx, c.RefreshToken)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "forge: no se pudo revocar la sesión en Keycloak:", err)
+	}
+}

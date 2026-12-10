@@ -55,7 +55,12 @@ beforeAll(async () => {
     }),
   });
   usage = createUsageModule({ db, devices: identity.devices, audit, clock: systemClock });
-  app = buildApp({ logger: createLogger("forge-api", "silent"), identity, usage });
+  app = buildApp({
+    logger: createLogger("forge-api", "silent"),
+    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
+    identity,
+    usage,
+  });
 }, 180_000);
 
 afterAll(async () => {

@@ -17,6 +17,8 @@ cli/bin/
 cli/dist/
 
 # Entorno local
+# Centro Forge del daemon de desarrollo (FORGE_HOME en el AppHost, `make dev-login`)
+.forge-dev/
 .env
 .env.*
 !.env.example

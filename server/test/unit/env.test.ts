@@ -7,7 +7,11 @@ const base = { DATABASE_URL: "postgres://x", KEYCLOAK_ISSUER: "https://kc/realms
 describe("loadEnv", () => {
   it("aplica los valores por defecto", () => {
     const env = loadEnv(base);
-    expect(env.ok && env.value).toMatchObject({ PORT: 8080, KEYCLOAK_AUDIENCE: "forge-api" });
+    expect(env.ok && env.value).toMatchObject({
+      PORT: 8080,
+      KEYCLOAK_AUDIENCE: "forge-api",
+      KEYCLOAK_CLI_CLIENT_ID: "forge-cli",
+    });
   });
 
   it("una variable vacía del compose (KEYCLOAK_JWKS_URL) cuenta como no definida", () => {

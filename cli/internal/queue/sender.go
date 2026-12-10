@@ -121,7 +121,8 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 func (s *Sender) fail(ctx context.Context, batch []Item, cause error) error {
 	var he *api.HTTPError
 	switch {
-	case errors.Is(cause, api.ErrUnauthorized):
+	case errors.Is(cause, api.ErrSessionExpired), errors.Is(cause, api.ErrUnauthorized):
+		// Sin sesión renovable (invalid_grant) o 401: el lote sigue en la cola.
 		return errors.Join(cause, s.block(ctx, BlockedSessionExpired, cause))
 	case errors.Is(cause, api.ErrForbidden):
 		return errors.Join(cause, s.block(ctx, BlockedForbidden, cause))

@@ -26,6 +26,8 @@ tags:
     description: Ingesta de consumos desde el CLI
   - name: devices
     description: Dispositivos de la persona y su heartbeat
+  - name: cli
+    description: Arranque del CLI
 paths:
   /healthz:
     get:
@@ -45,6 +47,24 @@ paths:
                   status:
                     type: string
                     const: ok
+  /v1/cli/config:
+    get:
+      operationId: getCliConfig
+      tags: [cli]
+      summary: Dónde autenticarse desde el CLI
+      description: |
+        Público. El CLI solo conoce la URL del servidor: de aquí saca el
+        issuer de Keycloak (el mismo con el que la API valida los tokens) y
+        el cliente del device flow. Así el issuer no va en el binario ni en
+        el repositorio.
+      security: []
+      responses:
+        "200":
+          description: Configuración de autenticación del CLI.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CliConfig"
   /v1/me:
     get:
       operationId: getMe
@@ -301,6 +321,20 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    CliConfig:
+      type: object
+      additionalProperties: false
+      required: [issuer, clientId]
+      properties:
+        issuer:
+          type: string
+          format: uri
+          description: Issuer de Keycloak (realm); su `/.well-known/openid-configuration` da los endpoints.
+          examples: ["https://keycloak.example.com/realms/hiberus"]
+        clientId:
+          type: string
+          description: Cliente público con el device authorization grant.
+          examples: ["forge-cli"]
     Problem:
       type: object
       description: Detalle de error RFC 9457.

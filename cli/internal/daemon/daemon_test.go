@@ -161,3 +161,41 @@ type forbiddenHeartbeat struct{ fakeServer }
 func (f *forbiddenHeartbeat) SendHeartbeat(context.Context, api.Heartbeat) (api.HeartbeatReply, error) {
 	return api.HeartbeatReply{}, &api.HTTPError{Status: 403}
 }
+
+func TestBlockedPassSkipsHeartbeatKeepsQueueAndMarksPass(t *testing.T) {
+	ctx := context.Background()
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
+	d, db := setup(t, srv, fake.New("anthropic", 2))
+	if err := queue.Block(ctx, db, queue.BlockedSessionExpired, errors.New("invalid_grant"), d.now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(srv.heartbeats) != 0 || len(srv.ingested) != 0 {
+		t.Fatalf("bloqueado no envía: heartbeats=%d ingested=%d", len(srv.heartbeats), len(srv.ingested))
+	}
+	if s, _ := d.queue.Stats(ctx); s.Pending != 2 {
+		t.Fatalf("pendientes = %d, quiero 2", s.Pending)
+	}
+	if _, err := statedb.Get(ctx, db, LastPassKey); err != nil {
+		t.Fatalf("no marcó la pasada: %v", err)
+	}
+	if _, err := statedb.Get(ctx, db, LastSentKey); !errors.Is(err, statedb.ErrNotFound) {
+		t.Fatalf("no envió y marcó envío: %v", err)
+	}
+
+	// Tras forge login (Unblock) envía y manda heartbeat.
+	if err := queue.Unblock(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(srv.ingested) != 4 || len(srv.heartbeats) != 1 {
+		t.Fatalf("tras login: ingested=%d heartbeats=%d", len(srv.ingested), len(srv.heartbeats))
+	}
+	if _, err := statedb.Get(ctx, db, LastSentKey); err != nil {
+		t.Fatalf("no marcó el envío: %v", err)
+	}
+}

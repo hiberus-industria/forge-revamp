@@ -18,6 +18,8 @@ const Kind = "fake"
 
 // Collector genera Count consumos por pasada del proveedor Provider.
 type Collector struct {
+	// Tool es el tool.kind de los eventos (por defecto Kind).
+	Tool     string
 	Provider string
 	Count    int
 	Now      func() time.Time
@@ -27,7 +29,7 @@ type Collector struct {
 
 // New crea un recolector falso con una sesión propia.
 func New(provider string, count int) *Collector {
-	return &Collector{Provider: provider, Count: count, Now: time.Now,
+	return &Collector{Tool: Kind, Provider: provider, Count: count, Now: time.Now,
 		session: strconv.FormatInt(time.Now().UnixNano(), 36)}
 }
 
@@ -36,10 +38,14 @@ func (c *Collector) Kind() string { return Kind }
 
 // Collect genera los consumos de una pasada.
 func (c *Collector) Collect(_ context.Context, deviceID string) ([]event.UsageEvent, error) {
+	tool := c.Tool
+	if tool == "" {
+		tool = Kind
+	}
 	out := make([]event.UsageEvent, 0, c.Count)
 	for range c.Count {
 		n := c.seq.Add(1)
-		id, err := event.ID(Kind, c.session, strconv.FormatInt(n, 10))
+		id, err := event.ID(tool, c.session, strconv.FormatInt(n, 10))
 		if err != nil {
 			return nil, fmt.Errorf("fake event id: %w", err)
 		}
@@ -48,7 +54,7 @@ func (c *Collector) Collect(_ context.Context, deviceID string) ([]event.UsageEv
 			EventID:    id,
 			OccurredAt: c.Now().UTC().Truncate(time.Millisecond),
 			DeviceID:   deviceID,
-			Tool:       event.Tool{Kind: Kind},
+			Tool:       event.Tool{Kind: tool},
 			ParserRev:  1,
 			Session:    event.Session{ExternalID: c.session},
 			Provider:   event.Provider{Raw: c.Provider},

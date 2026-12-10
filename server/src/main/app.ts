@@ -12,8 +12,16 @@ import { problem } from "../shared/http/problem.ts";
 import { type RequestVariables, requestContext } from "../shared/http/request-context.ts";
 import type { Logger } from "../shared/logging/logger.ts";
 
+/** Lo que el CLI necesita para autenticarse (`GET /v1/cli/config`). */
+export interface CliConfig {
+  /** Issuer de Keycloak: el mismo con el que la API valida los tokens. */
+  readonly issuer: string;
+  readonly clientId: string;
+}
+
 export interface AppDeps {
   readonly logger: Logger;
+  readonly cliConfig: CliConfig;
   readonly identity: IdentityModule;
   readonly usage: UsageModule;
 }
@@ -21,6 +29,7 @@ export interface AppDeps {
 /** Composición de rutas HTTP. Sin I/O propio: lo reciben los módulos ya construidos. */
 export const buildApp = ({
   logger,
+  cliConfig,
   identity,
   usage,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
@@ -28,6 +37,11 @@ export const buildApp = ({
   app.use(requestContext(logger));
 
   app.get("/healthz", (c) => c.json({ status: "ok" as const }));
+  // Público y antes de `/v1`: el CLI lo pide antes de tener token. Dar el issuer de la API
+  // garantiza que el `iss` de los tokens del device flow es el que la API acepta.
+  app.get("/v1/cli/config", (c) =>
+    c.json({ issuer: cliConfig.issuer, clientId: cliConfig.clientId }),
+  );
 
   const v1 = new Hono<AuthenticatedEnv>();
   v1.use(requirePerson(identity.authenticate));

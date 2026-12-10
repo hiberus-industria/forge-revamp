@@ -1,0 +1,167 @@
+package credentials_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/auth"
+	"github.com/hiberus-industria/forge/cli/internal/auth/authtest"
+	"github.com/hiberus-industria/forge/cli/internal/credentials"
+)
+
+func store(dir string) credentials.Store {
+	return credentials.NewStore(filepath.Join(dir, "credentials"), filepath.Join(dir, "credentials.lock"))
+}
+
+// refresher es el que monta el daemon: discovery del issuer guardado y refresh.
+func refresher(ctx context.Context, c credentials.Credentials) (auth.Token, error) {
+	cl, err := auth.Discover(ctx, http.DefaultClient, c.Issuer, c.ClientID)
+	if err != nil {
+		return auth.Token{}, err
+	}
+	return cl.Refresh(ctx, c.RefreshToken)
+}
+
+func stale(k *authtest.Keycloak) credentials.Credentials {
+	return credentials.Credentials{
+		Issuer: k.Issuer(), ClientID: "forge-cli",
+		AccessToken: "access-0", RefreshToken: "refresh-0",
+		Expiry: time.Now().Add(10 * time.Second), // dentro del margen: toca refrescar
+	}
+}
+
+func TestSaveLoadAndPermissions(t *testing.T) {
+	dir := t.TempDir()
+	s := store(dir)
+	if _, err := s.Load(); !errors.Is(err, credentials.ErrNotLoggedIn) || !errors.Is(err, api.ErrSessionExpired) {
+		t.Fatalf("sin fichero: %v", err)
+	}
+	want := credentials.Credentials{AccessToken: "secreto-a", RefreshToken: "secreto-r", Email: "ana@forge.test"}
+	if err := s.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || got.AccessToken != want.AccessToken || got.Email != want.Email {
+		t.Fatalf("roundtrip: %+v %v", got, err)
+	}
+	if runtime.GOOS != "windows" {
+		fi, err := os.Stat(filepath.Join(dir, "credentials"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Fatalf("permisos %v, esperaba 0600 (ilegible para otros usuarios)", fi.Mode().Perm())
+		}
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".credentials-") {
+			t.Fatalf("quedó un temporal: %s", e.Name())
+		}
+	}
+	if err := s.Delete(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load(); !errors.Is(err, credentials.ErrNotLoggedIn) {
+		t.Fatalf("tras borrar: %v", err)
+	}
+}
+
+func TestDaemonSourceRefreshes(t *testing.T) {
+	k := authtest.New("forge-cli")
+	defer k.Close()
+	s := store(t.TempDir())
+	if err := s.Save(stale(k)); err != nil {
+		t.Fatal(err)
+	}
+	src := &credentials.DaemonSource{Store: s, Refresh: refresher}
+	tok, err := src.Token(context.Background())
+	if err != nil || tok != "access-1" {
+		t.Fatalf("refresco: %q %v", tok, err)
+	}
+	saved, _ := s.Load()
+	if saved.RefreshToken != "refresh-1" {
+		t.Fatalf("no guardó el refresh token rotado: %+v", saved)
+	}
+	// Vigente: no vuelve a refrescar.
+	if tok, _ := src.Token(context.Background()); tok != "access-1" || k.Refreshes.Load() != 1 {
+		t.Fatalf("refrescó un token vigente: %q, %d", tok, k.Refreshes.Load())
+	}
+}
+
+func TestDaemonSourceInvalidGrant(t *testing.T) {
+	k := authtest.New("forge-cli")
+	defer k.Close()
+	k.InvalidGrant.Store(true)
+	s := store(t.TempDir())
+	if err := s.Save(stale(k)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := (&credentials.DaemonSource{Store: s, Refresh: refresher}).Token(context.Background())
+	if !errors.Is(err, api.ErrSessionExpired) || !errors.Is(err, auth.ErrInvalidGrant) {
+		t.Fatalf("esperaba sesión caducada por invalid_grant: %v", err)
+	}
+	// Las credenciales no se tocan: forge status sigue sabiendo quién era.
+	if c, _ := s.Load(); c.RefreshToken != "refresh-0" {
+		t.Fatalf("cambió las credenciales: %+v", c)
+	}
+}
+
+// Dos procesos con el token a punto de caducar: solo uno llama a Keycloak; el
+// otro espera el lock, relee y usa el token nuevo.
+func TestTwoProcessesDoNotRefreshTogether(t *testing.T) {
+	k := authtest.New("forge-cli")
+	defer k.Close()
+	k.RefreshDelay = 500 * time.Millisecond
+	dir := t.TempDir()
+	if err := store(dir).Save(stale(k)); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	out := make([]string, 2)
+	errs := make([]error, 2)
+	for i := range 2 {
+		wg.Go(func() {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcessToken$")
+			cmd.Env = append(os.Environ(), "FORGE_TEST_HELPER=1", "FORGE_TEST_DIR="+dir)
+			b, err := cmd.CombinedOutput()
+			out[i], errs[i] = strings.TrimSpace(string(b)), err
+		})
+	}
+	wg.Wait()
+	for i := range 2 {
+		if errs[i] != nil {
+			t.Fatalf("proceso %d: %v\n%s", i, errs[i], out[i])
+		}
+		if !strings.Contains(out[i], "token=access-1") {
+			t.Fatalf("proceso %d no usó el token refrescado: %s", i, out[i])
+		}
+	}
+	if n := k.Refreshes.Load(); n != 1 {
+		t.Fatalf("refrescos = %d, esperaba 1", n)
+	}
+}
+
+// TestHelperProcessToken es el cuerpo de cada proceso del test anterior.
+func TestHelperProcessToken(t *testing.T) {
+	if os.Getenv("FORGE_TEST_HELPER") != "1" {
+		t.Skip("solo como subproceso")
+	}
+	src := &credentials.DaemonSource{Store: store(os.Getenv("FORGE_TEST_DIR")), Refresh: refresher}
+	tok, err := src.Token(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Println("token=" + tok)
+}

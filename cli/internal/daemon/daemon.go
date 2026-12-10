@@ -27,8 +27,15 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/telemetry"
 )
 
-// DeviceIDKey es el ajuste con el deviceId registrado (lo escribe forge login).
-const DeviceIDKey = "device_id"
+// Ajustes del daemon en settings.
+const (
+	// DeviceIDKey es el deviceId registrado (lo escribe forge login).
+	DeviceIDKey = "device_id"
+	// LastPassKey es la hora (RFC 3339) de la última pasada completa.
+	LastPassKey = "daemon_last_pass_at"
+	// LastSentKey es la hora de la última pasada que envió algún lote.
+	LastSentKey = "daemon_last_sent_at"
+)
 
 // ErrNotRegistered indica que el equipo aún no tiene dispositivo: no se lee nada.
 var ErrNotRegistered = errors.New("device is not registered: run forge login")
@@ -129,11 +136,22 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 	d.flush(ctx)
-	d.heartbeat(ctx, deviceID)
+	// Con el envío bloqueado (sesión caducada, dispositivo revocado) el
+	// heartbeat también fallaría: se espera al próximo forge login.
+	if b, err := d.sender.Blocked(ctx); err != nil {
+		return err
+	} else if b == nil {
+		d.heartbeat(ctx, deviceID)
+	}
 	if s, err := d.queue.Stats(ctx); err == nil {
 		d.m.queueSize.Record(ctx, s.Pending)
 	}
-	return nil
+	return d.mark(ctx, LastPassKey)
+}
+
+// mark guarda la hora de un hito para forge status.
+func (d *Daemon) mark(ctx context.Context, key string) error {
+	return statedb.Set(ctx, d.db, key, d.now().UTC().Format(time.RFC3339))
 }
 
 // collect lee las fuentes y encola lo que paga Hiberus. Sin lista de canales
@@ -186,6 +204,11 @@ func (d *Daemon) flush(ctx context.Context) {
 	d.m.sent.Add(ctx, int64(res.Accepted+res.Duplicated+res.Superseded))
 	d.m.rejected.Add(ctx, int64(res.Rejected))
 	span.SetAttributes(attribute.Int("forge.batches", res.Batches))
+	if res.Batches > 0 {
+		if err := d.mark(ctx, LastSentKey); err != nil {
+			d.log.WarnContext(ctx, "cannot record last send", "error", err)
+		}
+	}
 	switch {
 	case err == nil, errors.Is(err, queue.ErrBackoff):
 		endSpan(span, nil)
@@ -212,7 +235,7 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 	})
 	switch {
 	case err == nil:
-	case errors.Is(err, api.ErrUnauthorized):
+	case errors.Is(err, api.ErrSessionExpired), errors.Is(err, api.ErrUnauthorized):
 		d.blockOn(ctx, queue.BlockedSessionExpired, err)
 	case errors.Is(err, api.ErrForbidden):
 		d.blockOn(ctx, queue.BlockedForbidden, err)

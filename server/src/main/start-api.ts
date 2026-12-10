@@ -45,7 +45,12 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     }),
   });
   const usage = createUsageModule({ db, devices: identity.devices, audit, clock });
-  const app = buildApp({ logger, identity, usage });
+  const app = buildApp({
+    logger,
+    cliConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_CLI_CLIENT_ID },
+    identity,
+    usage,
+  });
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>
     logger.info({ port: info.port }, "forge-api listening"),
   );

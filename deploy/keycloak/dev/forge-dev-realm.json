@@ -141,6 +141,9 @@
           "temporary": false
         }
       ],
+      "realmRoles": [
+        "default-roles-forge-dev"
+      ],
       "clientRoles": {
         "forge-api": [
           "forge-user"
@@ -160,6 +163,9 @@
           "value": "forge",
           "temporary": false
         }
+      ],
+      "realmRoles": [
+        "default-roles-forge-dev"
       ],
       "clientRoles": {
         "forge-api": [
@@ -181,6 +187,9 @@
           "value": "forge",
           "temporary": false
         }
+      ],
+      "realmRoles": [
+        "default-roles-forge-dev"
       ],
       "clientRoles": {
         "forge-api": []

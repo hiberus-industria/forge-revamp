@@ -18,8 +18,9 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
-// TokenSource da el access token vigente. Lo implementa el módulo de
-// credenciales (P1.3b2); solo el daemon lo refresca.
+// TokenSource da el access token vigente. Lo implementa internal/credentials;
+// solo el daemon lo refresca. Si la sesión ya no se puede renovar, devuelve un
+// error que cumple errors.Is(err, ErrSessionExpired).
 type TokenSource interface {
 	Token(ctx context.Context) (string, error)
 }
@@ -32,9 +33,11 @@ func (s StaticToken) Token(context.Context) (string, error) { return string(s), 
 
 // Errores esperados de la API (D128). HTTPError los satisface con errors.Is.
 var (
-	ErrUnauthorized = errors.New("unauthorized")
-	ErrForbidden    = errors.New("forbidden")
-	ErrRateLimited  = errors.New("rate limited")
+	// ErrSessionExpired: no hay sesión o no se puede renovar (invalid_grant): forge login.
+	ErrSessionExpired = errors.New("session expired")
+	ErrUnauthorized   = errors.New("unauthorized")
+	ErrForbidden      = errors.New("forbidden")
+	ErrRateLimited    = errors.New("rate limited")
 )
 
 // Problem es el detalle de error RFC 9457.
@@ -83,13 +86,49 @@ type Client struct {
 	token TokenSource
 }
 
-// New crea un cliente. base es la URL del servidor sin /v1.
+// New crea un cliente. base es la URL del servidor sin /v1. Con token nil
+// solo sirven los endpoints públicos (CLIConfig).
 func New(base string, token TokenSource) *Client {
 	return &Client{
 		base:  strings.TrimRight(base, "/"),
 		http:  &http.Client{Timeout: 30 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)},
 		token: token,
 	}
+}
+
+// --- Arranque y persona ---
+
+// CLIConfig es la respuesta de GET /v1/cli/config: dónde autenticarse.
+type CLIConfig struct {
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"clientId"`
+}
+
+// CLIConfig lee la configuración de autenticación (público, sin token).
+func (c *Client) CLIConfig(ctx context.Context) (CLIConfig, error) {
+	var out CLIConfig
+	if err := c.do(ctx, http.MethodGet, "/v1/cli/config", nil, nil, &out); err != nil {
+		return CLIConfig{}, err
+	}
+	if out.Issuer == "" || out.ClientID == "" {
+		return CLIConfig{}, errors.New("GET /v1/cli/config: incomplete response")
+	}
+	return out, nil
+}
+
+// Me es la persona del token.
+type Me struct {
+	ID    string   `json:"id"`
+	Email string   `json:"email"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
+}
+
+// Me lee la persona del token (GET /v1/me).
+func (c *Client) Me(ctx context.Context) (Me, error) {
+	var out Me
+	err := c.do(ctx, http.MethodGet, "/v1/me", nil, nil, &out)
+	return out, err
 }
 
 // --- Ingesta ---
@@ -250,11 +289,13 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader, he
 	if err != nil {
 		return fmt.Errorf("build %s %s: %w", method, path, err)
 	}
-	tok, err := c.token.Token(ctx)
-	if err != nil {
-		return fmt.Errorf("get access token: %w", err)
+	if c.token != nil {
+		tok, err := c.token.Token(ctx)
+		if err != nil {
+			return fmt.Errorf("get access token: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
 	}
-	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

@@ -9,6 +9,8 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   KEYCLOAK_ISSUER: z.url(),
   KEYCLOAK_AUDIENCE: z.string().min(1).default("forge-api"),
+  /** Cliente público del device flow que anuncia `GET /v1/cli/config`. */
+  KEYCLOAK_CLI_CLIENT_ID: z.string().min(1).default("forge-cli"),
   /**
    * JWKS explícito (p. ej. URL interna de Keycloak); por defecto `<issuer>/protocol/openid-connect/certs`.
    * Vacío = sin definir (el compose generado siempre declara la variable).

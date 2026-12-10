@@ -55,7 +55,12 @@ beforeAll(async () => {
     }),
   });
   const usage = createUsageModule({ db, devices: identity.devices, audit, clock: systemClock });
-  app = buildApp({ logger: createLogger("forge-api", "silent"), identity, usage });
+  app = buildApp({
+    logger: createLogger("forge-api", "silent"),
+    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
+    identity,
+    usage,
+  });
 }, 180_000);
 
 afterAll(async () => {
@@ -83,6 +88,12 @@ describe("API base", () => {
     const res = await app.request("/healthz");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "ok" });
+  });
+
+  it("GET /v1/cli/config responde sin token con el issuer de la API y el cliente del CLI", async () => {
+    const res = await app.request("/v1/cli/config");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ issuer: ISSUER, clientId: "forge-cli" });
   });
 
   it("sin token → 401 problem+json", async () => {

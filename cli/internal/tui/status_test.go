@@ -1,0 +1,50 @@
+package tui
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
+)
+
+func render(t *testing.T, s Status) string {
+	t.Helper()
+	t.Setenv("NO_COLOR", "1")
+	var b bytes.Buffer
+	theme.Print(&b, RenderStatus(theme.New(false), s, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)))
+	return b.String()
+}
+
+func TestStatusSending(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	out := render(t, Status{
+		Server: "http://localhost:3000", LoggedIn: true, Name: "Ana", Email: "ana@forge.test",
+		DeviceID: "dev-1", Pending: 1234, LastPass: now.Add(-2 * time.Minute), LastSent: now.Add(-3 * time.Minute),
+	})
+	for _, want := range []string{"Ana · ana@forge.test", "✓ activa", "dev-1", "última pasada hace 2 min", "✓ enviando", "1.234 usos", "hace 3 min"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("falta %q en:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "\x1b[") {
+		t.Error("con NO_COLOR no debe haber secuencias ANSI")
+	}
+}
+
+func TestStatusBlocked(t *testing.T) {
+	expired := render(t, Status{LoggedIn: true, DeviceID: "d", Blocked: &queue.Blocked{Reason: queue.BlockedSessionExpired}})
+	if !strings.Contains(expired, "caducada: ejecuta forge login") || !strings.Contains(expired, "lo pendiente se conserva") {
+		t.Errorf("sesión caducada:\n%s", expired)
+	}
+	revoked := render(t, Status{LoggedIn: true, DeviceID: "d", Blocked: &queue.Blocked{Reason: queue.BlockedForbidden, Since: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)}})
+	if !strings.Contains(revoked, "dispositivo revocado") {
+		t.Errorf("revocado:\n%s", revoked)
+	}
+	none := render(t, Status{})
+	if !strings.Contains(none, "sin sesión") || !strings.Contains(none, "sin registrar") {
+		t.Errorf("sin login:\n%s", none)
+	}
+}

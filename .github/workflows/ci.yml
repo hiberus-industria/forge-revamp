@@ -56,6 +56,21 @@ jobs:
       # Incluye los vectores de eventId y la validación de contracts/examples.
       - run: go test ./...
 
+  go-windows:
+    name: cli en Windows (credenciales DPAPI, id de máquina)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      # Lo específico de Windows (D64): credenciales cifradas con DPAPI y MachineGuid.
+      - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/...
+
   contracts:
     name: contratos generados al día
     runs-on: ubuntu-latest

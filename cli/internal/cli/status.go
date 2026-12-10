@@ -1,0 +1,97 @@
+package cli
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/tui"
+	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
+)
+
+func newStatusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Estado de la sesión, del daemon y del envío",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) (err error) {
+			l, err := openLocal()
+			if err != nil {
+				return err
+			}
+			db, err := statedb.Open(cmd.Context(), l.home.StateDB())
+			if err != nil {
+				return err
+			}
+			defer func() { err = errors.Join(err, db.Close()) }()
+			s, err := readStatus(cmd.Context(), l, db)
+			if err != nil {
+				return err
+			}
+			theme.Print(os.Stdout, tui.RenderStatus(theme.Detect(os.Stdout), s, time.Now()))
+			return nil
+		},
+	}
+}
+
+// readStatus lee el estado local, sin red (08 § Comandos).
+func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
+	s := tui.Status{Server: l.server}
+	c, err := l.credentials().Load()
+	switch {
+	case err == nil:
+		s.LoggedIn, s.Name, s.Email = true, c.Name, c.Email
+		if c.ServerURL != "" {
+			s.Server = c.ServerURL
+		}
+	case errors.Is(err, credentials.ErrUnreadable):
+		s.Unreadable = true
+	case !errors.Is(err, credentials.ErrNotLoggedIn):
+		return s, err
+	}
+	if s.DeviceID, err = optional(statedb.Get(ctx, db, daemon.DeviceIDKey)); err != nil {
+		return s, err
+	}
+	if s.Blocked, err = queue.ReadBlocked(ctx, db); err != nil {
+		return s, err
+	}
+	stats, err := queue.New(db).Stats(ctx)
+	if err != nil {
+		return s, err
+	}
+	s.Pending, s.DeadLetter = stats.Pending, stats.DeadLetter
+	if s.LastPass, err = optionalTime(statedb.Get(ctx, db, daemon.LastPassKey)); err != nil {
+		return s, err
+	}
+	if s.LastSent, err = optionalTime(statedb.Get(ctx, db, daemon.LastSentKey)); err != nil {
+		return s, err
+	}
+	return s, nil
+}
+
+func optional(v string, err error) (string, error) {
+	if errors.Is(err, statedb.ErrNotFound) {
+		return "", nil
+	}
+	return v, err
+}
+
+func optionalTime(v string, err error) (time.Time, error) {
+	v, err = optional(v, err)
+	if err != nil || v == "" {
+		return time.Time{}, err
+	}
+	t, perr := time.Parse(time.RFC3339, v)
+	if perr != nil {
+		return time.Time{}, nil //nolint:nilerr // un ajuste corrupto no impide ver el estado
+	}
+	return t, nil
+}

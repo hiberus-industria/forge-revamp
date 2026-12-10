@@ -2,7 +2,7 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev gen check-gen publish check-publish test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev dev-login dev-status gen check-gen publish check-publish test test-ts test-go lint lint-ts lint-go format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
@@ -11,7 +11,9 @@ help:
 	@echo "make test       tests de server, web y cli"
 	@echo "make lint       biome, tsc, redocly, golangci-lint"
 	@echo "make format     formatea TS/JSON y Go"
-	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker y dashboard"
+	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, daemon y dashboard"
+	@echo "make dev-login  forge login del daemon de desarrollo contra la API local (con make dev en marcha)"
+	@echo "make dev-status forge status del daemon de desarrollo"
 	@echo "make publish    genera deploy/compose/ (docker-compose.yaml + .env) con aspire publish"
 	@echo "make check-publish  falla si deploy/compose/ no está al día"
 
@@ -28,6 +30,15 @@ dev:
 	aspire run
 
 # Artefactos de despliegue del servidor Hetzner, generados desde apphost/apphost.mts (D129).
+# El daemon que lanza Aspire usa el centro .forge-dev/ (no ~/forge) y la API local (P1.3b2).
+DEV_FORGE := cd cli && FORGE_HOME=../.forge-dev FORGE_SERVER_URL=http://localhost:3000 go run ./cmd/forge
+
+dev-login:
+	$(DEV_FORGE) login
+
+dev-status:
+	$(DEV_FORGE) status
+
 publish:
 	aspire publish --output-path deploy/compose --non-interactive
 

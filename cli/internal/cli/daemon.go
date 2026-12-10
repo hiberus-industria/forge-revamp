@@ -13,20 +13,19 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/auth"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
+	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
-	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/telemetry"
 )
-
-// errNoToken indica que no hay credenciales: hasta P1.3b2 (forge login) el token llega por entorno.
-var errNoToken = errors.New("no credentials: run forge login")
 
 func newDaemonCmd(version string) *cobra.Command {
 	var (
 		interval     time.Duration
 		fakeProvider string
+		fakeTool     string
 		fakeCount    int
 		once         bool
 	)
@@ -39,7 +38,9 @@ func newDaemonCmd(version string) *cobra.Command {
 			defer stop()
 			var sources []daemon.Source
 			if fakeProvider != "" {
-				sources = append(sources, fake.New(fakeProvider, fakeCount))
+				f := fake.New(fakeProvider, fakeCount)
+				f.Tool = fakeTool
+				sources = append(sources, f)
 			}
 			return runDaemon(ctx, version, sources, interval, once)
 		},
@@ -49,18 +50,18 @@ func newDaemonCmd(version string) *cobra.Command {
 	// Solo para desarrollo y pruebas (P1.3b1): consumos sintéticos.
 	cmd.Flags().StringVar(&fakeProvider, "fake-collector", "", "genera consumos falsos de este proveedor")
 	cmd.Flags().IntVar(&fakeCount, "fake-count", 1, "consumos falsos por pasada")
+	// p. ej. claude_code: así los consumos falsos pasan el filtro por canal (D58) en desarrollo.
+	cmd.Flags().StringVar(&fakeTool, "fake-tool", fake.Kind, "tool.kind de los consumos falsos")
 	_ = cmd.Flags().MarkHidden("interval")
 	_ = cmd.Flags().MarkHidden("fake-collector")
+	_ = cmd.Flags().MarkHidden("fake-tool")
 	_ = cmd.Flags().MarkHidden("fake-count")
 	return cmd
 }
 
 func runDaemon(ctx context.Context, version string, sources []daemon.Source, interval time.Duration, once bool) (err error) {
-	h, err := home.Default()
+	l, err := openLocal()
 	if err != nil {
-		return err
-	}
-	if err := h.Ensure(); err != nil {
 		return err
 	}
 	log, shutdown, err := telemetry.Setup(ctx, version, os.Stderr, slog.LevelInfo)
@@ -73,25 +74,22 @@ func runDaemon(ctx context.Context, version string, sources []daemon.Source, int
 		err = errors.Join(err, shutdown(sctx))
 	}()
 
-	db, err := statedb.Open(ctx, h.StateDB())
+	db, err := statedb.Open(ctx, l.home.StateDB())
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 
-	// Hasta P1.3b2 (credenciales y refresco) el token llega por entorno.
-	token := os.Getenv("FORGE_ACCESS_TOKEN")
-	if token == "" {
-		return errNoToken
-	}
-	client := api.New(serverURL(), api.StaticToken(token))
+	// El daemon es el único proceso que refresca el token (08 § Centro Forge).
+	tokens := &credentials.DaemonSource{Store: l.credentials(), Refresh: refresh}
+	client := api.New(l.server, tokens)
 	d, err := daemon.New(daemon.Config{
 		DB: db, API: client, Ingester: client, Sources: sources, Version: version, Log: log,
 	})
 	if err != nil {
 		return err
 	}
-	log.InfoContext(ctx, "daemon started", "server", serverURL(), "home", h.Root())
+	log.InfoContext(ctx, "daemon started", "server", l.server, "home", l.home.Root())
 	if once {
 		if err := d.Pass(ctx); err != nil {
 			return fmt.Errorf("daemon pass: %w", err)
@@ -99,4 +97,13 @@ func runDaemon(ctx context.Context, version string, sources []daemon.Source, int
 		return nil
 	}
 	return d.Run(ctx, interval)
+}
+
+// refresh renueva el token con el issuer y el cliente guardados en el login.
+func refresh(ctx context.Context, c credentials.Credentials) (auth.Token, error) {
+	kc, err := auth.Discover(ctx, httpClient(), c.Issuer, c.ClientID)
+	if err != nil {
+		return auth.Token{}, err
+	}
+	return kc.Refresh(ctx, c.RefreshToken)
 }

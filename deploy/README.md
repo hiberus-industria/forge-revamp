@@ -14,7 +14,7 @@ El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` 
 ## Qué necesita Forge
 
 - **Postgres ≥ 15** con una BD `forge` y un usuario dedicado que sea su propietario (`forge-api` aplica las migraciones al arrancar). Las copias diarias deben incluir la BD `forge` (D127).
-- **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/*`, que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. Cada persona necesita el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
+- **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/*`, que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. Cada persona necesita el rol `offline_access` del realm (viene en los roles por defecto; el CLI pide un refresh token offline) y el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
 - **Imagen**: `registry.devhi.com.es/hiberus/forge/server`, publicada por el workflow `server-release` con los secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD` del repositorio. El servidor tiene que poder hacer `pull`.
 - **Proxy inverso** con TLS para `https://forge.devhi.com.es` hacia el puerto 3000 de `forge-api`.
 - **Agente OTLP** alcanzable como `alloy:4318` en la red Docker externa `alloy` (D130). Si la red no existe, el compose no arranca.
@@ -62,15 +62,17 @@ Solo si la BD se ha perdido o corrompido: volver a una imagen anterior no lo req
 
 ## Entorno local
 
-`make dev` (`aspire run`, D129) levanta con Aspire Postgres 15 (volumen persistente) y Keycloak (https://localhost:8180, realm `forge-dev` importado) en contenedores, y arranca la API (http://localhost:3000) y el worker con recarga. La consola muestra la URL del **dashboard** de Aspire: recursos, logs de consola, logs estructurados, trazas y métricas. Desde la terminal: `aspire otel traces forge-api`, `aspire otel logs forge-worker`, `aspire logs forge-api`, `aspire describe`. Ctrl+C lo para todo (`aspire start`/`aspire stop` para dejarlo en segundo plano).
+`make dev` (`aspire run`, D129) levanta con Aspire Postgres 15 (volumen persistente) y Keycloak (http://localhost:8180, solo http, realm `forge-dev` importado) en contenedores, y arranca la API (http://localhost:3000), el worker con recarga y el daemon del CLI (`forge-daemon`, centro en `.forge-dev/`, consumos falsos de Claude Code cada 30 s). La consola muestra la URL del **dashboard** de Aspire: recursos, logs de consola, logs estructurados, trazas y métricas. Desde la terminal: `aspire otel traces forge-api`, `aspire otel logs forge-worker`, `aspire logs forge-api`, `aspire describe`. Ctrl+C lo para todo (`aspire start`/`aspire stop` para dejarlo en segundo plano).
 
 Requisitos: Docker, la CLI de Aspire 17 (`curl -sSL https://aspire.dev/install.sh | bash`) y `make install` (incluye `aspire restore`, que genera el SDK del AppHost). La contraseña de admin de Keycloak la genera Aspire (se ve en el dashboard, recurso `keycloak`).
 
-Los usuarios de prueba del realm `forge-dev` tienen la contraseña `forge`: `ana` (forge-user), `marta` (forge-user + forge-manager) y `sinrol` (sin roles: 403). Para obtener un token con curl, solo en local (`-k`: certificado de desarrollo de Aspire):
+Los usuarios de prueba del realm `forge-dev` tienen la contraseña `forge`: `ana` (forge-user), `marta` (forge-user + forge-manager) y `sinrol` (sin roles: 403). Para obtener un token con curl, solo en local:
 
 ```
-curl -sk -d grant_type=password -d client_id=forge-dev-tests -d username=ana -d password=forge \
-  https://localhost:8180/realms/forge-dev/protocol/openid-connect/token
+curl -s -d grant_type=password -d client_id=forge-dev-tests -d username=ana -d password=forge \
+  http://localhost:8180/realms/forge-dev/protocol/openid-connect/token
 ```
+
+**El CLI contra la API local** (P1.3b2): con `make dev` en marcha, `make dev-login` hace `forge login` (device flow; entra como `ana`/`forge`) sobre `.forge-dev/` y registra el dispositivo; desde ese momento el `forge-daemon` de Aspire envía consumos y heartbeat. `make dev-status` muestra su estado. Keycloak va solo por http en local: el CLI saca el issuer de `GET /v1/cli/config`, que es el mismo `KEYCLOAK_ISSUER` con el que la API valida los tokens; con https y el certificado de desarrollo de Aspire, el CLI (Go) no confiaba en Keycloak y un token pedido por otra URL tenía otro `iss` (401).
 
 **Probar la publicación sin Harbor** (opcional): `docker run -d --rm -p 5055:5000 registry:2` y `FORGE_REGISTRY=localhost:5055 FORGE_IMAGE_TAG=prueba aspire do push` con los parámetros en el entorno (`Parameters__database-url=x`, etc., ver `.github/workflows/server-release.yml`).

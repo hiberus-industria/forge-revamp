@@ -1,11 +1,13 @@
 // AppHost de Forge (Aspire, D129): el mismo modelo sirve para
 //   · `aspire run`      entorno local: Postgres y Keycloak en contenedores, API y worker con recarga,
-//                       dashboard de Aspire con trazas, métricas y logs (OTLP, D130);
+//                       el daemon del CLI contra la API local y el dashboard de Aspire con trazas,
+//                       métricas y logs (OTLP, D130);
 //   · `aspire publish`  genera deploy/compose/ (docker-compose.yaml + .env) para el servidor, donde
 //                       Postgres, Keycloak, el proxy inverso y el agente OTLP ya existen (D8, D126);
 //   · `aspire do push`  construye server/Dockerfile y publica la imagen en Harbor.
 // Los nombres de variables de los servicios son los de `server/src/shared/config/env.ts` y los
 // estándar `OTEL_*`: el servidor no sabe que lo orquesta Aspire.
+import { resolve } from "node:path";
 import {
   type ContainerResource,
   createBuilder,
@@ -55,8 +57,12 @@ const localDependencies = async () => {
   const postgres = await builder.addPostgres("postgres").withImageTag("15-alpine").withDataVolume();
   const forgeDb = await postgres.addDatabase("forge-db", { databaseName: "forge" });
   // Realm `forge-dev` con los clientes de Forge y usuarios de prueba (deploy/README.md).
+  // Solo http: con el certificado de desarrollo, Aspire sirve el endpoint `http` por https y
+  // el CLI (Go, fuera de Aspire) no confía en él. Así el issuer es siempre
+  // http://localhost:8180/realms/forge-dev, el mismo para la API, el CLI y la SPA (P1.3b2).
   const keycloak = await builder
     .addKeycloak("keycloak", { port: 8180 })
+    .withoutHttpsCertificate()
     .withRealmImport("../deploy/keycloak/dev");
   return {
     databaseUrl: await forgeDb.uriExpression(),
@@ -129,8 +135,11 @@ const api = await builder
   .withHttpEndpoint(isRun ? { env: "PORT", port: 3000 } : { env: "PORT", targetPort: 8080 })
   .withHttpHealthCheck({ path: "/healthz" });
 await configure(api, "forge-api");
-// Solo la API responde al heartbeat del CLI (08 § Daemon).
-await api.withEnvironment("FORGE_MIN_CLI_VERSION", server ? server.minCliVersion : "0.0.0");
+// Solo la API responde al heartbeat del CLI (08 § Daemon) y anuncia su cliente de Keycloak
+// (`GET /v1/cli/config`, P1.3b2).
+await api
+  .withEnvironment("FORGE_MIN_CLI_VERSION", server ? server.minCliVersion : "0.0.0")
+  .withEnvironment("KEYCLOAK_CLI_CLIENT_ID", "forge-cli");
 await api
   .publishAsDockerFile(async (container: ContainerResource) => {
     await container
@@ -165,6 +174,28 @@ if (isRun) {
   await worker.waitFor(api).publishAsDockerComposeService(async (_resource, svc) => {
     await composeService(svc);
   });
+}
+
+// ── forge-daemon: el daemon del CLI contra la API local (solo desarrollo, P1.3b2) ────────────────
+// Usa su propio centro en `.forge-dev/` (FORGE_HOME), no el `~/forge` de quien desarrolla, y
+// genera consumos falsos de Claude Code (canal mapeado, D58). Hasta `make dev-login` no lee
+// nada: sin dispositivo registrado, cada pasada lo dice en el log.
+if (isRun) {
+  const daemon = await builder
+    .addExecutable("forge-daemon", "go", "../cli", [
+      "run",
+      "./cmd/forge",
+      "daemon",
+      "--interval=30s",
+      "--fake-collector=anthropic",
+      "--fake-tool=claude_code",
+    ])
+    .withEnvironment("FORGE_HOME", resolve(import.meta.dirname, "../.forge-dev"))
+    .withEnvironment("FORGE_SERVER_URL", await api.getEndpoint("http"))
+    .withOtlpExporter({ protocol: OtlpProtocol.HttpProtobuf })
+    .withEnvironment("OTEL_SERVICE_NAME", "forge-cli")
+    .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=development");
+  await daemon.waitFor(api);
 }
 
 await builder.build().run();

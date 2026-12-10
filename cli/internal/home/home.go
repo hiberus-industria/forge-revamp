@@ -20,9 +20,21 @@ type Home struct {
 	root string
 }
 
+// DevEnv cambia la carpeta del centro. Solo para desarrollo (el daemon que
+// lanza Aspire) y pruebas: no se documenta a las personas, para quienes la
+// carpeta es fija (D65).
+const DevEnv = "FORGE_HOME"
+
 // Default devuelve el centro de la persona: ~/forge (%USERPROFILE%\forge en
 // Windows; cada distro WSL tiene el suyo).
 func Default() (Home, error) {
+	if dev := os.Getenv(DevEnv); dev != "" {
+		abs, err := filepath.Abs(dev)
+		if err != nil {
+			return Home{}, fmt.Errorf("resolve %s: %w", DevEnv, err)
+		}
+		return At(abs), nil
+	}
 	h, err := os.UserHomeDir()
 	if err != nil {
 		return Home{}, fmt.Errorf("resolve user home: %w", err)
@@ -44,6 +56,12 @@ func (h Home) Logs() string { return filepath.Join(h.root, "logs") }
 
 // Diagnostics contiene las salidas de forge debug.
 func (h Home) Diagnostics() string { return filepath.Join(h.root, "diagnostics") }
+
+// Credentials es el fichero de credenciales (D64).
+func (h Home) Credentials() string { return filepath.Join(h.State(), "credentials") }
+
+// CredentialsLock serializa el refresco del token entre procesos.
+func (h Home) CredentialsLock() string { return filepath.Join(h.State(), "credentials.lock") }
 
 // State contiene el estado interno (state.db, credenciales, lock del daemon).
 func (h Home) State() string { return filepath.Join(h.root, "state") }
@@ -111,4 +129,7 @@ repositorio y rama). Nunca lee ni envía prompts, respuestas ni código.
 
 const defaultConfig = `# Configuración del CLI de Forge.
 # Las claves admitidas se documentan en docs/architecture/08-cli.md.
+
+# Servidor de Forge (por defecto, el de Hiberus). FORGE_SERVER_URL lo cambia.
+# server_url = "https://forge.devhi.com.es"
 `

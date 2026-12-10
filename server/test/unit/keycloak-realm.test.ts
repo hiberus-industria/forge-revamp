@@ -9,7 +9,7 @@ type Client = { clientId: string } & Record<string, unknown>;
 type RealmFile = {
   clients: Client[];
   roles: unknown;
-  users?: { clientRoles?: Record<string, string[]> }[];
+  users?: { clientRoles?: Record<string, string[]>; realmRoles?: string[] }[];
 };
 const load = (file: string): RealmFile =>
   JSON.parse(readFileSync(resolve(keycloak, file), "utf8")) as RealmFile;
@@ -51,5 +51,13 @@ describe("realm de Keycloak como código", () => {
     const roles = (dev.users ?? []).map((u) => u.clientRoles?.["forge-api"] ?? []);
     expect(roles).toContainEqual(["forge-user"]);
     expect(roles).toContainEqual(["forge-user", "forge-manager"]);
+  });
+
+  it("los usuarios de prueba tienen los roles por defecto (offline_access para el CLI)", () => {
+    // Un usuario importado sin realmRoles no recibe default-roles: Keycloak rechaza el
+    // scope offline_access del device flow con «Offline tokens not allowed» (P1.3b2).
+    for (const user of dev.users ?? []) {
+      expect(user.realmRoles).toContain("default-roles-forge-dev");
+    }
   });
 });

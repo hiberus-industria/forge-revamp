@@ -24,6 +24,13 @@ const IMAGE = "hiberus/forge/server";
 /** Etiqueta que publica `aspire do push` (CI la fija desde `server-vX.Y.Z`). */
 const IMAGE_TAG = process.env.FORGE_IMAGE_TAG ?? "dev";
 const INSTRUMENTATION = ["--import", "./src/main/instrumentation.ts"];
+/**
+ * Distribución del CLI (D134): forge-api hace de proxy de las GitHub Releases `cli-v*` de este
+ * repositorio (público) y no sirve nada que no firme esta clave ed25519. Es la pública, la misma
+ * que lleva el CLI en `cli/internal/update/key.go` (D131; un test comprueba que coinciden).
+ */
+const CLI_RELEASES_REPO = "hiberus-industria/forge-revamp";
+const RELEASE_PUBLIC_KEY = "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=";
 
 const builder = await createBuilder();
 const isRun = await builder.executionContext().isRunMode();
@@ -139,7 +146,11 @@ await configure(api, "forge-api");
 // (`GET /v1/cli/config`, P1.3b2).
 await api
   .withEnvironment("FORGE_MIN_CLI_VERSION", server ? server.minCliVersion : "0.0.0")
-  .withEnvironment("KEYCLOAK_CLI_CLIENT_ID", "forge-cli");
+  .withEnvironment("KEYCLOAK_CLI_CLIENT_ID", "forge-cli")
+  // `/install.sh`, `/install.ps1`, `/downloads/*` y `/v1/cli/versions` (D134). Necesita salida
+  // HTTPS a GitHub; la caché va al disco del contenedor y se rellena sola tras un redespliegue.
+  .withEnvironment("FORGE_CLI_RELEASES_REPO", CLI_RELEASES_REPO)
+  .withEnvironment("FORGE_RELEASE_PUBLIC_KEY", RELEASE_PUBLIC_KEY);
 await api
   .publishAsDockerFile(async (container: ContainerResource) => {
     await container

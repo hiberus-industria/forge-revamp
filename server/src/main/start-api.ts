@@ -1,6 +1,10 @@
 // forge-api: migra (con bloqueo advisory) y sirve la API.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
+import { createDistributionModule, type InstallScripts } from "../modules/distribution/index.ts";
 import { createIdentityModule } from "../modules/identity/index.ts";
 import { createUsageModule } from "../modules/usage/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
@@ -15,6 +19,13 @@ import { type AsyncResult, err, ok, systemClock } from "../shared/kernel/index.t
 import { createLogger } from "../shared/logging/logger.ts";
 import { buildApp } from "./app.ts";
 import type { StartupError, Stop } from "./run-service.ts";
+
+/** Scripts de instalación: `server/install/`, junto a `src/` en el repo y en la imagen. */
+const INSTALL_DIR = join(import.meta.dirname, "../../install");
+const readInstallScripts = (): InstallScripts => ({
+  sh: readFileSync(join(INSTALL_DIR, "install.sh"), "utf8"),
+  ps1: readFileSync(join(INSTALL_DIR, "install.ps1"), "utf8"),
+});
 
 export const startApi = async (): AsyncResult<Stop, StartupError> => {
   const env = loadEnv();
@@ -45,11 +56,21 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     }),
   });
   const usage = createUsageModule({ db, devices: identity.devices, audit, clock });
+  const distribution = createDistributionModule({
+    source: gitHubCliReleases({ repository: config.FORGE_CLI_RELEASES_REPO }),
+    cache: config.FORGE_DOWNLOADS_CACHE_DIR,
+    publicKey: config.FORGE_RELEASE_PUBLIC_KEY,
+    minCliVersion: config.FORGE_MIN_CLI_VERSION,
+    scripts: readInstallScripts(),
+    clock,
+    logger,
+  });
   const app = buildApp({
     logger,
     cliConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_CLI_CLIENT_ID },
     identity,
     usage,
+    distribution,
   });
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>
     logger.info({ port: info.port }, "forge-api listening"),

@@ -103,6 +103,12 @@ func printUninstall(th theme.Theme, root string, purge bool, r uninstall.Report)
 	for _, p := range r.Removed {
 		line("Borrado " + p + ".")
 	}
+	if r.Registry.PathEntry {
+		line("Carpeta de Forge quitada del PATH del usuario.")
+	}
+	if r.Registry.App {
+		line("Forge quitado de «Aplicaciones instaladas».")
+	}
 	for _, p := range r.Leftover {
 		b.WriteString(th.Muted.Render(theme.IconPending+" "+filepath.Base(p)+" sigue en uso: borra la carpeta "+filepath.Dir(p)+" cuando termine este comando.") + "\n")
 	}

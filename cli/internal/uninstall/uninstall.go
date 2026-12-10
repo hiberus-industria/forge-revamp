@@ -1,7 +1,8 @@
 // Package uninstall deshace la instalación de Forge en el equipo (forge
 // uninstall, 08 § Comandos): para el daemon, quita el servicio, la
 // configuración de los harnesses (solo lo que puso Forge: las copias de
-// seguridad se quedan) y los binarios. Conserva ~/forge (cola, cursores,
+// seguridad se quedan), los binarios y, en Windows, lo que registra
+// install.ps1 (PATH del usuario y «Aplicaciones instaladas»). Conserva ~/forge (cola, cursores,
 // credenciales) para reinstalar sin perder nada, salvo con Purge.
 package uninstall
 
@@ -16,6 +17,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
+	"github.com/hiberus-industria/forge/cli/internal/installreg"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/update"
 )
@@ -46,6 +48,8 @@ type Report struct {
 	Leftover []string
 	// Purged: ~/forge borrado.
 	Purged bool
+	// Registry es lo que se quitó del registro de Windows (install.ps1).
+	Registry installreg.Report
 }
 
 // Run desinstala. Sigue aunque falle un paso (se devuelven todos los
@@ -73,7 +77,12 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	r.Removed, r.Leftover, err = removeBinaries(e.Exe, o.GOOS == "windows")
 	errs = append(errs, err)
 
-	// 4. El centro, solo con Purge y con el daemon parado (si no, volvería a
+	// 4. Lo que registró install.ps1: carpeta en el PATH del usuario y entrada
+	// de «Aplicaciones instaladas» (no-op fuera de Windows).
+	r.Registry, err = installreg.Remove(filepath.Dir(e.Exe))
+	errs = append(errs, err)
+
+	// 5. El centro, solo con Purge y con el daemon parado (si no, volvería a
 	// crearlo).
 	if o.Purge {
 		if r.DaemonRunning {

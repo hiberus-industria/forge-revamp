@@ -1,0 +1,65 @@
+# GoReleaser del CLI (P1.7b, 08 § Distribución). Lo lanza .github/workflows/cli-release.yml con
+# el tag `cli-vX.Y.Z`: GoReleaser (versión libre) no entiende ese prefijo, así que el workflow
+# crea antes un tag local `vX.Y.Z` (no se sube) y solo usa GoReleaser para compilar, empaquetar y
+# calcular checksums.txt. La firma (D131) y la publicación en la GitHub Release van después.
+#
+# Nombres: forge_<versión>_<os>_<arch>.tar.gz (.zip en Windows, con forge.exe y
+# forge-daemon.exe) y checksums.txt, los que esperan `forge update` y el proxy del servidor
+# (08 § Actualización, D134). Sin UPX ni otros empaquetadores (D64).
+version: 2
+
+project_name: forge
+# Aparte de cli/dist/windows (make cli-windows): --clean solo borra esta carpeta.
+dist: dist/release
+
+before:
+  hooks:
+    # Recurso de versión de Windows (empresa, producto, descripción; D64), descrito en
+    # winres/*.json: un .syso junto a cada main, que `go build` enlaza solo al compilar para
+    # Windows. Los .syso no se versionan (.gitignore).
+    - go tool go-winres make --in winres/forge.json --out cmd/forge/rsrc --arch amd64,arm64 --product-version {{ .Version }} --file-version {{ .Version }}
+    - go tool go-winres make --in winres/forge-daemon.json --out cmd/forge-daemon/rsrc --arch amd64,arm64 --product-version {{ .Version }} --file-version {{ .Version }}
+
+builds:
+  - id: forge
+    main: ./cmd/forge
+    binary: forge
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+  # Supervisor de Windows: sin consola (-H=windowsgui), lo arranca la clave Run.
+  - id: forge-daemon
+    main: ./cmd/forge-daemon
+    binary: forge-daemon
+    env: [CGO_ENABLED=0]
+    goos: [windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -H=windowsgui -X main.version={{ .Version }}
+
+archives:
+  - id: forge
+    ids: [forge, forge-daemon]
+    # Windows lleva además forge-daemon.exe.
+    allow_different_binary_count: true
+    name_template: "forge_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # Solo los binarios.
+    files: [none*]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  disable: true
+
+release:
+  disable: true

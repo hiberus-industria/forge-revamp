@@ -16,6 +16,7 @@ import {
 } from "../../src/shared/db/client.ts";
 import { systemClock } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
+import { emptyDistributionModule } from "../support/fake-release.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -60,6 +61,7 @@ beforeAll(async () => {
     cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
     identity,
     usage,
+    distribution: emptyDistributionModule(),
   });
 }, 180_000);
 

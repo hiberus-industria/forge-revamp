@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { describeStartupError } from "../../src/main/run-service.ts";
 import { loadEnv } from "../../src/shared/config/env.ts";
 
-const base = { DATABASE_URL: "postgres://x", KEYCLOAK_ISSUER: "https://kc/realms/r" };
+const base = {
+  DATABASE_URL: "postgres://x",
+  KEYCLOAK_ISSUER: "https://kc/realms/r",
+  FORGE_RELEASE_PUBLIC_KEY: "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=",
+};
 
 describe("loadEnv", () => {
   it("aplica los valores por defecto", () => {
@@ -28,6 +32,7 @@ describe("loadEnv", () => {
       "DATABASE_URL",
       "KEYCLOAK_ISSUER",
       "PORT",
+      "FORGE_RELEASE_PUBLIC_KEY",
     ]);
     expect(describeStartupError(env.error)).toMatch(/^Configuración no válida: DATABASE_URL/);
   });

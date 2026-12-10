@@ -1,0 +1,34 @@
+{
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": {},
+        "description": "",
+        "minimum-os": "win7",
+        "execution-level": "as invoker",
+        "dpi-awareness": "system"
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "0.0.0.0",
+          "product_version": "0.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "Hiberus",
+            "FileDescription": "Forge: supervisor del daemon",
+            "FileVersion": "",
+            "LegalCopyright": "© Hiberus",
+            "OriginalFilename": "forge-daemon.exe",
+            "ProductName": "Forge",
+            "ProductVersion": ""
+          }
+        }
+      }
+    }
+  }
+}

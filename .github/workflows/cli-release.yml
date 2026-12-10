@@ -1,0 +1,99 @@
+name: cli-release
+
+# Publica el CLI al etiquetar `cli-vX.Y.Z` (08 § Distribución, P1.7b):
+#   1. lint + tests (también los de Windows);
+#   2. GoReleaser compila y empaqueta forge_<versión>_<os>_<arch>.tar.gz/.zip y checksums.txt
+#      (cli/.goreleaser.yaml), con el recurso de versión de Windows y sin UPX (D64);
+#   3. checksums.txt se firma con FORGE_RELEASE_SIGNING_KEY (ed25519, D131) y la firma se
+#      comprueba con la clave pública que lleva el CLI;
+#   4. todo se sube a la GitHub Release del tag. El servidor la sirve en /downloads tras verificar
+#      firma y SHA-256 (D134); `latest` pasa a ser esta versión en unos minutos.
+on:
+  push:
+    tags: ["cli-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: lint + test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+          working-directory: cli
+      - run: go test ./...
+
+  verify-windows:
+    name: test en Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/... ./internal/installreg/...
+
+  release:
+    name: build, sign, publish
+    needs: [verify, verify-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - id: version
+        name: versión del tag (sin «cli-v»)
+        run: |
+          v="${GITHUB_REF_NAME#cli-v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag no válido: $GITHUB_REF_NAME (cli-vX.Y.Z)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      # GoReleaser libre no admite el prefijo `cli-`: tag local `vX.Y.Z` (no se sube).
+      - run: git tag "v${{ steps.version.outputs.version }}"
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          workdir: cli
+          args: release --clean --skip=validate
+      - name: firmar checksums.txt (D131)
+        env:
+          FORGE_RELEASE_SIGNING_KEY: ${{ secrets.FORGE_RELEASE_SIGNING_KEY }}
+        run: go run ./tools/releasesign dist/release/checksums.txt
+      - name: publicar en la GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "CLI $VERSION" \
+            --notes "Forge CLI $VERSION. Instalación: https://forge.devhi.com.es/install.sh (macOS, Linux, WSL) o install.ps1 (Windows); actualización: forge update." \
+            dist/release/*.tar.gz dist/release/*.zip \
+            dist/release/checksums.txt dist/release/checksums.txt.sig

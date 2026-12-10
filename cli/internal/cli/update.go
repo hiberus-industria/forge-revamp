@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/control"
+	"github.com/hiberus-industria/forge/cli/internal/installreg"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 	"github.com/hiberus-industria/forge/cli/internal/update"
@@ -53,6 +55,7 @@ func newUpdateCmd(version string) *cobra.Command {
 				return nil
 			}
 			theme.Print(os.Stdout, th.Text.Render(fmt.Sprintf("%s Forge actualizado: %s → %s.", theme.IconDone, res.From, res.To)))
+			setInstalledVersion(res.To)
 
 			env, err := service.DefaultEnv(l.home)
 			if err != nil {
@@ -117,4 +120,15 @@ func waitDaemonVersion(ctx context.Context, l local, env service.Env, version st
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// setInstalledVersion pone la versión nueva en «Aplicaciones instaladas»
+// (Windows, entrada de install.ps1). Si falla, solo se ve una versión vieja
+// en esa lista: no es motivo para dar la actualización por fallida.
+func setInstalledVersion(version string) {
+	exe, err := service.Executable()
+	if err != nil {
+		return
+	}
+	_ = installreg.SetVersion(filepath.Dir(exe), version)
 }

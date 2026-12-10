@@ -28,6 +28,8 @@ tags:
     description: Dispositivos de la persona y su heartbeat
   - name: cli
     description: Arranque del CLI
+  - name: distribution
+    description: Instaladores y releases del CLI (D131, D134)
 paths:
   /healthz:
     get:
@@ -65,6 +67,123 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CliConfig"
+  /v1/cli/versions:
+    get:
+      operationId: getCliVersions
+      tags: [distribution]
+      summary: Última versión publicada del CLI y mínima aceptada
+      description: |
+        Público. `latest` es la release `cli-v*` más alta de la GitHub
+        Release cuya firma ed25519 es válida (D134); `min` es el
+        `minCliVersion` del heartbeat. Lo usan `forge update` y los
+        instaladores.
+      security: []
+      responses:
+        "200":
+          description: Versiones del CLI.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CliVersions"
+        "503":
+          description: No se puede consultar la release y no hay una lista anterior.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /install.sh:
+    get:
+      operationId: getInstallSh
+      tags: [distribution]
+      summary: Instalador para macOS, Linux y WSL
+      description: "`curl -fsSL https://forge.devhi.com.es/install.sh | bash` (08 § Instalación en un comando)."
+      security: []
+      responses:
+        "200":
+          description: Script de bash.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /install.ps1:
+    get:
+      operationId: getInstallPs1
+      tags: [distribution]
+      summary: Instalador para Windows
+      description: "`irm https://forge.devhi.com.es/install.ps1 | iex` (08 § Instalación en un comando)."
+      security: []
+      responses:
+        "200":
+          description: Script de PowerShell.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /downloads/{version}/{file}:
+    get:
+      operationId: getCliDownload
+      tags: [distribution]
+      summary: Fichero de una release del CLI
+      description: |
+        Público. Proxy de la GitHub Release `cli-v<versión>` (D134): el
+        servidor descarga `checksums.txt` y `checksums.txt.sig`, verifica la
+        firma ed25519 y el SHA-256 del archivo antes de cachearlo y solo
+        entonces lo sirve. Solo versiones publicadas y nombres con el patrón
+        de GoReleaser (08 § Actualización).
+      security: []
+      parameters:
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^\\d+\\.\\d+\\.\\d+$"
+          examples:
+            release:
+              value: "0.4.0"
+        - name: file
+          in: path
+          required: true
+          description: "`checksums.txt`, `checksums.txt.sig` o `forge_<versión>_<os>_<arch>.tar.gz` (`.zip` en Windows)."
+          schema:
+            type: string
+            pattern: "^(checksums\\.txt(\\.sig)?|forge_\\d+\\.\\d+\\.\\d+_(linux|darwin|windows)_(amd64|arm64)\\.(tar\\.gz|zip))$"
+          examples:
+            archive:
+              value: forge_0.4.0_linux_amd64.tar.gz
+      responses:
+        "200":
+          description: El fichero, ya verificado.
+          content:
+            application/gzip:
+              schema:
+                type: string
+                contentMediaType: application/gzip
+            application/zip:
+              schema:
+                type: string
+                contentMediaType: application/zip
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: Versión no publicada o fichero que no existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "502":
+          description: La release no pasa la verificación de firma o SHA-256; no se sirve.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: No se puede consultar la release ahora.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /v1/me:
     get:
       operationId: getMe
@@ -335,6 +454,21 @@ components:
           type: string
           description: Cliente público con el device authorization grant.
           examples: ["forge-cli"]
+    CliVersions:
+      type: object
+      additionalProperties: false
+      required: [latest, min]
+      properties:
+        latest:
+          type: string
+          pattern: "^\\d+\\.\\d+\\.\\d+$"
+          description: Última versión publicada con firma válida (la que instala `forge update`).
+          examples: ["0.4.0"]
+        min:
+          type: string
+          pattern: "^\\d+\\.\\d+\\.\\d+$"
+          description: Mínima que acepta el servidor (`minCliVersion` del heartbeat).
+          examples: ["0.3.0"]
     Problem:
       type: object
       description: Detalle de error RFC 9457.

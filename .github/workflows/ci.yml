@@ -57,7 +57,7 @@ jobs:
       - run: go test ./...
 
   go-windows:
-    name: cli en Windows (credenciales DPAPI, id de máquina)
+    name: cli en Windows (credenciales DPAPI, id de máquina, registro del instalador)
     runs-on: windows-latest
     defaults:
       run:
@@ -68,8 +68,24 @@ jobs:
         with:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
-      # Lo específico de Windows (D64): credenciales cifradas con DPAPI y MachineGuid.
-      - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/...
+      # Lo específico de Windows (D64): credenciales cifradas con DPAPI y MachineGuid; registro
+      # de install.ps1 (PATH y «Aplicaciones instaladas»), con claves de prueba.
+      - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/... ./internal/installreg/...
+      # install.ps1 se parsea con la PowerShell que trae Windows (5.1), la de `irm | iex`.
+      - name: install.ps1 sin errores de sintaxis
+        shell: powershell
+        working-directory: server/install
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$null, [ref]$errors)
+          if ($errors) { $errors | Format-List; exit 1 }
+
+  installers:
+    name: install.sh (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: shellcheck server/install/install.sh
 
   contracts:
     name: contratos generados al día

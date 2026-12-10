@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { DistributionModule } from "../modules/distribution/index.ts";
 import {
   type AuthenticatedEnv,
   deviceRoutes,
@@ -24,6 +25,7 @@ export interface AppDeps {
   readonly cliConfig: CliConfig;
   readonly identity: IdentityModule;
   readonly usage: UsageModule;
+  readonly distribution: DistributionModule;
 }
 
 /** Composición de rutas HTTP. Sin I/O propio: lo reciben los módulos ya construidos. */
@@ -32,6 +34,7 @@ export const buildApp = ({
   cliConfig,
   identity,
   usage,
+  distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
   const app = new Hono<{ Variables: RequestVariables }>();
   app.use(requestContext(logger));
@@ -42,6 +45,8 @@ export const buildApp = ({
   app.get("/v1/cli/config", (c) =>
     c.json({ issuer: cliConfig.issuer, clientId: cliConfig.clientId }),
   );
+  // Distribución del CLI (D134): instaladores, `/downloads/*` y `GET /v1/cli/versions`, públicos.
+  app.route("/", distribution.routes);
 
   const v1 = new Hono<AuthenticatedEnv>();
   v1.use(requirePerson(identity.authenticate));

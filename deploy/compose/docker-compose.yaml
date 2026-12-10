@@ -17,6 +17,8 @@ services:
       TZ: "UTC"
       FORGE_MIN_CLI_VERSION: "${MIN_CLI_VERSION}"
       KEYCLOAK_CLI_CLIENT_ID: "forge-cli"
+      FORGE_CLI_RELEASES_REPO: "hiberus-industria/forge-revamp"
+      FORGE_RELEASE_PUBLIC_KEY: "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8="
     ports:
       - "3000:8080"
     expose:

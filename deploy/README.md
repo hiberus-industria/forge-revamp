@@ -1,6 +1,6 @@
 # Despliegue de Forge
 
-Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor del área que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
+Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor del área que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130, D134. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
 
 El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` (`make publish`) y CI comprueba que está al día.
 
@@ -17,6 +17,7 @@ El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` 
 - **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/*`, que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. Cada persona necesita el rol `offline_access` del realm (viene en los roles por defecto; el CLI pide un refresh token offline) y el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
 - **Imagen**: `registry.devhi.com.es/hiberus/forge/server`, publicada por el workflow `server-release` con los secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD` del repositorio. El servidor tiene que poder hacer `pull`.
 - **Proxy inverso** con TLS para `https://forge.devhi.com.es` hacia el puerto 3000 de `forge-api`.
+- **Salida HTTPS a GitHub** desde `forge-api` (`api.github.com`, `github.com` y el CDN al que redirigen las descargas de releases): `/downloads/*` y `GET /v1/cli/versions` hacen de proxy de las GitHub Releases `cli-v*` del repositorio y verifican firma y SHA-256 antes de servir (D134). Sin salida, las descargas responden 503 (lo ya cacheado se sigue sirviendo hasta el siguiente redespliegue).
 - **Agente OTLP** alcanzable como `alloy:4318` en la red Docker externa `alloy` (D130). Si la red no existe, el compose no arranca.
 
 ## Parámetros (`compose/.env`)
@@ -46,6 +47,15 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 `git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow publica `:X.Y.Z` y mueve `:latest`; el servidor comprueba `:latest` cada pocos minutos y, si ha cambiado, hace `docker compose pull && docker compose up -d` y espera a que `forge-api` esté sano (cada despliegue queda en sus logs). Para desplegar al momento, ese mismo comando a mano. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
 **Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
+
+## Publicar el CLI (D131, D134, D136)
+
+1. Etiquetar: `git tag cli-vX.Y.Z && git push origin cli-vX.Y.Z`. El workflow `cli-release` pasa lint y tests, compila con GoReleaser, firma `checksums.txt` con el secreto `FORGE_RELEASE_SIGNING_KEY` y crea la GitHub Release con los archivos, `checksums.txt` y `checksums.txt.sig`.
+2. En unos minutos (caché de la lista de versiones), `curl https://forge.devhi.com.es/v1/cli/versions` devuelve `latest: X.Y.Z`. La primera descarga de cada archivo la verifica y la cachea el servidor; una release con firma o SHA-256 incorrectos no se sirve (`forge.cli.invalid_releases` y un log `warn`).
+3. Si el antivirus marca un binario como malware (falso positivo, 10 § Distribución sin firma): enviarlo al portal de muestras de Microsoft y no hacer *latest* esa versión hasta resolverlo (borrar la release o publicar otra mayor).
+4. Para obligar a actualizar: subir `MIN_CLI_VERSION` en el `.env` del servidor; los daemons por debajo se actualizan solos.
+
+Endurecimiento recomendado en GitHub: un *ruleset* que proteja los tags `cli-v*` (solo administradores) y releases inmutables, para que nadie pueda sustituir los ficheros de una versión ya publicada.
 
 ## Restaurar una copia (D127)
 

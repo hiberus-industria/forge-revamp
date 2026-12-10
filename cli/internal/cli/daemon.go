@@ -223,6 +223,9 @@ func selfUpdater(l local, version string, log *slog.Logger) func(context.Context
 			return err
 		}
 		log.InfoContext(ctx, "self-update done", "from", res.From, "to", res.To, "updated", res.Updated)
+		if res.Updated {
+			setInstalledVersion(res.To)
+		}
 		return nil
 	}
 }

@@ -28,6 +28,8 @@ COPY server/package.json ./
 COPY server/src ./src
 COPY server/drizzle ./drizzle
 COPY server/config ./config
+# Instaladores del CLI que sirve forge-api (/install.sh, /install.ps1; P1.7b).
+COPY server/install ./install
 USER node
 EXPOSE 8080
 # forge-api responde en /healthz; forge-worker (sin PORT en su entorno) no sirve HTTP y se da por sano.

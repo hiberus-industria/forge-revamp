@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import { err, ok, type Result } from "../kernel/index.ts";
 
@@ -29,6 +31,20 @@ const schema = z.object({
       .regex(/^\d+\.\d+\.\d+$/, "versión X.Y.Z")
       .default("0.0.0"),
   ),
+  /**
+   * Clave pública ed25519 de las releases del CLI (32 bytes en base64, la misma que lleva el CLI,
+   * D131): el proxy de `/downloads` no sirve nada que no firme (D134).
+   */
+  FORGE_RELEASE_PUBLIC_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, "base64").length === 32, "clave ed25519 de 32 bytes en base64"),
+  /** Repositorio público (`owner/name`) de cuyas GitHub Releases `cli-v*` salen las descargas. */
+  FORGE_CLI_RELEASES_REPO: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/, "owner/name")
+    .default("hiberus-industria/forge-revamp"),
+  /** Caché de las descargas ya verificadas (disco del contenedor; se rellena sola). */
+  FORGE_DOWNLOADS_CACHE_DIR: z.string().min(1).default(join(tmpdir(), "forge-downloads")),
   /** Segundos que el worker espera a que forge-api aplique las migraciones (D125). */
   SCHEMA_WAIT_SECONDS: z.coerce.number().int().positive().default(300),
 });

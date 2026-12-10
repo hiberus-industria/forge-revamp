@@ -166,9 +166,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 
 **Objetivo:** instalación en un comando y releases firmadas servidas desde el dominio Forge.
 **Lee:** `AGENTS.md`, `08-cli.md` (§ instalación, § distribución, § actualización), `10-cross-cutting.md` (§ distribución sin firma), `09-api-spa.md` (§ distribución).
-**Decide al empezar**: cómo llegan los artefactos al servidor sin SSH (ver *Dudas abiertas* en `progress.md`). Cada decisión se anota como nueva D en `decisions.md`.
+**Decidido** (2026-12-10, con el usuario): el servidor hace de proxy de la GitHub Release y verifica firma y SHA-256 antes de cachear (D134); el instalador solo verifica el SHA-256 (D132). Cada decisión nueva se anota como D en `decisions.md`.
 **Entregables:**
-- GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64; archivos y `checksums.txt` con el nombre de 08 § Actualización, firmado con `FORGE_RELEASE_SIGNING_KEY`, D131; `-X main.version` sin «v») que publica los artefactos en el servidor; servidor: `/install.sh`, `/install.ps1`, `/downloads/*`, `GET /v1/cli/versions` (`{latest, min}`).
+- GoReleaser + workflow `cli-v*` (binarios con recurso de versión en Windows, sin empaquetadores tipo UPX, D64; archivos y `checksums.txt` con el nombre de 08 § Actualización, firmado con `FORGE_RELEASE_SIGNING_KEY`, D131; `-X main.version` sin «v») que publica los artefactos en la GitHub Release; servidor (proxy de la release con verificación, D134, declarando en el AppHost la clave pública y lo que haga falta): `/install.sh`, `/install.ps1`, `/downloads/*`, `GET /v1/cli/versions` (`{latest, min}`).
 - `install.sh`/`install.ps1` (verifican el SHA-256, D132) que terminan en `forge setup` (con `</dev/tty` bajo `curl | bash`).
 - `forge uninstall` quita también lo que añade el instalador (PATH de usuario y entrada de «Aplicaciones instaladas» en Windows).
 **Aceptación:** instalación limpia en macOS, Windows, WSL2 y Linux **en equipos de Hiberus con Defender/antivirus activo** (checklist en `progress.md`), `forge update` con releases reales en Windows, `doctor` en verde tras instalar; reinicio de máquina → daemon vuelve a correr.

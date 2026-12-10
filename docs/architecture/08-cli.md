@@ -122,4 +122,4 @@ El script (corto y legible, sin ofuscar): detecta SO/arch → descarga de `/down
 
 ## Distribución
 
-GitHub Actions + GoReleaser en tag `cli-v*` (archivos, `checksums.txt` y su firma ed25519 con el secreto `FORGE_RELEASE_SIGNING_KEY`, D131) → release en GitHub; el servidor los sirve en `/downloads` (sin SSH, D126: cómo le llegan se decide al empezar P1.7b). No depende de la GitHub App y el repo puede ser privado. El servidor publica `GET /v1/cli/versions` (`{latest, min}`) y `minCliVersion` en el heartbeat.
+GitHub Actions + GoReleaser en tag `cli-v*` (archivos, `checksums.txt` y su firma ed25519 con el secreto `FORGE_RELEASE_SIGNING_KEY`, D131) → release en GitHub. El servidor hace de **proxy** de esa release en `/downloads/<versión>/…`: descarga, verifica firma y SHA-256 antes de cachear y sirve (D134); `latest` es la release `cli-v*` más alta con firma válida. No depende de la GitHub App; requiere que las releases sean públicas (el repo lo es) y salida HTTPS del servidor a GitHub. El servidor publica `GET /v1/cli/versions` (`{latest, min}`) y `minCliVersion` en el heartbeat.

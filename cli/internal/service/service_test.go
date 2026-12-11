@@ -18,8 +18,10 @@ type fakeSys struct {
 	cmds    []string
 	spawned []string
 	// fail hace fallar los comandos que empiezan por este prefijo.
-	fail    string
-	systemd bool
+	fail string
+	// failTimes, si no es 0, hace fallar solo las primeras veces.
+	failTimes int
+	systemd   bool
 }
 
 func (f *fakeSys) env(t *testing.T, p Platform) Env {
@@ -40,6 +42,13 @@ func (f *fakeSys) env(t *testing.T, p Platform) Env {
 			c := strings.Join(append([]string{name}, args...), " ")
 			f.cmds = append(f.cmds, c)
 			if f.fail != "" && strings.HasPrefix(c, f.fail) {
+				if f.failTimes == 0 {
+					return errors.New("failed")
+				}
+				f.failTimes--
+				if f.failTimes == 0 {
+					f.fail = ""
+				}
 				return errors.New("failed")
 			}
 			if c == "systemctl --user show-environment" && !f.systemd {
@@ -256,6 +265,24 @@ func TestLaunchd(t *testing.T) {
 	}
 	if err := Uninstall(ctx, e); err != nil || fileExists(e.plistPath()) {
 		t.Fatalf("uninstall: %v", err)
+	}
+}
+
+func TestLaunchdBootstrapRetriesAfterBootout(t *testing.T) {
+	ctx := context.Background()
+	defer func(w time.Duration) { bootstrapWait = w }(bootstrapWait)
+	bootstrapWait = time.Millisecond
+	f := &fakeSys{fail: "launchctl bootstrap", failTimes: 2}
+	e := f.env(t, MacOS)
+	if err := Install(ctx, e); err != nil {
+		t.Fatalf("install: %v (cmds %v)", err, f.cmds)
+	}
+	if len(f.cmds) != 4 {
+		t.Fatalf("cmds = %v", f.cmds)
+	}
+	f.fail, f.failTimes = "launchctl bootstrap", 0
+	if err := Install(ctx, e); err == nil {
+		t.Fatal("a bootstrap that always fails must fail")
 	}
 }
 

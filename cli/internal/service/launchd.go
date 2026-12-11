@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
@@ -67,10 +68,34 @@ func installLaunchd(ctx context.Context, e Env) error {
 	// bootout falla si no estaba cargado: da igual. Así bootstrap carga la
 	// definición nueva (otra ruta del binario tras reinstalar).
 	_ = e.Run(ctx, "launchctl", "bootout", e.launchdTarget()+"/"+launchdLabel)
-	if err := e.Run(ctx, "launchctl", "bootstrap", e.launchdTarget(), e.plistPath()); err != nil {
+	if err := bootstrapLaunchd(ctx, e); err != nil {
 		return fmt.Errorf("load LaunchAgent: %w", err)
 	}
 	return nil
+}
+
+// bootstrapAttempts y bootstrapWait acotan la espera tras un bootout.
+var (
+	bootstrapAttempts = 10
+	bootstrapWait     = 500 * time.Millisecond
+)
+
+// bootstrapLaunchd carga el agente. bootout vuelve antes de que launchd lo
+// termine de descargar y un bootstrap inmediato falla con «5: Input/output
+// error»: se reintenta unos segundos.
+func bootstrapLaunchd(ctx context.Context, e Env) error {
+	var err error
+	for i := 0; i < bootstrapAttempts; i++ {
+		if err = e.Run(ctx, "launchctl", "bootstrap", e.launchdTarget(), e.plistPath()); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(bootstrapWait):
+		}
+	}
+	return err
 }
 
 // startLaunchd arranca el agente: kickstart si está cargado y, si no (p. ej.
@@ -79,7 +104,7 @@ func startLaunchd(ctx context.Context, e Env) error {
 	if err := e.Run(ctx, "launchctl", "kickstart", e.launchdTarget()+"/"+launchdLabel); err == nil {
 		return nil
 	}
-	return e.Run(ctx, "launchctl", "bootstrap", e.launchdTarget(), e.plistPath())
+	return bootstrapLaunchd(ctx, e)
 }
 
 func uninstallLaunchd(ctx context.Context, e Env) error {

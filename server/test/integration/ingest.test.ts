@@ -59,6 +59,8 @@ beforeAll(async () => {
   app = buildApp({
     logger: createLogger("forge-api", "silent"),
     cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
+    webConfig: { issuer: ISSUER, clientId: "forge-web" },
+    spa: null,
     identity,
     usage,
     distribution: emptyDistributionModule(),

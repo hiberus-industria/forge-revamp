@@ -6,6 +6,7 @@ import { postgresDeviceRepository } from "./adapters/out/postgres-device-reposit
 import { postgresPersonRepository } from "./adapters/out/postgres-person-repository.ts";
 import { type Authenticate, authenticate } from "./application/authenticate.ts";
 import { type Devices, devices } from "./application/devices.ts";
+import { type MenuCountersOf, menuCounters } from "./application/menu.ts";
 import type { IdentityProvider } from "./application/ports.ts";
 
 export { deviceRoutes, myDeviceRoutes } from "./adapters/in/devices-http.ts";
@@ -16,6 +17,7 @@ export type {
   CurrentPerson,
 } from "./application/authenticate.ts";
 export type { Devices } from "./application/devices.ts";
+export type { MenuCounters, MenuCountersOf } from "./application/menu.ts";
 export type { IdentityProvider } from "./application/ports.ts";
 export type { DeviceId } from "./domain/device.ts";
 export type { Person, PersonId, Role, VerifiedIdentity } from "./domain/person.ts";
@@ -23,6 +25,7 @@ export type { Person, PersonId, Role, VerifiedIdentity } from "./domain/person.t
 export interface IdentityModule {
   readonly authenticate: Authenticate;
   readonly devices: Devices;
+  readonly menuCounters: MenuCountersOf;
 }
 
 export const createIdentityModule = (deps: {
@@ -32,16 +35,20 @@ export const createIdentityModule = (deps: {
   clock: Clock;
   /** Versión mínima del CLI que publica el heartbeat (`FORGE_MIN_CLI_VERSION`). */
   minCliVersion: string;
-}): IdentityModule => ({
-  authenticate: authenticate({
-    identityProvider: deps.identityProvider,
-    persons: postgresPersonRepository(deps.db),
-    clock: deps.clock,
-  }),
-  devices: devices({
-    repository: postgresDeviceRepository(deps.db),
-    audit: deps.audit,
-    clock: deps.clock,
-    minCliVersion: deps.minCliVersion,
-  }),
-});
+}): IdentityModule => {
+  const deviceRepository = postgresDeviceRepository(deps.db);
+  return {
+    authenticate: authenticate({
+      identityProvider: deps.identityProvider,
+      persons: postgresPersonRepository(deps.db),
+      clock: deps.clock,
+    }),
+    devices: devices({
+      repository: deviceRepository,
+      audit: deps.audit,
+      clock: deps.clock,
+      minCliVersion: deps.minCliVersion,
+    }),
+    menuCounters: menuCounters({ repository: deviceRepository, clock: deps.clock }),
+  };
+};

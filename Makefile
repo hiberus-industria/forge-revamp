@@ -11,7 +11,7 @@ help:
 	@echo "make test       tests de server, web y cli"
 	@echo "make lint       biome, tsc, redocly, golangci-lint"
 	@echo "make format     formatea TS/JSON y Go"
-	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, daemon y dashboard"
+	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, SPA, daemon y dashboard"
 	@echo "make dev-login  forge login del daemon de desarrollo contra la API local (con make dev en marcha)"
 	@echo "make dev-status forge status del daemon de desarrollo"
 	@echo "make cli-windows  compila forge.exe y forge-daemon.exe en cli/dist/windows (pruebas manuales; las releases, P1.7)"
@@ -26,7 +26,7 @@ install:
 
 # Aspire orquesta el entorno local (D129): Postgres y Keycloak (realm forge-dev) en contenedores,
 # API (http://localhost:3000) y worker con recarga, y el dashboard con trazas, métricas y logs
-# (D130). Ctrl+C lo para todo. La SPA se añade en P2.1a.
+# (D130) y la SPA con Vite en http://localhost:5173 (reenvía /v1 a la API). Ctrl+C lo para todo.
 dev:
 	aspire run
 
@@ -60,9 +60,9 @@ gen:
 	cd cli/internal/event && go generate ./...
 
 check-gen: gen
-	@git diff --exit-code -- server/src/shared/contracts cli/internal/event \
+	@git diff --exit-code -- server/src/shared/contracts web/src/api cli/internal/event \
 		|| (echo "Lo generado no está al día: ejecuta 'make gen' y commitea." >&2; exit 1)
-	@test -z "$$(git status --porcelain -- server/src/shared/contracts cli/internal/event)" \
+	@test -z "$$(git status --porcelain -- server/src/shared/contracts web/src/api cli/internal/event)" \
 		|| (echo "Hay ficheros generados sin commitear: ejecuta 'make gen' y commitea." >&2; exit 1)
 
 test: test-ts test-go

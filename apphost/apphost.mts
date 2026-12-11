@@ -191,6 +191,24 @@ if (isRun) {
   });
 }
 
+// ── forge-web: la SPA (P2.1a) ───────────────────────────────────────────────────────────────────
+// Local: el servidor de Vite con recarga en http://localhost:5173 (registrado en el cliente
+// `forge-web` del realm forge-dev), que reenvía `/v1` a forge-api: mismo origen, como en el
+// servidor. Al publicar no es un servicio: server/Dockerfile compila la SPA dentro de la imagen y
+// forge-api la sirve desde FORGE_WEB_DIR con la CSP (10 § Seguridad).
+if (isRun) {
+  const web = await builder
+    .addViteApp("forge-web", "../web")
+    .withPnpm({ install: false })
+    .withHttpEndpointCallback(async (endpoint) => {
+      await endpoint.port.set(5173);
+    })
+    .withEnvironment("FORGE_API_URL", await api.getEndpoint("http"));
+  await web.waitFor(api);
+} else {
+  await api.withEnvironment("FORGE_WEB_DIR", "/app/web");
+}
+
 // ── forge-daemon: el daemon del CLI contra la API local (solo desarrollo, P1.3b2) ────────────────
 // Usa su propio centro en `.forge-dev/` (FORGE_HOME), no el `~/forge` de quien desarrolla, y
 // genera consumos falsos de Claude Code (canal mapeado, D58). Hasta `make dev-login` no lee

@@ -1,5 +1,5 @@
 // forge-api: migra (con bloqueo advisory) y sirve la API.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
@@ -15,13 +15,30 @@ import {
   createPool,
   runMigrations,
 } from "../shared/db/client.ts";
-import { type AsyncResult, err, ok, systemClock } from "../shared/kernel/index.ts";
+import type { SpaBundle } from "../shared/http/spa.ts";
+import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { buildApp } from "./app.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 
 /** Scripts de instalación: `server/install/`, junto a `src/` en el repo y en la imagen. */
 const INSTALL_DIR = join(import.meta.dirname, "../../install");
+/**
+ * SPA compilada que lleva la imagen (`/app/web`, P2.1a). Así una imagen nueva la sirve también con
+ * el compose anterior, que no define `FORGE_WEB_DIR` (deploy/README.md › Parámetros). En el repo no
+ * existe: en local la sirve Vite.
+ */
+const BUNDLED_WEB_DIR = join(import.meta.dirname, "../../web");
+
+/** SPA compilada (`FORGE_WEB_DIR`): sin su `index.html` no arranca, para no servir una SPA rota. */
+const readSpa = (root: string): Result<SpaBundle, StartupError> => {
+  const index = join(root, "index.html");
+  if (!existsSync(index)) {
+    return err({ kind: "invalid_config", issues: [`FORGE_WEB_DIR: falta ${index}`] });
+  }
+  return ok({ root, indexHtml: readFileSync(index, "utf8") });
+};
+
 const readInstallScripts = (): InstallScripts => ({
   sh: readFileSync(join(INSTALL_DIR, "install.sh"), "utf8"),
   ps1: readFileSync(join(INSTALL_DIR, "install.ps1"), "utf8"),
@@ -32,6 +49,11 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   if (!env.ok) return env;
   const { value: config } = env;
   const logger = createLogger("forge-api", config.LOG_LEVEL);
+  const webDir =
+    config.FORGE_WEB_DIR ??
+    (existsSync(join(BUNDLED_WEB_DIR, "index.html")) ? BUNDLED_WEB_DIR : null);
+  const spa = webDir ? readSpa(webDir) : ok(null);
+  if (!spa.ok) return spa;
   const pool = createPool(config.DATABASE_URL);
   const version = await checkServerVersion(pool);
   if (!version.ok) {
@@ -68,6 +90,8 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   const app = buildApp({
     logger,
     cliConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_CLI_CLIENT_ID },
+    webConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_WEB_CLIENT_ID },
+    spa: spa.value,
     identity,
     usage,
     distribution,

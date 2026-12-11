@@ -2,7 +2,7 @@
 # (`aspire do push`, D129) desde la raíz del repo; a mano:
 #   docker build -f server/Dockerfile -t registry.devhi.com.es/hiberus/forge/server:dev .
 # Node ejecuta el TypeScript directamente (type stripping, sin paso de compilación).
-# La SPA compilada se añadirá en P2.1a.
+# La SPA (web/) se compila en su propia etapa y forge-api la sirve desde /app/web (P2.1a).
 
 FROM node:22-alpine AS base
 RUN corepack enable
@@ -14,6 +14,14 @@ COPY server/package.json server/
 COPY web/package.json web/
 RUN pnpm install --frozen-lockfile --filter @forge/server --prod --ignore-scripts \
  && pnpm --filter @forge/server deploy --prod --ignore-scripts /out
+
+FROM base AS web
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY server/package.json server/
+COPY web/package.json web/
+RUN pnpm install --frozen-lockfile --filter @forge/web --ignore-scripts
+COPY web ./web
+RUN pnpm --filter @forge/web run build
 
 FROM node:22-alpine AS runtime
 # Versión de la imagen (`server-vX.Y.Z`): resource `service.version` de OpenTelemetry (D130).
@@ -30,6 +38,8 @@ COPY server/drizzle ./drizzle
 COPY server/config ./config
 # Instaladores del CLI que sirve forge-api (/install.sh, /install.ps1; P1.7b).
 COPY server/install ./install
+# SPA compilada: la sirve forge-api con FORGE_WEB_DIR=/app/web (lo fija el compose generado).
+COPY --from=web /repo/web/dist ./web
 USER node
 EXPOSE 8080
 # forge-api responde en /healthz; forge-worker (sin PORT en su entorno) no sirve HTTP y se da por sano.

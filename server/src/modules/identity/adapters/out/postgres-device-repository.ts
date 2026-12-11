@@ -11,7 +11,7 @@ import type {
   DiscardedChannel,
 } from "../../domain/device.ts";
 import type { PersonId } from "../../domain/person.ts";
-import { deviceStatus, devices, resyncRequestDevices, resyncRequests } from "./schema.ts";
+import { deviceStatus, devices, persons, resyncRequestDevices, resyncRequests } from "./schema.ts";
 
 type DeviceRow = typeof devices.$inferSelect;
 type StatusRow = typeof deviceStatus.$inferSelect;
@@ -103,6 +103,20 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
       .from(devices)
       .leftJoin(deviceStatus, eq(deviceStatus.deviceId, devices.id))
       .where(active(personId))
+      .orderBy(asc(devices.createdAt));
+    return rows.map((r) => ({
+      device: toDevice(r.devices),
+      status: r.device_status ? toStatus(r.device_status) : null,
+    }));
+  },
+
+  async listAllActive() {
+    const rows = await db
+      .select({ devices, device_status: deviceStatus })
+      .from(devices)
+      .innerJoin(persons, eq(persons.id, devices.personId))
+      .leftJoin(deviceStatus, eq(deviceStatus.deviceId, devices.id))
+      .where(and(isNull(devices.revokedAt), isNull(persons.deactivatedAt)))
       .orderBy(asc(devices.createdAt));
     return rows.map((r) => ({
       device: toDevice(r.devices),

@@ -1,0 +1,235 @@
+/*
+ * Tema de Forge: «Lápiz y tinta» (DESIGN.md, docs/design/tokens.md). Los valores de color son los
+ * del frontmatter de DESIGN.md; los nombres shadcn siguen su «Iteration Guide». Claro y oscuro al
+ * mismo nivel, según el sistema. Referencia de medidas: docs/design/prototype/forge.css.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Recursive con todos sus ejes (wght, CASL, MONO, slnt, CRSV), autoalojada. */
+@import "@fontsource-variable/recursive/full.css";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light;
+  /* Tokens de Forge */
+  --paper: #ecf0e8;
+  --sheet: #f8faf6;
+  --ink: #1c2541;
+  --on-ink: #f8faf6;
+  --graphite: #5e6672;
+  --red-pencil: #b23a2a;
+  --highlighter: #e9dd62;
+  --highlighter-soft: rgba(233, 221, 98, 0.38);
+  --rule: #d3dacd;
+  /* Velo de las filas pulsables al pasar por encima (sin token en DESIGN.md: Known Gaps). */
+  --hover-veil: rgba(28, 37, 65, 0.035);
+
+  /* Variables de shadcn/ui */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--on-ink);
+  --secondary: transparent;
+  --secondary-foreground: var(--ink);
+  --muted: var(--sheet);
+  --muted-foreground: var(--graphite);
+  --accent: var(--highlighter);
+  --accent-foreground: #1c2541;
+  --destructive: var(--red-pencil);
+  --border: var(--rule);
+  --input: var(--rule);
+  --ring: var(--ink);
+  --radius: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  /* «Plano azul»: la misma hoja de noche. */
+  :root {
+    color-scheme: dark;
+    --paper: #141a29;
+    --sheet: #1b2335;
+    --ink: #e4e9e0;
+    --on-ink: #141a29;
+    --graphite: #9aa3b2;
+    --red-pencil: #f08a72;
+    --highlighter: rgba(217, 204, 90, 0.38);
+    --highlighter-soft: rgba(217, 204, 90, 0.16);
+    --rule: #2c3650;
+    --hover-veil: rgba(255, 255, 255, 0.03);
+    --accent-foreground: var(--ink);
+  }
+}
+
+@theme inline {
+  --font-sans: "Recursive Variable", system-ui, sans-serif;
+  --font-mono: "Recursive Variable", ui-monospace, monospace;
+
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-graphite: var(--graphite);
+  --color-red-pencil: var(--red-pencil);
+  --color-highlighter: var(--highlighter);
+  --color-highlighter-soft: var(--highlighter-soft);
+  --color-rule: var(--rule);
+  --color-hover-veil: var(--hover-veil);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* 4 px en controles y hojas; 2 px en barras, celdas y filas resaltadas. */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+
+  /* Sin elevación: las capas se separan por tono. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
+  --shadow-2xl: 0 0 #0000;
+
+  /* Pesos: solo 400 y 650. */
+  --font-weight-normal: 400;
+  --font-weight-strong: 650;
+}
+
+/* Escala tipográfica: cinco pasos (14 / 16 / 20 / 28 / 40) y sus excepciones. */
+@utility type-display {
+  font-size: 40px;
+  line-height: 46px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+@utility type-figure {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 650;
+}
+@utility type-title {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+}
+@utility type-lead {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 400;
+  color: var(--graphite);
+}
+@utility type-body {
+  font-size: 16px;
+  line-height: 24px;
+}
+@utility type-caption {
+  font-size: 14px;
+  line-height: 20px;
+}
+@utility type-day-number {
+  font-size: 12px;
+  line-height: 16px;
+}
+@utility type-brand {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+/* Lápiz (provisional, notas al margen) y tinta (confirmado). */
+@utility pencil {
+  font-variation-settings: "CASL" 1;
+  color: var(--graphite);
+}
+@utility ink {
+  font-variation-settings: "CASL" 0;
+  color: var(--ink);
+}
+/* Código, rutas, comandos, nombres de modelo y de repo. */
+@utility mono {
+  font-variation-settings: "MONO" 1;
+}
+/* Cifras: tabulares y alineadas a la derecha. */
+@utility num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* Rayado a lápiz: parte sin confirmar dentro de algo en tinta. */
+@utility hatch {
+  background: repeating-linear-gradient(135deg, var(--graphite) 0 1.2px, transparent 1.2px 5px);
+  box-shadow: inset 0 0 0 1px var(--graphite);
+}
+/* Subrayador de texto: etiqueta del elemento activo de la navegación. */
+@utility highlight-label {
+  background: linear-gradient(
+    transparent 58%,
+    var(--highlighter) 58%,
+    var(--highlighter) 92%,
+    transparent 92%
+  );
+}
+
+@layer base {
+  html {
+    background: var(--paper);
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  a {
+    color: inherit;
+  }
+}
+
+/* Lápiz → tinta: la única transición (al confirmar o cerrar), nunca al cargar. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reducir movimiento gana a cualquier componente. */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reducir movimiento gana a cualquier componente. */
+    animation: none !important;
+  }
+}

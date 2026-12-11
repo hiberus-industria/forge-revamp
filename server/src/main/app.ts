@@ -11,10 +11,12 @@ import {
 import type { UsageModule } from "../modules/usage/index.ts";
 import { problem } from "../shared/http/problem.ts";
 import { type RequestVariables, requestContext } from "../shared/http/request-context.ts";
+import { securityHeaders } from "../shared/http/security-headers.ts";
+import { type SpaBundle, spaRoutes } from "../shared/http/spa.ts";
 import type { Logger } from "../shared/logging/logger.ts";
 
-/** Lo que el CLI necesita para autenticarse (`GET /v1/cli/config`). */
-export interface CliConfig {
+/** Dónde se autentica un cliente público (`GET /v1/cli/config`, `GET /v1/web/config`). */
+export interface OidcClientConfig {
   /** Issuer de Keycloak: el mismo con el que la API valida los tokens. */
   readonly issuer: string;
   readonly clientId: string;
@@ -22,7 +24,10 @@ export interface CliConfig {
 
 export interface AppDeps {
   readonly logger: Logger;
-  readonly cliConfig: CliConfig;
+  readonly cliConfig: OidcClientConfig;
+  readonly webConfig: OidcClientConfig;
+  /** SPA compilada; sin ella (en local la sirve Vite), forge-api solo sirve la API. */
+  readonly spa: SpaBundle | null;
   readonly identity: IdentityModule;
   readonly usage: UsageModule;
   readonly distribution: DistributionModule;
@@ -32,12 +37,16 @@ export interface AppDeps {
 export const buildApp = ({
   logger,
   cliConfig,
+  webConfig,
+  spa,
   identity,
   usage,
   distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
   const app = new Hono<{ Variables: RequestVariables }>();
   app.use(requestContext(logger));
+  // CSP y demás cabeceras en todas las respuestas (10 § Seguridad). Mismo issuer que valida la API.
+  app.use(securityHeaders(new URL(webConfig.issuer).origin));
 
   app.get("/healthz", (c) => c.json({ status: "ok" as const }));
   // Público y antes de `/v1`: el CLI lo pide antes de tener token. Dar el issuer de la API
@@ -45,16 +54,22 @@ export const buildApp = ({
   app.get("/v1/cli/config", (c) =>
     c.json({ issuer: cliConfig.issuer, clientId: cliConfig.clientId }),
   );
+  // Público: la SPA lo pide al cargar, antes de tener sesión (P2.1a).
+  app.get("/v1/web/config", (c) =>
+    c.json({ issuer: webConfig.issuer, clientId: webConfig.clientId }),
+  );
   // Distribución del CLI (D134): instaladores, `/downloads/*` y `GET /v1/cli/versions`, públicos.
   app.route("/", distribution.routes);
 
   const v1 = new Hono<AuthenticatedEnv>();
   v1.use(requirePerson(identity.authenticate));
   v1.route("/me/devices", myDeviceRoutes(identity.devices));
-  v1.route("/me", meRoutes());
+  v1.route("/me", meRoutes(identity.menuCounters));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);
   app.route("/v1", v1);
+  // La SPA, la última: lo que no es de la API ni de la distribución es una ruta suya.
+  if (spa) app.route("/", spaRoutes(spa));
 
   app.notFound((c) => problem(c, 404, "No encontrado"));
   app.onError((error, c) => {

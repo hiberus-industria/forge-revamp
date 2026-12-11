@@ -230,8 +230,8 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 
 ## Known Gaps
 
-- **Ejes de Recursive en Fontsource**: hay que verificar `CASL` y `MONO`.
-- **Foco y hover**: el prototipo usa `outline: 2px solid currentColor; outline-offset: 2px` para el foco y, en filas pulsables, un velo de tinta al 3,5 % (`--hov` en `forge.css`), sin token propio en el frontmatter. P2.1a decide si pasa a token.
+- **Ejes de Recursive en Fontsource**: verificado en P2.1a. `@fontsource-variable/recursive/full.css` trae `wght`, `CASL`, `MONO`, `slnt` y `CRSV`; es el que carga `web/src/styles.css`.
+- **Foco y hover**: el foco es `outline: 2px solid currentColor; outline-offset: 2px` (base del tema) y el velo de las filas pulsables, la variable `--hover-veil` del tema (tinta al 3,5 % en claro, blanco al 3 % en oscuro), sin token en el frontmatter: no es un color con significado (P2.1a).
 
 ## Iteration Guide (shadcn/ui en P2.1a)
 

@@ -53,6 +53,8 @@ export interface DeviceRepository {
   /** De `ids`, los que son de la persona y no están revocados. */
   activeIdsOf(personId: PersonId, ids: readonly DeviceId[]): Promise<DeviceId[]>;
   listActive(personId: PersonId): Promise<DeviceWithStatus[]>;
+  /** Los dispositivos vivos de todas las personas activas (Salud, D105). */
+  listAllActive(): Promise<DeviceWithStatus[]>;
   saveStatus(status: DeviceStatus): Promise<void>;
   /** Confirma las relecturas hechas y devuelve (y marca entregadas) las pendientes. */
   syncResyncs(deviceId: DeviceId, done: readonly string[], at: Date): Promise<ResyncRequest[]>;

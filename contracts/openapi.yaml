@@ -30,6 +30,8 @@ tags:
     description: Arranque del CLI
   - name: distribution
     description: Instaladores y releases del CLI (D131, D134)
+  - name: web
+    description: Arranque de la SPA
 paths:
   /healthz:
     get:
@@ -67,6 +69,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CliConfig"
+  /v1/web/config:
+    get:
+      operationId: getWebConfig
+      tags: [web]
+      summary: Dónde autenticarse desde la SPA
+      description: |
+        Público. La SPA lo pide al cargar para iniciar el login OIDC con
+        PKCE: el issuer es el mismo con el que la API valida los tokens y el
+        cliente es el público de la SPA (`forge-web`). Así la SPA compilada
+        no lleva la configuración de ningún entorno.
+      security: []
+      responses:
+        "200":
+          description: Configuración de autenticación de la SPA.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebConfig"
   /v1/cli/versions:
     get:
       operationId: getCliVersions
@@ -190,8 +210,9 @@ paths:
       tags: [me]
       summary: Persona autenticada, rol y contadores del menú
       description: |
-        Si la persona no existe se crea en el primer acceso (P1.2). Los
-        contadores del menú (D95) se añaden en los paquetes que los calculan.
+        Si la persona no existe se crea en el primer acceso (P1.2). Lleva
+        los contadores del menú (D95); cada paquete rellena los suyos y,
+        hasta entonces, valen 0.
       responses:
         "200":
           description: La persona del token.
@@ -454,6 +475,20 @@ components:
           type: string
           description: Cliente público con el device authorization grant.
           examples: ["forge-cli"]
+    WebConfig:
+      type: object
+      additionalProperties: false
+      required: [issuer, clientId]
+      properties:
+        issuer:
+          type: string
+          format: uri
+          description: Issuer de Keycloak (realm); su `/.well-known/openid-configuration` da los endpoints.
+          examples: ["https://keycloak.example.com/realms/hiberus"]
+        clientId:
+          type: string
+          description: Cliente público de la SPA (Authorization Code + PKCE).
+          examples: ["forge-web"]
     CliVersions:
       type: object
       additionalProperties: false
@@ -490,7 +525,7 @@ components:
       enum: [forge-user, forge-manager]
     Me:
       type: object
-      required: [id, email, name, roles]
+      required: [id, email, name, roles, counters]
       properties:
         id:
           type: string
@@ -504,6 +539,37 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Role"
+        counters:
+          $ref: "#/components/schemas/MenuCounters"
+    MenuCounters:
+      type: object
+      description: |
+        Lo pendiente que se cuenta en el menú (D95, 09 § Navegación). `catalog`
+        y `health` solo llegan a quien tiene `forge-manager`.
+      required: [timesheet, settings]
+      properties:
+        timesheet:
+          type: integer
+          minimum: 0
+          description: Días con uso sin confirmar (Horas). 0 hasta P2.4a1.
+        settings:
+          type: integer
+          minimum: 0
+          description: |
+            Dispositivos de la persona sin conexión (sin heartbeat > 48 h) o con
+            algún recolector en pausa (D104), más el envío a Redmine fallido o la
+            falta de clave (P2.4a2).
+        catalog:
+          type: integer
+          minimum: 0
+          description: Proyectos de Redmine sin cliente y modelos sin decidir. 0 hasta P2.3a.
+        health:
+          type: integer
+          minimum: 0
+          description: |
+            Lo que falla en Salud (D105): dispositivos del equipo sin heartbeat
+            > 48 h o con algún recolector en pausa; trabajos fallidos y barridos
+            atrasados cuando existan (P2.4d).
     UsageEvent:
       $ref: "./usage-event.v1.schema.json"
     IngestRequest:

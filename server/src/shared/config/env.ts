@@ -16,6 +16,13 @@ const schema = z.object({
   KEYCLOAK_AUDIENCE: z.string().min(1).default("forge-api"),
   /** Cliente público del device flow que anuncia `GET /v1/cli/config`. */
   KEYCLOAK_CLI_CLIENT_ID: z.string().min(1).default("forge-cli"),
+  /** Cliente público de la SPA (Authorization Code + PKCE) que anuncia `GET /v1/web/config`. */
+  KEYCLOAK_WEB_CLIENT_ID: z.string().min(1).default("forge-web"),
+  /**
+   * Carpeta con la SPA compilada. Sin definir, la que lleva la imagen (`/app/web`) si existe; en el
+   * repo no existe y forge-api no sirve la SPA: en local la sirve Vite (D129).
+   */
+  FORGE_WEB_DIR: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(1).optional()),
   /**
    * JWKS explícito (p. ej. URL interna de Keycloak); por defecto `<issuer>/protocol/openid-connect/certs`.
    * Vacío = sin definir (el compose generado siempre declara la variable).

@@ -78,3 +78,20 @@ export interface ResyncRequest {
   readonly since: string;
   readonly minCliVersion: string;
 }
+
+/** Sin heartbeat durante más de 48 h, el dispositivo está «Sin conexión» (11 § 7, D105). */
+export const OFFLINE_AFTER_MS = 48 * 60 * 60 * 1000;
+
+/** Un dispositivo que nunca ha enviado heartbeat cuenta desde su alta. */
+export const isOffline = (device: Device, status: DeviceStatus | null, now: Date): boolean =>
+  now.getTime() - (status?.at ?? device.createdAt).getTime() > OFFLINE_AFTER_MS;
+
+export const hasPausedCollector = (status: DeviceStatus | null): boolean =>
+  status?.collectors.some((c) => c.state === "paused") ?? false;
+
+/**
+ * Lo que cuenta en el menú (Ajustes para la persona, Salud para un manager; D95, D105): sin
+ * conexión o con alguna herramienta en pausa. Un dispositivo con los dos problemas cuenta una vez.
+ */
+export const needsAttention = (device: Device, status: DeviceStatus | null, now: Date): boolean =>
+  isOffline(device, status, now) || hasPausedCollector(status);

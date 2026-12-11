@@ -1,4 +1,8 @@
 // Aceptación de P1.2: un JWT de prueba crea la persona y GET /v1/me la devuelve; sin token → 401.
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import type pg from "pg";
@@ -25,6 +29,9 @@ const AUDIENCE = "forge-api";
 let container: StartedPostgreSqlContainer;
 let pool: pg.Pool;
 let app: ReturnType<typeof buildApp>;
+/** La misma API sirviendo una SPA compilada (`FORGE_WEB_DIR`). */
+let spaApp: ReturnType<typeof buildApp>;
+const INDEX_HTML = '<!doctype html><html lang="es"><body><div id="root"></div></body></html>';
 let sign: (
   claims: JWTPayload,
   opts?: { issuer?: string; audience?: string; expired?: boolean },
@@ -56,13 +63,21 @@ beforeAll(async () => {
     }),
   });
   const usage = createUsageModule({ db, devices: identity.devices, audit, clock: systemClock });
-  app = buildApp({
+  const deps = {
     logger: createLogger("forge-api", "silent"),
     cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
+    webConfig: { issuer: ISSUER, clientId: "forge-web" },
     identity,
     usage,
     distribution: emptyDistributionModule(),
-  });
+  };
+  app = buildApp({ ...deps, spa: null });
+  const root = mkdtempSync(join(tmpdir(), "forge-spa-"));
+  mkdirSync(join(root, "assets"));
+  writeFileSync(join(root, "index.html"), INDEX_HTML);
+  writeFileSync(join(root, "assets", "index-abc123.js"), "console.log('forge')");
+  writeFileSync(join(root, "favicon.svg"), "<svg/>");
+  spaApp = buildApp({ ...deps, spa: { root, indexHtml: INDEX_HTML } });
 }, 180_000);
 
 afterAll(async () => {
@@ -78,7 +93,13 @@ const ana = (extra: JWTPayload = {}): JWTPayload => ({
   ...extra,
 });
 
-type MeBody = { id: string; email: string; name: string; roles: string[] };
+type MeBody = {
+  id: string;
+  email: string;
+  name: string;
+  roles: string[];
+  counters: Record<string, number>;
+};
 type ProblemBody = { status: number; title: string };
 const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
 
@@ -96,6 +117,24 @@ describe("API base", () => {
     const res = await app.request("/v1/cli/config");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ issuer: ISSUER, clientId: "forge-cli" });
+  });
+
+  it("GET /v1/web/config responde sin token con el issuer de la API y el cliente de la SPA", async () => {
+    const res = await app.request("/v1/web/config");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ issuer: ISSUER, clientId: "forge-web" });
+  });
+
+  it("todas las respuestas llevan la CSP y las cabeceras de seguridad (10 § Seguridad)", async () => {
+    for (const res of [await app.request("/healthz"), await me()]) {
+      const csp = res.headers.get("content-security-policy") ?? "";
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("connect-src 'self' https://keycloak.test;");
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).not.toContain("unsafe-inline");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
+    }
   });
 
   it("sin token → 401 problem+json", async () => {
@@ -179,6 +218,131 @@ describe("API base", () => {
   });
 });
 
+describe("Contadores del menú (D95)", () => {
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+  const as = (sub: string, roles: string[]) =>
+    sign(ana({ sub, email: `${sub}@hiberus.com`, resource_access: { [AUDIENCE]: { roles } } }));
+  const call = async (token: string, method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  const register = async (token: string, machine: string) => {
+    const res = await call(token, "POST", "/v1/devices", {
+      deviceId: null,
+      label: machine,
+      os: "linux",
+      arch: "amd64",
+      machineHash: sha(machine),
+    });
+    return (await json<{ id: string }>(res)).id;
+  };
+  const heartbeat = async (token: string, deviceId: string, state: "ok" | "paused") =>
+    call(token, "POST", "/v1/devices/heartbeat", {
+      deviceId,
+      cliVersion: "0.1.2",
+      collectors: [
+        {
+          toolKind: "claude_code",
+          detected: true,
+          harnessVersion: "2.1.341",
+          testedRange: null,
+          state,
+          reason: state === "paused" ? "schema_changed" : null,
+          since: null,
+          malformed: {},
+          lastEventAt: null,
+        },
+      ],
+      discardedChannels: [],
+      doctor: null,
+    });
+  const counters = async (token: string) => (await json<MeBody>(await me(token))).counters;
+
+  it("sin dispositivos con problemas, todo a 0 y sin los contadores de manager", async () => {
+    const token = await as("kc-carla", ["forge-user"]);
+    await heartbeat(token, await register(token, "carla-ok"), "ok");
+    expect(await counters(token)).toEqual({ timesheet: 0, settings: 0 });
+  });
+
+  it("Ajustes cuenta los dispositivos sin conexión > 48 h o con una herramienta en pausa", async () => {
+    const token = await as("kc-dani", ["forge-user"]);
+    const paused = await register(token, "dani-paused");
+    await heartbeat(token, paused, "paused");
+    const offline = await register(token, "dani-offline");
+    await heartbeat(token, offline, "ok");
+    await heartbeat(token, await register(token, "dani-ok"), "ok");
+    await pool.query(
+      "UPDATE identity.device_status SET at = now() - interval '49 hours' WHERE device_id = $1",
+      [offline],
+    );
+    expect(await counters(token)).toEqual({ timesheet: 0, settings: 2 });
+
+    // Uno revocado ya no cuenta.
+    await call(token, "DELETE", `/v1/me/devices/${offline}`);
+    expect((await counters(token)).settings).toBe(1);
+  });
+
+  it("un manager ve Catálogo y Salud; Salud cuenta los dispositivos de todo el equipo", async () => {
+    const token = await as("kc-elena", ["forge-user", "forge-manager"]);
+    const got = await counters(token);
+    expect(got).toMatchObject({ timesheet: 0, settings: 0, catalog: 0 });
+    const { rows } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM identity.devices d
+         JOIN identity.persons p ON p.id = d.person_id
+         LEFT JOIN identity.device_status s ON s.device_id = d.id
+        WHERE d.revoked_at IS NULL AND p.deactivated_at IS NULL
+          AND (coalesce(s.at, d.created_at) < now() - interval '48 hours'
+               OR s.collectors @> '[{"state":"paused"}]')`,
+    );
+    expect(got.health).toBe(rows[0]?.n);
+    expect(got.health).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("SPA servida por la API (P2.1a)", () => {
+  it("una ruta de la SPA responde con index.html sin caché y con la CSP", async () => {
+    for (const path of ["/", "/timesheet", "/work-items/42"]) {
+      const res = await spaApp.request(path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      expect(res.headers.get("cache-control")).toBe("no-cache");
+      expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
+      expect(await res.text()).toBe(INDEX_HTML);
+    }
+  });
+
+  it("los assets con hash se sirven como inmutables", async () => {
+    const res = await spaApp.request("/assets/index-abc123.js");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("immutable");
+    expect(await res.text()).toBe("console.log('forge')");
+  });
+
+  it("un asset que no existe es 404, no index.html", async () => {
+    expect((await spaApp.request("/assets/no-existe.js")).status).toBe(404);
+    expect((await spaApp.request("/no-existe.png")).status).toBe(404);
+  });
+
+  it("los ficheros de public/ se sirven tal cual", async () => {
+    const res = await spaApp.request("/favicon.svg");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("<svg/>");
+  });
+
+  it("la API sigue respondiendo como API: /v1 nunca devuelve index.html", async () => {
+    const res = await spaApp.request("/v1/no-existe");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+    expect((await spaApp.request("/healthz")).status).toBe(200);
+  });
+
+  it("sin SPA compilada, forge-api no sirve index.html", async () => {
+    expect((await app.request("/timesheet")).status).toBe(404);
+  });
+});
+
 describe("Base de datos", () => {
   it("las migraciones son repetibles y concurrentes (bloqueo advisory)", async () => {
     await Promise.all([runMigrations(pool), runMigrations(pool)]);
@@ -204,7 +368,9 @@ describe("Base de datos", () => {
       entityId: "1",
       payload: { a: 1 },
     });
-    const { rows } = await pool.query("SELECT action, payload FROM shared.audit_log");
+    const { rows } = await pool.query(
+      "SELECT action, payload FROM shared.audit_log WHERE action = 'test.do'",
+    );
     expect(rows).toEqual([{ action: "test.do", payload: { a: 1 } }]);
   });
 });

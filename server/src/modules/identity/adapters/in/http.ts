@@ -2,6 +2,7 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { problem } from "../../../../shared/http/problem.ts";
 import type { RequestVariables } from "../../../../shared/http/request-context.ts";
 import type { Authenticate, CurrentPerson } from "../../application/authenticate.ts";
+import type { MenuCountersOf } from "../../application/menu.ts";
 import type { Role } from "../../domain/person.ts";
 
 export interface AuthenticatedVariables extends RequestVariables {
@@ -42,14 +43,15 @@ const apiRole: Record<Role, "forge-user" | "forge-manager"> = {
   manager: "forge-manager",
 };
 
-/** `GET /v1/me`: la persona del token (se crea en su primer acceso). */
-export const meRoutes = (): Hono<AuthenticatedEnv> =>
-  new Hono<AuthenticatedEnv>().get("/", (c) => {
+/** `GET /v1/me`: la persona del token (se crea en su primer acceso) y los contadores del menú. */
+export const meRoutes = (counters: MenuCountersOf): Hono<AuthenticatedEnv> =>
+  new Hono<AuthenticatedEnv>().get("/", async (c) => {
     const { person, roles } = c.var.current;
     return c.json({
       id: person.id,
       email: person.email,
       name: person.name,
       roles: roles.map((r) => apiRole[r]),
+      counters: await counters(c.var.current),
     });
   });

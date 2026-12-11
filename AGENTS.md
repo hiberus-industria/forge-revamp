@@ -80,7 +80,7 @@ make install        # pnpm install + aspire restore (SDK del AppHost) + go mod d
 make gen            # genera Zod (server) y tipos Go (cli) desde contracts/; commitea el resultado
 make test           # todos los tests (server, web, cli)
 make lint           # biome, tsc (también del AppHost), redocly, golangci-lint
-make dev            # aspire run: Postgres, Keycloak, API, worker y dashboard (la web llega en P2.1a)
+make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173) y dashboard
 make cli-windows    # compila forge.exe y forge-daemon.exe en cli/dist/windows (sin ejecutarlos: nunca lances un .exe desde WSL)
 make publish        # aspire publish → deploy/compose/; commitea el resultado (CI lo comprueba)
 aspire otel traces forge-api   # trazas (también logs, spans) del entorno local, sin abrir el dashboard

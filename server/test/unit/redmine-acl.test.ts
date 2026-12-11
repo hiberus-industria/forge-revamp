@@ -93,6 +93,25 @@ describe("cliente", () => {
     expect(state.requests.filter((r) => r.startsWith("/projects.json"))).toHaveLength(2);
   });
 
+  it("las horas propias se piden con la sintaxis de filtros de Redmine (D148)", async () => {
+    const { session, state } = tracker();
+    const own = await session.ownTimeEntries("2026-12-01" as Day, "2026-12-11" as Day);
+    expect(own.ok).toBe(true);
+    expect(state.requests.find((r) => r.startsWith("/time_entries.json"))).toContain(
+      "set_filter=1&f[]=spent_on&op[spent_on]=><&v[spent_on][]=2026-12-01&v[spent_on][]=2026-12-11&f[]=user_id&op[user_id]==&v[user_id][]=me",
+    );
+  });
+
+  it("descarta las horas que Redmine devuelva fuera de la ventana", async () => {
+    const state = fakeRedmineState();
+    state.ignoreFilters = true;
+    const { session } = tracker(state);
+    const entries = await session.timeEntries("412", "2026-12-01" as Day, "2026-12-11" as Day);
+    expect(entries.ok && entries.value.every((e) => e.day >= "2026-12-01")).toBe(true);
+    const all = await session.timeEntries("412", "2000-01-01" as Day, "2099-12-31" as Day);
+    expect(entries.ok && all.ok && entries.value.length < all.value.length).toBe(true);
+  });
+
   it("los miembros son usuarios: los grupos no cuentan", async () => {
     const members = await tracker().session.members("412");
     expect(members).toEqual({ ok: true, value: ["57", "61"] });
@@ -104,7 +123,7 @@ describe("cliente", () => {
     expect(tasks.ok && tasks.value.map((t) => t.closed)).toEqual([false, true, true]);
     expect(state.requests.filter((r) => r.startsWith("/issue_statuses"))).toHaveLength(1);
     expect(state.requests.find((r) => r.startsWith("/issues.json"))).toContain(
-      "subproject_id=%21*&status_id=*",
+      "subproject_id=!*&status_id=*",
     );
   });
 

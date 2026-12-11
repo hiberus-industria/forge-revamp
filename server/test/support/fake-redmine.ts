@@ -27,6 +27,8 @@ export interface FakeRedmineState {
   /** Respuestas forzadas por ruta (p. ej. 503 con Retry-After). */
   failures: Map<string, { status: number; retryAfter?: string; times: number }>;
   requests: string[];
+  /** Ignora también los filtros `f[]` (para probar la red de seguridad del cliente). */
+  ignoreFilters?: boolean;
 }
 
 export const ANA_KEY = "0123456789abcdef0123456789abcdef01234567";
@@ -68,7 +70,7 @@ export const fakeRedmineFetch =
       typeof input === "string" ? input : input instanceof URL ? input : input.url,
     );
     const key = new Headers(init?.headers).get("x-redmine-api-key") ?? "";
-    state.requests.push(`${url.pathname}${url.search}`);
+    state.requests.push(decodeURIComponent(`${url.pathname}${url.search}`));
     const forced = state.failures.get(url.pathname);
     if (forced && forced.times > 0) {
       forced.times -= 1;
@@ -104,30 +106,30 @@ export const fakeRedmineFetch =
       const issue = state.issues.get(id);
       return issue ? json({ issue }) : new Response("", { status: 404 });
     }
-    if (path === "/time_entries.json" && q.get("user_id") === "me") {
-      const me = state.users.get(key)?.id;
-      const from = q.get("from") ?? "0000-00-00";
-      const to = q.get("to") ?? "9999-99-99";
-      const list = state.entries.filter(
-        (e) =>
-          visible.has(e.project.id) &&
-          (e.user as { id: number }).id === me &&
-          (e.spent_on as string) >= from &&
-          (e.spent_on as string) <= to,
-      );
-      return paged("time_entries", list, q);
-    }
     if (path === "/time_entries.json") {
+      // Como la instancia real: solo respeta la sintaxis de filtros (`f[]`); `from`/`to` y
+      // `user_id` sueltos se ignoran (D148).
+      const filters = q.getAll("f[]");
+      const dated =
+        !state.ignoreFilters && q.get("set_filter") === "1" && filters.includes("spent_on");
+      const [from, to] =
+        dated && q.get("op[spent_on]") === "><"
+          ? q.getAll("v[spent_on][]")
+          : ["0000-00-00", "9999-99-99"];
+      const inWindow = (e: Entry) =>
+        (e.spent_on as string) >= (from ?? "") && (e.spent_on as string) <= (to ?? "");
+      if (filters.includes("user_id") && q.get("v[user_id][]") === "me") {
+        const me = state.users.get(key)?.id;
+        const list = state.entries.filter(
+          (e) => visible.has(e.project.id) && (e.user as { id: number }).id === me && inWindow(e),
+        );
+        return paged("time_entries", list, q);
+      }
       const id = Number(q.get("project_id"));
       if (!visible.has(id) || state.noTimeAccess.get(key)?.has(id)) {
         return new Response("", { status: 403 });
       }
-      const from = q.get("from") ?? "0000-00-00";
-      const to = q.get("to") ?? "9999-99-99";
-      const list = state.entries.filter(
-        (e) =>
-          e.project.id === id && (e.spent_on as string) >= from && (e.spent_on as string) <= to,
-      );
+      const list = state.entries.filter((e) => e.project.id === id && inWindow(e));
       return paged("time_entries", list, q);
     }
     return new Response("", { status: 404 });

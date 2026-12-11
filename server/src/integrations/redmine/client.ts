@@ -107,10 +107,10 @@ const httpGet = (opts: RedmineOptions) => {
   };
   return async (
     path: string,
-    query: Record<string, string>,
+    query: Query,
     secret: string,
   ): AsyncResult<HttpResult, TrackerError> => {
-    const url = `${base}${path}?${new URLSearchParams(query).toString()}`;
+    const url = `${base}${path}?${new URLSearchParams(query.map(([k, v]): [string, string] => [k, v])).toString()}`;
     const first = await once(url, secret);
     if (!first.ok || first.value.kind === "ok") return first;
     const { status, retryAfter } = first.value;
@@ -130,6 +130,30 @@ const statusError = (status: number): TrackerError =>
       ? { kind: "forbidden" }
       : { kind: "unavailable", reason: `HTTP ${status}` };
 
+type Query = readonly (readonly [string, string])[];
+
+/**
+ * Filtro de fechas en la sintaxis de consultas de Redmine (`f[]`, `op[]`, `v[]`): la instancia de
+ * Hiberus ignora `from`/`to`, `spent_on=><…` y `user_id` sueltos y solo respeta esta (D148).
+ */
+const spentBetween = (from: Day, to: Day): Query => [
+  ["set_filter", "1"],
+  ["f[]", "spent_on"],
+  ["op[spent_on]", "><"],
+  ["v[spent_on][]", from],
+  ["v[spent_on][]", to],
+];
+
+/** Red de seguridad: descarta lo que Redmine devuelva fuera de la ventana pedida. */
+const within = async <T extends { readonly day: Day }>(
+  from: Day,
+  to: Day,
+  read: AsyncResult<T[], TrackerError>,
+): AsyncResult<T[], TrackerError> => {
+  const r = await read;
+  return r.ok ? ok(r.value.filter((e) => e.day >= from && e.day <= to)) : r;
+};
+
 const invalid = (e: TranslateError): TrackerError => ({ kind: "unavailable", reason: e.reason });
 
 export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
@@ -139,7 +163,7 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
       let statuses: ClosedStatuses | null = null;
       const closedStatuses = async (): AsyncResult<ClosedStatuses, TrackerError> => {
         if (statuses) return ok(statuses);
-        const res = await get("/issue_statuses.json", {}, secret);
+        const res = await get("/issue_statuses.json", [], secret);
         if (!res.ok) return res;
         if (res.value.kind === "status") return err(statusError(res.value.status));
         const parsed = translateStatuses(res.value.body);
@@ -150,14 +174,14 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
 
       const all = async <T>(
         path: string,
-        query: Record<string, string>,
+        query: Query,
         translate: (body: unknown) => AsyncResult<Page<T>, TrackerError>,
       ): AsyncResult<T[], TrackerError> => {
         const items: T[] = [];
         for (let offset = 0, pages = 0; pages < MAX_PAGES; pages += 1) {
           const res = await get(
             path,
-            { ...query, offset: String(offset), limit: String(PAGE_SIZE) },
+            [...query, ["offset", String(offset)], ["limit", String(PAGE_SIZE)]],
             secret,
           );
           if (!res.ok) return res;
@@ -193,21 +217,26 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
       };
 
       const session: TrackerSession = {
-        projects: () => all("/projects.json", {}, sync(translateProjects)),
+        projects: () => all("/projects.json", [], sync(translateProjects)),
         members: (projectId) =>
           all(
             `/projects/${encodeURIComponent(projectId)}/memberships.json`,
-            {},
+            [],
             sync(translateMemberships),
           ),
         tasks: (projectId) =>
           all(
             "/issues.json",
-            { project_id: projectId, subproject_id: "!*", status_id: "*", sort: "id" },
+            [
+              ["project_id", projectId],
+              ["subproject_id", "!*"],
+              ["status_id", "*"],
+              ["sort", "id"],
+            ],
             (body) => withStatuses(body, translateIssues),
           ),
         async task(taskId): AsyncResult<TaskLookup, TrackerError> {
-          const res = await get(`/issues/${encodeURIComponent(taskId)}.json`, {}, secret);
+          const res = await get(`/issues/${encodeURIComponent(taskId)}.json`, [], secret);
           if (!res.ok) return res;
           if (res.value.kind === "status") {
             if (res.value.status === 404) return ok({ kind: "gone" });
@@ -218,13 +247,30 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
           return task.ok ? ok({ kind: "found", task: task.value }) : task;
         },
         timeEntries: (projectId, from: Day, to: Day) =>
-          all(
-            "/time_entries.json",
-            { project_id: projectId, from, to },
-            sync(translateTimeEntries),
+          within(
+            from,
+            to,
+            all(
+              "/time_entries.json",
+              [["project_id", projectId], ...spentBetween(from, to)],
+              sync(translateTimeEntries),
+            ),
           ),
         ownTimeEntries: (from: Day, to: Day) =>
-          all("/time_entries.json", { user_id: "me", from, to }, sync(translateTimeEntries)),
+          within(
+            from,
+            to,
+            all(
+              "/time_entries.json",
+              [
+                ...spentBetween(from, to),
+                ["f[]", "user_id"],
+                ["op[user_id]", "="],
+                ["v[user_id][]", "me"],
+              ],
+              sync(translateTimeEntries),
+            ),
+          ),
       };
       return session;
     },
@@ -236,7 +282,7 @@ export const redmineAccounts = (opts: RedmineOptions): TrackerAccounts => {
   const get = httpGet(opts);
   return {
     async whoAmI(secret) {
-      const res = await get("/users/current.json", {}, secret);
+      const res = await get("/users/current.json", [], secret);
       if (!res.ok) {
         return err<TrackerVerifyError>({
           kind: "unavailable",

@@ -239,8 +239,8 @@ describe("candidatos, clientes y proyectos", () => {
     const result = await sync();
     state.entries = state.entries.filter((e) => e.id < 99000);
     expect(result.ok && result.value.candidates).toBe(3);
-    expect(state.requests.filter((r) => r.includes("user_id=me"))[0]).toContain(
-      "from=2026-10-13&to=2026-12-11",
+    expect(state.requests.filter((r) => r.includes("v[user_id][]=me"))[0]).toContain(
+      "v[spent_on][]=2026-10-13&v[spent_on][]=2026-12-11",
     );
     const body = await json<{ lastSyncAt: string; items: Candidate[] }>(
       await call("/v1/redmine/candidates", "manager"),
@@ -369,7 +369,9 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
       { id: "88003", day: "2026-12-01", hours: "2.00", person: false },
     ]);
     // Se leen las horas del mes actual y el anterior (D146).
-    expect(state.requests.some((r) => r.includes("from=2026-11-01&to=2026-12-11"))).toBe(true);
+    expect(
+      state.requests.some((r) => r.includes("v[spent_on][]=2026-11-01&v[spent_on][]=2026-12-11")),
+    ).toBe(true);
   });
 
   it("repetirla no cambia nada ni recalcula", async () => {

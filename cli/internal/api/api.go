@@ -1,5 +1,6 @@
 // Package api es el cliente de la API de Forge que usa el CLI: ingesta,
-// canales, registro de dispositivo y heartbeat (contracts/openapi.yaml).
+// canales, registro de dispositivo, heartbeat y clave de Redmine
+// (contracts/openapi.yaml).
 package api
 
 import (
@@ -128,6 +129,40 @@ type Me struct {
 func (c *Client) Me(ctx context.Context) (Me, error) {
 	var out Me
 	err := c.do(ctx, http.MethodGet, "/v1/me", nil, nil, &out)
+	return out, err
+}
+
+// --- Clave de Redmine (D120) ---
+
+// RedmineKey es la clave de Redmine guardada de la persona, sin el secreto.
+type RedmineKey struct {
+	Login string `json:"login"`
+	Last4 string `json:"last4"`
+	// Invalid: Redmine la rechazó (401) y no se usa hasta guardar otra.
+	Invalid bool `json:"invalid"`
+}
+
+// RedmineKey lee la clave guardada (GET /v1/me/credentials/redmine): 404 si
+// no hay, 503 si el servidor no tiene Redmine (*HTTPError).
+func (c *Client) RedmineKey(ctx context.Context) (RedmineKey, error) {
+	var out RedmineKey
+	err := c.do(ctx, http.MethodGet, "/v1/me/credentials/redmine", nil, nil, &out)
+	return out, err
+}
+
+// SaveRedmineKey guarda la clave (PUT /v1/me/credentials/redmine). El
+// servidor la comprueba con Redmine: 422 si no vale o no es de la persona,
+// 409 si la cuenta ya es de otra persona, 502 si Redmine no responde y 503 si
+// el servidor no tiene Redmine (*HTTPError con el Problem).
+func (c *Client) SaveRedmineKey(ctx context.Context, apiKey string) (RedmineKey, error) {
+	body, err := json.Marshal(struct {
+		APIKey string `json:"apiKey"`
+	}{apiKey})
+	if err != nil {
+		return RedmineKey{}, fmt.Errorf("encode redmine key: %w", err)
+	}
+	var out RedmineKey
+	err = c.do(ctx, http.MethodPut, "/v1/me/credentials/redmine", bytes.NewReader(body), nil, &out)
 	return out, err
 }
 

@@ -35,6 +35,9 @@ type SetupDeps struct {
 	Timeout time.Duration
 	// Poll es cada cuánto se mira el avance.
 	Poll time.Duration
+	// RedmineKey es cómo acabó el paso de la clave de Redmine (nil = no se
+	// muestra).
+	RedmineKey *setup.KeyOutcome
 }
 
 type stepState int
@@ -45,6 +48,8 @@ const (
 	stepDone
 	stepWarn
 	stepFailed
+	// stepSkipped no se muestra.
+	stepSkipped
 )
 
 type setupStep struct {
@@ -56,6 +61,7 @@ type setupStep struct {
 const (
 	stepHome = iota
 	stepHarnesses
+	stepRedmine
 	stepConfig
 	stepService
 	stepBackfill
@@ -111,6 +117,7 @@ func newSetupModel(ctx context.Context, th theme.Theme, deps SetupDeps) setupMod
 		steps: []setupStep{
 			{title: "Centro Forge", state: stepDone, detail: deps.ForgeHome},
 			{title: "Harnesses", state: stepDone, detail: harnessList(deps.Harnesses)},
+			redmineStep(deps.RedmineKey),
 			{title: "Configuración de los harnesses"},
 			{title: "Servicio"},
 			{title: "Uso del mes"},
@@ -229,6 +236,9 @@ func (m setupModel) View() tea.View {
 	var b strings.Builder
 	b.WriteString(header(th, "setup"))
 	for i, s := range m.steps {
+		if s.state == stepSkipped {
+			continue
+		}
 		b.WriteString(stepLine(th, s, m.spin.View()) + "\n")
 		if i == stepBackfill && s.state == stepRunning {
 			b.WriteString("    " + m.bar.ViewAs(m.progress.Fraction()) + "  " +
@@ -272,6 +282,21 @@ func stepLine(th theme.Theme, s setupStep, spin string) string {
 		line += "\n" + indented(th.Muted, s.detail)
 	}
 	return line
+}
+
+// redmineStep es la línea de la clave de Redmine: posponible, así que sin
+// clave queda como aviso, nunca como fallo.
+func redmineStep(k *setup.KeyOutcome) setupStep {
+	s := setupStep{title: "Clave de Redmine", state: stepDone}
+	if k == nil {
+		s.state = stepSkipped
+		return s
+	}
+	s.detail = k.Detail
+	if k.State != setup.KeySaved {
+		s.state = stepWarn
+	}
+	return s
 }
 
 func harnessList(hs []setup.Harness) string {
@@ -342,8 +367,9 @@ func setupSummary(th theme.Theme, p setup.Progress, steps []setupStep) string {
 		rows = append(rows, row{collect.DisplayName(t.ToolKind), th.Text.Render(v)})
 	}
 	next := "forge status para ver el envío; forge doctor si algo no cuadra."
-	for _, s := range steps {
-		if s.state == stepFailed || s.state == stepWarn {
+	for i, s := range steps {
+		// La clave de Redmine pendiente ya dice qué hacer en su línea.
+		if i != stepRedmine && (s.state == stepFailed || s.state == stepWarn) {
 			next = "forge doctor te dice qué falta y forge doctor --fix lo arregla."
 		}
 	}
@@ -373,9 +399,14 @@ func money(v float64) string {
 // runPlainSetup es setup sin terminal: una línea por paso.
 func runPlainSetup(ctx context.Context, out io.Writer, th theme.Theme, deps SetupDeps) (SetupResult, error) {
 	m := newSetupModel(ctx, th, deps)
-	show := func(i int) { theme.Print(out, stepLine(th, m.steps[i], "…")+"\n") }
+	show := func(i int) {
+		if m.steps[i].state != stepSkipped {
+			theme.Print(out, stepLine(th, m.steps[i], "…")+"\n")
+		}
+	}
 	show(stepHome)
 	show(stepHarnesses)
+	show(stepRedmine)
 
 	var cerr error
 	var changed []string

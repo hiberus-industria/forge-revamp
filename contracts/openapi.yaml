@@ -991,7 +991,8 @@ paths:
       summary: Proyectos de Redmine sin dar de alta (D23, D147)
       description: |
         Solo managers. Los que ve alguna clave y no están en el catálogo, descartados
-        incluidos (`dismissed`). «Por decidir» son los no descartados.
+        incluidos (`dismissed`). «Por decidir» son los no descartados con horas recientes
+        (`recentHours`, D148).
       responses:
         "200":
           description: Candidatos y la hora de la última sincronización que terminó bien.
@@ -1226,7 +1227,8 @@ components:
           type: boolean
     RedmineCandidate:
       type: object
-      required: [redmineProjectId, name, identifier, lastSeenAt, dismissed, projectId]
+      required:
+        [redmineProjectId, name, identifier, lastSeenAt, dismissed, projectId, lastHoursOn, recentHours]
       properties:
         redmineProjectId:
           type: integer
@@ -1242,6 +1244,18 @@ components:
         projectId:
           type: [string, "null"]
           format: uuid
+        lastHoursOn:
+          type: [string, "null"]
+          format: date
+          description: |
+            Último día con horas en Redmine de alguien con clave en Forge (D148); nulo si no
+            se le conocen.
+        recentHours:
+          type: boolean
+          description: |
+            Hay horas de alguien con clave en Forge en los últimos 60 días (D148). Solo los
+            candidatos con horas recientes, no descartados, están «por decidir» y cuentan en
+            el menú.
     AliasStatus:
       type: string
       enum: [auto, confirmed, pending, unpriced]

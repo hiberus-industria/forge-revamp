@@ -562,7 +562,8 @@ export interface paths {
     /**
      * Proyectos de Redmine sin dar de alta (D23, D147)
      * @description Solo managers. Los que ve alguna clave y no están en el catálogo, descartados
-     *     incluidos (`dismissed`). «Por decidir» son los no descartados.
+     *     incluidos (`dismissed`). «Por decidir» son los no descartados con horas recientes
+     *     (`recentHours`, D148).
      */
     get: operations["listRedmineCandidates"];
     put?: never;
@@ -680,6 +681,18 @@ export interface components {
       dismissed: boolean;
       /** Format: uuid */
       projectId: string | null;
+      /**
+       * Format: date
+       * @description Último día con horas en Redmine de alguien con clave en Forge (D148); nulo si no
+       *     se le conocen.
+       */
+      lastHoursOn: string | null;
+      /**
+       * @description Hay horas de alguien con clave en Forge en los últimos 60 días (D148). Solo los
+       *     candidatos con horas recientes, no descartados, están «por decidir» y cuentan en
+       *     el menú.
+       */
+      recentHours: boolean;
     };
     /** @enum {string} */
     AliasStatus: "auto" | "confirmed" | "pending" | "unpriced";

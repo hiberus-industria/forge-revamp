@@ -12,6 +12,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -54,7 +55,10 @@ func newSetupCmd() *cobra.Command {
 				}
 			}
 
-			// 2. Harnesses y confirmación de lo que se va a cambiar.
+			// 2. Clave de Redmine (posponible): con el token vigente, sin refrescarlo.
+			key := redmineKeyStep(ctx, api.New(l.server, credentials.CurrentSource{Store: l.credentials()}), !yes && interactive())
+
+			// 3. Harnesses y confirmación de lo que se va a cambiar.
 			reg, env := collectors(), l.collectEnv()
 			hs := setup.Detect(reg, env)
 			configure := func() ([]string, error) { return setup.Configure(reg, env) }
@@ -68,7 +72,7 @@ func newSetupCmd() *cobra.Command {
 				}
 			}
 
-			// 3. Servicio y backfill del mes (lo hace el daemon).
+			// 4. Servicio y backfill del mes (lo hace el daemon).
 			w, err := setup.NewWatcher(ctx, db, daemon.LastPassKey, time.Now())
 			if err != nil {
 				return err
@@ -76,6 +80,7 @@ func newSetupCmd() *cobra.Command {
 			res, err := tui.RunSetup(ctx, os.Stdout, tui.SetupDeps{
 				ForgeHome: l.home.Root(), Harnesses: hs, Configure: configure,
 				InstallService: setupService(l), Watcher: w, Timeout: backfillTimeout,
+				RedmineKey: &key,
 			})
 			if err != nil {
 				return err
@@ -135,4 +140,40 @@ func setupService(l local) func(ctx context.Context) (string, error) {
 		st, err := service.Check(ctx, e)
 		return st.Mechanism, err
 	}
+}
+
+// redmineKeyStep pide la clave de Redmine si falta (08 § Comandos). Un fallo
+// inesperado no para setup: el paso queda pendiente con el motivo.
+func redmineKeyStep(ctx context.Context, keys setup.KeyAPI, ask bool) setup.KeyOutcome {
+	var prompt setup.AskKey
+	if ask {
+		prompt = askRedmineKey
+	}
+	out, err := setup.RedmineKey(ctx, keys, prompt)
+	switch {
+	case errors.Is(err, huh.ErrUserAborted):
+		return setup.KeyOutcome{State: setup.KeyPending, Detail: "Pendiente: ejecuta forge setup cuando la tengas."}
+	case errors.Is(err, api.ErrUnauthorized), errors.Is(err, credentials.ErrNotLoggedIn):
+		return setup.KeyOutcome{State: setup.KeyPending, Detail: "Tu sesión no está al día: ejecuta forge setup otra vez en un minuto."}
+	case err != nil:
+		return setup.KeyOutcome{State: setup.KeyPending, Detail: "No se pudo comprobar: " + err.Error()}
+	}
+	return out
+}
+
+// askRedmineKey pide la clave sin mostrarla; vacía es «más tarde».
+func askRedmineKey(ctx context.Context, problem string) (string, error) {
+	desc := "Redmine › Mi cuenta › Clave de acceso a la API. Forge la usa para leer tus proyectos y enviar tus horas.\nDéjala vacía para darla más tarde."
+	if problem != "" {
+		desc = problem + "\n\n" + desc
+	}
+	var key string
+	err := huh.NewForm(huh.NewGroup(
+		huh.NewInput().Title("Clave de Redmine").Description(desc).
+			EchoMode(huh.EchoModePassword).Value(&key),
+	)).WithTheme(huh.ThemeFunc(huh.ThemeBase)).RunWithContext(ctx)
+	if err != nil {
+		return "", fmt.Errorf("ask redmine key: %w", err)
+	}
+	return key, nil
 }

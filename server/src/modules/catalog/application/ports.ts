@@ -54,6 +54,8 @@ export interface TrackerSession {
     from: Day,
     to: Day,
   ): AsyncResult<TrackerTimeEntry[], TrackerError>;
+  /** Horas de la propia persona de la clave en todos los proyectos que ve (D148). */
+  ownTimeEntries(from: Day, to: Day): AsyncResult<TrackerTimeEntry[], TrackerError>;
 }
 
 export interface WorkTracker {
@@ -111,13 +113,15 @@ export interface CatalogRepository {
   listExternalProjects(): Promise<ExternalProject[]>;
   getExternalProject(externalId: string): Promise<ExternalProject | null>;
   setExternalProjectDismissed(externalId: string, at: Date | null): Promise<void>;
-  /** Candidatos por decidir: ni dados de alta ni descartados. */
-  countUndecided(): Promise<number>;
+  /** Candidatos por decidir a `today`: ni dados de alta ni descartados, con horas recientes (D148). */
+  countUndecided(today: Day): Promise<number>;
 
   // Sincronización
   upsertExternalProjects(projects: readonly TrackerProject[], at: Date): Promise<void>;
   /** Quita los proyectos externos no vistos desde `before` que no están dados de alta. */
   pruneExternalProjects(before: Date): Promise<number>;
+  /** Adelanta el último día con horas de cada proyecto externo (nunca lo atrasa, D148). */
+  recordRecentHours(lastByProject: ReadonlyMap<string, Day>): Promise<void>;
   memberUsersOf(projectId: ProjectId): Promise<string[]>;
   replaceMembers(
     projectId: ProjectId,

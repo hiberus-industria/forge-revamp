@@ -223,6 +223,8 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
             { project_id: projectId, from, to },
             sync(translateTimeEntries),
           ),
+        ownTimeEntries: (from: Day, to: Day) =>
+          all("/time_entries.json", { user_id: "me", from, to }, sync(translateTimeEntries)),
       };
       return session;
     },

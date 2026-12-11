@@ -16,7 +16,7 @@ import {
   fateOfMissing,
   workItemErrorAfterSync,
 } from "../domain/charge-code.ts";
-import type { Project, ProjectId } from "../domain/project.ts";
+import { type Project, type ProjectId, recentHoursFrom } from "../domain/project.ts";
 import type {
   CatalogRepository,
   TrackerError,
@@ -160,20 +160,34 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
     timeEntriesDeleted: 0,
   };
 
-  // 1. Candidatos: la unión de lo que ve cada clave.
+  // 1. Candidatos: la unión de lo que ve cada clave, con el último día en que su dueño imputó
+  //    horas a cada uno (D148: solo cuentan como «por decidir» los que tienen horas recientes).
   const seen = new Map<string, { externalId: string; name: string; identifier: string }>();
+  const lastHours = new Map<string, Day>();
+  const today = dayOf(clock.now());
   let complete = keys.length > 0;
   for (const reader of readers.alive) {
     const listed = await reader.session.projects();
-    if (listed.ok) {
-      for (const p of listed.value) seen.set(p.externalId, p);
+    if (!listed.ok) {
+      complete = false;
+      const handled = await readers.handle(reader, listed.error);
+      if (!handled.ok) return handled;
       continue;
     }
-    complete = false;
-    const handled = await readers.handle(reader, listed.error);
-    if (!handled.ok) return handled;
+    for (const p of listed.value) seen.set(p.externalId, p);
+    const own = await reader.session.ownTimeEntries(recentHoursFrom(today), today);
+    if (!own.ok) {
+      const handled = await readers.handle(reader, own.error);
+      if (!handled.ok) return handled;
+      continue;
+    }
+    for (const e of own.value) {
+      const last = lastHours.get(e.projectExternalId);
+      if (!last || e.day > last) lastHours.set(e.projectExternalId, e.day);
+    }
   }
   if (seen.size > 0) await repository.upsertExternalProjects([...seen.values()], startedAt);
+  if (lastHours.size > 0) await repository.recordRecentHours(lastHours);
   // Solo con todas las claves leídas enteras desaparece un candidato que nadie ve ya.
   if (complete) await repository.pruneExternalProjects(startedAt);
   totals.candidates = seen.size;
@@ -184,7 +198,6 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
     linked.flatMap((p) => (p.externalId ? [[p.externalId, p.id] as const] : [])),
   );
   const persons = await deps.keys.personsByTrackerUser();
-  const today = dayOf(clock.now());
   const range = { from: timeEntriesFrom(today), to: today };
   const changed = new Set<ChargeCodeId>();
 

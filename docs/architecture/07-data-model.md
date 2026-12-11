@@ -45,7 +45,7 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, exter
 ```sql
 clients(id, name /*UNIQUE lower(name)*/, aliases text[], internal bool, archived_at)   -- D86: solo se crean en Forge; internal no se archiva; seed «Hiberus Industria 5.0» (D78)
 projects(id, client_id → clients, name, aliases text[], archived_at)   -- archivado: no se sincroniza ni se ofrece para imputar (D147); enlace a Redmine en external_refs (redmine, project)
-external_projects(system /*redmine*/, external_id, name, identifier, last_seen_at, dismissed_at NULL,
+external_projects(system /*redmine*/, external_id, name, identifier, last_seen_at, dismissed_at NULL, last_hours_on NULL /*D148*/,
         PRIMARY KEY(system, external_id))   -- candidatos (D23, D147): lo que ve alguna clave; dados de alta = con external_refs; descartados = dismissed_at
 repositories(id, github_id bigint UNIQUE NULL /*id de GitHub, estable al renombrar o transferir, D118*/, canonical UNIQUE /*github.com/org/repo*/,
         aliases text[] /*nombres anteriores; ctx_repo casa con canonical o alias (D118)*/,

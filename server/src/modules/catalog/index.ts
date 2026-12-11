@@ -1,7 +1,7 @@
 // API pública del módulo catalog: lo único que pueden importar otros módulos, integraciones y main/.
 import type { AuditRecorder } from "../../shared/audit/index.ts";
 import type { Database } from "../../shared/db/client.ts";
-import type { Clock } from "../../shared/kernel/index.ts";
+import { type Clock, dayOf } from "../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import { clientRoutes, projectRoutes, redmineRoutes } from "./adapters/in/http.ts";
 import { postgresCatalogRepository } from "./adapters/out/postgres-catalog-repository.ts";
@@ -37,7 +37,7 @@ export type { Client, ClientId } from "./domain/client.ts";
 export type { Project, ProjectId } from "./domain/project.ts";
 
 export interface CatalogModule {
-  /** Proyectos de Redmine por decidir (contador de Catálogo, D95). */
+  /** Proyectos de Redmine por decidir: sin alta, sin descartar y con horas recientes (D95, D148). */
   undecidedProjects(): Promise<number>;
   /** Job `catalog.syncRedmine`; solo lo ejecuta el worker. Nulo sin gestor de tareas. */
   readonly sync: SyncTracker | null;
@@ -65,13 +65,15 @@ export const createCatalogModule = (deps: {
   const repository = postgresCatalogRepository(deps.db);
   const app = { repository, audit: deps.audit, clock: deps.clock };
   const projectService = projects(app);
+  const requestSync = deps.requestSync ?? (async () => {});
   const redmine = redmineRoutes({
     projects: projectService,
+    today: () => dayOf(deps.clock.now()),
     lastSyncAt: () => deps.sweeps.lastSucceededAt(SYNC_TRACKER_JOB),
-    requestSync: deps.requestSync ?? (async () => {}),
+    requestSync,
   });
   return {
-    undecidedProjects: () => repository.countUndecided(),
+    undecidedProjects: () => repository.countUndecided(dayOf(deps.clock.now())),
     sync: deps.tracker
       ? syncTracker({
           repository,
@@ -84,7 +86,7 @@ export const createCatalogModule = (deps: {
       : null,
     routes: {
       clients: clientRoutes(clients(app)),
-      projects: projectRoutes(projectService),
+      projects: projectRoutes(projectService, requestSync),
       candidates: redmine.candidates,
       sync: redmine.sync,
     },

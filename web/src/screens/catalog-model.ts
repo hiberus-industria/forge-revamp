@@ -1,25 +1,137 @@
 // Textos y formatos de Catálogo (P2.1b): sin React, para probarlos solos.
 import type { components } from "../api/schema.gen.ts";
-import { type CivilDate, monthName } from "../locale.ts";
+import { type CivilDate, madridDate, monthName } from "../locale.ts";
 
 export type ModelAlias = components["schemas"]["ModelAlias"];
 export type Subscription = components["schemas"]["Subscription"];
+export type Client = components["schemas"]["Client"];
+export type Project = components["schemas"]["Project"];
+export type Candidate = components["schemas"]["RedmineCandidate"];
 
 const WORDS = ["Nada", "Una cosa", "Dos cosas", "Tres cosas", "Cuatro cosas", "Cinco cosas"];
 
-/** La conclusión de la pantalla: cuántas cosas esperan una decisión (visual-direction § Catálogo). */
-export const catalogHeadline = (open: number, month: string): { title: string; lead: string } => {
-  if (open === 0) {
+const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/**
+ * La conclusión de la pantalla: cuántas cosas esperan una decisión (visual-direction § Catálogo).
+ * Los proyectos sin cliente impiden imputar; los modelos sin decidir, valorar.
+ */
+export const catalogHeadline = (
+  open: { projects: number; models: number },
+  month: string,
+): { title: string; lead: string } => {
+  const total = open.projects + open.models;
+  if (total === 0) {
     return {
       title: "Nada por decidir.",
-      lead: "Los modelos que Forge no reconozca aparecerán aquí para que les asignes uno.",
+      lead: "Los proyectos de Redmine con horas recientes y los modelos que Forge no reconozca aparecerán aquí.",
     };
   }
-  const what = WORDS[open] ?? `${open} cosas`;
+  const what = WORDS[total] ?? `${total} cosas`;
+  const goal = open.projects > 0 ? "imputar" : "valorar";
+  const parts = [
+    open.projects === 0
+      ? ""
+      : open.projects === 1
+        ? "un proyecto de Redmine sin cliente"
+        : `${open.projects} proyectos de Redmine sin cliente`,
+    open.models === 0
+      ? ""
+      : open.models === 1
+        ? "un modelo que Forge no reconoce"
+        : `${open.models} modelos que Forge no reconoce`,
+  ].filter(Boolean);
   return {
-    title: `${what} ${open === 1 ? "espera" : "esperan"} a que decidas para valorar bien ${month}.`,
-    lead: `${open === 1 ? "Un modelo" : `${open} modelos`} que Forge no reconoce.`,
+    title: `${what} ${total === 1 ? "espera" : "esperan"} a que decidas para ${goal} bien ${month}.`,
+    lead: `${capitalize(parts.join(" y "))}.`,
   };
+};
+
+/** `2026-12-09` → «9 de diciembre». */
+export const formatShortDay = (iso: string): string => {
+  const [, month, day] = iso.split("-").map(Number);
+  return `${day} de ${monthName(month ?? 1)}`;
+};
+
+/** Candidato que está «por decidir» (D148): sin descartar y con horas recientes. */
+export const isOpenCandidate = (c: Candidate): boolean => !c.dismissed && c.recentHours;
+
+/** Debajo del nombre: «Redmine #412, horas el 9 de diciembre». */
+export const candidateMeta = (c: Candidate): string => {
+  const id = `Redmine #${c.redmineProjectId}`;
+  if (c.dismissed) return `${id}, descartado`;
+  if (c.lastHoursOn === null) return `${id}, sin horas recientes`;
+  return `${id}, horas el ${formatShortDay(c.lastHoursOn)}`;
+};
+
+/** La hora de la última sincronización con Redmine, junto a «Sincronizar». */
+export const syncedAgo = (lastSyncAt: string | null, now: Date): string => {
+  if (lastSyncAt === null) return "Redmine, sin sincronizar";
+  const minutes = Math.floor((now.getTime() - Date.parse(lastSyncAt)) / 60_000);
+  if (minutes < 1) return "Redmine, hace un momento";
+  if (minutes < 60) return `Redmine, hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Redmine, hace ${hours} h`;
+  const day = madridDate(new Date(lastSyncAt));
+  return `Redmine, el ${day.day} de ${monthName(day.month)}`;
+};
+
+/** Clientes activos por nombre y, al final, los archivados (visual-direction § Catálogo › Clientes). */
+export const sortClients = (clients: readonly Client[]): Client[] =>
+  [...clients].sort(
+    (a, b) =>
+      Number(a.archived) - Number(b.archived) ||
+      a.name.localeCompare(b.name, "es", { numeric: true }),
+  );
+
+export interface ProjectGroup {
+  readonly client: Client;
+  readonly projects: Project[];
+}
+
+/** Proyectos agrupados por cliente, tipo libro mayor: los archivados al final de su grupo. */
+export const projectGroups = (
+  clients: readonly Client[],
+  projects: readonly Project[],
+): ProjectGroup[] =>
+  sortClients(clients)
+    .map((client) => ({
+      client,
+      projects: projects
+        .filter((p) => p.clientId === client.id)
+        .sort(
+          (a, b) =>
+            Number(a.archived) - Number(b.archived) ||
+            a.name.localeCompare(b.name, "es", { numeric: true }),
+        ),
+    }))
+    .filter((g) => g.projects.length > 0);
+
+/** «1 proyecto», «3 proyectos» (y archivados aparte). */
+export const projectCount = (projects: readonly Project[]): string => {
+  const active = projects.filter((p) => !p.archived).length;
+  const archived = projects.length - active;
+  const main = active === 1 ? "1 proyecto" : `${active} proyectos`;
+  return archived === 0 ? main : `${main}, ${archived} archivado${archived === 1 ? "" : "s"}`;
+};
+
+/** Texto de búsqueda sin mayúsculas ni tildes. */
+export const fold = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("es-ES")
+    .trim();
+
+/** Filtra candidatos por nombre, identificador o número de Redmine. */
+export const matchesCandidate = (c: Candidate, query: string): boolean => {
+  const q = fold(query);
+  if (q === "") return true;
+  return (
+    fold(c.name).includes(q) ||
+    fold(c.identifier).includes(q) ||
+    String(c.redmineProjectId).includes(q.replace(/^#/, ""))
+  );
 };
 
 const usd = new Intl.NumberFormat("es-ES", {

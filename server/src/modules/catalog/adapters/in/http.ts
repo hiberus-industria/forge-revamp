@@ -3,12 +3,12 @@ import { z } from "zod";
 import { parseJsonBody } from "../../../../shared/http/body.ts";
 import { problem } from "../../../../shared/http/problem.ts";
 import type { RequestVariables } from "../../../../shared/http/request-context.ts";
-import { type Id, parseId } from "../../../../shared/kernel/index.ts";
+import { type Day, type Id, parseId } from "../../../../shared/kernel/index.ts";
 import type { ClientError, Clients } from "../../application/clients.ts";
 import type { ClientSummary, ProjectSummary } from "../../application/ports.ts";
 import type { ProjectError, Projects } from "../../application/projects.ts";
 import type { ClientId } from "../../domain/client.ts";
-import type { ExternalProject, ProjectId } from "../../domain/project.ts";
+import { type ExternalProject, hasRecentHours, type ProjectId } from "../../domain/project.ts";
 
 /** Lo que estos adaptadores necesitan de la petición autenticada (lo pone `requirePerson`). */
 type Env = { Variables: RequestVariables & { current: { person: { id: Id<"Person"> } } } };
@@ -32,13 +32,15 @@ const projectView = ({ project, openChargeCodes, members }: ProjectSummary) => (
   members,
 });
 
-const candidateView = (p: ExternalProject) => ({
+const candidateView = (p: ExternalProject, today: Day) => ({
   redmineProjectId: Number(p.externalId),
   name: p.name,
   identifier: p.identifier,
   lastSeenAt: p.lastSeenAt.toISOString(),
   dismissed: p.dismissedAt !== null,
   projectId: p.projectId,
+  lastHoursOn: p.lastHoursOn,
+  recentHours: hasRecentHours(p, today),
 });
 
 const clientError = (c: Ctx, error: ClientError) => {
@@ -119,8 +121,11 @@ export const clientRoutes = (clients: Clients): Hono<Env> =>
       return result.ok ? c.json(clientView(result.value)) : clientError(c, result.error);
     });
 
-/** `GET/POST/PATCH /v1/projects` (manager): alta de un candidato, cliente y archivo (D147). */
-export const projectRoutes = (projects: Projects): Hono<Env> =>
+/**
+ * `GET/POST/PATCH /v1/projects` (manager): alta de un candidato, cliente y archivo (D147). Un alta o
+ * una recuperación piden sincronizar para traer ya sus tareas, miembros y horas.
+ */
+export const projectRoutes = (projects: Projects, requestSync: () => Promise<void>): Hono<Env> =>
   new Hono<Env>()
     .get("/", async (c) => c.json({ items: (await projects.list()).map(projectView) }))
     .post("/", async (c) => {
@@ -133,7 +138,9 @@ export const projectRoutes = (projects: Projects): Hono<Env> =>
         },
         c.var.current.person.id,
       );
-      return result.ok ? c.json(projectView(result.value), 201) : projectError(c, result.error);
+      if (!result.ok) return projectError(c, result.error);
+      await requestSync();
+      return c.json(projectView(result.value), 201);
     })
     .patch("/:id", async (c) => {
       const id = parseId<"Project">(c.req.param("id"));
@@ -149,7 +156,9 @@ export const projectRoutes = (projects: Projects): Hono<Env> =>
         },
         c.var.current.person.id,
       );
-      return result.ok ? c.json(projectView(result.value)) : projectError(c, result.error);
+      if (!result.ok) return projectError(c, result.error);
+      if (archived === false) await requestSync();
+      return c.json(projectView(result.value));
     });
 
 /**
@@ -158,6 +167,7 @@ export const projectRoutes = (projects: Projects): Hono<Env> =>
  */
 export const redmineRoutes = (deps: {
   projects: Projects;
+  today: () => Day;
   lastSyncAt: () => Promise<Date | null>;
   requestSync: () => Promise<void>;
 }): { candidates: Hono<Env>; sync: Hono<Env> } => ({
@@ -170,7 +180,7 @@ export const redmineRoutes = (deps: {
       return c.json({
         lastSyncAt: lastSyncAt?.toISOString() ?? null,
         // Los ya dados de alta no son candidatos.
-        items: items.filter((p) => p.projectId === null).map(candidateView),
+        items: items.filter((p) => p.projectId === null).map((p) => candidateView(p, deps.today())),
       });
     })
     .patch("/:id", async (c) => {
@@ -185,7 +195,9 @@ export const redmineRoutes = (deps: {
         body.value.dismissed,
         c.var.current.person.id,
       );
-      return result.ok ? c.json(candidateView(result.value)) : projectError(c, result.error);
+      return result.ok
+        ? c.json(candidateView(result.value, deps.today()))
+        : projectError(c, result.error);
     }),
   sync: new Hono<Env>().post("/", async (c) => {
     await deps.requestSync();

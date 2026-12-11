@@ -104,6 +104,19 @@ export const fakeRedmineFetch =
       const issue = state.issues.get(id);
       return issue ? json({ issue }) : new Response("", { status: 404 });
     }
+    if (path === "/time_entries.json" && q.get("user_id") === "me") {
+      const me = state.users.get(key)?.id;
+      const from = q.get("from") ?? "0000-00-00";
+      const to = q.get("to") ?? "9999-99-99";
+      const list = state.entries.filter(
+        (e) =>
+          visible.has(e.project.id) &&
+          (e.user as { id: number }).id === me &&
+          (e.spent_on as string) >= from &&
+          (e.spent_on as string) <= to,
+      );
+      return paged("time_entries", list, q);
+    }
     if (path === "/time_entries.json") {
       const id = Number(q.get("project_id"));
       if (!visible.has(id) || state.noTimeAccess.get(key)?.has(id)) {

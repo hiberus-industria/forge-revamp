@@ -9,7 +9,12 @@ import type {
   UpstreamTask,
 } from "../../domain/charge-code.ts";
 import type { Client, ClientId } from "../../domain/client.ts";
-import type { ExternalProject, Project, ProjectId } from "../../domain/project.ts";
+import {
+  type ExternalProject,
+  isUndecided,
+  type Project,
+  type ProjectId,
+} from "../../domain/project.ts";
 import {
   chargeCodes,
   clients,
@@ -126,6 +131,7 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
         identifier: externalProjects.identifier,
         lastSeenAt: externalProjects.lastSeenAt,
         dismissedAt: externalProjects.dismissedAt,
+        lastHoursOn: externalProjects.lastHoursOn,
         projectId: externalRefs.entityId,
       })
       .from(externalProjects)
@@ -146,7 +152,11 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
       .orderBy(asc(externalProjects.name));
 
   const toExternal = (r: Awaited<ReturnType<typeof externalProjectsQuery>>[number]) =>
-    ({ ...r, projectId: r.projectId as ProjectId | null }) satisfies ExternalProject;
+    ({
+      ...r,
+      projectId: r.projectId as ProjectId | null,
+      lastHoursOn: r.lastHoursOn as Day | null,
+    }) satisfies ExternalProject;
 
   const chargeCodeWithRef = async (id: string): Promise<ChargeCode> => {
     const [row] = await db
@@ -270,9 +280,9 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
           and(eq(externalProjects.system, SYSTEM), eq(externalProjects.externalId, externalId)),
         );
     },
-    async countUndecided() {
+    async countUndecided(today) {
       const rows = await externalProjectsQuery();
-      return rows.filter((r) => r.projectId === null && r.dismissedAt === null).length;
+      return rows.map(toExternal).filter((p) => isUndecided(p, today)).length;
     },
 
     async upsertExternalProjects(list, at) {
@@ -296,6 +306,18 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
             lastSeenAt: sql`excluded.last_seen_at`,
           },
         });
+    },
+    async recordRecentHours(lastByProject) {
+      for (const [externalId, day] of lastByProject) {
+        await db
+          .update(externalProjects)
+          .set({
+            lastHoursOn: sql`greatest(coalesce(${externalProjects.lastHoursOn}, ${day}::date), ${day}::date)`,
+          })
+          .where(
+            and(eq(externalProjects.system, SYSTEM), eq(externalProjects.externalId, externalId)),
+          );
+      }
     },
     async pruneExternalProjects(before) {
       const linked = db

@@ -202,3 +202,18 @@ func (d *DaemonSource) fresh(c Credentials) bool {
 	}
 	return c.AccessToken != "" && now().Add(refreshMargin).Before(c.Expiry)
 }
+
+// CurrentSource da el access token vigente sin refrescarlo (08 § Centro
+// Forge: solo el daemon refresca). Si ha caducado, la API responde 401.
+type CurrentSource struct{ Store Store }
+
+var _ api.TokenSource = CurrentSource{}
+
+// Token devuelve el access token guardado.
+func (s CurrentSource) Token(context.Context) (string, error) {
+	c, err := s.Store.Load()
+	if err != nil {
+		return "", err
+	}
+	return c.AccessToken, nil
+}

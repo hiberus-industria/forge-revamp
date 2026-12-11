@@ -36,6 +36,13 @@
       "when": 1796993635774,
       "tag": "0004_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796996450435,
+      "tag": "0005_candidate_recent_hours",
+      "breakpoints": true
     }
   ]
 }

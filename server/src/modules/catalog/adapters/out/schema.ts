@@ -59,6 +59,8 @@ export const externalProjects = catalogSchema.table(
     identifier: text("identifier").notNull(),
     lastSeenAt: timestamp("last_seen_at", tz).notNull(),
     dismissedAt: timestamp("dismissed_at", tz),
+    /** Último día con horas de alguien con clave en Forge (D148). */
+    lastHoursOn: date("last_hours_on", { mode: "string" }),
   },
   (t) => [primaryKey({ columns: [t.system, t.externalId] })],
 );

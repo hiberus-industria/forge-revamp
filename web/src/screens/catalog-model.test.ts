@@ -3,16 +3,55 @@ import {
   aliasAnswer,
   aliasNote,
   aliasOptions,
+  type Candidate,
+  type Client,
+  candidateMeta,
   catalogHeadline,
   formatDayWithWeekday,
   formatIsoDay,
   formatUsd,
+  isOpenCandidate,
   type ModelAlias,
+  matchesCandidate,
+  type Project,
   parseUnitPrice,
+  projectCount,
+  projectGroups,
   type Subscription,
+  sortClients,
   subscriptionOrigin,
   subscriptionPrice,
+  syncedAgo,
 } from "./catalog-model.ts";
+
+const candidate: Candidate = {
+  redmineProjectId: 412,
+  name: "VW · Picking",
+  identifier: "vw-picking",
+  lastSeenAt: "2026-12-11T10:00:00Z",
+  dismissed: false,
+  projectId: null,
+  lastHoursOn: "2026-12-09",
+  recentHours: true,
+};
+
+const client = (id: string, name: string): Client => ({
+  id,
+  name,
+  internal: false,
+  archived: false,
+  projects: 0,
+});
+
+const project = (id: string, clientId: string, name: string, archived: boolean): Project => ({
+  id,
+  clientId,
+  name,
+  redmineProjectId: 1,
+  archived,
+  openChargeCodes: 0,
+  members: 0,
+});
 
 const copilot: Subscription = {
   id: "s1",
@@ -36,12 +75,82 @@ const pending: ModelAlias = {
 
 describe("Catálogo", () => {
   it("el título cuenta lo que espera una decisión", () => {
-    expect(catalogHeadline(0, "diciembre").title).toBe("Nada por decidir.");
-    expect(catalogHeadline(1, "diciembre")).toEqual({
+    const none = { projects: 0, models: 0 };
+    expect(catalogHeadline(none, "diciembre").title).toBe("Nada por decidir.");
+    expect(catalogHeadline({ projects: 0, models: 1 }, "diciembre")).toEqual({
       title: "Una cosa espera a que decidas para valorar bien diciembre.",
       lead: "Un modelo que Forge no reconoce.",
     });
-    expect(catalogHeadline(2, "diciembre").lead).toBe("2 modelos que Forge no reconoce.");
+    expect(catalogHeadline({ projects: 0, models: 2 }, "diciembre").lead).toBe(
+      "2 modelos que Forge no reconoce.",
+    );
+    expect(catalogHeadline({ projects: 2, models: 1 }, "diciembre")).toEqual({
+      title: "Tres cosas esperan a que decidas para imputar bien diciembre.",
+      lead: "2 proyectos de Redmine sin cliente y un modelo que Forge no reconoce.",
+    });
+    expect(catalogHeadline({ projects: 1, models: 0 }, "enero").lead).toBe(
+      "Un proyecto de Redmine sin cliente.",
+    );
+    expect(catalogHeadline({ projects: 12, models: 0 }, "enero").title).toBe(
+      "12 cosas esperan a que decidas para imputar bien enero.",
+    );
+  });
+
+  it("un candidato está por decidir si tiene horas recientes y no está descartado (D148)", () => {
+    expect(isOpenCandidate(candidate)).toBe(true);
+    expect(isOpenCandidate({ ...candidate, dismissed: true })).toBe(false);
+    expect(isOpenCandidate({ ...candidate, recentHours: false })).toBe(false);
+  });
+
+  it("debajo del nombre, su número de Redmine y sus últimas horas", () => {
+    expect(candidateMeta(candidate)).toBe("Redmine #412, horas el 9 de diciembre");
+    expect(candidateMeta({ ...candidate, lastHoursOn: null })).toBe(
+      "Redmine #412, sin horas recientes",
+    );
+    expect(candidateMeta({ ...candidate, dismissed: true })).toBe("Redmine #412, descartado");
+  });
+
+  it("la última sincronización, en relativo", () => {
+    const now = new Date("2026-12-11T12:00:00Z");
+    expect(syncedAgo(null, now)).toBe("Redmine, sin sincronizar");
+    expect(syncedAgo("2026-12-11T11:59:40Z", now)).toBe("Redmine, hace un momento");
+    expect(syncedAgo("2026-12-11T11:35:00Z", now)).toBe("Redmine, hace 25 min");
+    expect(syncedAgo("2026-12-11T10:00:00Z", now)).toBe("Redmine, hace 2 h");
+    expect(syncedAgo("2026-12-09T23:30:00Z", now)).toBe("Redmine, el 10 de diciembre");
+  });
+
+  it("proyectos por cliente: clientes activos por nombre, archivados al final de su grupo", () => {
+    const groups = projectGroups(
+      [client("c2", "Ferroluz"), client("c1", "Talleres Ebro"), client("c3", "Vacío")],
+      [
+        project("p1", "c1", "Portal", false),
+        project("p2", "c2", "Gemelo", true),
+        project("p3", "c2", "App", false),
+      ],
+    );
+    expect(groups.map((g) => [g.client.name, g.projects.map((p) => p.name)])).toEqual([
+      ["Ferroluz", ["App", "Gemelo"]],
+      ["Talleres Ebro", ["Portal"]],
+    ]);
+    expect(projectCount(groups[0]?.projects ?? [])).toBe("1 proyecto, 1 archivado");
+  });
+
+  it("clientes activos primero y archivados al final", () => {
+    const sorted = sortClients([
+      { ...client("a", "Aceros"), archived: true },
+      client("b", "Ebro"),
+      client("c", "Bilbao"),
+    ]);
+    expect(sorted.map((c) => c.name)).toEqual(["Bilbao", "Ebro", "Aceros"]);
+  });
+
+  it("busca candidatos por nombre sin tildes, identificador o número", () => {
+    expect(matchesCandidate(candidate, "picking")).toBe(true);
+    expect(matchesCandidate({ ...candidate, name: "Telemetría" }, "telemetria")).toBe(true);
+    expect(matchesCandidate(candidate, "#412")).toBe(true);
+    expect(matchesCandidate(candidate, "vw-pick")).toBe(true);
+    expect(matchesCandidate(candidate, "grúas")).toBe(false);
+    expect(matchesCandidate(candidate, "  ")).toBe(true);
   });
 
   it("el efecto de un modelo por decidir cuenta sus usos sin valorar (D144)", () => {

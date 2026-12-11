@@ -1,4 +1,4 @@
-import type { Id } from "../../../shared/kernel/index.ts";
+import { addDays, type Day, type Id } from "../../../shared/kernel/index.ts";
 import type { ClientId } from "./client.ts";
 
 export type ProjectId = Id<"Project">;
@@ -25,4 +25,23 @@ export interface ExternalProject {
   readonly dismissedAt: Date | null;
   /** El proyecto de Forge que lo enlaza, si ya está dado de alta. */
   readonly projectId: ProjectId | null;
+  /** Último día con horas de alguien con clave en Forge (D148); nulo si no se le conocen. */
+  readonly lastHoursOn: Day | null;
 }
+
+/** Días hacia atrás que cuentan como «horas recientes» (D148). */
+export const RECENT_HOURS_DAYS = 60;
+
+/** Primer día de la ventana de horas recientes que acaba en `today` (D148). */
+export const recentHoursFrom = (today: Day): Day => addDays(today, -(RECENT_HOURS_DAYS - 1));
+
+/** Alguien con clave en Forge imputó horas al proyecto en la ventana reciente (D148). */
+export const hasRecentHours = (p: ExternalProject, today: Day): boolean =>
+  p.lastHoursOn !== null && p.lastHoursOn >= recentHoursFrom(today);
+
+/**
+ * Candidato por decidir (contador de Catálogo y «Por decidir», D147, D148): sin dar de alta, sin
+ * descartar y con horas recientes. Los demás se listan aparte y no cuentan.
+ */
+export const isUndecided = (p: ExternalProject, today: Day): boolean =>
+  p.projectId === null && p.dismissedAt === null && hasRecentHours(p, today);

@@ -231,7 +231,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Al asignar, la fila pasa a tinta en su sitio, subrayada un momento: la respuesta en lugar del `select` y la consecuencia al margen («Ya se puede imputar en Horas.», «Se valora a su precio.», «Sus usos quedan sin coste.»).
 - **«El catálogo»**, como título de sección, con la hora de la última sincronización con Redmine y «Sincronizar» a la derecha, y tres pestañas unidas a su hoja:
   - **Clientes** (D86): son de Forge, Redmine no interviene. Tabla con proyectos y uso del mes, «Renombrar» en línea y «Archivar» solo si no tiene proyectos. El interno lleva la nota «interno» y no se archiva; los archivados van al final en grafito con «Recuperar». Alta por nombre al pie (nombre duplicado: error en línea).
-  - **Proyectos**: agrupados por cliente, tipo libro mayor (tareas abiertas, personas, uso del mes).
+  - **Proyectos**: agrupados por cliente, tipo libro mayor (tareas abiertas, personas, uso del mes), con «Cambiar cliente» y «Archivar» (confirmación en línea con su consecuencia). Al pie, plegados, «Otros proyectos de Redmine» (sin horas recientes o descartados, D148) con buscador: dar de alta, descartar o recuperar.
   - **Suscripciones**: unidad, precio y su origen (el precio por crédito se cambia como versión nueva desde una fecha, D81; «Cambiar un precio revalora los meses abiertos, no los cerrados.»). Sin canales: son un seed (D96); los usos descartados se ven en Ajustes › Dispositivos.
 - Sin pestaña de repositorios: las ramas de integración se detectan solas (D75) y no hay reglas por repo; el destino siempre sale de la tarea (D85).
 

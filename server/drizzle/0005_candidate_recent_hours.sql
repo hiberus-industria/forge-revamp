@@ -1,0 +1,1 @@
+ALTER TABLE "catalog"."external_projects" ADD COLUMN "last_hours_on" date;

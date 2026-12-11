@@ -16,7 +16,12 @@ import {
   canArchive,
   clientName,
 } from "../../src/modules/catalog/domain/client.ts";
-import type { ProjectId } from "../../src/modules/catalog/domain/project.ts";
+import {
+  type ExternalProject,
+  isUndecided,
+  type ProjectId,
+  recentHoursFrom,
+} from "../../src/modules/catalog/domain/project.ts";
 import type { Person, PersonId } from "../../src/modules/identity/domain/person.ts";
 import { checkTrackerAccount } from "../../src/modules/identity/domain/tracker-account.ts";
 import { parseKeyRing } from "../../src/shared/crypto/key-ring.ts";
@@ -104,6 +109,33 @@ describe("rango de horas (D146)", () => {
     expect(timeEntriesFrom("2026-12-11" as Day)).toBe("2026-11-01");
     expect(timeEntriesFrom("2027-01-01" as Day)).toBe("2026-12-01");
     expect(timeEntriesFrom("2026-03-31" as Day)).toBe("2026-02-01");
+  });
+});
+
+describe("candidatos por decidir (D147, D148)", () => {
+  const candidate = (over: Partial<ExternalProject> = {}): ExternalProject => ({
+    externalId: "412",
+    name: "VW · Picking",
+    identifier: "vw-picking",
+    lastSeenAt: new Date("2026-12-11T10:00:00Z"),
+    dismissedAt: null,
+    projectId: null,
+    lastHoursOn: "2026-12-09" as Day,
+    ...over,
+  });
+  const today = "2026-12-11" as Day;
+
+  it("la ventana son los 60 días que acaban hoy", () => {
+    expect(recentHoursFrom(today)).toBe("2026-10-13");
+  });
+
+  it("solo con horas recientes, sin alta y sin descartar", () => {
+    expect(isUndecided(candidate(), today)).toBe(true);
+    expect(isUndecided(candidate({ lastHoursOn: "2026-10-13" as Day }), today)).toBe(true);
+    expect(isUndecided(candidate({ lastHoursOn: "2026-10-12" as Day }), today)).toBe(false);
+    expect(isUndecided(candidate({ lastHoursOn: null }), today)).toBe(false);
+    expect(isUndecided(candidate({ dismissedAt: new Date() }), today)).toBe(false);
+    expect(isUndecided(candidate({ projectId: "p" as ProjectId }), today)).toBe(false);
   });
 });
 

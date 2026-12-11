@@ -148,7 +148,13 @@ type ClientView = {
   projects: number;
 };
 type ProjectView = { id: string; clientId: string; redmineProjectId: number; archived: boolean };
-type Candidate = { redmineProjectId: number; name: string; dismissed: boolean };
+type Candidate = {
+  redmineProjectId: number;
+  name: string;
+  dismissed: boolean;
+  lastHoursOn: string | null;
+  recentHours: boolean;
+};
 
 const call = (path: string, who: "manager" | "ana", init: RequestInit = {}) =>
   app.request(path, {
@@ -223,15 +229,33 @@ describe("candidatos, clientes y proyectos", () => {
     }
   });
 
-  it("la sincronización trae los proyectos que ve la clave como candidatos", async () => {
+  it("la sincronización trae los proyectos que ve la clave; solo los que tienen horas recientes están por decidir (D148)", async () => {
+    // Horas de Ana: 412 (fixture, 9 de diciembre), 418 hace 9 días y 433 hace más de 60.
+    const extra = [
+      { id: 99001, project: { id: 418 }, user: { id: 57 }, hours: 1, spent_on: "2026-12-02" },
+      { id: 99002, project: { id: 433 }, user: { id: 57 }, hours: 1, spent_on: "2026-09-01" },
+    ];
+    state.entries.push(...extra);
     const result = await sync();
+    state.entries = state.entries.filter((e) => e.id < 99000);
     expect(result.ok && result.value.candidates).toBe(3);
+    expect(state.requests.filter((r) => r.includes("user_id=me"))[0]).toContain(
+      "from=2026-10-13&to=2026-12-11",
+    );
     const body = await json<{ lastSyncAt: string; items: Candidate[] }>(
       await call("/v1/redmine/candidates", "manager"),
     );
     expect(body.lastSyncAt).toBe(now.toISOString());
-    expect(body.items.map((c) => c.redmineProjectId)).toEqual([418, 433, 412]);
-    expect(await catalogCounter()).toBe(3);
+    expect(body.items.map((c) => [c.redmineProjectId, c.lastHoursOn, c.recentHours])).toEqual([
+      [418, "2026-12-02", true],
+      [433, null, false],
+      [412, "2026-12-09", true],
+    ]);
+    expect(await catalogCounter()).toBe(2);
+    // Una pasada sin esas horas no atrasa el último día conocido.
+    await sync();
+    const again = await json<Items<Candidate>>(await call("/v1/redmine/candidates", "manager"));
+    expect(again.items.find((c) => c.redmineProjectId === 418)?.lastHoursOn).toBe("2026-12-02");
   });
 
   it("clientes: el interno viene de seed, nombre duplicado → 409, el interno no se archiva", async () => {
@@ -250,11 +274,13 @@ describe("candidatos, clientes y proyectos", () => {
   it("un candidato deja de estar por decidir al darle cliente o al descartarlo", async () => {
     const clients = await json<Items<ClientView>>(await call("/v1/clients", "manager"));
     const vw = clients.items.find((c) => c.name === "VW");
+    syncRequests.length = 0;
     const created = await send("/v1/projects", "manager", "POST", {
       redmineProjectId: 412,
       clientId: vw?.id,
     });
     expect(created.status).toBe(201);
+    expect(syncRequests).toEqual(["sync"]);
     expect(await json(created)).toMatchObject({ name: "VW · Picking", redmineProjectId: 412 });
     expect(
       (await send("/v1/projects", "manager", "POST", { redmineProjectId: 412, clientId: vw?.id }))

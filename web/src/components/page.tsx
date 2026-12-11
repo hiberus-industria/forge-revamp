@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "./ui/button.tsx";
 
 /**
  * Anatomía común de todas las pantallas (DESIGN.md › Layout): cabecera sobre el papel (contexto,
@@ -63,4 +64,15 @@ export function EmptyState(props: { message: string; why?: ReactNode; action?: R
 /** Hojas separadas 24 px, nunca anidadas. */
 export function Sheets(props: { children: ReactNode }) {
   return <div className="flex flex-col gap-6">{props.children}</div>;
+}
+
+/** Una lectura que falló: qué no se pudo cargar y cómo reintentarlo. */
+export function LoadFailed(props: { what: string; onRetry: () => void }) {
+  return (
+    <EmptyState
+      message={`No se pudieron cargar ${props.what}.`}
+      why="Puede ser un corte momentáneo de la conexión con Forge."
+      action={<Button onClick={props.onRetry}>Reintentar</Button>}
+    />
+  );
 }

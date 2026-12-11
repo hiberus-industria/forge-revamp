@@ -189,7 +189,7 @@ Salud además lista, en este orden (D105): versiones por revisar (con «Se pierd
 | Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, recolector en pausa (D33, D50, D104) | según D33 |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
 | Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.»; dispositivo sin conexión o herramienta en pausa en el mes: aviso en grafito con enlace a Salud | — |
-| Tu gasto del mes | Previsión lineal (D82): «A este ritmo, {mes} acabará en {importe}.» Sin rojo | — |
+| Tu gasto del mes | Previsión lineal (D82, D145: total ÷ laborables transcurridos, hoy incluido, × laborables del mes; solo el mes de hoy): «A este ritmo, {mes} acabará en {importe}.» Sin rojo | — |
 
 ## 9. Todos los umbrales
 

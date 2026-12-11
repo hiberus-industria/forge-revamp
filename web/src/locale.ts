@@ -77,3 +77,24 @@ export const formatMonth = (date: CivilDate): string => {
   const name = monthName(date.month);
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} de ${date.year}`;
 };
+
+const EUROS = /^(-)?(\d+)(?:\.(\d+))?$/;
+
+/**
+ * Euros exactos de la API (`"175.943517"`, 6 decimales) redondeados a céntimos al presentar (D142):
+ * al más cercano y los empates lejos de cero, como `round()` de Postgres. Sin pasar por coma flotante
+ * antes de redondear, para que `0.125000` dé `0,13 €`.
+ */
+export const roundEuros = (text: string): number => {
+  const match = EUROS.exec(text.trim());
+  if (!match) return Number.NaN;
+  const [, sign, whole = "0", fraction = ""] = match;
+  // Milésimas truncadas: la tercera cifra decide (≥ 5 sube, lejos de cero); las demás no cuentan.
+  const thousandths = BigInt(whole + fraction.padEnd(3, "0").slice(0, 3));
+  const cents = thousandths / 10n + (thousandths % 10n >= 5n ? 1n : 0n);
+  const value = Number(cents) / 100;
+  return sign ? -value : value;
+};
+
+/** `"175.943517"` → `175,94 €`. */
+export const formatEuros = (text: string): string => formatEuro(roundEuros(text));

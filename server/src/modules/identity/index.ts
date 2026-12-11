@@ -8,6 +8,7 @@ import { type Authenticate, authenticate } from "./application/authenticate.ts";
 import { type Devices, devices } from "./application/devices.ts";
 import { type CatalogPending, type MenuCountersOf, menuCounters } from "./application/menu.ts";
 import type { IdentityProvider } from "./application/ports.ts";
+import type { PersonId } from "./domain/person.ts";
 
 export { deviceRoutes, myDeviceRoutes } from "./adapters/in/devices-http.ts";
 export {
@@ -31,6 +32,8 @@ export interface IdentityModule {
   readonly authenticate: Authenticate;
   readonly devices: Devices;
   readonly menuCounters: MenuCountersOf;
+  /** Si existe una persona (para el `personId` de los dashboards de un manager, D92). */
+  personExists(id: PersonId): Promise<boolean>;
 }
 
 export const createIdentityModule = (deps: {
@@ -44,10 +47,11 @@ export const createIdentityModule = (deps: {
   catalogPending?: CatalogPending;
 }): IdentityModule => {
   const deviceRepository = postgresDeviceRepository(deps.db);
+  const persons = postgresPersonRepository(deps.db);
   return {
     authenticate: authenticate({
       identityProvider: deps.identityProvider,
-      persons: postgresPersonRepository(deps.db),
+      persons,
       clock: deps.clock,
     }),
     devices: devices({
@@ -61,5 +65,6 @@ export const createIdentityModule = (deps: {
       clock: deps.clock,
       catalogPending: deps.catalogPending ?? (async () => 0),
     }),
+    personExists: (id) => persons.exists(id),
   };
 };

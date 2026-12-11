@@ -17,6 +17,7 @@ export interface NewPerson {
 
 export interface PersonRepository {
   findBySubject(subject: string): Promise<Person | null>;
+  exists(id: PersonId): Promise<boolean>;
   /** Alta idempotente por `subject`: si ya existe (dos primeras peticiones a la vez), actualiza el perfil. */
   upsert(person: NewPerson): Promise<Person>;
   updateProfile(id: PersonId, profile: { email: string; name: string }): Promise<Person>;

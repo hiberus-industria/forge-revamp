@@ -26,6 +26,14 @@ export const postgresPersonRepository = (db: Database): PersonRepository => ({
     const rows = await db.select().from(persons).where(eq(persons.keycloakSub, subject)).limit(1);
     return rows[0] ? toPerson(rows[0]) : null;
   },
+  async exists(id) {
+    const rows = await db
+      .select({ id: persons.id })
+      .from(persons)
+      .where(eq(persons.id, id))
+      .limit(1);
+    return rows.length > 0;
+  },
   async upsert(person: NewPerson) {
     const rows = await db
       .insert(persons)

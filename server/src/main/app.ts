@@ -10,6 +10,7 @@ import {
   requirePerson,
 } from "../modules/identity/index.ts";
 import type { PricingModule } from "../modules/pricing/index.ts";
+import type { ReportingModule } from "../modules/reporting/index.ts";
 import type { UsageModule } from "../modules/usage/index.ts";
 import { problem } from "../shared/http/problem.ts";
 import { type RequestVariables, requestContext } from "../shared/http/request-context.ts";
@@ -33,6 +34,7 @@ export interface AppDeps {
   readonly identity: IdentityModule;
   readonly usage: UsageModule;
   readonly pricing: PricingModule;
+  readonly reporting: ReportingModule;
   readonly distribution: DistributionModule;
 }
 
@@ -45,6 +47,7 @@ export const buildApp = ({
   identity,
   usage,
   pricing,
+  reporting,
   distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
   const app = new Hono<{ Variables: RequestVariables }>();
@@ -71,6 +74,8 @@ export const buildApp = ({
   v1.route("/me", meRoutes(identity.menuCounters));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);
+  // Dashboards (09 § Dashboards): todos; `personId` de otra persona, solo manager (D92).
+  v1.route("/dashboards", reporting.routes.dashboards);
   // Catálogo (manager): modelos y suscripciones (09 § API REST, P2.1b).
   for (const path of ["/model-aliases", "/models", "/subscriptions"]) {
     v1.use(path, requireManager);

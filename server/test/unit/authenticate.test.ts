@@ -15,6 +15,9 @@ const memoryPersons = (): PersonRepository & { all: Person[] } => {
     async findBySubject(subject) {
       return all.find((p) => p.subject === subject) ?? null;
     },
+    async exists(id: PersonId) {
+      return all.some((p) => p.id === id);
+    },
     async upsert(p: NewPerson) {
       const person: Person = { ...p, deactivatedAt: null };
       all.push(person);

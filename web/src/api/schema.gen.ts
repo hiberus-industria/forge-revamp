@@ -4,6 +4,29 @@
  */
 
 export interface paths {
+  "/v1/dashboards/home": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Tu trabajo de una semana
+     * @description Hoy (P2.2b) solo trae el gasto del mes (D82): el de hoy si la semana es la
+     *     actual y, si no, el de su domingo. Los importes van en euros con 6 decimales,
+     *     sin redondear: se redondean al presentar (D142). El resto de Tu trabajo llega
+     *     con P2.4b y P3.4b. `personId` de otra persona, solo managers (D92).
+     */
+    get: operations["getHomeDashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/healthz": {
     parameters: {
       query?: never;
@@ -527,6 +550,54 @@ export interface components {
     };
     /** @enum {string} */
     Role: "forge-user" | "forge-manager";
+    /**
+     * @description Euros con punto y 6 decimales, sin redondear (D142).
+     * @example 175.943517
+     */
+    Euros: string;
+    HomeDashboard: {
+      /**
+       * Format: date
+       * @description Lunes de la semana.
+       */
+      week: string;
+      /**
+       * Format: date
+       * @description Hoy en Madrid.
+       */
+      today: string;
+      spend: components["schemas"]["MonthSpend"];
+    };
+    /** @description Tu gasto del mes (D82), de `reporting.v_event_costs`. */
+    MonthSpend: {
+      /** @example 2026-12 */
+      period: string;
+      totalEur: components["schemas"]["Euros"];
+      /**
+       * @description Previsión lineal a fin de mes: total ÷ laborables transcurridos (hoy
+       *     incluido) × laborables del mes. Nula fuera del mes de hoy o antes de su
+       *     primer laborable.
+       */
+      forecastEur: components["schemas"]["Euros"] | null;
+      /** @description Todos los días del mes, en orden. */
+      days: {
+        /** Format: date */
+        day: string;
+        costEur: components["schemas"]["Euros"];
+        /** @description Laborable según el calendario laboral (D108). */
+        workingDay: boolean;
+        /** @description Confirmado en «Horas». Hasta P2.4a1, siempre `false`. */
+        confirmed: boolean;
+      }[];
+      /** @description Las suscripciones con gasto en el mes, de más a menos. */
+      subscriptions: {
+        /** Format: uuid */
+        id: string;
+        /** @example Claude Enterprise */
+        name: string;
+        costEur: components["schemas"]["Euros"];
+      }[];
+    };
     Me: {
       /** Format: uuid */
       id: string;
@@ -827,6 +898,36 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  getHomeDashboard: {
+    parameters: {
+      query?: {
+        /** @description Lunes de la semana (Madrid); por defecto, la de hoy. Otro día → 400. */
+        week?: string;
+        /** @description Solo managers, para ver el Tu trabajo de otra persona. */
+        personId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description La semana de la persona. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HomeDashboard"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
   getHealthz: {
     parameters: {
       query?: never;

@@ -8,10 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { buildApp } from "../../src/main/app.ts";
 import { createIdentityModule } from "../../src/modules/identity/index.ts";
+import { createReportingModule } from "../../src/modules/reporting/index.ts";
 import { createUsageModule, type UsageModule } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
-import { systemClock } from "../../src/shared/kernel/index.ts";
+import { systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { testPricingModule } from "../support/pricing.ts";
@@ -75,6 +76,12 @@ beforeAll(async () => {
     identity,
     usage,
     pricing: testPricingModule({ db, audit }),
+    reporting: createReportingModule({
+      db,
+      calendar: workCalendar([]),
+      clock: systemClock,
+      personExists: identity.personExists,
+    }),
     distribution: emptyDistributionModule(),
   });
 }, 180_000);

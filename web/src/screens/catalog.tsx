@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { EmptyState, PageHeader, Sheet, Sheets } from "../components/page.tsx";
+import { LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { cn } from "../lib/utils.ts";
 import { madridDate, monthName } from "../locale.ts";
@@ -107,16 +107,6 @@ const mergeDecided = (
   for (const [id, alias] of decided) byId.set(id, alias);
   return [...byId.values()].sort((a, b) => a.raw.localeCompare(b.raw, "es"));
 };
-
-function LoadFailed(props: { what: string; onRetry: () => void }) {
-  return (
-    <EmptyState
-      message={`No se pudieron cargar ${props.what}.`}
-      why="Puede ser un corte momentáneo de la conexión con Forge."
-      action={<Button onClick={props.onRetry}>Reintentar</Button>}
-    />
-  );
-}
 
 /** Rejilla de tres columnas: qué es · la respuesta · el efecto al margen (DESIGN.md › Fila de decisión). */
 const ROW =

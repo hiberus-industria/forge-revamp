@@ -34,7 +34,51 @@ tags:
     description: Arranque de la SPA
   - name: catalog
     description: Catálogo (manager) · modelos y suscripciones (P2.1b, D81, D139, D140)
+  - name: dashboards
+    description: Lecturas de las pantallas (09 § Dashboards)
 paths:
+  /v1/dashboards/home:
+    get:
+      operationId: getHomeDashboard
+      tags: [dashboards]
+      summary: Tu trabajo de una semana
+      description: |
+        Hoy (P2.2b) solo trae el gasto del mes (D82): el de hoy si la semana es la
+        actual y, si no, el de su domingo. Los importes van en euros con 6 decimales,
+        sin redondear: se redondean al presentar (D142). El resto de Tu trabajo llega
+        con P2.4b y P3.4b. `personId` de otra persona, solo managers (D92).
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: Lunes de la semana (Madrid); por defecto, la de hoy. Otro día → 400.
+          schema:
+            type: string
+            format: date
+        - name: personId
+          in: query
+          required: false
+          description: Solo managers, para ver el Tu trabajo de otra persona.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: La semana de la persona.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HomeDashboard"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /healthz:
     get:
       operationId: getHealthz
@@ -836,6 +880,81 @@ components:
     Role:
       type: string
       enum: [forge-user, forge-manager]
+    Euros:
+      description: Euros con punto y 6 decimales, sin redondear (D142).
+      type: string
+      pattern: "^-?\\d+\\.\\d{6}$"
+      examples: ["175.943517"]
+    HomeDashboard:
+      type: object
+      additionalProperties: false
+      required: [week, today, spend]
+      properties:
+        week:
+          description: Lunes de la semana.
+          type: string
+          format: date
+        today:
+          description: Hoy en Madrid.
+          type: string
+          format: date
+        spend:
+          $ref: "#/components/schemas/MonthSpend"
+    MonthSpend:
+      description: Tu gasto del mes (D82), de `reporting.v_event_costs`.
+      type: object
+      additionalProperties: false
+      required: [period, totalEur, forecastEur, days, subscriptions]
+      properties:
+        period:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+          examples: ["2026-12"]
+        totalEur:
+          $ref: "#/components/schemas/Euros"
+        forecastEur:
+          description: |
+            Previsión lineal a fin de mes: total ÷ laborables transcurridos (hoy
+            incluido) × laborables del mes. Nula fuera del mes de hoy o antes de su
+            primer laborable.
+          oneOf:
+            - $ref: "#/components/schemas/Euros"
+            - type: "null"
+        days:
+          description: Todos los días del mes, en orden.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, costEur, workingDay, confirmed]
+            properties:
+              day:
+                type: string
+                format: date
+              costEur:
+                $ref: "#/components/schemas/Euros"
+              workingDay:
+                description: Laborable según el calendario laboral (D108).
+                type: boolean
+              confirmed:
+                description: Confirmado en «Horas». Hasta P2.4a1, siempre `false`.
+                type: boolean
+        subscriptions:
+          description: Las suscripciones con gasto en el mes, de más a menos.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, costEur]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+                examples: [Claude Enterprise]
+              costEur:
+                $ref: "#/components/schemas/Euros"
     Me:
       type: object
       required: [id, email, name, roles, counters]

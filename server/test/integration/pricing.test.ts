@@ -10,10 +10,11 @@ import { translateModelsDev } from "../../src/integrations/modelsdev/translator.
 import { buildApp } from "../../src/main/app.ts";
 import { createIdentityModule } from "../../src/modules/identity/index.ts";
 import type { ModelId, PricingModule, SubscriptionId } from "../../src/modules/pricing/index.ts";
+import { createReportingModule } from "../../src/modules/reporting/index.ts";
 import { createUsageModule } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase, type Database } from "../../src/shared/db/client.ts";
-import { type Clock, type Day, parseDay } from "../../src/shared/kernel/index.ts";
+import { type Clock, type Day, parseDay, workCalendar } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { fixtureFx, readFixture, testPricingModule } from "../support/pricing.ts";
@@ -93,6 +94,12 @@ beforeAll(async () => {
     identity,
     usage: createUsageModule({ db, devices: identity.devices, audit, clock }),
     pricing,
+    reporting: createReportingModule({
+      db,
+      calendar: workCalendar([]),
+      clock: clock,
+      personExists: identity.personExists,
+    }),
     distribution: emptyDistributionModule(),
   });
 }, 180_000);

@@ -11,10 +11,12 @@ import { createDistributionModule, type InstallScripts } from "../modules/distri
 import { createIdentityModule } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
+import { createReportingModule } from "../modules/reporting/index.ts";
 import { createUsageModule } from "../modules/usage/index.ts";
 import { createValuationReads } from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
+import { loadWorkCalendar } from "../shared/config/work-calendar.ts";
 import {
   checkServerVersion,
   createDatabase,
@@ -57,6 +59,12 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   if (!env.ok) return env;
   const { value: config } = env;
   const logger = createLogger("forge-api", config.LOG_LEVEL);
+  const calendar = loadWorkCalendar();
+  if (!calendar.ok) return calendar;
+  const year = new Date().getUTCFullYear();
+  if (!calendar.value.covers(year)) {
+    logger.warn({ year }, "work calendar: no file for this year, using the general rule (D84)");
+  }
   const webDir =
     config.FORGE_WEB_DIR ??
     (existsSync(join(BUNDLED_WEB_DIR, "index.html")) ? BUNDLED_WEB_DIR : null);
@@ -116,6 +124,12 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     clock,
     changed: wakeValuation(boss, logger),
   });
+  const reporting = createReportingModule({
+    db,
+    calendar: calendar.value,
+    clock,
+    personExists: identity.personExists,
+  });
   const distribution = createDistributionModule({
     source: gitHubCliReleases({ repository: config.FORGE_CLI_RELEASES_REPO }),
     cache: config.FORGE_DOWNLOADS_CACHE_DIR,
@@ -133,6 +147,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     identity,
     usage,
     pricing,
+    reporting,
     distribution,
   });
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>

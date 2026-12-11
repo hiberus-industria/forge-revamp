@@ -176,6 +176,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-10 · P1.7b · Los scripts viven en `server/install/` (los sirve forge-api; la imagen los copia) y llevan el servidor de producción por defecto, con `FORGE_URL` para probar contra otro; no se plantillan con la URL pública.
 - 2026-12-10 · P1.7b · `server-v0.4.0` no arrancaba en el servidor: la imagen exigía `FORGE_RELEASE_PUBLIC_KEY`, que no estaba en el compose desplegado (de P1.2b), ni se daba a forge-worker. Corregido en `server-v0.4.1`: toda variable nueva lleva valor por defecto (una imagen nueva arranca con el compose anterior) y el compose generado declara también los valores por defecto (`LOG_LEVEL`, `SCHEMA_WAIT_SECONDS`, `FORGE_DOWNLOADS_CACHE_DIR`). Compose del servidor actualizado y `MIN_CLI_VERSION` explícito.
 - 2026-12-10 · P1.6b · La auto-actualización corre al final de la pasada, con reintento cada hora si falla; no existe con `FORGE_HOME` ni con versión `dev`. La relectura que pedía un CLI más nuevo se aplica cuando el servidor la reenvía al daemon ya actualizado.
+- 2026-12-11 · P1.3b2 · `forge login` no abría el navegador en ningún SO (macOS, Windows, WSL): `browser.Open` lanzaba el abridor con `exec.CommandContext` y cancelaba el contexto al volver, lo que mataba `open`/`rundll32` antes de abrir nada (y la TUI decía «Se ha abierto el navegador»). Corregido: el abridor se lanza sin contexto y se recoge en segundo plano; test de regresión en `internal/browser`. Sale en la próxima versión del CLI.
 
 ## Dudas abiertas
 

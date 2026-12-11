@@ -3,20 +3,23 @@
 package browser
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
-	"time"
 )
 
 // Open abre url en el navegador predeterminado.
 func Open(url string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	for _, c := range commands(url) {
-		cmd := exec.CommandContext(ctx, c[0], c[1:]...) //nolint:gosec // la URL la da el issuer del servidor de Forge
+	return run(commands(url))
+}
+
+// run lanza el primer comando que arranque y no lo espera. Sin contexto a
+// propósito: exec.CommandContext mataría al lanzador al volver de aquí, antes
+// de que llegue a abrir el navegador.
+func run(cmds [][]string) error {
+	for _, c := range cmds {
+		cmd := exec.Command(c[0], c[1:]...) //nolint:gosec // la URL la da el issuer del servidor de Forge
 		if err := cmd.Start(); err == nil {
 			go func() { _ = cmd.Wait() }()
 			return nil

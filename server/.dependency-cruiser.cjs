@@ -54,6 +54,14 @@ module.exports = {
       to: { path: `${SRC}main/` },
     },
     {
+      name: "src-no-dev-deps",
+      comment:
+        "La imagen instala solo las dependencias de producción: lo que src/ importa en ejecución no puede ser una devDependency (server-v0.8.0 no arrancaba por `yaml`).",
+      severity: "error",
+      from: { path: SRC },
+      to: { dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only"] },
+    },
+    {
       name: "no-circular",
       severity: "error",
       from: {},

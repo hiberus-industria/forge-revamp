@@ -32,6 +32,8 @@ tags:
     description: Instaladores y releases del CLI (D131, D134)
   - name: web
     description: Arranque de la SPA
+  - name: catalog
+    description: Catálogo (manager) · modelos y suscripciones (P2.1b, D81, D139, D140)
 paths:
   /healthz:
     get:
@@ -432,6 +434,212 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/model-aliases:
+    get:
+      operationId: listModelAliases
+      tags: [catalog]
+      summary: Alias de modelo, con su modelo y la sugerencia si están por decidir
+      description: |
+        Solo managers. Sin `status`, todos. Los alias los crea la valoración al ver una
+        cadena de modelo nueva: `auto` si la coincidencia con la fuente de precios es
+        única, `pending` si no (D139).
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AliasStatus"
+      responses:
+        "200":
+          description: Alias ordenados por cadena.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ModelAlias"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/model-aliases/{id}:
+    patch:
+      operationId: decideModelAlias
+      tags: [catalog]
+      summary: Asigna un modelo a un alias o lo marca sin precio
+      description: |
+        Solo managers. Cualquier alias pasa a `confirmed` (con un modelo que publica la
+        fuente de precios) o a `unpriced` (D103, D140). Se audita.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AliasDecision"
+      responses:
+        "200":
+          description: El alias decidido.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelAlias"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          description: La fuente de precios no publica ese modelo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/models:
+    get:
+      operationId: searchModels
+      tags: [catalog]
+      summary: Busca modelos de la fuente de precios para asignarlos a un alias
+      description: Solo managers. Con menos de 2 caracteres, ninguno. Como mucho 20.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Modelos canónicos cuyo id o nombre contiene `q`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          examples: [anthropic/claude-sonnet-5.5]
+                        name:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/subscriptions:
+    get:
+      operationId: listSubscriptions
+      tags: [catalog]
+      summary: Suscripciones con su unidad y su precio por crédito (D81)
+      description: Solo managers.
+      responses:
+        "200":
+          description: Suscripciones por nombre.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/subscriptions/{id}/unit-prices:
+    post:
+      operationId: setSubscriptionUnitPrice
+      tags: [catalog]
+      summary: Precio por crédito desde una fecha
+      description: |
+        Solo managers y solo suscripciones `credits` (422 si no). Con una `validFrom`
+        que ya existe sustituye el valor (auditado). Si la fecha cae en un mes cerrado,
+        409. Cambiar un precio revalora los meses abiertos (P2.2).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [validFrom, unitPriceUsd]
+              properties:
+                validFrom:
+                  type: string
+                  format: date
+                unitPriceUsd:
+                  description: USD por crédito, decimal con punto y hasta 6 decimales; > 0.
+                  type: string
+                  pattern: "^\\d{1,6}(\\.\\d{1,6})?$"
+                  examples: ["0.01"]
+      responses:
+        "201":
+          description: La suscripción con sus precios.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          description: La fecha cae en un mes cerrado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: La suscripción no se mide en créditos o el precio no es > 0.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -461,6 +669,105 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    AliasStatus:
+      type: string
+      enum: [auto, confirmed, pending, unpriced]
+    ModelRef:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          description: Modelo canónico, `fabricante/clave` (D139).
+          type: string
+          examples: [anthropic/claude-sonnet-5.5]
+        displayName:
+          type: string
+          examples: [Claude Sonnet 5.5]
+    ModelAlias:
+      type: object
+      required: [id, raw, toolKind, status, model, suggestion]
+      properties:
+        id:
+          type: string
+          format: uuid
+        raw:
+          description: La cadena de modelo tal y como la ve la herramienta.
+          type: string
+        toolKind:
+          description: Nulo si vale para cualquier herramienta.
+          type:
+            - string
+            - "null"
+        status:
+          $ref: "#/components/schemas/AliasStatus"
+        model:
+          description: El modelo (`auto`, `confirmed`); nulo en `pending` y `unpriced`.
+          oneOf:
+            - $ref: "#/components/schemas/ModelRef"
+            - type: "null"
+        suggestion:
+          description: Solo en `pending` con varios candidatos; el más probable.
+          oneOf:
+            - $ref: "#/components/schemas/ModelRef"
+            - type: "null"
+    AliasDecision:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status, modelId]
+          properties:
+            status:
+              const: confirmed
+            modelId:
+              type: string
+              examples: [microsoft/mai-code-2-flash]
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status:
+              const: unpriced
+    Subscription:
+      type: object
+      required: [id, code, name, unit, fallbackPriceProvider, currentUnitPriceUsd, unitPrices]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          examples: [copilot]
+        name:
+          type: string
+          examples: [Copilot]
+        unit:
+          type: string
+          enum: [credits, usd]
+        fallbackPriceProvider:
+          description: |
+            Proveedor de la fuente de precios con el que se valora si la herramienta no
+            reporta coste (06 § Datos de referencia).
+          type:
+            - string
+            - "null"
+          examples: [tensorx]
+        currentUnitPriceUsd:
+          description: Precio por crédito de hoy; nulo en `usd`.
+          type:
+            - string
+            - "null"
+        unitPrices:
+          description: De la más reciente a la más antigua; vacío en `usd`.
+          type: array
+          items:
+            type: object
+            required: [validFrom, unitPriceUsd]
+            properties:
+              validFrom:
+                type: string
+                format: date
+              unitPriceUsd:
+                type: string
     CliConfig:
       type: object
       additionalProperties: false

@@ -100,6 +100,13 @@ const sessionsOf = (inserts: readonly IncomingUsage[]) => {
 };
 
 export const postgresUsageRepository = (db: Database): UsageRepository => ({
+  async oldestOccurredAt() {
+    const [row] = await db
+      .select({ oldest: sql<Date | null>`min(${usageEvents.occurredAt})` })
+      .from(usageEvents);
+    return row?.oldest ? new Date(row.oldest) : null;
+  },
+
   async findByEventIds(eventIds) {
     if (!eventIds.length) return new Map();
     const rows = await db

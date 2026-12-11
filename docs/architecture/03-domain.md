@@ -129,7 +129,7 @@ Notas:
 - Lo demás de la forma de trabajar **se deriva en el servidor** (reglas en `11-insights.md`): tamaño de contexto (`input + cacheRead + cacheWrite*`) sobre el límite efectivo, tasa de caché, subagentes, compactaciones, duración y número de llamadas de cada sesión.
 - **Solo canales que paga Hiberus** (D58): el CLI descarta en local los consumos de canales `(tool.kind, provider.raw)` que no estén en la lista que publica el servidor; solo envía un contador por canal descartado en el heartbeat.
 - La **Subscription** no viaja en el evento ni se guarda en él: `valuation` la resuelve al valorar con `(tool.kind, provider.raw)` → `channel_mappings` y la guarda en `valuations` (D117) (seed versionado: cambia con una migración del servidor, sin tocar el CLI; D96). Ej.: `(opencode, "litellm")` → LiteLLM/TensorX; `(opencode, "github-copilot")` → Copilot.
-- El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`) cuando `valuation` valora, creando alias pendientes de confirmar si no hay coincidencia (D29, mapeo confirmable en SPA); se guarda en `valuations`, no en el evento (D117).
+- El **ModelRef** canónico lo resuelve `pricing` con alias (`model_aliases`) cuando `valuation` valora, creando el alias (`auto` si la coincidencia con models.dev es única, `pending` si no; D139, D140) y mapeo confirmable en Catálogo; se guarda en `valuations`, no en el evento (D117).
 
 ## Eventos internos (jobs pg-boss)
 

@@ -143,24 +143,6 @@ export function ReportsScreen() {
   );
 }
 
-export function CatalogScreen() {
-  return (
-    <>
-      <PageHeader
-        context="Catálogo"
-        title="Nada por decidir."
-        lead="Aquí se asigna cliente a los proyectos de Redmine y se identifican los modelos nuevos."
-      />
-      <Sheet title="El catálogo">
-        <EmptyState
-          message="Aún no hay proyectos en el catálogo."
-          why="Forge los trae de Redmine. Solo tendrás que asignarles cliente."
-        />
-      </Sheet>
-    </>
-  );
-}
-
 const devices = (n: number) => (n === 1 ? "1 dispositivo" : `${n} dispositivos`);
 
 export function HealthScreen() {

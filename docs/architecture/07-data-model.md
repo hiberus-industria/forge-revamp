@@ -115,12 +115,16 @@ subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_fr
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
 models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, api_price_provider, fast_mode_multiplier numeric DEFAULT 2,
         context_window int NULL /*models.dev limit.context; último respaldo del límite efectivo de contexto (D91, D107)*/)
-model_aliases(id, raw, tool_kind NULL, model_id NULL, status /*auto|confirmed|pending|unpriced*/,
-        UNIQUE NULLS NOT DISTINCT (raw, tool_kind))
+model_aliases(id, raw, tool_kind NULL /*NULL: cualquier herramienta; los crea así la valoración*/, model_id NULL, status /*auto|confirmed|pending|unpriced*/,
+        updated_at, UNIQUE NULLS NOT DISTINCT (raw, tool_kind),
+        CHECK ((status IN ('auto','confirmed')) = (model_id IS NOT NULL)))   -- D139, D140
+catalog_models(provider, model_key, match_key /*clave normalizada, D139*/, model_id /*canónico*/, canonical_raw,
+        canonical_declared, name, open_weights, context_window NULL, priced, last_seen_on date,
+        PRIMARY KEY(provider, model_key))   -- lo que publica models.dev; índices (match_key), (model_id)
 price_versions(id, provider, model_key, input, output, cache_read, cache_write,
-        cache_write_1h NULL, reasoning NULL, over_200k jsonb NULL, tiers jsonb NULL, valid_from date, source_hash,
+        cache_write_1h NULL, reasoning NULL, over_200k jsonb NULL, tiers jsonb NULL, valid_from date /*D137*/, source_hash,
         UNIQUE(provider, model_key, valid_from))   -- repetir un snapshot del mismo día no duplica; correcciones por migración (04 § models.dev)
-fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source)
+fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source /*published|carried, D137*/)
 ```
 
 ## attribution

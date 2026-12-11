@@ -37,6 +37,14 @@ export const requirePerson =
     await next();
   };
 
+/** Solo managers (09 § API REST): el resto recibe 403 sin ver nada. Va detrás de `requirePerson`. */
+export const requireManager: MiddlewareHandler<AuthenticatedEnv> = async (c, next) => {
+  if (!c.var.current.roles.includes("manager")) {
+    return problem(c, 403, "Solo para managers", "Hace falta el rol forge-manager.");
+  }
+  await next();
+};
+
 /** Nombre del rol en la API (`contracts/openapi.yaml` › Role). */
 const apiRole: Record<Role, "forge-user" | "forge-manager"> = {
   user: "forge-user",

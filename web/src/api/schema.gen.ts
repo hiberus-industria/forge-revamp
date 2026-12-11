@@ -307,10 +307,174 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/model-aliases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Alias de modelo, con su modelo y la sugerencia si están por decidir
+     * @description Solo managers. Sin `status`, todos. Los alias los crea la valoración al ver una
+     *     cadena de modelo nueva: `auto` si la coincidencia con la fuente de precios es
+     *     única, `pending` si no (D139).
+     */
+    get: operations["listModelAliases"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/model-aliases/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Asigna un modelo a un alias o lo marca sin precio
+     * @description Solo managers. Cualquier alias pasa a `confirmed` (con un modelo que publica la
+     *     fuente de precios) o a `unpriced` (D103, D140). Se audita.
+     */
+    patch: operations["decideModelAlias"];
+    trace?: never;
+  };
+  "/v1/models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Busca modelos de la fuente de precios para asignarlos a un alias
+     * @description Solo managers. Con menos de 2 caracteres, ninguno. Como mucho 20.
+     */
+    get: operations["searchModels"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/subscriptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Suscripciones con su unidad y su precio por crédito (D81)
+     * @description Solo managers.
+     */
+    get: operations["listSubscriptions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/subscriptions/{id}/unit-prices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Precio por crédito desde una fecha
+     * @description Solo managers y solo suscripciones `credits` (422 si no). Con una `validFrom`
+     *     que ya existe sustituye el valor (auditado). Si la fecha cae en un mes cerrado,
+     *     409. Cambiar un precio revalora los meses abiertos (P2.2).
+     */
+    post: operations["setSubscriptionUnitPrice"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** @enum {string} */
+    AliasStatus: "auto" | "confirmed" | "pending" | "unpriced";
+    ModelRef: {
+      /**
+       * @description Modelo canónico, `fabricante/clave` (D139).
+       * @example anthropic/claude-sonnet-5.5
+       */
+      id: string;
+      /** @example Claude Sonnet 5.5 */
+      displayName: string;
+    };
+    ModelAlias: {
+      /** Format: uuid */
+      id: string;
+      /** @description La cadena de modelo tal y como la ve la herramienta. */
+      raw: string;
+      /** @description Nulo si vale para cualquier herramienta. */
+      toolKind: string | null;
+      status: components["schemas"]["AliasStatus"];
+      /** @description El modelo (`auto`, `confirmed`); nulo en `pending` y `unpriced`. */
+      model: components["schemas"]["ModelRef"] | null;
+      /** @description Solo en `pending` con varios candidatos; el más probable. */
+      suggestion: components["schemas"]["ModelRef"] | null;
+    };
+    AliasDecision:
+      | {
+          /** @constant */
+          status: "confirmed";
+          /** @example microsoft/mai-code-2-flash */
+          modelId: string;
+        }
+      | {
+          /** @constant */
+          status: "unpriced";
+        };
+    Subscription: {
+      /** Format: uuid */
+      id: string;
+      /** @example copilot */
+      code: string;
+      /** @example Copilot */
+      name: string;
+      /** @enum {string} */
+      unit: "credits" | "usd";
+      /**
+       * @description Proveedor de la fuente de precios con el que se valora si la herramienta no
+       *     reporta coste (06 § Datos de referencia).
+       * @example tensorx
+       */
+      fallbackPriceProvider: string | null;
+      /** @description Precio por crédito de hoy; nulo en `usd`. */
+      currentUnitPriceUsd: string | null;
+      /** @description De la más reciente a la más antigua; vacío en `usd`. */
+      unitPrices: {
+        /** Format: date */
+        validFrom: string;
+        unitPriceUsd: string;
+      }[];
+    };
     CliConfig: {
       /**
        * Format: uri
@@ -1056,6 +1220,187 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  listModelAliases: {
+    parameters: {
+      query?: {
+        status?: components["schemas"]["AliasStatus"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Alias ordenados por cadena. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: components["schemas"]["ModelAlias"][];
+          };
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  decideModelAlias: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AliasDecision"];
+      };
+    };
+    responses: {
+      /** @description El alias decidido. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModelAlias"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      /** @description La fuente de precios no publica ese modelo. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  searchModels: {
+    parameters: {
+      query: {
+        q: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Modelos canónicos cuyo id o nombre contiene `q`. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: {
+              /** @example anthropic/claude-sonnet-5.5 */
+              id: string;
+              name: string;
+            }[];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  listSubscriptions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Suscripciones por nombre. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: components["schemas"]["Subscription"][];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  setSubscriptionUnitPrice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: date */
+          validFrom: string;
+          /**
+           * @description USD por crédito, decimal con punto y hasta 6 decimales; > 0.
+           * @example 0.01
+           */
+          unitPriceUsd: string;
+        };
+      };
+    };
+    responses: {
+      /** @description La suscripción con sus precios. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Subscription"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      /** @description La fecha cae en un mes cerrado. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description La suscripción no se mide en créditos o el precio no es > 0. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       default: components["responses"]["Problem"];
     };
   };

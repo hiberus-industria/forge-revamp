@@ -24,12 +24,13 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | Tabla | Fuente | Frecuencia |
 |---|---|---|
 | `price_versions(provider, model_key, components, valid_from)` | models.dev (job `pricing.snapshot`) | diaria; solo inserta si cambia |
-| `fx_rates(date, usd_eur)` | BCE | diaria |
-| `models(id, vendor, api_price_provider)` + `model_aliases(raw, tool?, model_id, status)` | models.dev + confirmación manual | al aparecer alias nuevo |
+| `catalog_models(provider, model_key, match_key, model_id, …, last_seen_on)` | models.dev (job `pricing.snapshot`) | diaria; un modelo que desaparece se conserva (D137) |
+| `fx_rates(date, usd_eur, source)` | BCE | diaria; `carried` los días sin publicación (D137) |
+| `models(id, vendor, api_price_provider)` + `model_aliases(raw, tool?, model_id, status)` | coincidencia automática con `catalog_models` (D139) + decisión del manager en Catálogo (D140) | al aparecer alias nuevo, al valorar |
 | `subscriptions(id, code, name, unit, fallback_price_provider?)` | seed | rara vez |
 | `subscription_unit_prices(subscription, unit_price_usd, valid_from)` | seed + SPA (manager), solo suscripciones `credits` | rara vez |
 
-`api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye).
+`api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye). Se fija al crear el modelo con la regla de D139.
 
 `fallback_price_provider` de la suscripción: proveedor de models.dev con el que se valora cuando no hay coste reportado (o es 0). Seed: Copilot → `github-copilot`, LiteLLM → `tensorx`. Así el dominio no nombra herramientas.
 

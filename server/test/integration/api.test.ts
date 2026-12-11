@@ -21,6 +21,7 @@ import {
 import { systemClock } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
+import { testPricingModule } from "../support/pricing.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -69,6 +70,7 @@ beforeAll(async () => {
     webConfig: { issuer: ISSUER, clientId: "forge-web" },
     identity,
     usage,
+    pricing: testPricingModule({ db, audit }),
     distribution: emptyDistributionModule(),
   };
   app = buildApp({ ...deps, spa: null });

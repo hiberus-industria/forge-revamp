@@ -14,6 +14,7 @@ import { createDatabase } from "../../src/shared/db/client.ts";
 import { systemClock } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
+import { testPricingModule } from "../support/pricing.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -63,6 +64,7 @@ beforeAll(async () => {
     spa: null,
     identity,
     usage,
+    pricing: testPricingModule({ db, audit }),
     distribution: emptyDistributionModule(),
   });
 }, 180_000);

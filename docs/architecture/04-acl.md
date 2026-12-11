@@ -12,6 +12,8 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 6. **Versionado de formatos no documentados.** Los recolectores detectan la versión de la herramienta, eligen parser y declaran el rango de versiones probado (el de sus fixtures). Un formato desconocido pausa solo ese recolector, se reporta y no rompe el resto (D104).
 7. **Lista blanca de campos en fuentes con contenido (D4).** Todas las fuentes locales de los harnesses mezclan metadatos con texto de prompts, respuestas, comandos o código, incluso en registros "de metadatos" (y el OTEL de VS Code con `captureContent=false`). Los recolectores leen **solo** los tipos de registro y campos de una lista blanca; nunca vuelcan un registro entero ni lo pasan a logs. Tests con fixtures que comprueban que ningún texto llega al contrato. Detalle por harness en `docs/research/telemetry-feasibility.md`.
 
+8. **Tiempos y reintentos (D138).** Cada llamada a un sistema externo tiene 30 s como máximo, cuerpo incluido (`integrations/http/fetch-text.ts`). El cliente no reintenta: lo hace pg-boss por job (5 veces, espera exponencial desde 1 min, máx. 1 h); agotados, el job queda `failed` y lo cuenta Salud.
+
 ## Mapa de ACL
 
 | ACL | Lado | Dirección | Puerto(s) del dominio |
@@ -394,8 +396,8 @@ GitHub App de la organización (D17/D28). **Webhooks (D121)**: se deduplican por
 
 ## ACL de precios y tipos de cambio
 
-- **models.dev** (`https://models.dev/api.json`): `providers[p].models[m].cost.{input,output,cache_read,cache_write,reasoning,context_over_200k,tiers}` en USD/1M tokens → `PriceVersion(provider, model, components, validFrom)`. Solo se inserta versión nueva si cambia algún componente.
-- **BCE**: `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml` → `FxRate(USD→EUR, date)`. Fines de semana/festivos: último valor publicado. **Carga inicial**: `eurofxref-hist.xml` (histórico completo, mismo formato) desde la fecha del consumo más antiguo. **Relleno de huecos** (servidor parado unos días): `eurofxref-hist-90d.xml`.
+- **models.dev** (`https://models.dev/api.json`, `integrations/modelsdev`): por cada `providers[p].models[m]` → `CatalogModel` (nombre, `open_weights`, `limit.context`, `canonical_model_id` si lo declara) y, si trae `cost`, `PriceVersion(provider, model, components, validFrom)` con `cost.{input,output,cache_read,cache_write,reasoning,context_over_200k,tiers}` en USD/1M tokens. Una entrada sin la forma esperada se descarta y se cuenta; un fichero sin ningún modelo reconocible es un error. Solo se inserta versión nueva si cambia algún componente; vale desde el día de la sincronización que lo ve (D137). Los modelos se guardan en `catalog_models` con su clave normalizada y su canónico para la coincidencia automática de alias (D139).
+- **BCE** (`integrations/ecb`): `eurofxref-hist-90d.xml` cada día (cubre también los huecos de un servidor parado hasta ~80 días) → un `FxRate(USD→EUR, date)` por día, `1 / rate` con 6 decimales. Fines de semana, festivos y hoy antes de que publique: el último publicado, marcado `carried`, que el publicado sustituye al llegar (D137). **Carga inicial** y huecos más antiguos: `eurofxref-hist.xml` (histórico completo, mismo formato) desde la fecha del consumo más antiguo. El job `pricing.snapshot` corre a las 17:30 de Madrid (el BCE publica hacia las 16:00) y al arrancar el worker.
 - **Carga inicial de precios**: el primer snapshot de models.dev se guarda con `valid_from` = fecha del consumo más antiguo en `usage_events` (F1 envía datos antes de que exista `pricing`; incluye el backfill D25). Si un precio cambió en ese intervalo, se corrige con una migración que inserta la versión con su `valid_from` (como los canales, D96; sin endpoint) y el barrido revalora los periodos abiertos.
 
 ## ACL de Keycloak

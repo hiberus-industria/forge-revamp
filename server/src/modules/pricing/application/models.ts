@@ -1,0 +1,173 @@
+import type { AuditRecorder } from "../../../shared/audit/index.ts";
+import { type AsyncResult, err, type Id, newId, ok } from "../../../shared/kernel/index.ts";
+import {
+  type AliasDecision,
+  type AliasStatus,
+  aliasFromMatch,
+  decideAlias,
+  type ModelAlias,
+  type ModelAliasId,
+  type ModelId,
+  type ModelMatch,
+  matchModel,
+  modelFromCatalog,
+  normalizeModelKey,
+  reevaluate,
+} from "../domain/model.ts";
+import type { SubscriptionId } from "../domain/subscription.ts";
+import type { PricingRepository } from "./ports.ts";
+
+interface Deps {
+  readonly repository: PricingRepository;
+  readonly audit: AuditRecorder;
+}
+
+const matchFor = async (repository: PricingRepository, raw: string): Promise<ModelMatch> =>
+  matchModel(raw, await repository.catalogByMatchKey(normalizeModelKey(raw)));
+
+/** Crea el modelo si aún no existe, con los datos de la fuente. `false` si la fuente no lo conoce. */
+const ensureModel = async (
+  repository: PricingRepository,
+  id: ModelId,
+  fallbackProvider: string | null,
+): Promise<boolean> => {
+  if (await repository.getModel(id)) return true;
+  const entries = await repository.catalogByModel(id);
+  if (entries.length === 0) return false;
+  await repository.insertModel(modelFromCatalog(id, entries, fallbackProvider));
+  return true;
+};
+
+export interface ResolveModelInput {
+  readonly raw: string;
+  readonly toolKind: string;
+  /** Suscripción del canal: su proveedor de respaldo decide la tarifa API de un modelo nuevo (D139). */
+  readonly subscriptionId: SubscriptionId | null;
+}
+
+export type ResolveModel = (input: ResolveModelInput) => Promise<ModelAlias>;
+
+/**
+ * `pricing.resolveModel` (D117, D139): el alias de una cadena de modelo, creándolo si no existe
+ * (`auto` si la coincidencia es única, `pending` si no). Un `pending` se vuelve a evaluar cada vez
+ * (D140). Lo llama el barrido de valoración (P2.2); idempotente.
+ */
+export const resolveModel =
+  ({ repository }: Deps): ResolveModel =>
+  async ({ raw, toolKind, subscriptionId }) => {
+    const existing = await repository.findAlias(raw, toolKind);
+    if (existing && existing.status !== "pending") return existing;
+    const fallback = subscriptionId
+      ? ((await repository.getSubscription(subscriptionId))?.fallbackPriceProvider ?? null)
+      : null;
+    const match = await matchFor(repository, raw);
+    if (existing) {
+      const next = reevaluate(existing, match);
+      if (!next?.modelId || !(await ensureModel(repository, next.modelId, fallback))) {
+        return existing;
+      }
+      await repository.updateAlias(next);
+      return next;
+    }
+    const fields = aliasFromMatch(match);
+    const resolved =
+      fields.modelId && !(await ensureModel(repository, fields.modelId, fallback))
+        ? { modelId: null, status: "pending" as const }
+        : fields;
+    return repository.insertAlias({
+      id: newId<"ModelAlias">() as ModelAliasId,
+      raw,
+      toolKind: null,
+      ...resolved,
+    });
+  };
+
+export interface ModelRef {
+  readonly id: ModelId;
+  readonly displayName: string;
+}
+
+/** Un alias tal y como lo ve Catálogo: su modelo y, si está por decidir, la sugerencia. */
+export interface AliasView {
+  readonly alias: ModelAlias;
+  readonly model: ModelRef | null;
+  readonly suggestion: ModelRef | null;
+}
+
+const refOf = async (repository: PricingRepository, id: ModelId): Promise<ModelRef> => {
+  const model = await repository.getModel(id);
+  if (model) return { id, displayName: model.displayName };
+  const entries = await repository.catalogByModel(id);
+  const vendor = id.slice(0, id.indexOf("/"));
+  const own = entries.find((e) => e.provider === vendor) ?? entries[0];
+  return { id, displayName: own?.name ?? id };
+};
+
+const viewOf = async (repository: PricingRepository, alias: ModelAlias): Promise<AliasView> => {
+  const model = alias.modelId ? await refOf(repository, alias.modelId) : null;
+  if (alias.status !== "pending") return { alias, model, suggestion: null };
+  const match = await matchFor(repository, alias.raw);
+  const suggested = match.kind === "ambiguous" ? match.candidates[0] : undefined;
+  return {
+    alias,
+    model,
+    suggestion: suggested ? await refOf(repository, suggested) : null,
+  };
+};
+
+export type ListAliases = (status: AliasStatus | null) => Promise<AliasView[]>;
+
+export const listAliases =
+  ({ repository }: Deps): ListAliases =>
+  async (status) =>
+    Promise.all((await repository.listAliases(status)).map((a) => viewOf(repository, a)));
+
+export type DecideAliasError = { readonly kind: "not_found" } | { readonly kind: "unknown_model" };
+
+export type DecideAlias = (
+  id: ModelAliasId,
+  decision: AliasDecision,
+  actor: Id<"Person">,
+) => AsyncResult<AliasView, DecideAliasError>;
+
+/**
+ * Lo que decide un manager en Catálogo (09 § Modelos, D140): asignar un modelo conocido por la
+ * fuente, o marcarlo «sin precio» (D103). Se audita. La revaloración de los meses abiertos la
+ * despierta la valoración al ver el alias cambiado (D117, P2.2).
+ */
+export const decide =
+  ({ repository, audit }: Deps): DecideAlias =>
+  async (id, decision, actor) => {
+    const alias = await repository.getAlias(id);
+    if (!alias) return err({ kind: "not_found" });
+    if (
+      decision.status === "confirmed" &&
+      !(await ensureModel(repository, decision.modelId, null))
+    ) {
+      return err({ kind: "unknown_model" });
+    }
+    const next = decideAlias(alias, decision);
+    await repository.updateAlias(next);
+    await audit.record({
+      actorPersonId: actor,
+      action: "pricing.decideAlias",
+      entityType: "model_alias",
+      entityId: alias.id,
+      payload: {
+        raw: alias.raw,
+        from: { status: alias.status, modelId: alias.modelId },
+        to: { status: next.status, modelId: next.modelId },
+      },
+    });
+    return ok(await viewOf(repository, next));
+  };
+
+export type SearchModels = (query: string) => Promise<{ id: ModelId; name: string }[]>;
+
+/** Modelos de la fuente para elegir uno en Catálogo; sin texto, ninguno. */
+export const searchModels =
+  ({ repository }: Deps): SearchModels =>
+  async (query) => {
+    const q = query.trim();
+    return q.length < 2 ? [] : repository.searchCatalog(q, 20);
+  };

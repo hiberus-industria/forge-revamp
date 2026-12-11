@@ -26,6 +26,8 @@ export interface UsageRepository {
    * Devuelve los `eventId` nuevos que otra petición insertó a la vez (no se guardan dos veces).
    */
   save(write: UsageWrite): Promise<{ raced: ReadonlySet<string> }>;
+  /** Instante del consumo más antiguo; `null` si aún no hay ninguno. */
+  oldestOccurredAt(): Promise<Date | null>;
 }
 
 export interface ChannelRepository {

@@ -6,18 +6,23 @@ import { postgresDeviceRepository } from "./adapters/out/postgres-device-reposit
 import { postgresPersonRepository } from "./adapters/out/postgres-person-repository.ts";
 import { type Authenticate, authenticate } from "./application/authenticate.ts";
 import { type Devices, devices } from "./application/devices.ts";
-import { type MenuCountersOf, menuCounters } from "./application/menu.ts";
+import { type CatalogPending, type MenuCountersOf, menuCounters } from "./application/menu.ts";
 import type { IdentityProvider } from "./application/ports.ts";
 
 export { deviceRoutes, myDeviceRoutes } from "./adapters/in/devices-http.ts";
-export { type AuthenticatedEnv, meRoutes, requirePerson } from "./adapters/in/http.ts";
+export {
+  type AuthenticatedEnv,
+  meRoutes,
+  requireManager,
+  requirePerson,
+} from "./adapters/in/http.ts";
 export type {
   Authenticate,
   AuthenticationError,
   CurrentPerson,
 } from "./application/authenticate.ts";
 export type { Devices } from "./application/devices.ts";
-export type { MenuCounters, MenuCountersOf } from "./application/menu.ts";
+export type { CatalogPending, MenuCounters, MenuCountersOf } from "./application/menu.ts";
 export type { IdentityProvider } from "./application/ports.ts";
 export type { DeviceId } from "./domain/device.ts";
 export type { Person, PersonId, Role, VerifiedIdentity } from "./domain/person.ts";
@@ -35,6 +40,8 @@ export const createIdentityModule = (deps: {
   clock: Clock;
   /** Versión mínima del CLI que publica el heartbeat (`FORGE_MIN_CLI_VERSION`). */
   minCliVersion: string;
+  /** Cosas por decidir en Catálogo (las cuenta pricing); sin ella, 0. */
+  catalogPending?: CatalogPending;
 }): IdentityModule => {
   const deviceRepository = postgresDeviceRepository(deps.db);
   return {
@@ -49,6 +56,10 @@ export const createIdentityModule = (deps: {
       clock: deps.clock,
       minCliVersion: deps.minCliVersion,
     }),
-    menuCounters: menuCounters({ repository: deviceRepository, clock: deps.clock }),
+    menuCounters: menuCounters({
+      repository: deviceRepository,
+      clock: deps.clock,
+      catalogPending: deps.catalogPending ?? (async () => 0),
+    }),
   };
 };

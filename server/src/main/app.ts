@@ -6,8 +6,10 @@ import {
   type IdentityModule,
   meRoutes,
   myDeviceRoutes,
+  requireManager,
   requirePerson,
 } from "../modules/identity/index.ts";
+import type { PricingModule } from "../modules/pricing/index.ts";
 import type { UsageModule } from "../modules/usage/index.ts";
 import { problem } from "../shared/http/problem.ts";
 import { type RequestVariables, requestContext } from "../shared/http/request-context.ts";
@@ -30,6 +32,7 @@ export interface AppDeps {
   readonly spa: SpaBundle | null;
   readonly identity: IdentityModule;
   readonly usage: UsageModule;
+  readonly pricing: PricingModule;
   readonly distribution: DistributionModule;
 }
 
@@ -41,6 +44,7 @@ export const buildApp = ({
   spa,
   identity,
   usage,
+  pricing,
   distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
   const app = new Hono<{ Variables: RequestVariables }>();
@@ -67,6 +71,14 @@ export const buildApp = ({
   v1.route("/me", meRoutes(identity.menuCounters));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);
+  // Catálogo (manager): modelos y suscripciones (09 § API REST, P2.1b).
+  for (const path of ["/model-aliases", "/models", "/subscriptions"]) {
+    v1.use(path, requireManager);
+    v1.use(`${path}/*`, requireManager);
+  }
+  v1.route("/model-aliases", pricing.routes.modelAliases);
+  v1.route("/models", pricing.routes.models);
+  v1.route("/subscriptions", pricing.routes.subscriptions);
   app.route("/v1", v1);
   // La SPA, la última: lo que no es de la API ni de la distribución es una ruta suya.
   if (spa) app.route("/", spaRoutes(spa));

@@ -19,6 +19,8 @@ export interface UsageModule {
   readonly ingest: Ingest;
   /** Suscripción de un canal `(herramienta, proveedor)` (D58, D117); `null` si Hiberus no lo paga. */
   subscriptionFor(toolKind: string, providerRaw: string): Promise<SubscriptionId | null>;
+  /** Instante del consumo más antiguo (carga inicial de precios y tipos de cambio, 04). */
+  oldestOccurredAt(): Promise<Date | null>;
   /** Rutas `/v1/ingest/*`; se montan tras `requirePerson`. */
   readonly routes: ReturnType<typeof ingestRoutes>;
 }
@@ -30,8 +32,9 @@ export const createUsageModule = (deps: {
   clock: Clock;
 }): UsageModule => {
   const channels = postgresChannelRepository(deps.db);
+  const usage = postgresUsageRepository(deps.db);
   const run = ingest({
-    usage: postgresUsageRepository(deps.db),
+    usage,
     devices: deps.devices,
     audit: deps.audit,
     clock: deps.clock,
@@ -41,6 +44,7 @@ export const createUsageModule = (deps: {
     async subscriptionFor(toolKind, providerRaw) {
       return subscriptionFor(await channels.all(), toolKind, providerRaw);
     },
+    oldestOccurredAt: () => usage.oldestOccurredAt(),
     routes: ingestRoutes({
       ingest: run,
       channels,
@@ -48,4 +52,10 @@ export const createUsageModule = (deps: {
       limiter: fixedWindowLimiter({ limit: 60, windowMs: 60_000, clock: deps.clock }),
     }),
   };
+};
+
+/** Lo que el worker necesita del uso sin montar la ingesta: el consumo más antiguo. */
+export const createUsageHistory = (db: Database): { oldestOccurredAt(): Promise<Date | null> } => {
+  const usage = postgresUsageRepository(db);
+  return { oldestOccurredAt: () => usage.oldestOccurredAt() };
 };

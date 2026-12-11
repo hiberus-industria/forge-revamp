@@ -2,10 +2,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { ecbSource } from "../integrations/ecb/client.ts";
 import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
+import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { createDistributionModule, type InstallScripts } from "../modules/distribution/index.ts";
 import { createIdentityModule } from "../modules/identity/index.ts";
+import { createPricingModule, noClosedPeriods } from "../modules/pricing/index.ts";
 import { createUsageModule } from "../modules/usage/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
@@ -18,6 +21,7 @@ import {
 import type { SpaBundle } from "../shared/http/spa.ts";
 import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
+import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 
@@ -66,11 +70,23 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   const db = createDatabase(pool);
   const clock = systemClock;
   const audit = postgresAuditRecorder(db, clock);
+  const pricing = createPricingModule({
+    db,
+    audit,
+    clock,
+    sweeps: postgresSweepRecorder(db, clock),
+    catalog: modelsDevSource(),
+    fx: ecbSource(),
+    // `usage` se crea después (necesita identity, que necesita pricing): se lee al llamar.
+    usage: { oldestOccurredAt: () => usage.oldestOccurredAt() },
+    closedPeriods: noClosedPeriods,
+  });
   const identity = createIdentityModule({
     db,
     audit,
     clock,
     minCliVersion: config.FORGE_MIN_CLI_VERSION,
+    catalogPending: pricing.pendingAliases,
     identityProvider: keycloakIdentityProvider({
       issuer: config.KEYCLOAK_ISSUER,
       audience: config.KEYCLOAK_AUDIENCE,
@@ -94,6 +110,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     spa: spa.value,
     identity,
     usage,
+    pricing,
     distribution,
   });
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>

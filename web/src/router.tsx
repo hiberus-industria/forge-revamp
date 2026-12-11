@@ -44,7 +44,13 @@ const routeTree = root.addChildren([
   route("/projects", lazy("ProjectsScreen")),
   route("/period-close", managerOnly("Cierre de mes", lazy("PeriodCloseScreen"))),
   route("/reports", managerOnly("Informe de cliente", lazy("ReportsScreen"))),
-  route("/catalog", managerOnly("Catálogo", lazy("CatalogScreen"))),
+  route(
+    "/catalog",
+    managerOnly(
+      "Catálogo",
+      lazyRouteComponent(() => import("./screens/catalog.tsx"), "CatalogScreen"),
+    ),
+  ),
   route("/health", managerOnly("Salud", lazy("HealthScreen"))),
   route("/settings", lazy("SettingsScreen")),
 ]);

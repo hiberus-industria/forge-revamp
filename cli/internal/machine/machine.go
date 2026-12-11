@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -40,15 +39,4 @@ func Label() string {
 		return strings.TrimSpace(h)
 	}
 	return runtime.GOOS
-}
-
-// readFirst devuelve el contenido del primer fichero legible y no vacío.
-func readFirst(paths ...string) (string, error) {
-	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err == nil && strings.TrimSpace(string(raw)) != "" {
-			return string(raw), nil
-		}
-	}
-	return "", fmt.Errorf("%w: none of %s", ErrNoMachineID, strings.Join(paths, ", "))
 }

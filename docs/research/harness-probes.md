@@ -43,7 +43,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | Windows | Truncar el fichero OTEL con VS Code abierto funciona y VS Code sigue escribiendo desde el byte 0, sin bytes nulos | ✅ | 2026-12-10 |
 | VS Code 1.150 (a mano) | agente Claude | Con un modelo del grupo Copilot (el único grupo visible) el transcript sale con `entrypoint = sdk-ts` y sin `requestId` (D60). El modo `native` sigue sin probar | ✅ | 2026-12-10 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (código y macOS) | doctor | VS Code guarda en `User/globalStorage/state.vscdb` (y en `User/profiles/<id>/globalStorage/state.vscdb` por perfil), tabla `ItemTable`, la clave `chat.setupContext` (JSON) con `installed`, `disabled`, `disabledInWorkspace` y `hidden` de la extensión de chat (`chatEntitlementService.ts`, `chatSetupContributions.ts`); se lee en solo lectura con VS Code abierto. `chat.disableAIFeatures` no se guarda ahí: solo en settings | ✅ | 2026-12-11 |
-| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL | ⏳ | |
+| VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

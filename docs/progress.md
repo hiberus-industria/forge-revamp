@@ -20,7 +20,7 @@
 | P1.6b Actualización y desinstalación | ✅ | 2026-12-10 | `forge update` firmado (D131), auto-actualización por `minCliVersion`, señales de reinicio/parada, `forge uninstall [--purge]`; e2e con binarios reales en Linux. **Pendiente** la prueba manual en Windows (checklist abajo) |
 | P1.7a Setup y doctor | ✅ | 2026-12-10 | `forge setup` (login, harnesses, servicio, backfill con resumen), `forge doctor [--fix]`, doctor horario en el heartbeat (D133). **Pendiente** la prueba en equipos reales (va con P1.7b) |
 | P1.7b Releases e instalador | ✅ | 2026-12-10 | Workflow `cli-release` (GoReleaser + firma, D136), módulo `distribution` (proxy verificado de la GitHub Release, D134), `install.sh`/`install.ps1` (D135), `forge uninstall` quita PATH y «Aplicaciones instaladas»; e2e local con la release real de GoReleaser. Publicados `cli-v0.1.0` y `server-v0.4.1`. **Pendiente** la checklist de instalación en equipos de Hiberus |
-| P1.7c Doctor: Copilot Chat apagado en VS Code | ✅ | 2026-12-11 | `doctor` ya no da `telemetry_missing` con la extensión de chat desactivada, sin instalar u oculta, ni con `chat.disableAIFeatures`, ni por sesiones de chat anteriores a Forge. **Pendiente** la comprobación a mano con la extensión desactivada (*Dudas abiertas*) |
+| P1.7c Doctor: Copilot Chat apagado en VS Code | ✅ | 2026-12-11 | `doctor` ya no da `telemetry_missing` con la extensión de chat desactivada, sin instalar u oculta, ni con `chat.disableAIFeatures`, ni por sesiones de chat anteriores a Forge (comprobado a mano con la extensión desactivada). Publicado en `cli-v0.1.2` |
 | P2.1a SPA base | ⏳ | | pista servidor, tras P1.3a (paralela a P1.3b–P1.7, D102) |
 | P2.1b Pricing | ⏳ | | pista servidor |
 | P2.2 Valoración por consumo | ⏳ | | pista servidor |
@@ -183,7 +183,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Dudas abiertas
 
-- [ ] P1.7c · Comprobar a mano en un equipo con VS Code: desactivar la extensión GitHub Copilot Chat (Extensiones › Desactivar), recargar y ejecutar `sqlite3 -readonly "<User>/globalStorage/state.vscdb" "select value from ItemTable where key='chat.setupContext'"` → `"disabled":true`; `forge doctor` → «VS Code: fichero de telemetría» ✓ con el motivo. Anotar el resultado en `harness-probes.md` (fila ⏳ de doctor).
+- [x] P1.7c · Comprobado a mano (2026-12-11): en un equipo con VS Code: desactivar la extensión GitHub Copilot Chat (Extensiones › Desactivar), recargar y ejecutar `sqlite3 -readonly "<User>/globalStorage/state.vscdb" "select value from ItemTable where key='chat.setupContext'"` → `"disabled":true`; `forge doctor` → «VS Code: fichero de telemetría» ✓ con el motivo. Anotar el resultado en `harness-probes.md` (fila ⏳ de doctor).
 - [x] **Antes de P1.1** · Temas A (contrato `UsageEvent v1`) y C (fronteras entre módulos y periodo cerrado) de `docs/review/findings.md` resueltos (D109–D117, 2026-12-09).
 - [x] Antes de P1.2 · Accesos para desplegar en Hetzner: imagen en Harbor (`registry.devhi.com.es/hiberus/forge/server`, secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD`), sin SSH (el servidor trae las versiones con su automatismo) y Traefik con labels (D126, 2026-12-09).
 - [x] P1.2 · Topología del servidor revisada con el usuario (2026-12-10): servidor propio detrás del proxy inverso existente, Postgres 17 (≥ 15) y Keycloak por DNS, telemetría por el agente OTLP local (D126 revisado). El detalle no se documenta en el repo, que es público.

@@ -92,16 +92,22 @@ func (c *Collector) Configure(env collect.Env) ([]string, error) {
 }
 
 // Diagnose son las comprobaciones de VS Code de forge doctor (D30, D76).
-func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Finding {
+//
+// Con Copilot Chat apagado en VS Code (chat.disableAIFeatures, o la extensión
+// sin instalar, desactivada u oculta en todos los perfiles) nadie escribe el
+// fichero de telemetría: no se exige y se dice por qué. Los settings se
+// siguen comprobando para que llegue el uso si se vuelve a activar.
+func (c *Collector) Diagnose(ctx context.Context, env collect.Env) []collect.Finding {
 	t := c.targets(env)
 	if t.settings == "" && t.serverEnv == "" {
 		return nil // sin VS Code en este equipo
 	}
 	var out []collect.Finding
-	configured := true
+	configured, aiDisabled := true, false
 	if t.settings != "" {
-		f, agentHost := settingsFindings(t.settings, c.outFile(env))
+		f, agentHost, disabled := settingsFindings(t.settings, c.outFile(env))
 		configured = configured && f.Status == collect.CheckOK
+		aiDisabled = disabled
 		out = append(out, f)
 		if agentHost != nil {
 			out = append(out, *agentHost)
@@ -112,7 +118,12 @@ func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Findi
 		configured = configured && f.Status == collect.CheckOK
 		out = append(out, f)
 	}
-	if configured {
+	switch {
+	case aiDisabled:
+		out = append(out, chatOffFinding("Las funciones de IA de VS Code están desactivadas ("+vscode.KeyDisableAIFeatures+"): no hay uso de Copilot que recoger."))
+	case c.copilotChatState(ctx, env) == chatOff:
+		out = append(out, chatOffFinding("Copilot Chat no está instalado o está desactivado en VS Code: no hay uso que recoger. Si lo activas, Forge lo recogerá sin hacer nada más."))
+	case configured:
 		out = append(out, c.fileFindings(env)...)
 	}
 	if f, ok := c.remoteFinding(env); ok {
@@ -123,15 +134,23 @@ func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Findi
 
 const fixConfig = "forge doctor --fix"
 
-func settingsFindings(path, outfile string) (collect.Finding, *collect.Finding) {
-	f := collect.Finding{ID: "vscode.settings", Title: "VS Code: telemetría de Copilot Chat"}
+// chatOffFinding sustituye a las comprobaciones del fichero de telemetría
+// cuando Copilot Chat está apagado en VS Code.
+func chatOffFinding(detail string) collect.Finding {
+	return collect.Finding{ID: "vscode.telemetry_file", Title: "VS Code: fichero de telemetría", Status: collect.CheckOK, Detail: detail}
+}
+
+// settingsFindings comprueba los settings de usuario; disabled dice si
+// chat.disableAIFeatures está a true.
+func settingsFindings(path, outfile string) (f collect.Finding, agentHost *collect.Finding, disabled bool) {
+	f = collect.Finding{ID: "vscode.settings", Title: "VS Code: telemetría de Copilot Chat"}
 	st, err := vscode.CheckSettings(path, outfile)
 	switch {
 	case err != nil:
 		f.Status, f.Code = collect.CheckFail, "settings_unreadable"
 		f.Detail = fmt.Sprintf("No se pueden leer los settings de usuario (%s): %v", path, err)
 		f.Fix = "Corrige el JSON de los settings de VS Code y vuelve a ejecutar forge doctor --fix"
-		return f, nil
+		return f, nil, false
 	case len(st.Missing) > 0 || len(st.Different) > 0:
 		f.Status, f.Code, f.Fixable = collect.CheckFail, "settings_missing", true
 		if len(st.Missing) == 0 {
@@ -144,14 +163,14 @@ func settingsFindings(path, outfile string) (collect.Finding, *collect.Finding) 
 		f.Status, f.Detail = collect.CheckOK, "Activa y sin contenido (captureContent=false)."
 	}
 	if len(st.Forbidden) == 0 {
-		return f, nil
+		return f, nil, st.AIDisabled
 	}
 	return f, &collect.Finding{
 		ID: "vscode.agent_host", Status: collect.CheckWarn, Code: "agent_host_enabled",
 		Title:  "VS Code: OTEL del Agent Host activado",
 		Detail: vscode.KeyAgentHostEnabled + " está a true: duplicaría el uso de Copilot CLI y del agente Claude, que Forge ya lee.",
 		Fix:    "Quita " + vscode.KeyAgentHostEnabled + " de los settings de usuario de VS Code",
-	}
+	}, st.AIDisabled
 }
 
 func serverEnvFinding(path, outfile, exe string) collect.Finding {
@@ -182,8 +201,8 @@ func (c *Collector) fileFindings(env collect.Env) []collect.Finding {
 	newest := c.newestChat(env)
 	f := collect.Finding{ID: "vscode.telemetry_file", Title: "VS Code: fichero de telemetría"}
 	switch {
-	case err != nil && newest.IsZero():
-		f.Status, f.Detail = collect.CheckOK, "Aún sin sesiones de chat: VS Code lo creará al usar Copilot."
+	case err != nil && (newest.IsZero() || newest.Before(configuredAt(p))):
+		f.Status, f.Detail = collect.CheckOK, "Aún sin sesiones de chat desde que se configuró Forge: VS Code lo creará al usar Copilot."
 	case err != nil:
 		f.Status, f.Code = collect.CheckFail, "telemetry_missing"
 		f.Detail = "Hay sesiones de chat pero VS Code no ha escrito " + p + "."
@@ -206,6 +225,18 @@ func (c *Collector) fileFindings(env collect.Env) []collect.Finding {
 		})
 	}
 	return out
+}
+
+// configuredAt aproxima cuándo se configuró Forge en este equipo: la fecha
+// de la carpeta del fichero de telemetría (forge setup la crea y solo cambia
+// cuando aparece o desaparece el fichero). Las sesiones de chat anteriores no
+// pudieron escribirlo. Sin carpeta, el instante cero (todas cuentan).
+func configuredAt(file string) time.Time {
+	info, err := os.Stat(filepath.Dir(file))
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // newestChat es la fecha de la sesión de chat guardada más reciente (solo

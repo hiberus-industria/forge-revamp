@@ -92,6 +92,9 @@ func CheckSettings(path, outfile string) (Status, error) {
 	if cur, found := lastValue(obj, KeyAgentHostEnabled); found && sameJSON(cur, hujson.Bool(true)) {
 		st.Forbidden = append(st.Forbidden, KeyAgentHostEnabled)
 	}
+	if cur, found := lastValue(obj, KeyDisableAIFeatures); found && sameJSON(cur, hujson.Bool(true)) {
+		st.AIDisabled = true
+	}
 	return st, nil
 }
 

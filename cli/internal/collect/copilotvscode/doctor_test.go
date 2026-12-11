@@ -2,10 +2,13 @@ package copilotvscode_test
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
@@ -183,5 +186,99 @@ func TestDoctorInWSLChecksServerEnvSetup(t *testing.T) {
 	d.env.ForgeExe = "/opt/forge/forge"
 	if f := d.findings()["vscode.server_env"]; f.Code != "server_env_different" || !f.Fixable {
 		t.Fatalf("other exe = %+v", f)
+	}
+}
+
+// stateDB crea un state.vscdb de VS Code con chat.setupContext = value.
+func (d *doctorSetup) stateDB(path, value string) {
+	d.t.Helper()
+	must(d.t, os.MkdirAll(filepath.Dir(path), 0o755))
+	_ = os.Remove(path)
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
+	must(d.t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.Exec(`CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)`)
+	must(d.t, err)
+	_, err = db.Exec(`INSERT INTO ItemTable VALUES ('chat.setupContext', ?), ('other', 'x')`, value)
+	must(d.t, err)
+}
+
+// chatWithoutTelemetry deja VS Code configurado, con una sesión de chat y sin
+// fichero de telemetría: sin más, doctor da telemetry_missing.
+func chatWithoutTelemetry(t *testing.T, settings string) *doctorSetup {
+	t.Helper()
+	d := newDoctorSetup(t, "")
+	d.file(filepath.Join(d.userDir(), "settings.json"), settings, d.now)
+	_, err := d.c.Configure(d.env)
+	must(t, err)
+	d.file(filepath.Join(d.storage, "abc", "chatSessions", "s1.jsonl"), "{}", d.now.Add(-time.Hour))
+	return d
+}
+
+func TestDoctorDoesNotExpectTelemetryWhenAIFeaturesAreDisabled(t *testing.T) {
+	d := chatWithoutTelemetry(t, `{"chat.disableAIFeatures": true}`)
+	got := d.findings()
+	if f := got["vscode.telemetry_file"]; f.Status != collect.CheckOK || f.Code != "" {
+		t.Fatalf("telemetry file = %+v", f)
+	}
+	if got["vscode.settings"].Status != collect.CheckOK {
+		t.Fatalf("settings are still checked: %+v", got["vscode.settings"])
+	}
+}
+
+func TestDoctorReadsCopilotChatStateFromVSCode(t *testing.T) {
+	cases := []struct {
+		name     string
+		dbs      map[string]string // ruta relativa a home → chat.setupContext
+		wantCode string            // "" = sin fallo
+	}{
+		{"no state: as before", nil, "telemetry_missing"},
+		{"not installed", map[string]string{"globalStorage": `{"installed":false,"disabled":false}`}, ""},
+		{"disabled", map[string]string{"globalStorage": `{"installed":true,"disabled":true,"disabledInWorkspace":false}`}, ""},
+		{"hidden", map[string]string{"globalStorage": `{"installed":true,"hidden":true}`}, ""},
+		{"active", map[string]string{"globalStorage": `{"installed":true,"disabled":false}`}, "telemetry_missing"},
+		{"disabled only in a workspace", map[string]string{"globalStorage": `{"installed":true,"disabled":true,"disabledInWorkspace":true}`}, "telemetry_missing"},
+		{"unknown fields", map[string]string{"globalStorage": `{"entitlement":8}`}, "telemetry_missing"},
+		{"not JSON", map[string]string{"globalStorage": `nope`}, "telemetry_missing"},
+		{"disabled by default, active in a profile", map[string]string{
+			"globalStorage":                `{"installed":true,"disabled":true}`,
+			"profiles/-1a2b/globalStorage": `{"installed":true,"disabled":false}`,
+		}, "telemetry_missing"},
+		{"off in every profile", map[string]string{
+			"globalStorage":                `{"installed":true,"disabled":true}`,
+			"profiles/-1a2b/globalStorage": `{"installed":false}`,
+			"profiles/-3c4d/globalStorage": `{"entitlement":6}`,
+		}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := chatWithoutTelemetry(t, `{}`)
+			for dir, v := range tc.dbs {
+				d.stateDB(filepath.Join(d.home, dir, "state.vscdb"), v)
+			}
+			f := d.findings()["vscode.telemetry_file"]
+			if f.Code != tc.wantCode {
+				t.Fatalf("telemetry file = %+v, want code %q", f, tc.wantCode)
+			}
+			if tc.wantCode == "" && f.Status != collect.CheckOK {
+				t.Fatalf("telemetry file = %+v", f)
+			}
+		})
+	}
+}
+
+func TestDoctorIgnoresChatSessionsFromBeforeForge(t *testing.T) {
+	d := chatWithoutTelemetry(t, `{}`)
+	dir := filepath.Dir(copilotvscode.File(d.env.ForgeHome))
+	must(t, os.MkdirAll(dir, 0o755))
+	// La sesión (hace una hora) es anterior a la carpeta de Forge (ahora).
+	must(t, os.Chtimes(dir, d.now, d.now))
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckOK {
+		t.Fatalf("old session = %+v", f)
+	}
+	// Una sesión posterior sin fichero sí es un fallo.
+	d.file(filepath.Join(d.storage, "abc", "chatSessions", "s2.jsonl"), "{}", d.now.Add(time.Minute))
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckFail || f.Code != "telemetry_missing" {
+		t.Fatalf("new session = %+v", f)
 	}
 }

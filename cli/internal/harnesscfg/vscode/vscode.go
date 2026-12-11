@@ -33,6 +33,10 @@ const (
 	// escribe; si está a true, Check lo marca (D60: duplicaría el uso de
 	// Copilot CLI y del agente Claude).
 	KeyAgentHostEnabled = "chat.agentHost.otel.enabled"
+
+	// KeyDisableAIFeatures a true apaga Copilot Chat en VS Code: no hay
+	// telemetría que esperar. Forge solo lo lee.
+	KeyDisableAIFeatures = "chat.disableAIFeatures"
 )
 
 // BackupSuffix es la extensión de la copia de seguridad del original.
@@ -47,6 +51,9 @@ type Status struct {
 	// Forbidden son las que están y no deberían (chat.agentHost.otel.enabled
 	// a true, D60). Apply no las toca: lo decide la persona.
 	Forbidden []string
+	// AIDisabled dice si chat.disableAIFeatures está a true. Solo
+	// informativo: no cuenta en OK.
+	AIDisabled bool
 }
 
 // OK dice si la configuración es la de Forge.

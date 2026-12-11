@@ -49,7 +49,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - No hecho, a propósito: los alias solo los crea la valoración (D139), así que «Por decidir» estará vacío hasta P2.2; el efecto «N usos sin valorar» y la revaloración al decidir o cambiar un precio llegan con P2.2; las pestañas Clientes y Proyectos y «Sincronizar» con P2.3a; el aviso en Salud de proveedores de respaldo ausentes y de jobs `failed`, con P2.4d (hoy, en el log del worker).
 - `make lint` en verde también en macOS: `readFirst` (solo lo usa Linux) pasa de `machine.go` a `id_linux.go`; antes `golangci-lint` lo daba por no usado fuera de Linux.
 - Publicado (2026-12-11): `server-v0.6.0` (workflow `server-release` y CI en verde). En `https://forge.devhi.com.es` a los ~2 min: `/healthz` ok, la SPA servida trae el chunk de Catálogo y `/v1/subscriptions` sin token es 401. Primer snapshot en producción (10:49 UTC, al arrancar forge-worker): `initialLoad: true`, 9.940 modelos, 9.626 versiones de precio, 11 días de FX, 147 entradas descartadas, sin avisos de días sin FX ni de proveedores ausentes.
-- Siguiente paso concreto: (1) con una cuenta de manager, ver Catálogo › Suscripciones en producción (Copilot a 0,01 $ por crédito); (2) P2.2 (Valoración por consumo), que llama a `pricing.resolveModel` y `pricing.reference`.
+- Aceptación en producción (2026-12-11, el usuario con su cuenta de manager): Catálogo › Suscripciones muestra Copilot a 0,01 $ por crédito.
+- Siguiente paso concreto: P2.2 (Valoración por consumo), que llama a `pricing.resolveModel` y `pricing.reference`.
 
 ## Decisiones tomadas durante la implementación
 

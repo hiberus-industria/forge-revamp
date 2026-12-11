@@ -181,6 +181,18 @@ describe("clave de Redmine (D120)", () => {
     expect((await call("/v1/me/credentials/redmine", "manager")).status).toBe(404);
   });
 
+  it("una cuenta que oculta su email → 422 que dice cómo mostrarlo", async () => {
+    const hidden = "h".repeat(40);
+    state.users.set(hidden, { id: 58, login: "ana.oculta" });
+    const res = await send("/v1/me/credentials/redmine", "ana", "PUT", { apiKey: hidden });
+    state.users.delete(hidden);
+    expect(res.status).toBe(422);
+    expect(await json(res)).toMatchObject({
+      title: "Redmine no muestra el email de tu cuenta",
+      detail: expect.stringContaining("Ocultar mi dirección de correo"),
+    });
+  });
+
   it("una clave que Redmine rechaza → 422", async () => {
     const res = await send("/v1/me/credentials/redmine", "ana", "PUT", { apiKey: "x".repeat(40) });
     expect(res.status).toBe(422);

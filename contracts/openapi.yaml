@@ -735,7 +735,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "422":
-          description: Redmine rechaza la clave o su email no es el de la persona.
+          description: Redmine rechaza la clave, su email no es el de la persona o la cuenta oculta su email.
           content:
             application/problem+json:
               schema:

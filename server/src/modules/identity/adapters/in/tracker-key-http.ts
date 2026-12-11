@@ -47,6 +47,13 @@ export const trackerKeyRoutes = (keys: TrackerKeys | null): Hono<AuthenticatedEn
       switch (result.error.kind) {
         case "invalid_key":
           return problem(c, 422, "Clave no válida", "Redmine no acepta esta clave de acceso.");
+        case "email_hidden":
+          return problem(
+            c,
+            422,
+            "Redmine no muestra el email de tu cuenta",
+            "Forge necesita comprobar que la clave es tuya por el email. En Redmine, ve a Mi cuenta › Preferencias, desmarca «Ocultar mi dirección de correo», guarda y vuelve a probar.",
+          );
         case "email_mismatch":
           return problem(
             c,

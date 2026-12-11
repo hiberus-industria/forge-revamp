@@ -1809,7 +1809,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
-      /** @description Redmine rechaza la clave o su email no es el de la persona. */
+      /** @description Redmine rechaza la clave, su email no es el de la persona o la cuenta oculta su email. */
       422: {
         headers: {
           [name: string]: unknown;

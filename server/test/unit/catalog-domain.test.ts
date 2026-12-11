@@ -135,6 +135,13 @@ describe("clave de Redmine (D120)", () => {
     });
   });
 
+  it("sin email publicado → email_hidden, no «de otra persona»", () => {
+    expect(check({ account: { ...account, email: "" } })).toEqual({
+      ok: false,
+      error: { kind: "email_hidden" },
+    });
+  });
+
   it("renovar la de la misma cuenta vale; cambiar de cuenta con horas enviadas, no", () => {
     expect(check({ currentUserId: 57, hasSentEntries: true }).ok).toBe(true);
     expect(check({ currentUserId: 12, hasSentEntries: false }).ok).toBe(true);

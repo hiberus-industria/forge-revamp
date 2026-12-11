@@ -13,6 +13,8 @@ export interface TrackerAccount {
 }
 
 export type TrackerKeyRejection =
+  /** El gestor no publica el email de la cuenta (Redmine: «Ocultar mi dirección de correo», 422). */
+  | { readonly kind: "email_hidden" }
   /** D120: la cuenta de la clave no es la de la persona (422). */
   | { readonly kind: "email_mismatch"; readonly accountEmail: string }
   /** D120: cambia a otra cuenta y ya hay horas enviadas con la anterior (409). */
@@ -35,6 +37,7 @@ export const checkTrackerAccount = (input: {
   hasSentEntries: boolean;
 }): Result<void, TrackerKeyRejection> => {
   const { person, account } = input;
+  if (account.email.trim() === "") return err({ kind: "email_hidden" });
   if (account.email.trim().toLowerCase() !== person.email.trim().toLowerCase()) {
     return err({ kind: "email_mismatch", accountEmail: account.email });
   }

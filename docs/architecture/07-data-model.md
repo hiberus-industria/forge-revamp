@@ -9,7 +9,7 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 ```sql
 sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|catalog.syncRedmine|catalog.syncGithub|reporting.refresh*/,
         last_started_at, last_finished_at NULL, last_succeeded_at NULL, processed int, error text NULL,
-        config_hash text NULL /*valuation.value: huella de channel_mappings aplicada (D117)*/)
+        config_hash text NULL /*valuation.value: huella de pricing y de channel_mappings aplicada (D117, D143)*/)
         -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con sweeps.record (shared, como audit_log); los pendientes se cuentan al consultar
 audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)   -- consulta técnica (SQL), sin pantalla; solo añadir; todos los módulos escriben con audit.record (D116); se crea en P1.2
 ```
@@ -101,8 +101,11 @@ usage_events(
   duration_ms NULL, estimated bool, ingested_at,
   initiator NULL /*user|agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
   context_limit int NULL /*prompt máximo que permite el harness, D107*/,
-  measures_replaced_at NULL)                     -- D56: medidas sustituidas en sitio; antes/después en audit_log
--- índices: (person_id, occurred_at), (period), (ctx_repo, ctx_branch), (session_id)
+  measures_replaced_at NULL,                     -- D56: medidas sustituidas en sitio; antes/después en audit_log
+  change_xid xid8 DEFAULT pg_current_xact_id())  -- D143: transacción que lo guardó o sustituyó sus medidas
+-- índices: (person_id, occurred_at), (period), (ctx_repo, ctx_branch), (session_id), (change_xid, id)
+-- Lista de cambios (D143): usage.changedAfter(cursor) solo devuelve usos de transacciones terminadas
+-- (change_xid < pg_snapshot_xmin(pg_current_snapshot())); cada barrido guarda su cursor en su esquema.
 ```
 
 ## pricing
@@ -147,7 +150,7 @@ confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))  
 ## periods
 
 ```sql
-periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at, closed_by, snapshot_version int,
+periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at NULL, closed_by NULL, snapshot_version int DEFAULT 0,
         reopened_at NULL, reopened_by NULL, reopen_reason NULL)   -- mes sin fila = abierto; markClosed hace upsert. El motivo de la última reapertura lo muestra Cierre de mes
                                                -- D115: la escribe solo el módulo periods (markClosed/reopen, que llama valuation al cerrar)
 ```
@@ -156,9 +159,13 @@ periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at, clo
 
 ```sql
 valuations(usage_event_id PRIMARY KEY, subscription_id, model_id NULL /*resueltos al valorar, D117*/, units numeric, unit /*credits|usd*/,
-        cost_usd, api_cost_usd,   -- D81: coste = créditos × precio por crédito, o USD medidos
-        units_method /*reported|calculated|estimated*/, unit_price_usd NULL,
-        price_version_id NULL, api_price_version_id NULL, fx_rate_date, version int, valued_at)
+        cost_usd numeric(18,6), api_cost_usd numeric(18,6) NULL /*n/d*/,   -- D81: coste = créditos × precio por crédito, o USD medidos; D142
+        units_method /*reported|calculated|estimated|unpriced (D144)*/, unit_price_usd NULL,
+        price_version_id NULL, api_price_version_id NULL,
+        fx_rate_date /*siempre un tipo published, D141*/, version int, valued_at)
+pending_valuations(usage_event_id PRIMARY KEY, reason /*no_subscription|model_pending|no_price|no_unit_price|no_fx*/,
+        model_alias_id NULL /*model_pending*/, since, last_tried_at)   -- D144: sin valorar y por qué; el barrido los reintenta
+value_cursor(id = 1, change_xid xid8, usage_event_id)                 -- D143: hasta dónde ha leído valuation.value
 period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de ajuste de un mes anterior*/,
         person_id, client_id, project_id, charge_code_id NULL,
         work_item_id NULL, subscription_id, model_id, tool_kind,
@@ -190,7 +197,7 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, updated_at)   --
 
 ## Vistas de lectura (`reporting`)
 
-- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo).
+- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade la imputación.
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - **Refresco** de todas las vistas materializadas: `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si hubo ingesta, imputación o valoración desde el último; la duración y el resultado van a `sweep_runs` (fila `reporting.refresh`) y a Salud.
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).

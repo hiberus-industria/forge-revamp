@@ -16,6 +16,7 @@ import type {
   ClosedPeriods,
   FxSource,
   PriceCatalogSource,
+  UnvaluedUses,
   UsageHistory,
 } from "./application/ports.ts";
 import { type ReferenceData, referenceData } from "./application/reference.ts";
@@ -29,6 +30,7 @@ export type {
   PriceCatalog,
   PriceCatalogSource,
   SourceError,
+  UnvaluedUses,
   UsageHistory,
 } from "./application/ports.ts";
 export type { ReferenceData } from "./application/reference.ts";
@@ -42,9 +44,6 @@ export type { FxRate, PublishedRate } from "./domain/fx.ts";
 export type { AliasStatus, CatalogModel, Model, ModelAlias, ModelId } from "./domain/model.ts";
 export type { CatalogPrice, PriceComponents, PriceVersion } from "./domain/price.ts";
 export type { Subscription, SubscriptionId, UnitPrice } from "./domain/subscription.ts";
-
-/** Mientras no exista el módulo periods (P3.3), ningún mes está cerrado. */
-export const noClosedPeriods: ClosedPeriods = { isClosed: async () => false };
 
 export interface PricingModule {
   readonly reference: ReferenceData;
@@ -70,9 +69,10 @@ export const createPricingModule = (deps: {
   fx: FxSource;
   usage: UsageHistory;
   closedPeriods: ClosedPeriods;
+  unvalued: UnvaluedUses;
 }): PricingModule => {
   const repository = postgresPricingRepository(deps.db);
-  const app = { repository, audit: deps.audit };
+  const app = { repository, audit: deps.audit, unvalued: deps.unvalued };
   const subscriptions = { ...app, closedPeriods: deps.closedPeriods, clock: deps.clock };
   return {
     reference: referenceData(repository),

@@ -48,16 +48,16 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 ```
 tokensCost(model, provider, date) = Σ tokens_k × price_k / 1e6     (k ∈ input, output, cacheRead, cacheWrite5m, cacheWrite1h, reasoning; disjuntos, D111)
 ```
-Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`; `cacheWrite5m` → `cache_write` o `1.25 × input`; `reasoning` sin precio propio → `output`; aplicar `context_over_200k`/`tiers` si el prompt los supera (prompt = `input + cacheRead + cacheWrite5m + cacheWrite1h`; al superarlo, **todos** los componentes de esa llamada usan el precio del tramo, como factura Anthropic; `over_200k` y `tiers` se guardan con la misma forma que en models.dev); si `speed = fast` (campo de la raíz del evento) (*fast mode* de Anthropic, D57), multiplicar **todos** los componentes por `fast_mode_multiplier` del modelo (por defecto **2**; models.dev no lo publica). Verificado en la documentación oficial de Anthropic (2026-12-06): fast mode = 2× en Opus 5.5 (8/40 $ frente a 4/20 $), Opus 5, Fable 5.2 y Mythos 5.2; se aplica en todo el contexto (también > 200k) y los multiplicadores de caché van encima. En Claude Enterprise el fast mode se paga siempre de los créditos de uso de la organización, a esas tarifas.
+Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`; `cacheWrite5m` → `cache_write` o `1.25 × input`; `reasoning` sin precio propio → `output`; `cacheRead` sin precio propio → `input` (sin un descuento que no se publica); un precio vale si su entrada o su salida es > 0; de `tiers` (`tier.type = context`) aplica el de mayor `size` que el prompt **supera**, y sin `tiers`, `context_over_200k` cuando el prompt pasa de 200.000; aplicar `context_over_200k`/`tiers` si el prompt los supera (prompt = `input + cacheRead + cacheWrite5m + cacheWrite1h`; al superarlo, **todos** los componentes de esa llamada usan el precio del tramo, como factura Anthropic; `over_200k` y `tiers` se guardan con la misma forma que en models.dev); si `speed = fast` (campo de la raíz del evento) (*fast mode* de Anthropic, D57), multiplicar **todos** los componentes por `fast_mode_multiplier` del modelo (por defecto **2**; models.dev no lo publica). Verificado en la documentación oficial de Anthropic (2026-12-06): fast mode = 2× en Opus 5.5 (8/40 $ frente a 4/20 $), Opus 5, Fable 5.2 y Mythos 5.2; se aplica en todo el contexto (también > 200k) y los multiplicadores de caché van encima. En Claude Enterprise el fast mode se paga siempre de los créditos de uso de la organización, a esas tarifas.
 
 | Suscripción | Unidades | Coste (USD) |
 |---|---|---|
-| Copilot (`credits`) | `reported.credits` (exacto: el recolector lo deriva del nano AIU) · si no hay: `tokensCost(model, fallback_price_provider) / unit_price` (marcar `calculated`); si models.dev no tiene precio > 0 para ese proveedor y modelo → `api_price_provider` (verificar en P2.2) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |
+| Copilot (`credits`) | `reported.credits` (exacto: el recolector lo deriva del nano AIU) · si no hay: `tokensCost(model, fallback_price_provider) / unit_price` (marcar `calculated`); si models.dev no tiene precio > 0 para ese proveedor y modelo → `api_price_provider` (comprobado en P2.2a, 2026-12-11: models.dev publica precio > 0 para los 33 modelos de `github-copilot`; el salto a `api_price_provider` queda para los que falten) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |
 | Kiro (`credits`, fase posterior) | `reported.credits` | unidades × `unit_price_usd` |
 | Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, api_price_provider)` | = unidades |
 | LiteLLM (`usd`) | `reported.costUsd` si > 0 (con la configuración global de opencode, tokens × su precio, D101); si no `tokensCost(model, fallback_price_provider)` (D29) | = unidades |
 
-Modelo **sin precio** (`unpriced`, D103): en una suscripción `credits` el coste sale de los créditos reportados y solo falta la tarifa API («n/d»); en una suscripción `usd` sin coste reportado, el uso vale **0 €** y se cuenta como «uso sin precio», visible en el Cierre de mes y en el informe de cliente.
+Modelo **por decidir** (alias `pending`): el uso queda **sin valorar** aunque traiga créditos o coste, con el motivo `model_pending` (D144); bloquea el cierre. Modelo **sin precio** (`unpriced`, D103): en una suscripción `credits` el coste sale de los créditos reportados y solo falta la tarifa API («n/d»); en una suscripción `usd` sin coste reportado, el uso vale **0 €**, sus unidades se marcan `unpriced` y se cuenta como «uso sin precio», visible en el Cierre de mes y en el informe de cliente.
 
 El **coste** de un uso es estable desde que se valora: no depende de lo que la persona gaste en el resto del mes (D81). Es la cifra que se muestra en **todas partes**: statusline, «Horas», comentario de PR, dashboards e informe cliente (D61). **Coste** de una tarea, proyecto o cliente = Σ coste de los usos imputados a sus tareas (sin repartos, D85).
 
@@ -65,8 +65,17 @@ El **coste** de un uso es estable desde que se valora: no depende de lo que la p
 
 ## Conversión a EUR
 
-- Consumos: FX del día de `occurredAt` (Europe/Madrid).
-- Toda valoración guarda la fecha del tipo de cambio (`fx_rate_date`) y las versiones de precio (`price_version_id`, `api_price_version_id`) usadas.
+- Consumos: el **último tipo publicado** por el BCE en o antes del día de `occurredAt` (Europe/Madrid) (D141). Un uso de fin de semana o festivo toma el del último día hábil; uno de hoy antes de que publique el BCE (≈16:00), el de ayer. Nunca una fila arrastrada (`carried`), que puede cambiar: el euro de una valoración no se mueve solo. Cuando llega el tipo de hoy no se revalora.
+- Toda valoración guarda la fecha del tipo de cambio (`fx_rate_date`, siempre una fila `published`) y las versiones de precio (`price_version_id`, `api_price_version_id`) usadas.
+- **Redondeo** (D142): cada valoración se guarda con 6 decimales (coste y tarifa API en USD; unidades calculadas con 9) y los euros (`cost_usd × usd_eur`) también con 6. Se suma sin redondear y se redondea a céntimos **solo al presentar**; un total es el redondeo de la suma exacta.
+
+## Barrido `valuation.value` (D102, D143, D144)
+
+1. **Lo nuevo**: los usos nuevos o con medidas sustituidas (D56, en cualquier mes) que devuelve `usage.changedAfter(cursor)`; el cursor (`value_cursor`) avanza en la misma transacción que las valoraciones.
+2. **Lo pendiente**: los usos de `pending_valuations`, por si ya se pueden valorar (un alias decidido, un tipo publicado…).
+3. **La revaloración** de los meses abiertos, si cambió la huella de pricing (alias decididos, suscripciones, precios por crédito, versiones de precio) o de `channel_mappings` desde la última pasada que terminó bien (D117). Solo se escribe lo que cambia (`version + 1`).
+
+Motivos de un uso sin valorar (lista cerrada, D144): `no_subscription`, `model_pending`, `no_price`, `no_unit_price`, `no_fx`. Se dispara cada 5 min, al arrancar el worker y cuando la ingesta guarda algo nuevo o corregido (cola `stately`: nunca dos a la vez). Repetirlo no cambia nada. Si quedan pendientes `no_fx` (usos más antiguos que el FX cargado), encola `pricing.snapshot`, como mucho una vez por hora, para rellenar el hueco.
 
 ## Cierre de periodo (D21, D50)
 

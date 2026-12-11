@@ -15,11 +15,12 @@ import {
   reevaluate,
 } from "../domain/model.ts";
 import type { SubscriptionId } from "../domain/subscription.ts";
-import type { PricingRepository } from "./ports.ts";
+import type { PricingRepository, UnvaluedUses } from "./ports.ts";
 
 interface Deps {
   readonly repository: PricingRepository;
   readonly audit: AuditRecorder;
+  readonly unvalued: UnvaluedUses;
 }
 
 const matchFor = async (repository: PricingRepository, raw: string): Promise<ModelMatch> =>
@@ -53,7 +54,7 @@ export type ResolveModel = (input: ResolveModelInput) => Promise<ModelAlias>;
  * (D140). Lo llama el barrido de valoración (P2.2); idempotente.
  */
 export const resolveModel =
-  ({ repository }: Deps): ResolveModel =>
+  ({ repository }: Pick<Deps, "repository">): ResolveModel =>
   async ({ raw, toolKind, subscriptionId }) => {
     const existing = await repository.findAlias(raw, toolKind);
     if (existing && existing.status !== "pending") return existing;
@@ -87,11 +88,13 @@ export interface ModelRef {
   readonly displayName: string;
 }
 
-/** Un alias tal y como lo ve Catálogo: su modelo y, si está por decidir, la sugerencia. */
+/** Un alias tal y como lo ve Catálogo: su modelo, la sugerencia si está por decidir y su efecto. */
 export interface AliasView {
   readonly alias: ModelAlias;
   readonly model: ModelRef | null;
   readonly suggestion: ModelRef | null;
+  /** Usos que esperan a este alias para valorarse (la última pasada de la valoración). */
+  readonly unvaluedUses: number;
 }
 
 const refOf = async (repository: PricingRepository, id: ModelId): Promise<ModelRef> => {
@@ -103,24 +106,34 @@ const refOf = async (repository: PricingRepository, id: ModelId): Promise<ModelR
   return { id, displayName: own?.name ?? id };
 };
 
-const viewOf = async (repository: PricingRepository, alias: ModelAlias): Promise<AliasView> => {
+const viewOf = async (
+  repository: PricingRepository,
+  alias: ModelAlias,
+  unvalued: ReadonlyMap<string, number>,
+): Promise<AliasView> => {
   const model = alias.modelId ? await refOf(repository, alias.modelId) : null;
-  if (alias.status !== "pending") return { alias, model, suggestion: null };
+  const unvaluedUses = unvalued.get(alias.id) ?? 0;
+  if (alias.status !== "pending") return { alias, model, suggestion: null, unvaluedUses };
   const match = await matchFor(repository, alias.raw);
   const suggested = match.kind === "ambiguous" ? match.candidates[0] : undefined;
   return {
     alias,
     model,
     suggestion: suggested ? await refOf(repository, suggested) : null,
+    unvaluedUses,
   };
 };
 
 export type ListAliases = (status: AliasStatus | null) => Promise<AliasView[]>;
 
 export const listAliases =
-  ({ repository }: Deps): ListAliases =>
-  async (status) =>
-    Promise.all((await repository.listAliases(status)).map((a) => viewOf(repository, a)));
+  ({ repository, unvalued }: Deps): ListAliases =>
+  async (status) => {
+    const counts = await unvalued.countByAlias();
+    return Promise.all(
+      (await repository.listAliases(status)).map((a) => viewOf(repository, a, counts)),
+    );
+  };
 
 export type DecideAliasError = { readonly kind: "not_found" } | { readonly kind: "unknown_model" };
 
@@ -133,10 +146,11 @@ export type DecideAlias = (
 /**
  * Lo que decide un manager en Catálogo (09 § Modelos, D140): asignar un modelo conocido por la
  * fuente, o marcarlo «sin precio» (D103). Se audita. La revaloración de los meses abiertos la
- * despierta la valoración al ver el alias cambiado (D117, P2.2).
+ * hace la valoración al ver cambiada la huella de pricing (D117, D143); hasta su siguiente pasada,
+ * `unvaluedUses` sigue contando los usos que esperaban al alias.
  */
 export const decide =
-  ({ repository, audit }: Deps): DecideAlias =>
+  ({ repository, audit, unvalued }: Deps): DecideAlias =>
   async (id, decision, actor) => {
     const alias = await repository.getAlias(id);
     if (!alias) return err({ kind: "not_found" });
@@ -159,14 +173,14 @@ export const decide =
         to: { status: next.status, modelId: next.modelId },
       },
     });
-    return ok(await viewOf(repository, next));
+    return ok(await viewOf(repository, next, await unvalued.countByAlias()));
   };
 
 export type SearchModels = (query: string) => Promise<{ id: ModelId; name: string }[]>;
 
 /** Modelos de la fuente para elegir uno en Catálogo; sin texto, ninguno. */
 export const searchModels =
-  ({ repository }: Deps): SearchModels =>
+  ({ repository }: Pick<Deps, "repository">): SearchModels =>
   async (query) => {
     const q = query.trim();
     return q.length < 2 ? [] : repository.searchCatalog(q, 20);

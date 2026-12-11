@@ -77,11 +77,14 @@ export const subscriptionOrigin = (s: Subscription): string => {
 export const unitLabel = (s: Subscription): string =>
   s.unit === "credits" ? "Créditos" : "Dólares";
 
-/** El efecto al margen de un modelo por decidir o recién decidido. */
+const count = new Intl.NumberFormat("es-ES", { useGrouping: "always" });
+
+/** El efecto al margen de un modelo por decidir («41 usos sin valorar.») o recién decidido. */
 export const aliasNote = (alias: ModelAlias): string => {
   switch (alias.status) {
     case "pending":
-      return "Sus usos esperan para valorarse.";
+      if (alias.unvaluedUses === 0) return "Sus usos esperan para valorarse.";
+      return `${count.format(alias.unvaluedUses)} ${alias.unvaluedUses === 1 ? "uso" : "usos"} sin valorar.`;
     case "unpriced":
       return "Sin tarifa API; sin coste si la herramienta no lo reporta.";
     default:

@@ -24,20 +24,29 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Aceptación:** `priceAt` devuelve la versión vigente en una fecha pasada; alias `claude-sonnet-5-5-20261015` → `anthropic/claude-sonnet-5.5`; `unitPriceAt` devuelve el precio vigente en una fecha pasada; tras la carga inicial no hay días sin FX desde el consumo más antiguo.
 **Fuera de alcance:** valoración de eventos.
 
-## P2.2 · Valoración por consumo
+## P2.2a · Valoración por consumo (servidor)
 
-**Objetivo:** implementar las fórmulas de `06-valuation.md`.
-**Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes, § Bounded contexts), `07-data-model.md` (§ periods, § valuation), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo: «Tu gasto»).
-**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F045 (el uso de hoy antes de que el BCE publique (≈16:00 CET) no tiene regla de FX); F051 (no se define dónde ni cuándo se redondean importes (por evento o por agregado)); F140 (los motivos de un uso sin valorar no están enumerados, y falta el caso del FX de hoy). Cada decisión se anota como nueva D en `decisions.md`.
+**Objetivo:** implementar las fórmulas de `06-valuation.md` y valorar todo lo ingerido.
+**Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes, § Bounded contexts), `07-data-model.md` (§ periods, § valuation).
+**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F045 (el uso de hoy antes de que el BCE publique (≈16:00 CET) no tiene regla de FX); F051 (no se define dónde ni cuándo se redondean importes (por evento o por agregado)); F140 (los motivos de un uso sin valorar no están enumerados, y falta el caso del FX de hoy). Cada decisión se anota como nueva D en `decisions.md`. Decididas: D141, D142, D144; y el patrón de los barridos, D143.
 **Entregables:**
 - Módulo `periods` (D115): tabla `periods` y `isClosed(period)`; todos los meses abiertos hasta P3.3.
-- Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), conversión EUR, flags `calculated/estimated`.
+- Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), `tokensCost` con tramos y *fast mode*, motivos de un uso sin valorar (D144).
 - Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `api_price_provider` y anotarlo en `progress.md`.
-- Job `valuation.value` como **barrido** (D102): valora por lotes todo consumo sin valoración vigente; la ingesta lo despierta (deduplicado) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido desde F1. Vista `v_event_costs` solo con la valoración (evento × valoración en EUR); P2.3b la amplía con `LEFT JOIN` a la imputación y el catálogo.
-- Usar lo que deja P2.1b: `pricing.resolveModel({raw, toolKind, subscriptionId})` (crea los alias, D139) y `pricing.reference` (`priceAt`, `unitPriceAt`, `fxRateAt`). Revalorar los meses abiertos al decidir un alias o cambiar un precio por crédito (D117, D140) y dar a Catálogo el efecto de cada modelo por decidir («N usos sin valorar»).
-- Tu trabajo: hoja «Tu gasto en <mes>» (gasto diario, total, previsión lineal a fin de mes y coste por suscripción, D82), con `GET /v1/dashboards/home`.
-**Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana; consumos ingeridos antes de desplegar el paquete quedan valorados sin pasos manuales; repetir el barrido no cambia nada.
-**Fuera de alcance:** cierre (F3).
+- Job `valuation.value` como **barrido** (D102, D143): valora por lotes todo consumo sin valoración vigente, leyendo la lista de cambios de `usage` con su cursor; la ingesta lo despierta (cola `stately`) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido desde F1. Vista `reporting.v_event_costs` solo con la valoración (evento × valoración en EUR); P2.3b la amplía con `LEFT JOIN` a la imputación y el catálogo.
+- Usar lo que deja P2.1b: `pricing.resolveModel({raw, toolKind, subscriptionId})` (crea los alias, D139) y `pricing.reference` (`priceAt`, `unitPriceAt`, `publishedFxAt`). Revalorar los meses abiertos al decidir un alias o cambiar un precio por crédito (D117, D140, D143) y dar a Catálogo el efecto de cada modelo por decidir («N usos sin valorar», D144).
+**Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana; consumos ingeridos antes de desplegar el paquete quedan valorados sin pasos manuales; repetir el barrido no cambia nada; un uso cuya transacción confirma después de otra más nueva no se pierde.
+**Fuera de alcance:** cierre (F3); «Tu gasto» (P2.2b).
+
+## P2.2b · Tu gasto del mes
+
+**Objetivo:** que cada persona vea en Tu trabajo lo que lleva gastado este mes. Sale de dividir P2.2 (2026-12-11).
+**Lee:** `AGENTS.md`, `06-valuation.md` (§ Conversión a EUR, D141, D142), `07-data-model.md` (§ Vistas de lectura), `09-api-spa.md` (§ Dashboards, `/`), `11-insights.md` (§ Tu gasto del mes), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo: «Tu gasto»).
+**Entregables:**
+- `GET /v1/dashboards/home`, solo la parte de gasto: gasto del mes por día y por suscripción (de `reporting.v_event_costs`), total y previsión lineal a fin de mes (D82); el mes de hoy si la semana es la actual y, si no, el mes de su domingo. El resto de Tu trabajo (issues, notas de la semana, día pendiente) llega con P2.4b y P3.4b.
+- Tu trabajo: hoja «Tu gasto en <mes>» (gasto diario, total, previsión lineal a fin de mes y coste por suscripción, D82). Hasta P2.4a1 no hay días confirmados: todos se dibujan sin confirmar. Los importes se redondean al presentar (D142).
+**Aceptación:** con usos valorados en local, la hoja muestra el total del mes igual al redondeo de la suma exacta de `v_event_costs`; la previsión es lineal; sin rojo; claro, oscuro y móvil.
+**Fuera de alcance:** el resto de Tu trabajo.
 
 ## P2.3a · Catálogo y Redmine (lectura)
 

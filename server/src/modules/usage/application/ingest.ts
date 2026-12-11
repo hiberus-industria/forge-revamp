@@ -41,7 +41,7 @@ export type Ingest = (
 /**
  * Ingesta idempotente de un lote (D56, D114): valida dispositivo y reloj, compara con lo guardado y
  * guarda en una transacción. Las sustituciones de medidas quedan en `audit_log` con el antes y el
- * después. Sin trabajos de imputación ni valoración: los barridos los recogen (D102).
+ * después. Sin imputar ni valorar aquí: los barridos los recogen (D102); `changed` solo los despierta.
  */
 export const ingest =
   (deps: {
@@ -49,6 +49,8 @@ export const ingest =
     devices: DeviceOwnership;
     audit: AuditRecorder;
     clock: Clock;
+    /** Avisa de que hay consumos nuevos o corregidos (despierta los barridos, deduplicado). */
+    changed: () => void;
   }): Ingest =>
   async (personId, batch) => {
     const valid = batch.flatMap((item, index) =>
@@ -75,6 +77,7 @@ export const ingest =
       inserts: plan.inserts,
       replacements: plan.replacements,
     });
+    if (plan.inserts.length > raced.size || plan.replacements.length) deps.changed();
     if (plan.replacements.length) {
       await deps.audit.recordAll(
         plan.replacements.map((r) => ({

@@ -2,14 +2,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { createDistributionModule, type InstallScripts } from "../modules/distribution/index.ts";
 import { createIdentityModule } from "../modules/identity/index.ts";
-import { createPricingModule, noClosedPeriods } from "../modules/pricing/index.ts";
+import { createPeriodsModule } from "../modules/periods/index.ts";
+import { createPricingModule } from "../modules/pricing/index.ts";
 import { createUsageModule } from "../modules/usage/index.ts";
+import { createValuationReads } from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
 import {
@@ -23,6 +26,7 @@ import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/k
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
+import { createValuationQueue, wakeValuation } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 
 /** Scripts de instalación: `server/install/`, junto a `src/` en el repo y en la imagen. */
@@ -70,6 +74,17 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   const db = createDatabase(pool);
   const clock = systemClock;
   const audit = postgresAuditRecorder(db, clock);
+  // pg-boss solo para encolar (la ingesta despierta la valoración); los jobs los ejecuta el worker.
+  const boss = new PgBoss({
+    connectionString: config.DATABASE_URL,
+    schema: "pgboss",
+    supervise: false,
+    schedule: false,
+    openTelemetry: { enabled: true, propagateContext: true },
+  });
+  boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
+  await boss.start();
+  await createValuationQueue(boss);
   const pricing = createPricingModule({
     db,
     audit,
@@ -79,7 +94,8 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     fx: ecbSource(),
     // `usage` se crea después (necesita identity, que necesita pricing): se lee al llamar.
     usage: { oldestOccurredAt: () => usage.oldestOccurredAt() },
-    closedPeriods: noClosedPeriods,
+    closedPeriods: createPeriodsModule({ db }),
+    unvalued: createValuationReads(db),
   });
   const identity = createIdentityModule({
     db,
@@ -93,7 +109,13 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
       ...(config.KEYCLOAK_JWKS_URL ? { jwksUrl: config.KEYCLOAK_JWKS_URL } : {}),
     }),
   });
-  const usage = createUsageModule({ db, devices: identity.devices, audit, clock });
+  const usage = createUsageModule({
+    db,
+    devices: identity.devices,
+    audit,
+    clock,
+    changed: wakeValuation(boss, logger),
+  });
   const distribution = createDistributionModule({
     source: gitHubCliReleases({ repository: config.FORGE_CLI_RELEASES_REPO }),
     cache: config.FORGE_DOWNLOADS_CACHE_DIR,
@@ -118,6 +140,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   );
   return ok(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    await boss.stop({ graceful: true });
     await pool.end();
     logger.info("forge-api stopped");
   });

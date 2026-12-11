@@ -2,8 +2,10 @@
 import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
-import { createPricingModule, noClosedPeriods } from "../modules/pricing/index.ts";
+import { createPeriodsModule } from "../modules/periods/index.ts";
+import { createPricingModule } from "../modules/pricing/index.ts";
 import { createUsageHistory } from "../modules/usage/index.ts";
+import { createValuationModule } from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
 import {
@@ -16,6 +18,7 @@ import { type AsyncResult, ok, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
+import { registerValuationJobs } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 
 export const startWorker = async (): AsyncResult<Stop, StartupError> => {
@@ -33,16 +36,22 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   }
   const db = createDatabase(pool);
   const clock = systemClock;
+  const sweeps = postgresSweepRecorder(db, clock);
+  const usage = createUsageHistory(db);
+  const periods = createPeriodsModule({ db });
   const pricing = createPricingModule({
     db,
     audit: postgresAuditRecorder(db, clock),
     clock,
-    sweeps: postgresSweepRecorder(db, clock),
+    sweeps,
     catalog: modelsDevSource(),
     fx: ecbSource(),
-    usage: createUsageHistory(db),
-    closedPeriods: noClosedPeriods,
+    usage,
+    closedPeriods: periods,
+    // valuation se crea después (necesita pricing): se lee al llamar.
+    unvalued: { countByAlias: () => valuation.countByAlias() },
   });
+  const valuation = createValuationModule({ db, usage, pricing, periods, sweeps, clock });
 
   // pg-boss gestiona su propio esquema (`pgboss`). Cada módulo registra sus jobs.
   // OpenTelemetry (D130): spans `send`/`process {queue}` y métricas de mensajería; con
@@ -55,6 +64,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
   await boss.start();
   await registerPricingJobs(boss, pricing, logger);
+  await registerValuationJobs(boss, valuation, sweeps, logger);
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

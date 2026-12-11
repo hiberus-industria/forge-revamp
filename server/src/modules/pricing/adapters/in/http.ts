@@ -23,13 +23,14 @@ type Env = { Variables: RequestVariables & { current: { person: { id: Id<"Person
 
 const STATUS = ["auto", "confirmed", "pending", "unpriced"] as const;
 
-const aliasView = ({ alias, model, suggestion }: AliasView) => ({
+const aliasView = ({ alias, model, suggestion, unvaluedUses }: AliasView) => ({
   id: alias.id,
   raw: alias.raw,
   toolKind: alias.toolKind,
   status: alias.status,
   model,
   suggestion,
+  unvaluedUses,
 });
 
 const decision = z.discriminatedUnion("status", [

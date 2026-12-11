@@ -439,6 +439,8 @@ export interface components {
       model: components["schemas"]["ModelRef"] | null;
       /** @description Solo en `pending` con varios candidatos; el más probable. */
       suggestion: components["schemas"]["ModelRef"] | null;
+      /** @description Usos que esperan a este alias para valorarse (D144), según la última pasada del barrido de valoración. Tras decidirlo, baja a 0 en la siguiente pasada (como mucho 5 min). */
+      unvaluedUses: number;
     };
     AliasDecision:
       | {

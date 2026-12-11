@@ -4,6 +4,7 @@ import {
   boolean,
   char,
   check,
+  customType,
   index,
   integer,
   numeric,
@@ -16,6 +17,8 @@ import {
 import { usageSchema } from "../../../../shared/db/schemas.ts";
 
 const tz = { withTimezone: true } as const;
+/** Id de transacción de 64 bits de Postgres (no da la vuelta); el driver lo devuelve como texto. */
+const xid8 = customType<{ data: string; driverData: string }>({ dataType: () => "xid8" });
 const tokens = (name: string) => bigint(name, { mode: "number" }).notNull();
 
 /**
@@ -96,12 +99,18 @@ export const usageEvents = usageSchema.table(
     contextLimit: integer("context_limit"),
     /** Última sustitución de medidas por un `parserRev` mayor (D56); antes/después en audit_log. */
     measuresReplacedAt: timestamp("measures_replaced_at", tz),
+    /**
+     * Transacción que guardó el consumo o sustituyó sus medidas (D143): la lista de cambios que
+     * leen la valoración y la imputación con su cursor.
+     */
+    changeXid: xid8("change_xid").notNull().default(sql`pg_current_xact_id()`),
   },
   (t) => [
     index("usage_events_person_occurred_idx").on(t.personId, t.occurredAt),
     index("usage_events_period_idx").on(t.period),
     index("usage_events_repo_branch_idx").on(t.ctxRepo, t.ctxBranch),
     index("usage_events_session_idx").on(t.sessionId),
+    index("usage_events_change_idx").on(t.changeXid, t.id),
     check("usage_events_speed_check", sql`${t.speed} IN ('standard', 'fast')`),
     check(
       "usage_events_path_kind_check",

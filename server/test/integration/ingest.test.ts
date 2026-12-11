@@ -25,6 +25,8 @@ let pool: pg.Pool;
 let app: ReturnType<typeof buildApp>;
 let usage: UsageModule;
 let tokens: Record<"ana" | "luis", string>;
+/** Avisos de la ingesta a los barridos (despiertan la valoración, D102). */
+let wakes = 0;
 
 beforeAll(async () => {
   ({ container, pool } = await startPostgres());
@@ -56,7 +58,15 @@ beforeAll(async () => {
       keys: createLocalJWKSet({ keys: [jwk] }),
     }),
   });
-  usage = createUsageModule({ db, devices: identity.devices, audit, clock: systemClock });
+  usage = createUsageModule({
+    db,
+    devices: identity.devices,
+    audit,
+    clock: systemClock,
+    changed: () => {
+      wakes += 1;
+    },
+  });
   app = buildApp({
     logger: createLogger("forge-api", "silent"),
     cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
@@ -214,10 +224,14 @@ describe("Ingesta (D56, D114)", () => {
 
   it("el mismo lote dos veces → duplicated = n", async () => {
     const batch = [event(anaDevice), event(anaDevice), event(anaDevice)];
+    const before = wakes;
     const first = await json<IngestBody>(await ingest("ana", batch));
     expect(first).toEqual({ accepted: 3, duplicated: 0, superseded: 0, rejected: [] });
+    expect(wakes).toBe(before + 1);
     const second = await json<IngestBody>(await ingest("ana", batch));
     expect(second).toEqual({ accepted: 0, duplicated: 3, superseded: 0, rejected: [] });
+    // Un lote repetido no despierta a nadie: no hay nada nuevo que valorar.
+    expect(wakes).toBe(before + 1);
 
     const { rows } = await pool.query(
       "SELECT period, tok_cache_write_1h, person_id IS NOT NULL AS has_person FROM usage.usage_events WHERE event_id = $1",
@@ -240,8 +254,10 @@ describe("Ingesta (D56, D114)", () => {
       effort: "high",
       contextLimit: 200000,
     }));
+    const before = wakes;
     const res = await json<IngestBody>(await ingest("ana", fixed));
     expect(res).toEqual({ accepted: 0, duplicated: 0, superseded: 2, rejected: [] });
+    expect(wakes).toBe(before + 1);
 
     const { rows } = await pool.query(
       `SELECT model_raw, tok_output, reported_cost_usd, initiator, effort, context_limit,

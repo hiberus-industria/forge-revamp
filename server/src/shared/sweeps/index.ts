@@ -3,4 +3,6 @@ export interface SweepRecorder {
   started(job: string): Promise<void>;
   succeeded(job: string, result: { processed: number; configHash?: string }): Promise<void>;
   failed(job: string, error: string): Promise<void>;
+  /** Huella de configuración que aplicó la última pasada que terminó bien (D117); `null` si ninguna. */
+  lastConfigHash(job: string): Promise<string | null>;
 }

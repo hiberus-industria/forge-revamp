@@ -28,6 +28,13 @@ export const postgresSweepRecorder = (db: Database, clock: Clock): SweepRecorder
       })
       .where(eq(sweepRuns.job, job));
   },
+  async lastConfigHash(job) {
+    const [row] = await db
+      .select({ configHash: sweepRuns.configHash })
+      .from(sweepRuns)
+      .where(eq(sweepRuns.job, job));
+    return row?.configHash ?? null;
+  },
   async failed(job, error) {
     await db
       .update(sweepRuns)

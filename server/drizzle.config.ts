@@ -10,5 +10,5 @@ export default defineConfig({
     "./src/modules/*/adapters/out/schema.ts",
   ],
   out: "./drizzle",
-  schemaFilter: ["shared", "identity", "usage", "pricing"],
+  schemaFilter: ["shared", "identity", "usage", "pricing", "periods", "valuation"],
 });

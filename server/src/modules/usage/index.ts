@@ -5,13 +5,22 @@ import { fixedWindowLimiter } from "../../shared/http/rate-limit.ts";
 import type { Clock } from "../../shared/kernel/index.ts";
 import { ingestRoutes } from "./adapters/in/http.ts";
 import {
+  channelsFingerprint,
   postgresChannelRepository,
+  postgresUsageReads,
   postgresUsageRepository,
 } from "./adapters/out/postgres-usage-repository.ts";
+import type { UsageReads } from "./application/changes.ts";
 import { type Ingest, ingest } from "./application/ingest.ts";
 import type { DeviceOwnership } from "./application/ports.ts";
 import { type SubscriptionId, subscriptionFor } from "./domain/channel.ts";
 
+export type {
+  ChangeCursor,
+  ChangedUsage,
+  UsageReads,
+  UsageRecord,
+} from "./application/changes.ts";
 export type { DeviceOwnership } from "./application/ports.ts";
 export type { SubscriptionId } from "./domain/channel.ts";
 
@@ -30,6 +39,8 @@ export const createUsageModule = (deps: {
   devices: DeviceOwnership;
   audit: AuditRecorder;
   clock: Clock;
+  /** Hay consumos nuevos o corregidos: despierta los barridos (deduplicado por quien escucha). */
+  changed?: () => void;
 }): UsageModule => {
   const channels = postgresChannelRepository(deps.db);
   const usage = postgresUsageRepository(deps.db);
@@ -38,6 +49,7 @@ export const createUsageModule = (deps: {
     devices: deps.devices,
     audit: deps.audit,
     clock: deps.clock,
+    changed: deps.changed ?? (() => {}),
   });
   return {
     ingest: run,
@@ -54,8 +66,26 @@ export const createUsageModule = (deps: {
   };
 };
 
-/** Lo que el worker necesita del uso sin montar la ingesta: el consumo más antiguo. */
-export const createUsageHistory = (db: Database): { oldestOccurredAt(): Promise<Date | null> } => {
+/**
+ * Lo que el worker necesita del uso sin montar la ingesta: el consumo más antiguo (pricing), la
+ * lista de cambios y las lecturas que usan los barridos (D143), y los canales (D117).
+ */
+export interface UsageHistory extends UsageReads {
+  oldestOccurredAt(): Promise<Date | null>;
+  subscriptionFor(toolKind: string, providerRaw: string): Promise<SubscriptionId | null>;
+  /** Huella de `channel_mappings`: si cambia, se revaloran los meses abiertos (D117). */
+  channelsFingerprint(): Promise<string>;
+}
+
+export const createUsageHistory = (db: Database): UsageHistory => {
   const usage = postgresUsageRepository(db);
-  return { oldestOccurredAt: () => usage.oldestOccurredAt() };
+  const channels = postgresChannelRepository(db);
+  return {
+    ...postgresUsageReads(db),
+    oldestOccurredAt: () => usage.oldestOccurredAt(),
+    async subscriptionFor(toolKind, providerRaw) {
+      return subscriptionFor(await channels.all(), toolKind, providerRaw);
+    },
+    channelsFingerprint: async () => channelsFingerprint(await channels.all()),
+  };
 };

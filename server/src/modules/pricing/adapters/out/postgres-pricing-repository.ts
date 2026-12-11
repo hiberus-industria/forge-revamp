@@ -302,6 +302,16 @@ export const postgresPricingRepository = (db: Database): PricingRepository => ({
       : null;
   },
 
+  async publishedFxAt(day) {
+    const [row] = await db
+      .select()
+      .from(fxRates)
+      .where(and(lte(fxRates.date, day), eq(fxRates.source, "published")))
+      .orderBy(desc(fxRates.date))
+      .limit(1);
+    return row ? { day: row.date as Day, usdEur: row.usdEur, source: "published" } : null;
+  },
+
   async listSubscriptions() {
     const rows = await db.select().from(subscriptions).orderBy(subscriptions.name);
     return rows.map(toSubscription);
@@ -408,6 +418,28 @@ export const postgresPricingRepository = (db: Database): PricingRepository => ({
       .where(status ? eq(modelAliases.status, status) : undefined)
       .orderBy(modelAliases.raw);
     return rows.map(toAlias);
+  },
+
+  async fingerprint() {
+    // Solo lo que cambia un importe ya calculado. Los alias `auto` y `pending` y los modelos nuevos
+    // no: los crea la propia valoración para usos nuevos o pendientes, que ya se valoran sin esto.
+    // Los precios de todos los proveedores: cualquier cambio de models.dev revalora (una vez al día).
+    const result = await db.execute<{ hash: string }>(sql`
+      SELECT md5(concat_ws('|',
+        (SELECT string_agg(concat_ws(',', raw, tool_kind, model_id, status), ';'
+           ORDER BY raw, tool_kind NULLS FIRST)
+           FROM pricing.model_aliases WHERE status IN ('confirmed', 'unpriced')),
+        (SELECT string_agg(concat_ws(',', code, unit, fallback_price_provider), ';'
+           ORDER BY code) FROM pricing.subscriptions),
+        (SELECT string_agg(concat_ws(',', subscription_id, unit_price_usd, valid_from), ';'
+           ORDER BY subscription_id, valid_from) FROM pricing.subscription_unit_prices),
+        (SELECT concat_ws(',', count(*), max(valid_from),
+                          md5(string_agg(source_hash || valid_from, ',' ORDER BY id)))
+           FROM pricing.price_versions)
+      )) AS hash`);
+    const hash = result.rows[0]?.hash;
+    if (!hash) throw new Error("pricing.fingerprint: sin resultado");
+    return hash;
   },
 
   async countAliases(status) {

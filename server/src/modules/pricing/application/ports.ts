@@ -41,7 +41,15 @@ export interface UsageHistory {
   oldestOccurredAt(): Promise<Date | null>;
 }
 
-/** Meses cerrados (módulo periods, P3.3). Hasta entonces no hay ninguno. */
+/**
+ * Usos sin valorar por alias (módulo valuation): el efecto de cada modelo por decidir en Catálogo
+ * («41 usos sin valorar.»).
+ */
+export interface UnvaluedUses {
+  countByAlias(): Promise<ReadonlyMap<string, number>>;
+}
+
+/** Meses cerrados (módulo periods). */
 export interface ClosedPeriods {
   isClosed(period: Period): Promise<boolean>;
 }
@@ -73,6 +81,8 @@ export interface PricingRepository {
   upsertFxRates(rates: readonly FxRate[]): Promise<number>;
   /** El tipo del día o, si falta, el último anterior. */
   fxRateAt(day: Day): Promise<FxRate | null>;
+  /** El último tipo publicado (no arrastrado) en o antes del día. */
+  publishedFxAt(day: Day): Promise<FxRate | null>;
 
   // Suscripciones
   listSubscriptions(): Promise<Subscription[]>;
@@ -93,4 +103,7 @@ export interface PricingRepository {
   updateAlias(alias: ModelAlias): Promise<void>;
   listAliases(status: AliasStatus | null): Promise<ModelAlias[]>;
   countAliases(status: AliasStatus): Promise<number>;
+
+  /** Huella de lo que cambia un importe ya calculado (`ReferenceData.fingerprint`). */
+  fingerprint(): Promise<string>;
 }

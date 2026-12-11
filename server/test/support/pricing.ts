@@ -8,9 +8,9 @@ import {
   type ClosedPeriods,
   createPricingModule,
   type FxSource,
-  noClosedPeriods,
   type PriceCatalogSource,
   type PricingModule,
+  type UnvaluedUses,
 } from "../../src/modules/pricing/index.ts";
 import type { AuditRecorder } from "../../src/shared/audit/index.ts";
 import type { Database } from "../../src/shared/db/client.ts";
@@ -43,6 +43,7 @@ export const testPricingModule = (deps: {
   fx?: FxSource;
   oldest?: () => Promise<Date | null>;
   closedPeriods?: ClosedPeriods;
+  unvalued?: UnvaluedUses;
 }): PricingModule => {
   const clock = deps.clock ?? systemClock;
   return createPricingModule({
@@ -53,6 +54,7 @@ export const testPricingModule = (deps: {
     catalog: deps.catalog ?? fixtureCatalog(),
     fx: deps.fx ?? fixtureFx(),
     usage: { oldestOccurredAt: deps.oldest ?? (async () => null) },
-    closedPeriods: deps.closedPeriods ?? noClosedPeriods,
+    closedPeriods: deps.closedPeriods ?? { isClosed: async () => false },
+    unvalued: deps.unvalued ?? { countByAlias: async () => new Map() },
   });
 };

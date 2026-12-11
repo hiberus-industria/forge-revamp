@@ -1,0 +1,185 @@
+import { and, asc, count, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import type { Database } from "../../../../shared/db/client.ts";
+import {
+  type Day,
+  formatDecimal,
+  type Id,
+  parseDecimal,
+  plainDecimal,
+} from "../../../../shared/kernel/index.ts";
+import type { ChangeCursor } from "../../../usage/index.ts";
+import type { UsageEventId, ValuationRepository } from "../../application/ports.ts";
+import {
+  AMOUNT_SCALE,
+  type Pending,
+  type PendingReason,
+  type Valuation,
+} from "../../domain/valuation.ts";
+import { pendingValuations, valuations, valueCursor } from "./schema.ts";
+
+type Row = typeof valuations.$inferSelect;
+
+/** `numeric` de Postgres → el texto que produce el dominio (sin ceros de escala o con 6). */
+const plain = (v: string): string => {
+  const d = parseDecimal(v);
+  return d ? plainDecimal(d) : v;
+};
+const amount = (v: string): string => {
+  const d = parseDecimal(v);
+  return d ? formatDecimal(d, AMOUNT_SCALE) : v;
+};
+
+const toValuation = (r: Row): Valuation => ({
+  subscriptionId: r.subscriptionId,
+  modelId: r.modelId,
+  units: plain(r.units),
+  unit: r.unit as Valuation["unit"],
+  costUsd: amount(r.costUsd),
+  apiCostUsd: r.apiCostUsd === null ? null : amount(r.apiCostUsd),
+  unitsMethod: r.unitsMethod as Valuation["unitsMethod"],
+  unitPriceUsd: r.unitPriceUsd === null ? null : plain(r.unitPriceUsd),
+  priceVersionId: r.priceVersionId,
+  apiPriceVersionId: r.apiPriceVersionId,
+  fxRateDate: r.fxRateDate as Day,
+});
+
+export const postgresValuationRepository = (db: Database): ValuationRepository => ({
+  async cursor() {
+    const [row] = await db.select().from(valueCursor).where(eq(valueCursor.id, 1));
+    return row ? { xid: row.changeXid, id: row.usageEventId as Id<"UsageEvent"> } : null;
+  },
+
+  async current(ids) {
+    if (ids.length === 0) return { valuations: new Map(), pending: new Map() };
+    const list = [...ids];
+    const [rows, pendingRows] = await Promise.all([
+      db.select().from(valuations).where(inArray(valuations.usageEventId, list)),
+      db.select().from(pendingValuations).where(inArray(pendingValuations.usageEventId, list)),
+    ]);
+    return {
+      valuations: new Map(rows.map((r) => [r.usageEventId as UsageEventId, toValuation(r)])),
+      pending: new Map(
+        pendingRows.map((r) => [
+          r.usageEventId as UsageEventId,
+          { reason: r.reason as PendingReason, aliasId: r.modelAliasId } satisfies Pending,
+        ]),
+      ),
+    };
+  },
+
+  async apply({ valued, pending, retried, cursor }, at) {
+    await db.transaction(async (tx) => {
+      if (valued.length) {
+        await tx
+          .insert(valuations)
+          .values(
+            valued.map(({ id, valuation: v }) => ({
+              usageEventId: id,
+              ...v,
+              version: 1,
+              valuedAt: at,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: valuations.usageEventId,
+            set: {
+              subscriptionId: sql`excluded.subscription_id`,
+              modelId: sql`excluded.model_id`,
+              units: sql`excluded.units`,
+              unit: sql`excluded.unit`,
+              costUsd: sql`excluded.cost_usd`,
+              apiCostUsd: sql`excluded.api_cost_usd`,
+              unitsMethod: sql`excluded.units_method`,
+              unitPriceUsd: sql`excluded.unit_price_usd`,
+              priceVersionId: sql`excluded.price_version_id`,
+              apiPriceVersionId: sql`excluded.api_price_version_id`,
+              fxRateDate: sql`excluded.fx_rate_date`,
+              version: sql`${valuations.version} + 1`,
+              valuedAt: sql`excluded.valued_at`,
+            },
+          });
+        await tx.delete(pendingValuations).where(
+          inArray(
+            pendingValuations.usageEventId,
+            valued.map((v) => v.id),
+          ),
+        );
+      }
+      if (pending.length) {
+        const ids = pending.map((p) => p.id);
+        // Lo que ya no se puede valorar deja de tener valoración vigente.
+        await tx.delete(valuations).where(inArray(valuations.usageEventId, ids));
+        await tx
+          .insert(pendingValuations)
+          .values(
+            pending.map(({ id, pending: p }) => ({
+              usageEventId: id,
+              reason: p.reason,
+              modelAliasId: p.aliasId,
+              since: at,
+              lastTriedAt: at,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: pendingValuations.usageEventId,
+            set: {
+              reason: sql`excluded.reason`,
+              modelAliasId: sql`excluded.model_alias_id`,
+              lastTriedAt: sql`excluded.last_tried_at`,
+            },
+          });
+      }
+      if (retried.length) {
+        await tx
+          .update(pendingValuations)
+          .set({ lastTriedAt: at })
+          .where(inArray(pendingValuations.usageEventId, [...retried]));
+      }
+      if (cursor) await saveCursor(tx, cursor);
+    });
+  },
+
+  async pendingIds(afterId, limit) {
+    const rows = await db
+      .select({ id: pendingValuations.usageEventId })
+      .from(pendingValuations)
+      .where(afterId ? gt(pendingValuations.usageEventId, afterId) : undefined)
+      .orderBy(asc(pendingValuations.usageEventId))
+      .limit(limit);
+    return rows.map((r) => r.id as UsageEventId);
+  },
+
+  async pendingByReason() {
+    const rows = await db
+      .select({ reason: pendingValuations.reason, n: count() })
+      .from(pendingValuations)
+      .groupBy(pendingValuations.reason);
+    return new Map(rows.map((r) => [r.reason as PendingReason, r.n]));
+  },
+
+  async pendingByAlias() {
+    const rows = await db
+      .select({ aliasId: pendingValuations.modelAliasId, n: count() })
+      .from(pendingValuations)
+      .where(
+        and(
+          eq(pendingValuations.reason, "model_pending"),
+          isNotNull(pendingValuations.modelAliasId),
+        ),
+      )
+      .groupBy(pendingValuations.modelAliasId);
+    return new Map(rows.map((r) => [r.aliasId as string, r.n]));
+  },
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const saveCursor = async (tx: Tx, cursor: ChangeCursor): Promise<void> => {
+  await tx
+    .insert(valueCursor)
+    .values({ id: 1, changeXid: cursor.xid, usageEventId: cursor.id })
+    .onConflictDoUpdate({
+      target: valueCursor.id,
+      set: { changeXid: cursor.xid, usageEventId: cursor.id },
+    });
+};

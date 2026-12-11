@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aliasAnswer,
+  aliasNote,
   aliasOptions,
   catalogHeadline,
   formatDayWithWeekday,
@@ -30,6 +31,7 @@ const pending: ModelAlias = {
   status: "pending",
   model: null,
   suggestion: null,
+  unvaluedUses: 0,
 };
 
 describe("Catálogo", () => {
@@ -40,6 +42,12 @@ describe("Catálogo", () => {
       lead: "Un modelo que Forge no reconoce.",
     });
     expect(catalogHeadline(2, "diciembre").lead).toBe("2 modelos que Forge no reconoce.");
+  });
+
+  it("el efecto de un modelo por decidir cuenta sus usos sin valorar (D144)", () => {
+    expect(aliasNote(pending)).toBe("Sus usos esperan para valorarse.");
+    expect(aliasNote({ ...pending, unvaluedUses: 1 })).toBe("1 uso sin valorar.");
+    expect(aliasNote({ ...pending, unvaluedUses: 1234 })).toBe("1.234 usos sin valorar.");
   });
 
   it("dólares en es-ES con el símbolo detrás", () => {

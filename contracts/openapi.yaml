@@ -685,7 +685,7 @@ components:
           examples: [Claude Sonnet 5.5]
     ModelAlias:
       type: object
-      required: [id, raw, toolKind, status, model, suggestion]
+      required: [id, raw, toolKind, status, model, suggestion, unvaluedUses]
       properties:
         id:
           type: string
@@ -710,6 +710,12 @@ components:
           oneOf:
             - $ref: "#/components/schemas/ModelRef"
             - type: "null"
+        unvaluedUses:
+          description: >-
+            Usos que esperan a este alias para valorarse (D144), según la última pasada del barrido
+            de valoración. Tras decidirlo, baja a 0 en la siguiente pasada (como mucho 5 min).
+          type: integer
+          minimum: 0
     AliasDecision:
       oneOf:
         - type: object

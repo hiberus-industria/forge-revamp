@@ -1,6 +1,8 @@
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
-import { type Id, newId, periodOf } from "../../../../shared/kernel/index.ts";
+import { type Id, newId, type Period, periodOf } from "../../../../shared/kernel/index.ts";
+import type { ChangeCursor, UsageReads, UsageRecord } from "../../application/changes.ts";
 import type { ChannelRepository, UsageRepository, UsageWrite } from "../../application/ports.ts";
 import type { ChannelMapping, SubscriptionId } from "../../domain/channel.ts";
 import type {
@@ -177,6 +179,7 @@ export const postgresUsageRepository = (db: Database): UsageRepository => ({
             ...measureColumns(r.measures),
             parserRev: r.parserRev,
             measuresReplacedAt: ingestedAt,
+            changeXid: sql`pg_current_xact_id()`,
           })
           // Si otra petición ya subió más la revisión, gana la suya.
           .where(and(eq(usageEvents.id, r.existing.id), lt(usageEvents.parserRev, r.parserRev)));
@@ -192,3 +195,78 @@ export const postgresChannelRepository = (db: Database): ChannelRepository => ({
     return rows.map((r) => ({ ...r, subscriptionId: r.subscriptionId as SubscriptionId }));
   },
 });
+
+const toRecord = (row: EventRow): UsageRecord => ({
+  id: row.id as Id<"UsageEvent">,
+  personId: row.personId as PersonId,
+  toolKind: row.toolKind,
+  providerRaw: row.providerRaw,
+  modelRaw: row.modelRaw,
+  occurredAt: row.occurredAt,
+  period: row.period as Period,
+  tokens: {
+    input: row.tokInput,
+    output: row.tokOutput,
+    cacheRead: row.tokCacheRead,
+    cacheWrite5m: row.tokCacheWrite5m,
+    cacheWrite1h: row.tokCacheWrite1h,
+    reasoning: row.tokReasoning,
+  },
+  reportedCostUsd: row.reportedCostUsd,
+  reportedCredits: row.reportedCredits,
+  speed: row.speed as UsageRecord["speed"],
+});
+
+export const postgresUsageReads = (db: Database): UsageReads => ({
+  async changedAfter(after, limit) {
+    const rows = await db
+      .select()
+      .from(usageEvents)
+      .where(
+        and(
+          after
+            ? sql`(${usageEvents.changeXid}, ${usageEvents.id}) > (${after.xid}::xid8, ${after.id}::uuid)`
+            : undefined,
+          // Solo transacciones terminadas: todo id por debajo del xmin ya confirmó o abortó.
+          sql`${usageEvents.changeXid} < pg_snapshot_xmin(pg_current_snapshot())`,
+        ),
+      )
+      .orderBy(asc(usageEvents.changeXid), asc(usageEvents.id))
+      .limit(limit);
+    const last = rows.at(-1);
+    const next: ChangeCursor | null = last
+      ? { xid: last.changeXid, id: last.id as Id<"UsageEvent"> }
+      : after;
+    return { items: rows.map(toRecord), next };
+  },
+
+  async byIds(ids) {
+    if (ids.length === 0) return [];
+    const rows = await db
+      .select()
+      .from(usageEvents)
+      .where(inArray(usageEvents.id, [...ids]));
+    return rows.map(toRecord);
+  },
+
+  async inPeriod(period, afterId, limit) {
+    const rows = await db
+      .select()
+      .from(usageEvents)
+      .where(and(eq(usageEvents.period, period), afterId ? gt(usageEvents.id, afterId) : undefined))
+      .orderBy(asc(usageEvents.id))
+      .limit(limit);
+    return rows.map(toRecord);
+  },
+});
+
+/** Huella de `channel_mappings` (D117): si cambia, la valoración revalora los meses abiertos. */
+export const channelsFingerprint = (mappings: readonly ChannelMapping[]): string =>
+  createHash("sha256")
+    .update(
+      mappings
+        .map((m) => `${m.toolKind},${m.providerRaw},${m.subscriptionId}`)
+        .sort()
+        .join(";"),
+    )
+    .digest("hex");

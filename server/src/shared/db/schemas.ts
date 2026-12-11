@@ -5,3 +5,5 @@ export const sharedSchema = pgSchema("shared");
 export const identitySchema = pgSchema("identity");
 export const usageSchema = pgSchema("usage");
 export const pricingSchema = pgSchema("pricing");
+export const periodsSchema = pgSchema("periods");
+export const valuationSchema = pgSchema("valuation");

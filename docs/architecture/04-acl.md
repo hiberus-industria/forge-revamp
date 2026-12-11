@@ -352,6 +352,8 @@ Solo créditos por interacción (sin tokens). `tokens` a cero, `estimated=true`,
 
 Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmine-API-Key`), cifrada en BD (D18). Forge actúa como esa persona. Un **401** marca la clave como inválida (`credentials.invalid_at`, contador de Ajustes y «Forge no puede enviar tus horas a Redmine.») y no se vuelve a usar hasta guardar otra; para leer las horas de un proyecto (D52) se prueba la clave del siguiente miembro.
 
+**Cuándo y cuánto (D146)**: `catalog.syncRedmine` cada hora, al arrancar el worker, con «Sincronizar» y al guardar una clave. Lee con cada clave sus proyectos visibles (candidatos, D147) y, de cada proyecto del catálogo no archivado, con la clave de un miembro si la hay (si no, de cualquiera que lo vea): miembros, tareas y las horas del mes actual y el anterior. Un 403/404 de un proyecto pasa a la siguiente clave; si ninguna lo ve, no se toca nada de ese proyecto. Peticiones en serie; 429/503 con `Retry-After` ≤ 30 s → espera y repite una vez; otro fallo corta la pasada (reintenta pg-boss). Si una tarea no trae `status.is_closed` (Redmine < 5.1), el estado cerrado sale de `GET /issue_statuses.json`, que se pide una vez por pasada y clave.
+
 **Paginación**: todo listado se recorre entero (`offset` y `limit=100` hasta `total_count`). Solo se marca algo como borrado o desaparecido (`deleted_at`, tareas, miembros, D119) si la lectura de ese rango terminó completa; una lectura a medias no borra nada. En GitHub igual: `per_page=100` y cursores de GraphQL hasta el final.
 
 | Redmine | Dominio | Notas |

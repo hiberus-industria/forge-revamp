@@ -2,6 +2,9 @@
 import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
+import { redmineTracker } from "../integrations/redmine/client.ts";
+import { createCatalogModule } from "../modules/catalog/index.ts";
+import { createTrackerKeyStore } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
 import { createUsageHistory } from "../modules/usage/index.ts";
@@ -17,15 +20,19 @@ import {
 import { type AsyncResult, ok, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
+import { registerCatalogJobs } from "./jobs/catalog.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
 import { registerValuationJobs } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
+import { trackerConfig } from "./tracker.ts";
 
 export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   const env = loadEnv();
   if (!env.ok) return env;
   const { value: config } = env;
   const logger = createLogger("forge-worker", config.LOG_LEVEL);
+  const tracker = trackerConfig(config);
+  if (!tracker.ok) return tracker;
   const pool = createPool(config.DATABASE_URL);
   const ready = await checkServerVersion(pool).then(async (version) =>
     version.ok ? waitForSchema(pool, { timeoutMs: config.SCHEMA_WAIT_SECONDS * 1000 }) : version,
@@ -52,6 +59,36 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     unvalued: { countByAlias: () => valuation.countByAlias() },
   });
   const valuation = createValuationModule({ db, usage, pricing, periods, sweeps, clock });
+  const keyStore = tracker.value
+    ? createTrackerKeyStore({
+        db,
+        ring: tracker.value.ring,
+        clock,
+        onUnreadable: (personId, reason) =>
+          logger.error({ personId, reason }, "redmine key cannot be decrypted"),
+      })
+    : null;
+  const catalog = createCatalogModule({
+    db,
+    audit: postgresAuditRecorder(db, clock),
+    clock,
+    sweeps,
+    ...(tracker.value && keyStore
+      ? {
+          tracker: {
+            source: redmineTracker({ baseUrl: tracker.value.baseUrl }),
+            keys: {
+              usable: () => keyStore.usable(),
+              markInvalid: (personId) => keyStore.markInvalid(personId),
+              personsByTrackerUser: async () =>
+                new Map(
+                  [...(await keyStore.personsByTrackerUser())].map(([u, p]) => [String(u), p]),
+                ),
+            },
+          },
+        }
+      : {}),
+  });
 
   // pg-boss gestiona su propio esquema (`pgboss`). Cada módulo registra sus jobs.
   // OpenTelemetry (D130): spans `send`/`process {queue}` y métricas de mensajería; con
@@ -65,6 +102,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   await boss.start();
   await registerPricingJobs(boss, pricing, logger);
   await registerValuationJobs(boss, valuation, sweeps, logger);
+  await registerCatalogJobs(boss, catalog, logger);
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

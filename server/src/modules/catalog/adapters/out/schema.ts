@@ -1,0 +1,175 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { catalogSchema } from "../../../../shared/db/schemas.ts";
+
+const tz = { withTimezone: true } as const;
+
+/** Clientes de Forge (D86): nombre único sin distinguir mayúsculas; el interno no se archiva. */
+export const clients = catalogSchema.table(
+  "clients",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
+    internal: boolean("internal").notNull().default(false),
+    archivedAt: timestamp("archived_at", tz),
+  },
+  (t) => [uniqueIndex("clients_name_key").on(sql`lower(${t.name})`)],
+);
+
+export const projects = catalogSchema.table(
+  "projects",
+  {
+    id: uuid("id").primaryKey(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => clients.id),
+    name: text("name").notNull(),
+    aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
+    archivedAt: timestamp("archived_at", tz),
+  },
+  (t) => [index("projects_client_idx").on(t.clientId)],
+);
+
+/**
+ * Proyectos del gestor de tareas que ve alguna clave (D23): candidatos hasta darlos de alta o
+ * descartarlos (D147). El enlace con `projects` va por `external_refs`.
+ */
+export const externalProjects = catalogSchema.table(
+  "external_projects",
+  {
+    system: text("system").notNull(),
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    identifier: text("identifier").notNull(),
+    lastSeenAt: timestamp("last_seen_at", tz).notNull(),
+    dismissedAt: timestamp("dismissed_at", tz),
+  },
+  (t) => [primaryKey({ columns: [t.system, t.externalId] })],
+);
+
+/** Repositorio canónico (`github.com/org/repo`). Lo crea quien lo ve primero (D116, D118). */
+export const repositories = catalogSchema.table("repositories", {
+  id: uuid("id").primaryKey(),
+  githubId: bigint("github_id", { mode: "number" }).unique(),
+  canonical: text("canonical").notNull().unique(),
+  aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
+  defaultBranch: text("default_branch"),
+});
+
+/** Copia de los miembros de cada proyecto (D52, D119): lo que el gestor ya no devuelve se borra. */
+export const projectMembers = catalogSchema.table(
+  "project_members",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id),
+    externalUser: text("external_user").notNull(),
+    personId: uuid("person_id"),
+    syncedAt: timestamp("synced_at", tz).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.externalUser] })],
+);
+
+/** Partidas: tareas del gestor (D46, D85), con horas estimadas (D90); borrada, movida o cerrada: D119. */
+export const chargeCodes = catalogSchema.table(
+  "charge_codes",
+  {
+    id: uuid("id").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id),
+    name: text("name").notNull(),
+    status: text("status").notNull(),
+    assigneeExternalUser: text("assignee_external_user"),
+    estimatedHours: numeric("estimated_hours", { precision: 8, scale: 2 }),
+    syncedAt: timestamp("synced_at", tz).notNull(),
+    deletedAt: timestamp("deleted_at", tz),
+  },
+  (t) => [
+    index("charge_codes_project_idx").on(t.projectId),
+    check("charge_codes_status_check", sql`${t.status} IN ('open', 'closed')`),
+  ],
+);
+
+/** Unidad de trabajo (issue de GitHub, D88). P2.3c la sincroniza; hasta entonces, alta manual. */
+export const workItems = catalogSchema.table(
+  "work_items",
+  {
+    id: uuid("id").primaryKey(),
+    repositoryId: uuid("repository_id")
+      .notNull()
+      .references(() => repositories.id),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    state: text("state").notNull(),
+    chargeCodeId: uuid("charge_code_id").references(() => chargeCodes.id),
+    chargeCodeError: text("charge_code_error"),
+    type: text("type"),
+    labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
+    closedAt: timestamp("closed_at", tz),
+    stateReason: text("state_reason"),
+    deletedAt: timestamp("deleted_at", tz),
+    updatedAt: timestamp("updated_at", tz).notNull(),
+  },
+  (t) => [
+    unique("work_items_repository_number_key").on(t.repositoryId, t.number),
+    index("work_items_charge_code_idx").on(t.chargeCodeId),
+    check(
+      "work_items_charge_code_error_check",
+      sql`${t.chargeCodeError} IN ('not_found', 'closed', 'unknown_project', 'conflict')`,
+    ),
+  ],
+);
+
+/** Vínculo de una entidad del catálogo con un sistema externo; `meta` es opaco (03, 07). */
+export const externalRefs = catalogSchema.table(
+  "external_refs",
+  {
+    id: uuid("id").primaryKey(),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    system: text("system").notNull(),
+    kind: text("kind").notNull(),
+    externalId: text("external_id").notNull(),
+    meta: jsonb("meta"),
+  },
+  (t) => [
+    unique("external_refs_system_kind_external_id_key").on(t.system, t.kind, t.externalId),
+    index("external_refs_entity_idx").on(t.entityType, t.entityId),
+  ],
+);
+
+/** Horas de todo el proyecto en el gestor (D52), por su id externo. Las lee timesheets (D116). */
+export const projectTimeEntries = catalogSchema.table(
+  "project_time_entries",
+  {
+    externalId: text("external_id").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id),
+    chargeCodeId: uuid("charge_code_id").references(() => chargeCodes.id),
+    personId: uuid("person_id"),
+    externalUser: text("external_user").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    hours: numeric("hours", { precision: 6, scale: 2 }).notNull(),
+    syncedAt: timestamp("synced_at", tz).notNull(),
+    deletedAt: timestamp("deleted_at", tz),
+  },
+  (t) => [index("project_time_entries_project_day_idx").on(t.projectId, t.day)],
+);

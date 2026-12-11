@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { CatalogModule } from "../modules/catalog/index.ts";
 import type { DistributionModule } from "../modules/distribution/index.ts";
 import {
   type AuthenticatedEnv,
@@ -8,6 +9,7 @@ import {
   myDeviceRoutes,
   requireManager,
   requirePerson,
+  trackerKeyRoutes,
 } from "../modules/identity/index.ts";
 import type { PricingModule } from "../modules/pricing/index.ts";
 import type { ReportingModule } from "../modules/reporting/index.ts";
@@ -34,6 +36,7 @@ export interface AppDeps {
   readonly identity: IdentityModule;
   readonly usage: UsageModule;
   readonly pricing: PricingModule;
+  readonly catalog: CatalogModule;
   readonly reporting: ReportingModule;
   readonly distribution: DistributionModule;
 }
@@ -47,6 +50,7 @@ export const buildApp = ({
   identity,
   usage,
   pricing,
+  catalog,
   reporting,
   distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
@@ -71,19 +75,32 @@ export const buildApp = ({
   const v1 = new Hono<AuthenticatedEnv>();
   v1.use(requirePerson(identity.authenticate));
   v1.route("/me/devices", myDeviceRoutes(identity.devices));
+  v1.route("/me/credentials/redmine", trackerKeyRoutes(identity.trackerKeys));
   v1.route("/me", meRoutes(identity.menuCounters));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);
   // Dashboards (09 § Dashboards): todos; `personId` de otra persona, solo manager (D92).
   v1.route("/dashboards", reporting.routes.dashboards);
-  // Catálogo (manager): modelos y suscripciones (09 § API REST, P2.1b).
-  for (const path of ["/model-aliases", "/models", "/subscriptions"]) {
+  // Catálogo (manager): modelos y suscripciones (P2.1b), clientes, proyectos y Redmine (P2.3a).
+  for (const path of [
+    "/model-aliases",
+    "/models",
+    "/subscriptions",
+    "/clients",
+    "/projects",
+    "/redmine",
+    "/catalog",
+  ]) {
     v1.use(path, requireManager);
     v1.use(`${path}/*`, requireManager);
   }
   v1.route("/model-aliases", pricing.routes.modelAliases);
   v1.route("/models", pricing.routes.models);
   v1.route("/subscriptions", pricing.routes.subscriptions);
+  v1.route("/clients", catalog.routes.clients);
+  v1.route("/projects", catalog.routes.projects);
+  v1.route("/redmine/candidates", catalog.routes.candidates);
+  v1.route("/catalog/redmine-sync", catalog.routes.sync);
   app.route("/v1", v1);
   // La SPA, la última: lo que no es de la API ni de la distribución es una ruta suya.
   if (spa) app.route("/", spaRoutes(spa));

@@ -33,7 +33,9 @@ tags:
   - name: web
     description: Arranque de la SPA
   - name: catalog
-    description: Catálogo (manager) · modelos y suscripciones (P2.1b, D81, D139, D140)
+    description: |
+      Catálogo (manager) · modelos y suscripciones (P2.1b, D81, D139, D140);
+      clientes, proyectos y Redmine (P2.3a, D86, D146, D147)
   - name: dashboards
     description: Lecturas de las pantallas (09 § Dashboards)
 paths:
@@ -684,6 +686,405 @@ paths:
                 $ref: "#/components/schemas/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/me/credentials/redmine:
+    get:
+      operationId: getRedmineKey
+      tags: [me]
+      summary: Clave de Redmine de la persona (sin el secreto)
+      responses:
+        "200":
+          description: Usuario de Redmine, últimos 4 caracteres y si es inválida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedmineKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: saveRedmineKey
+      tags: [me]
+      summary: Guardar o renovar la clave de Redmine (D18, D120)
+      description: |
+        La comprueba con `GET /users/current.json`, exige que el email de esa cuenta sea
+        el de la persona (sin distinguir mayúsculas) y la guarda cifrada (AES-256-GCM).
+        Cambiar a otra cuenta de Redmine con horas ya enviadas → 409. Al guardarla se
+        encola la sincronización del catálogo. 503 si el servidor no tiene Redmine.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedmineKeyInput"
+      responses:
+        "200":
+          description: La clave guardada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedmineKey"
+        "409":
+          description: Esa cuenta es de otra persona o ya hay horas enviadas con otra cuenta.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Redmine rechaza la clave o su email no es el de la persona.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteRedmineKey
+      tags: [me]
+      summary: Quitar la clave de Redmine
+      responses:
+        "204":
+          description: Quitada; las horas nuevas quedan pendientes.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/clients:
+    get:
+      operationId: listClients
+      tags: [catalog]
+      summary: Clientes de Forge (D86)
+      description: Solo managers. Los archivados al final.
+      responses:
+        "200":
+          description: Clientes con sus proyectos no archivados.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Client"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createClient
+      tags: [catalog]
+      summary: Alta de un cliente
+      description: Solo managers. Nombre único sin distinguir mayúsculas (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: El cliente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "409":
+          description: Ya hay un cliente con ese nombre.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/clients/{id}:
+    patch:
+      operationId: updateClient
+      tags: [catalog]
+      summary: Renombrar, archivar o recuperar un cliente
+      description: |
+        Solo managers. Solo se archiva un cliente sin proyectos no archivados (409); el
+        interno no se archiva (422).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientChange"
+      responses:
+        "200":
+          description: El cliente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "409":
+          description: Nombre duplicado o el cliente tiene proyectos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: El cliente interno no se archiva.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/projects:
+    get:
+      operationId: listProjects
+      tags: [catalog]
+      summary: Proyectos del catálogo
+      description: Solo managers.
+      responses:
+        "200":
+          description: Proyectos por nombre, archivados incluidos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createProject
+      tags: [catalog]
+      summary: Dar de alta un proyecto de Redmine con su cliente (D23, D86)
+      description: |
+        Solo managers. El proyecto tiene que ser un candidato (lo ha visto la
+        sincronización; si no, 404). Ya dado de alta → 409; cliente archivado o
+        inexistente → 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "201":
+          description: El proyecto.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "409":
+          description: Ese proyecto de Redmine ya está dado de alta.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: El cliente no existe o está archivado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/projects/{id}:
+    patch:
+      operationId: updateProject
+      tags: [catalog]
+      summary: Cambiar el cliente de un proyecto, archivarlo o recuperarlo (D147)
+      description: |
+        Solo managers. Un proyecto archivado no se sincroniza con Redmine y sus tareas no
+        se ofrecen para imputar.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectChange"
+      responses:
+        "200":
+          description: El proyecto.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "422":
+          description: El cliente no existe o está archivado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/redmine/candidates:
+    get:
+      operationId: listRedmineCandidates
+      tags: [catalog]
+      summary: Proyectos de Redmine sin dar de alta (D23, D147)
+      description: |
+        Solo managers. Los que ve alguna clave y no están en el catálogo, descartados
+        incluidos (`dismissed`). «Por decidir» son los no descartados.
+      responses:
+        "200":
+          description: Candidatos y la hora de la última sincronización que terminó bien.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lastSyncAt, items]
+                properties:
+                  lastSyncAt:
+                    type: [string, "null"]
+                    format: date-time
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RedmineCandidate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/redmine/candidates/{redmineProjectId}:
+    patch:
+      operationId: updateRedmineCandidate
+      tags: [catalog]
+      summary: Descartar un candidato o recuperarlo (D147)
+      parameters:
+        - name: redmineProjectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dismissed]
+              properties:
+                dismissed:
+                  type: boolean
+      responses:
+        "200":
+          description: El candidato.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedmineCandidate"
+        "409":
+          description: Ya está dado de alta.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/catalog/redmine-sync:
+    post:
+      operationId: syncRedmine
+      tags: [catalog]
+      summary: «Sincronizar» con Redmine
+      description: |
+        Solo managers. Encola `catalog.syncRedmine` (como mucho una pasada en cola y
+        una en marcha, D146); la hora de la última sale en `GET /v1/redmine/candidates`.
+      responses:
+        "202":
+          description: Encolada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: queued
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -713,6 +1114,134 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    RedmineKey:
+      type: object
+      required: [login, last4, invalid, updatedAt, lastExportAt]
+      properties:
+        login:
+          type: string
+        last4:
+          type: string
+        invalid:
+          type: boolean
+          description: Redmine respondió 401; no se usa hasta guardar otra.
+        updatedAt:
+          type: string
+          format: date-time
+        lastExportAt:
+          type: [string, "null"]
+          format: date-time
+          description: Último envío de horas (P2.4a2); nulo hasta entonces.
+    RedmineKeyInput:
+      type: object
+      additionalProperties: false
+      required: [apiKey]
+      properties:
+        apiKey:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Mi cuenta › Clave de acceso a la API.
+    Client:
+      type: object
+      required: [id, name, internal, archived, projects]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        internal:
+          type: boolean
+          description: «Hiberus Industria 5.0» (D78); no se archiva.
+        archived:
+          type: boolean
+        projects:
+          type: integer
+          minimum: 0
+          description: Proyectos no archivados.
+    ClientInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+    ClientChange:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        archived:
+          type: boolean
+    Project:
+      type: object
+      required: [id, clientId, name, redmineProjectId, archived, openChargeCodes, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clientId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        redmineProjectId:
+          type: [integer, "null"]
+        archived:
+          type: boolean
+        openChargeCodes:
+          type: integer
+          minimum: 0
+          description: Tareas de Redmine abiertas.
+        members:
+          type: integer
+          minimum: 0
+    ProjectInput:
+      type: object
+      additionalProperties: false
+      required: [redmineProjectId, clientId]
+      properties:
+        redmineProjectId:
+          type: integer
+          minimum: 1
+        clientId:
+          type: string
+          format: uuid
+    ProjectChange:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        clientId:
+          type: string
+          format: uuid
+        archived:
+          type: boolean
+    RedmineCandidate:
+      type: object
+      required: [redmineProjectId, name, identifier, lastSeenAt, dismissed, projectId]
+      properties:
+        redmineProjectId:
+          type: integer
+        name:
+          type: string
+        identifier:
+          type: string
+        lastSeenAt:
+          type: string
+          format: date-time
+        dismissed:
+          type: boolean
+        projectId:
+          type: [string, "null"]
+          format: uuid
     AliasStatus:
       type: string
       enum: [auto, confirmed, pending, unpriced]
@@ -994,7 +1523,9 @@ components:
         catalog:
           type: integer
           minimum: 0
-          description: Proyectos de Redmine sin cliente y modelos sin decidir. 0 hasta P2.3a.
+          description: |
+            Proyectos de Redmine por decidir (ni dados de alta ni descartados, D147)
+            y modelos sin decidir.
         health:
           type: integer
           minimum: 0

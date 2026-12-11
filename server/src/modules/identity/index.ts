@@ -1,13 +1,21 @@
 // API pública del módulo identity: lo único que pueden importar otros módulos y main/.
 import type { AuditRecorder } from "../../shared/audit/index.ts";
+import type { KeyRing } from "../../shared/crypto/key-ring.ts";
 import type { Database } from "../../shared/db/client.ts";
 import type { Clock } from "../../shared/kernel/index.ts";
 import { postgresDeviceRepository } from "./adapters/out/postgres-device-repository.ts";
 import { postgresPersonRepository } from "./adapters/out/postgres-person-repository.ts";
+import { postgresTrackerKeyRepository } from "./adapters/out/postgres-tracker-key-repository.ts";
 import { type Authenticate, authenticate } from "./application/authenticate.ts";
 import { type Devices, devices } from "./application/devices.ts";
 import { type CatalogPending, type MenuCountersOf, menuCounters } from "./application/menu.ts";
-import type { IdentityProvider } from "./application/ports.ts";
+import type {
+  HasSentEntries,
+  IdentityProvider,
+  TrackerAccounts,
+  UsableTrackerKey,
+} from "./application/ports.ts";
+import { type TrackerKeys, trackerKeys } from "./application/tracker-key.ts";
 import type { PersonId } from "./domain/person.ts";
 
 export { deviceRoutes, myDeviceRoutes } from "./adapters/in/devices-http.ts";
@@ -17,6 +25,7 @@ export {
   requireManager,
   requirePerson,
 } from "./adapters/in/http.ts";
+export { trackerKeyRoutes } from "./adapters/in/tracker-key-http.ts";
 export type {
   Authenticate,
   AuthenticationError,
@@ -24,14 +33,49 @@ export type {
 } from "./application/authenticate.ts";
 export type { Devices } from "./application/devices.ts";
 export type { CatalogPending, MenuCounters, MenuCountersOf } from "./application/menu.ts";
-export type { IdentityProvider } from "./application/ports.ts";
+export type {
+  IdentityProvider,
+  TrackerAccounts,
+  TrackerVerifyError,
+  UsableTrackerKey,
+} from "./application/ports.ts";
+export type { TrackerKeys } from "./application/tracker-key.ts";
 export type { DeviceId } from "./domain/device.ts";
 export type { Person, PersonId, Role, VerifiedIdentity } from "./domain/person.ts";
+export type { TrackerAccount } from "./domain/tracker-account.ts";
+
+/**
+ * Claves personales del gestor de tareas para leer como cada persona (D18, D52): lo que necesita
+ * `catalog.syncRedmine` en el worker, sin el resto de identity.
+ */
+export interface TrackerKeyStore {
+  usable(): Promise<UsableTrackerKey[]>;
+  /** 401 del gestor: no se vuelve a usar hasta que la persona guarde otra (04 § Redmine). */
+  markInvalid(personId: PersonId): Promise<void>;
+  personsByTrackerUser(): Promise<Map<number, PersonId>>;
+}
+
+export const createTrackerKeyStore = (deps: {
+  db: Database;
+  ring: KeyRing;
+  clock: Clock;
+  /** Una clave que no se descifra (anillo sin su versión): se avisa y se salta. */
+  onUnreadable: (personId: PersonId, reason: string) => void;
+}): TrackerKeyStore => {
+  const repository = postgresTrackerKeyRepository(deps.db, deps.ring, deps.onUnreadable);
+  return {
+    usable: () => repository.usable(),
+    markInvalid: (personId) => repository.markInvalid(personId, deps.clock.now()),
+    personsByTrackerUser: () => repository.personsByTrackerUser(),
+  };
+};
 
 export interface IdentityModule {
   readonly authenticate: Authenticate;
   readonly devices: Devices;
   readonly menuCounters: MenuCountersOf;
+  /** Clave personal de Redmine; nula si el servidor no tiene gestor o anillo de claves. */
+  readonly trackerKeys: TrackerKeys | null;
   /** Si existe una persona (para el `personId` de los dashboards de un manager, D92). */
   personExists(id: PersonId): Promise<boolean>;
 }
@@ -45,6 +89,15 @@ export const createIdentityModule = (deps: {
   minCliVersion: string;
   /** Cosas por decidir en Catálogo (las cuenta pricing); sin ella, 0. */
   catalogPending?: CatalogPending;
+  /** Gestor de tareas (Redmine) y anillo de claves; sin ellos no se guardan claves. */
+  tracker?: {
+    ring: KeyRing;
+    accounts: TrackerAccounts;
+    /** Sin ella, ninguna persona tiene horas enviadas (hasta P2.4a2). */
+    hasSentEntries?: HasSentEntries;
+    onSaved?: (personId: PersonId) => void;
+    onUnreadable?: (personId: PersonId, reason: string) => void;
+  };
 }): IdentityModule => {
   const deviceRepository = postgresDeviceRepository(deps.db);
   const persons = postgresPersonRepository(deps.db);
@@ -66,5 +119,19 @@ export const createIdentityModule = (deps: {
       catalogPending: deps.catalogPending ?? (async () => 0),
     }),
     personExists: (id) => persons.exists(id),
+    trackerKeys: deps.tracker
+      ? trackerKeys({
+          repository: postgresTrackerKeyRepository(
+            deps.db,
+            deps.tracker.ring,
+            deps.tracker.onUnreadable ?? (() => {}),
+          ),
+          accounts: deps.tracker.accounts,
+          hasSentEntries: deps.tracker.hasSentEntries ?? (async () => false),
+          audit: deps.audit,
+          clock: deps.clock,
+          onSaved: deps.tracker.onSaved ?? (() => {}),
+        })
+      : null,
   };
 };

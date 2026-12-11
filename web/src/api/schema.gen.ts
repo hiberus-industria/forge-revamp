@@ -435,10 +435,252 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/me/credentials/redmine": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Clave de Redmine de la persona (sin el secreto) */
+    get: operations["getRedmineKey"];
+    /**
+     * Guardar o renovar la clave de Redmine (D18, D120)
+     * @description La comprueba con `GET /users/current.json`, exige que el email de esa cuenta sea
+     *     el de la persona (sin distinguir mayúsculas) y la guarda cifrada (AES-256-GCM).
+     *     Cambiar a otra cuenta de Redmine con horas ya enviadas → 409. Al guardarla se
+     *     encola la sincronización del catálogo. 503 si el servidor no tiene Redmine.
+     */
+    put: operations["saveRedmineKey"];
+    post?: never;
+    /** Quitar la clave de Redmine */
+    delete: operations["deleteRedmineKey"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/clients": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Clientes de Forge (D86)
+     * @description Solo managers. Los archivados al final.
+     */
+    get: operations["listClients"];
+    put?: never;
+    /**
+     * Alta de un cliente
+     * @description Solo managers. Nombre único sin distinguir mayúsculas (409).
+     */
+    post: operations["createClient"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/clients/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Renombrar, archivar o recuperar un cliente
+     * @description Solo managers. Solo se archiva un cliente sin proyectos no archivados (409); el
+     *     interno no se archiva (422).
+     */
+    patch: operations["updateClient"];
+    trace?: never;
+  };
+  "/v1/projects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Proyectos del catálogo
+     * @description Solo managers.
+     */
+    get: operations["listProjects"];
+    put?: never;
+    /**
+     * Dar de alta un proyecto de Redmine con su cliente (D23, D86)
+     * @description Solo managers. El proyecto tiene que ser un candidato (lo ha visto la
+     *     sincronización; si no, 404). Ya dado de alta → 409; cliente archivado o
+     *     inexistente → 422.
+     */
+    post: operations["createProject"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/projects/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Cambiar el cliente de un proyecto, archivarlo o recuperarlo (D147)
+     * @description Solo managers. Un proyecto archivado no se sincroniza con Redmine y sus tareas no
+     *     se ofrecen para imputar.
+     */
+    patch: operations["updateProject"];
+    trace?: never;
+  };
+  "/v1/redmine/candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Proyectos de Redmine sin dar de alta (D23, D147)
+     * @description Solo managers. Los que ve alguna clave y no están en el catálogo, descartados
+     *     incluidos (`dismissed`). «Por decidir» son los no descartados.
+     */
+    get: operations["listRedmineCandidates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/redmine/candidates/{redmineProjectId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Descartar un candidato o recuperarlo (D147) */
+    patch: operations["updateRedmineCandidate"];
+    trace?: never;
+  };
+  "/v1/catalog/redmine-sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * «Sincronizar» con Redmine
+     * @description Solo managers. Encola `catalog.syncRedmine` (como mucho una pasada en cola y
+     *     una en marcha, D146); la hora de la última sale en `GET /v1/redmine/candidates`.
+     */
+    post: operations["syncRedmine"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    RedmineKey: {
+      login: string;
+      last4: string;
+      /** @description Redmine respondió 401; no se usa hasta guardar otra. */
+      invalid: boolean;
+      /** Format: date-time */
+      updatedAt: string;
+      /**
+       * Format: date-time
+       * @description Último envío de horas (P2.4a2); nulo hasta entonces.
+       */
+      lastExportAt: string | null;
+    };
+    RedmineKeyInput: {
+      /** @description Mi cuenta › Clave de acceso a la API. */
+      apiKey: string;
+    };
+    Client: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** @description «Hiberus Industria 5.0» (D78); no se archiva. */
+      internal: boolean;
+      archived: boolean;
+      /** @description Proyectos no archivados. */
+      projects: number;
+    };
+    ClientInput: {
+      name: string;
+    };
+    ClientChange: {
+      name?: string;
+      archived?: boolean;
+    };
+    Project: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      clientId: string;
+      name: string;
+      redmineProjectId: number | null;
+      archived: boolean;
+      /** @description Tareas de Redmine abiertas. */
+      openChargeCodes: number;
+      members: number;
+    };
+    ProjectInput: {
+      redmineProjectId: number;
+      /** Format: uuid */
+      clientId: string;
+    };
+    ProjectChange: {
+      /** Format: uuid */
+      clientId?: string;
+      archived?: boolean;
+    };
+    RedmineCandidate: {
+      redmineProjectId: number;
+      name: string;
+      identifier: string;
+      /** Format: date-time */
+      lastSeenAt: string;
+      dismissed: boolean;
+      /** Format: uuid */
+      projectId: string | null;
+    };
     /** @enum {string} */
     AliasStatus: "auto" | "confirmed" | "pending" | "unpriced";
     ModelRef: {
@@ -620,7 +862,10 @@ export interface components {
        *     falta de clave (P2.4a2).
        */
       settings: number;
-      /** @description Proyectos de Redmine sin cliente y modelos sin decidir. 0 hasta P2.3a. */
+      /**
+       * @description Proyectos de Redmine por decidir (ni dados de alta ni descartados, D147)
+       *     y modelos sin decidir.
+       */
       catalog?: number;
       /**
        * @description Lo que falla en Salud (D105): dispositivos del equipo sin heartbeat
@@ -1504,6 +1749,417 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      default: components["responses"]["Problem"];
+    };
+  };
+  getRedmineKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Usuario de Redmine, últimos 4 caracteres y si es inválida. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RedmineKey"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      404: components["responses"]["Problem"];
+      503: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  saveRedmineKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RedmineKeyInput"];
+      };
+    };
+    responses: {
+      /** @description La clave guardada. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RedmineKey"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      /** @description Esa cuenta es de otra persona o ya hay horas enviadas con otra cuenta. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Redmine rechaza la clave o su email no es el de la persona. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      502: components["responses"]["Problem"];
+      503: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  deleteRedmineKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Quitada; las horas nuevas quedan pendientes. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components["responses"]["Unauthorized"];
+      404: components["responses"]["Problem"];
+      503: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  listClients: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Clientes con sus proyectos no archivados. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: components["schemas"]["Client"][];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  createClient: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClientInput"];
+      };
+    };
+    responses: {
+      /** @description El cliente. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Client"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      /** @description Ya hay un cliente con ese nombre. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  updateClient: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClientChange"];
+      };
+    };
+    responses: {
+      /** @description El cliente. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Client"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      /** @description Nombre duplicado o el cliente tiene proyectos. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description El cliente interno no se archiva. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  listProjects: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Proyectos por nombre, archivados incluidos. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: components["schemas"]["Project"][];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  createProject: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectInput"];
+      };
+    };
+    responses: {
+      /** @description El proyecto. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Project"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      /** @description Ese proyecto de Redmine ya está dado de alta. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description El cliente no existe o está archivado. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  updateProject: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProjectChange"];
+      };
+    };
+    responses: {
+      /** @description El proyecto. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Project"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      /** @description El cliente no existe o está archivado. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  listRedmineCandidates: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Candidatos y la hora de la última sincronización que terminó bien. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: date-time */
+            lastSyncAt: string | null;
+            items: components["schemas"]["RedmineCandidate"][];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  updateRedmineCandidate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        redmineProjectId: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dismissed: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description El candidato. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RedmineCandidate"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      /** @description Ya está dado de alta. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      default: components["responses"]["Problem"];
+    };
+  };
+  syncRedmine: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Encolada. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "queued";
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
       default: components["responses"]["Problem"];
     };
   };

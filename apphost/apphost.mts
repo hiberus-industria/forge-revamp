@@ -31,6 +31,11 @@ const INSTRUMENTATION = ["--import", "./src/main/instrumentation.ts"];
  */
 const CLI_RELEASES_REPO = "hiberus-industria/forge-revamp";
 const RELEASE_PUBLIC_KEY = "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=";
+/**
+ * Anillo de claves de desarrollo (10 § Seguridad): solo cifra claves de Redmine de prueba en el
+ * Postgres local. El del servidor es un secreto del `.env` (`encryption-keys`) y no está en el repo.
+ */
+const DEV_ENCRYPTION_KEYS = "dev:Zm9yZ2UtZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzI=";
 
 const builder = await createBuilder();
 const isRun = await builder.executionContext().isRunMode();
@@ -90,6 +95,10 @@ const serverParameters = async () => ({
   otelHeaders: await builder.addParameter("otel-headers", { secret: true }),
   // Versión mínima del CLI que publica el heartbeat (X.Y.Z; vacío = 0.0.0).
   minCliVersion: await builder.addParameter("min-cli-version"),
+  // Redmine (D18, P2.3a): URL base y anillo de claves `versión:<base64>,…` (la activa primero).
+  // Vacíos = sin Redmine (no se guardan claves ni se sincroniza el catálogo).
+  redmineUrl: await builder.addParameter("redmine-url"),
+  encryptionKeys: await builder.addParameter("encryption-keys", { secret: true }),
 });
 
 const local = isRun ? await localDependencies() : null;
@@ -108,7 +117,10 @@ const configure = async (
       // Endpoint, protocolo, cabeceras y nombre del servicio hacia el dashboard de Aspire.
       .withOtlpExporter({ protocol: OtlpProtocol.HttpProtobuf })
       .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=development")
-      .withEnvironment("LOG_LEVEL", "debug");
+      .withEnvironment("LOG_LEVEL", "debug")
+      // Redmine real solo si quien desarrolla lo pide (`FORGE_REDMINE_URL=… make dev`).
+      .withEnvironment("FORGE_REDMINE_URL", process.env.FORGE_REDMINE_URL ?? "")
+      .withEnvironment("FORGE_ENCRYPTION_KEYS", DEV_ENCRYPTION_KEYS);
     for (const dependency of local.waitFor) await app.waitFor(dependency);
   }
   if (server) {
@@ -118,6 +130,8 @@ const configure = async (
       .withEnvironment("KEYCLOAK_JWKS_URL", server.keycloakJwksUrl)
       .withEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", server.otelEndpoint)
       .withEnvironment("OTEL_EXPORTER_OTLP_HEADERS", server.otelHeaders)
+      .withEnvironment("FORGE_REDMINE_URL", server.redmineUrl)
+      .withEnvironment("FORGE_ENCRYPTION_KEYS", server.encryptionKeys)
       .withEnvironment("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
       .withEnvironment("OTEL_SERVICE_NAME", service)
       .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=production")

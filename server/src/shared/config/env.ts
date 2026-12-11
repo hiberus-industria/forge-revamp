@@ -60,6 +60,16 @@ const schema = z.object({
     .default("hiberus-industria/forge-revamp"),
   /** Caché de las descargas ya verificadas (disco del contenedor; se rellena sola). */
   FORGE_DOWNLOADS_CACHE_DIR: z.string().min(1).default(join(tmpdir(), "forge-downloads")),
+  /**
+   * URL base de Redmine (`https://redmine.example.com`). Vacío = sin Redmine: la clave no se puede
+   * guardar y `catalog.syncRedmine` no hace nada (una imagen nueva arranca con el compose anterior).
+   */
+  FORGE_REDMINE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+  /**
+   * Anillo de claves de los secretos de terceros (10 § Seguridad): `versión:<32 bytes en base64>`
+   * separadas por comas, la activa primero. Vacío = no se guardan claves de Redmine.
+   */
+  FORGE_ENCRYPTION_KEYS: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
   /** Segundos que el worker espera a que forge-api aplique las migraciones (D125). */
   SCHEMA_WAIT_SECONDS: z.coerce.number().int().positive().default(300),
 });

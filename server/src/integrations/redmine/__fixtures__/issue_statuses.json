@@ -1,0 +1,8 @@
+{
+  "issue_statuses": [
+    { "id": 1, "name": "Nueva", "is_closed": false },
+    { "id": 2, "name": "En curso", "is_closed": false },
+    { "id": 5, "name": "Cerrada", "is_closed": true },
+    { "id": 6, "name": "Rechazada", "is_closed": true }
+  ]
+}

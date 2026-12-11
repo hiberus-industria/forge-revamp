@@ -48,18 +48,27 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Aceptación:** con usos valorados en local, la hoja muestra el total del mes igual al redondeo de la suma exacta de `v_event_costs`; la previsión es lineal; sin rojo; claro, oscuro y móvil.
 **Fuera de alcance:** el resto de Tu trabajo.
 
-## P2.3a · Catálogo y Redmine (lectura)
+## P2.3a1 · Catálogo y Redmine en el servidor
 
-**Objetivo:** catálogo prerrellenado desde Redmine (D68).
-**Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo; pantalla Catálogo), `DESIGN.md`, `docs/design/visual-direction.md` (§ Catálogo).
-**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F012 (frecuencia, alcance y presupuesto de tasa de las syncs periódicas sin definir; «Sincronizar» sin endpoint); F056 (proyectos sin flujo de archivo y candidatos de Redmine sin estado descartado). Cada decisión se anota como nueva D en `decisions.md`.
+**Objetivo:** catálogo prerrellenado desde Redmine (D68), en el servidor. Sale de dividir P2.3a (2026-12-11).
+**Lee:** `AGENTS.md`, `03-domain.md` (§ catálogo, invariantes), `05-attribution.md` (§ destino único), `04-acl.md` (§ Redmine), `07-data-model.md` (§ identity, catalog), `09-api-spa.md` (§ catálogo).
+**Decidido al empezar:** F012 → D146 (sincronización cada hora, horas del mes actual y el anterior); F056 → D147 (descartar candidatos y archivar proyectos).
 **Entregables:**
 - Módulo `catalog`: `Client`, `Project`, `Repository`, `ChargeCode`, `WorkItem` (alta manual para tests); seed del cliente interno "Hiberus Industria 5.0" (D78; sus proyectos llegan de Redmine).
-- `integrations/redmine` (lectura): `PUT /v1/me/credentials/redmine` (cifrada; valida con `/users/current.json` → `identity.setRedmineUser`, D116; el email debe ser el de la persona, D120), `GET /v1/redmine/candidates`, `POST /v1/catalog/redmine-sync` («Sincronizar», con la hora de la última pasada de `sweep_runs`), `GET/POST/PATCH /v1/projects` (alta de un candidato con su cliente, cambio de cliente y archivo; `projects.archived_at` lo pone solo el manager), job `catalog.syncRedmine` (proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52). Paso "clave Redmine" en `forge setup`.
+- `integrations/redmine` (lectura): `GET/PUT/DELETE /v1/me/credentials/redmine` (cifrada con el anillo `FORGE_ENCRYPTION_KEYS`; valida con `/users/current.json` y fija el usuario de Redmine de la persona, D116; el email debe ser el de la persona, D120), `GET /v1/redmine/candidates`, `PATCH /v1/redmine/candidates/{id}` (descartar, D147), `POST /v1/catalog/redmine-sync` («Sincronizar», con la hora de la última pasada de `sweep_runs`), `GET/POST/PATCH /v1/projects` (alta de un candidato con su cliente, cambio de cliente y archivo), job `catalog.syncRedmine` (D146: proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52).
 - API `/v1/clients` (alta, renombrar, archivar/recuperar; D86).
-- SPA `/catalog`: «Por decidir» con los proyectos Redmine sin cliente; pestañas Clientes (primera) y Proyectos (por cliente).
-**Aceptación:** una clave cuyo email no es el de la persona → 422; tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed` y sus usos de días sin confirmar a «Sin tarea»; tarea borrada → `deleted_at`; tarea movida a otro proyecto del catálogo → `project_id` nuevo y recálculo; miembro que desaparece → se borra; entrada de horas borrada → `deleted_at`; D119); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
-**Fuera de alcance:** motor de imputación, «Horas», GitHub.
+**Aceptación:** una clave cuyo email no es el de la persona → 422; tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed` y sus work items con `charge_code_error = closed`; tarea borrada → `deleted_at`; tarea movida a otro proyecto del catálogo → `project_id` nuevo y aviso de recálculo; miembro que desaparece → se borra; entrada de horas borrada → `deleted_at`; D119); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente o lo descarta; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
+**Fuera de alcance:** la SPA y el CLI (P2.3a2); mover los usos de días sin confirmar a «Sin tarea» (el recálculo llega con P2.3b: catalog ya avisa de las partidas que cambian); «Horas», GitHub.
+
+## P2.3a2 · Catálogo en la SPA y clave de Redmine en `forge setup`
+
+**Objetivo:** que un manager decida el catálogo desde Catálogo y que cada persona deje su clave de Redmine al instalar. Sale de dividir P2.3a (2026-12-11).
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ catálogo; pantalla Catálogo), `08-cli.md` (§ setup), `DESIGN.md`, `docs/design/visual-direction.md` (§ Catálogo), `docs/design/prototype/` (Catálogo), `contracts/openapi.yaml` (`/v1/clients`, `/v1/projects`, `/v1/redmine/*`, `/v1/me/credentials/redmine`).
+**Entregables:**
+- SPA `/catalog`: «Por decidir» con los proyectos de Redmine sin cliente (select de clientes y «Asignar»; «Descartar», D147) junto a los modelos sin identificar; «El catálogo» con la hora de la última sincronización y «Sincronizar»; pestañas Clientes (primera: alta, renombrar, archivar/recuperar, D86) y Proyectos (por cliente: tareas abiertas, personas; cambiar cliente y archivar).
+- Paso «clave Redmine» en `forge setup` (posponible): pide la clave, la envía con `PUT /v1/me/credentials/redmine` y explica el 422 (email de otra persona) y el 503 (servidor sin Redmine).
+**Aceptación:** con el servidor local y un Redmine falso o el real (`FORGE_REDMINE_URL`), un manager da de alta un candidato con su cliente y el contador de Catálogo baja; descartar y recuperar; renombrar con nombre duplicado muestra el error en línea; claro, oscuro y móvil; `forge setup` guarda la clave y `forge doctor` no se queja.
+**Fuera de alcance:** el uso del mes por cliente o proyecto y el importe «sin cliente» de cada candidato (necesitan la imputación, P2.3b); Ajustes › Cuenta (P2.4b).
 
 ## P2.3b · Motor de imputación
 

@@ -7,6 +7,8 @@ import { ecbSource } from "../integrations/ecb/client.ts";
 import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
+import { redmineAccounts } from "../integrations/redmine/client.ts";
+import { createCatalogModule } from "../modules/catalog/index.ts";
 import { createDistributionModule, type InstallScripts } from "../modules/distribution/index.ts";
 import { createIdentityModule } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
@@ -28,8 +30,10 @@ import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/k
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
+import { createCatalogQueue, requestCatalogSync } from "./jobs/catalog.ts";
 import { createValuationQueue, wakeValuation } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
+import { trackerConfig } from "./tracker.ts";
 
 /** Scripts de instalación: `server/install/`, junto a `src/` en el repo y en la imagen. */
 const INSTALL_DIR = join(import.meta.dirname, "../../install");
@@ -59,6 +63,11 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   if (!env.ok) return env;
   const { value: config } = env;
   const logger = createLogger("forge-api", config.LOG_LEVEL);
+  const tracker = trackerConfig(config);
+  if (!tracker.ok) return tracker;
+  if (!tracker.value) {
+    logger.warn("redmine disabled: FORGE_REDMINE_URL or FORGE_ENCRYPTION_KEYS not set");
+  }
   const calendar = loadWorkCalendar();
   if (!calendar.ok) return calendar;
   const year = new Date().getUTCFullYear();
@@ -93,11 +102,15 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
   await boss.start();
   await createValuationQueue(boss);
+  await createCatalogQueue(boss);
+  const sweeps = postgresSweepRecorder(db, clock);
+  const syncCatalog = requestCatalogSync(boss, logger);
+  const catalog = createCatalogModule({ db, audit, clock, sweeps, requestSync: syncCatalog });
   const pricing = createPricingModule({
     db,
     audit,
     clock,
-    sweeps: postgresSweepRecorder(db, clock),
+    sweeps,
     catalog: modelsDevSource(),
     fx: ecbSource(),
     // `usage` se crea después (necesita identity, que necesita pricing): se lee al llamar.
@@ -110,7 +123,20 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     audit,
     clock,
     minCliVersion: config.FORGE_MIN_CLI_VERSION,
-    catalogPending: pricing.pendingAliases,
+    catalogPending: async () =>
+      (await pricing.pendingAliases()) + (await catalog.undecidedProjects()),
+    ...(tracker.value
+      ? {
+          tracker: {
+            ring: tracker.value.ring,
+            accounts: redmineAccounts({ baseUrl: tracker.value.baseUrl }),
+            // Una clave nueva puede ver proyectos que nadie veía: se sincroniza ya.
+            onSaved: () => void syncCatalog(),
+            onUnreadable: (personId, reason) =>
+              logger.error({ personId, reason }, "redmine key cannot be decrypted"),
+          },
+        }
+      : {}),
     identityProvider: keycloakIdentityProvider({
       issuer: config.KEYCLOAK_ISSUER,
       audience: config.KEYCLOAK_AUDIENCE,
@@ -147,6 +173,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     identity,
     usage,
     pricing,
+    catalog,
     reporting,
     distribution,
   });

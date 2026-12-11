@@ -1,0 +1,25 @@
+{
+  "memberships": [
+    {
+      "id": 901,
+      "project": { "id": 412, "name": "VW · Picking" },
+      "user": { "id": 57, "name": "Ana García" },
+      "roles": [{ "id": 4, "name": "Desarrollador" }]
+    },
+    {
+      "id": 902,
+      "project": { "id": 412, "name": "VW · Picking" },
+      "user": { "id": 61, "name": "Marta López" },
+      "roles": [{ "id": 3, "name": "Jefe de proyecto" }]
+    },
+    {
+      "id": 903,
+      "project": { "id": 412, "name": "VW · Picking" },
+      "group": { "id": 24, "name": "Industria 5.0" },
+      "roles": [{ "id": 5, "name": "Informador" }]
+    }
+  ],
+  "total_count": 3,
+  "offset": 0,
+  "limit": 100
+}

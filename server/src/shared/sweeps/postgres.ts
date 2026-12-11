@@ -35,6 +35,13 @@ export const postgresSweepRecorder = (db: Database, clock: Clock): SweepRecorder
       .where(eq(sweepRuns.job, job));
     return row?.configHash ?? null;
   },
+  async lastSucceededAt(job) {
+    const [row] = await db
+      .select({ at: sweepRuns.lastSucceededAt })
+      .from(sweepRuns)
+      .where(eq(sweepRuns.job, job));
+    return row?.at ?? null;
+  },
   async failed(job, error) {
     await db
       .update(sweepRuns)

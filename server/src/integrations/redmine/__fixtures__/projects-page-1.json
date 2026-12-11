@@ -1,0 +1,31 @@
+{
+  "projects": [
+    {
+      "id": 412,
+      "name": "VW · Picking",
+      "identifier": "vw-picking",
+      "description": "Descripción que Forge no lee",
+      "homepage": "",
+      "status": 1,
+      "is_public": false,
+      "inherit_members": false,
+      "created_on": "2025-03-04T09:00:00Z",
+      "updated_on": "2026-11-02T12:00:00Z"
+    },
+    {
+      "id": 418,
+      "name": "Interno",
+      "identifier": "interno",
+      "description": "",
+      "homepage": "",
+      "status": 1,
+      "is_public": false,
+      "inherit_members": false,
+      "created_on": "2024-01-10T09:00:00Z",
+      "updated_on": "2026-01-10T09:00:00Z"
+    }
+  ],
+  "total_count": 3,
+  "offset": 0,
+  "limit": 100
+}

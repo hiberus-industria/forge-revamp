@@ -14,6 +14,7 @@ import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
+import { testCatalogModule } from "../support/catalog.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { testPricingModule } from "../support/pricing.ts";
 import { startPostgres } from "./postgres.ts";
@@ -82,6 +83,7 @@ beforeAll(async () => {
       clock: systemClock,
       personExists: identity.personExists,
     }),
+    catalog: testCatalogModule({ db, audit }),
     distribution: emptyDistributionModule(),
   });
 }, 180_000);

@@ -1,0 +1,19 @@
+{
+  "projects": [
+    {
+      "id": 433,
+      "name": "San Miguel · Trazabilidad",
+      "identifier": "sm-trazabilidad",
+      "description": "",
+      "homepage": "",
+      "status": 1,
+      "is_public": false,
+      "inherit_members": false,
+      "created_on": "2026-06-01T09:00:00Z",
+      "updated_on": "2026-11-20T09:00:00Z"
+    }
+  ],
+  "total_count": 3,
+  "offset": 2,
+  "limit": 100
+}

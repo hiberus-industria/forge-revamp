@@ -7,3 +7,4 @@ export const usageSchema = pgSchema("usage");
 export const pricingSchema = pgSchema("pricing");
 export const periodsSchema = pgSchema("periods");
 export const valuationSchema = pgSchema("valuation");
+export const catalogSchema = pgSchema("catalog");

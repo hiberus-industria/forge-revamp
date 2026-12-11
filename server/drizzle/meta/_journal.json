@@ -29,6 +29,13 @@
       "when": 1796988741395,
       "tag": "0003_valuation",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796993635774,
+      "tag": "0004_catalog",
+      "breakpoints": true
     }
   ]
 }

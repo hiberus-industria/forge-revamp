@@ -1,6 +1,7 @@
 import type { Result } from "../../../shared/kernel/index.ts";
 import type { Device, DeviceId, DeviceOs, DeviceStatus, ResyncRequest } from "../domain/device.ts";
 import type { Person, PersonId, VerifiedIdentity } from "../domain/person.ts";
+import type { TrackerAccount } from "../domain/tracker-account.ts";
 
 /** Verifica un token de acceso y devuelve la identidad. Lo implementa la ACL del proveedor. */
 export interface IdentityProvider {
@@ -60,3 +61,52 @@ export interface DeviceRepository {
   /** Confirma las relecturas hechas y devuelve (y marca entregadas) las pendientes. */
   syncResyncs(deviceId: DeviceId, done: readonly string[], at: Date): Promise<ResyncRequest[]>;
 }
+
+/** Clave personal del gestor de tareas ya cifrada (el anillo vive en el adaptador). */
+export interface StoredTrackerKey {
+  readonly personId: PersonId;
+  readonly login: string;
+  readonly last4: string;
+  readonly invalidAt: Date | null;
+  readonly updatedAt: Date;
+}
+
+/** Una clave válida descifrada, para leer del gestor como esa persona (D18, D52). */
+export interface UsableTrackerKey {
+  readonly personId: PersonId;
+  readonly trackerUserId: number | null;
+  readonly secret: string;
+}
+
+export interface TrackerKeyRepository {
+  find(personId: PersonId): Promise<StoredTrackerKey | null>;
+  /** Guarda (o sustituye) la clave, la marca válida y fija la cuenta de la persona, en una transacción. */
+  save(input: {
+    personId: PersonId;
+    secret: string;
+    login: string;
+    last4: string;
+    trackerUserId: number;
+    at: Date;
+  }): Promise<void>;
+  delete(personId: PersonId): Promise<boolean>;
+  markInvalid(personId: PersonId, at: Date): Promise<void>;
+  /** Las claves no marcadas como inválidas de personas activas; las que no se descifran se saltan. */
+  usable(): Promise<UsableTrackerKey[]>;
+  /** Cuenta del gestor de cada persona (`trackerUserId → persona`). */
+  personsByTrackerUser(): Promise<Map<number, PersonId>>;
+  trackerUserOf(personId: PersonId): Promise<number | null>;
+  personWithTrackerUser(userId: number): Promise<PersonId | null>;
+}
+
+export type TrackerVerifyError =
+  /** El gestor rechaza la clave (401). */
+  { readonly kind: "invalid_key" } | { readonly kind: "unavailable"; readonly reason: string };
+
+/** Comprueba una clave en el gestor de tareas (ACL `integrations/redmine`). */
+export interface TrackerAccounts {
+  whoAmI(secret: string): Promise<Result<TrackerAccount, TrackerVerifyError>>;
+}
+
+/** Si la persona tiene horas enviadas al gestor (D120); lo responde timesheets desde P2.4a2. */
+export type HasSentEntries = (personId: PersonId) => Promise<boolean>;

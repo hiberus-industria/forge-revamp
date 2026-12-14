@@ -1,13 +1,16 @@
 # Sondas de comportamiento de los harnesses
 
-> Registro vivo (D113). Una duda sobre cómo se comporta Claude Code, Copilot CLI u opencode se resuelve aquí con una sonda, no con una pregunta abierta. Las sondas lanzan sesiones reales con el modelo más barato y esfuerzo bajo, en un repo temporal, y leen **solo metadatos** (tipos, claves, contadores de tokens, ids), nunca texto (D4).
+> Registro vivo (D113). Las dudas sobre Claude Code, Copilot CLI, opencode y Codex se comprueban con sondas. Las pruebas activas lanzan sesiones reales con un modelo económico y esfuerzo bajo en un directorio temporal. Solo se extraen metadatos (tipos, claves, contadores de tokens e identificadores), nunca texto (D4).
 
 ## Cómo se usa
 
 ```
 python3 tools/harness-probe/probe.py --list          # escenarios
-python3 tools/harness-probe/probe.py all             # todos (~1 min y céntimos)
+python3 tools/harness-probe/probe.py all             # escenarios activos, con consumo
 python3 tools/harness-probe/probe.py copilot turns   # uno
+python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, sin peticiones
+python3 -B tools/harness-probe/probe.py codex turns  # tres turnos reales con ChatGPT
+python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, sin peticiones
 ```
 
 - **Duda nueva**: añadir un escenario en `probe.py` con sus comprobaciones (✅/❌), ejecutarlo y copiar el resultado a la tabla de abajo, con versión y fecha. Si contradice un documento, se corrige ese documento.
@@ -44,6 +47,34 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | VS Code 1.150 (a mano) | agente Claude | Con un modelo del grupo Copilot (el único grupo visible) el transcript sale con `entrypoint = sdk-ts` y sin `requestId` (D60). El modo `native` sigue sin probar | ✅ | 2026-12-10 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (código y macOS) | doctor | VS Code guarda en `User/globalStorage/state.vscdb` (y en `User/profiles/<id>/globalStorage/state.vscdb` por perfil), tabla `ItemTable`, la clave `chat.setupContext` (JSON) con `installed`, `disabled`, `disabledInWorkspace` y `hidden` de la extensión de chat (`chatEntitlementService.ts`, `chatSetupContributions.ts`); se lee en solo lectura con VS Code abierto. `chat.disableAIFeatures` no se guarda ahí: solo en settings | ✅ | 2026-12-11 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
+
+## Codex · fuentes de consumo en Windows (issue #1, paquete 1)
+
+**14-12-2026.** La muestra de Desktop y la extensión procede de historiales de usuario existentes. La prueba controlada se hizo con `codex exec` y ChatGPT. Las versiones de la tabla son las que constan en `session_meta.cli_version` al crear el hilo. Una actualización posterior del cliente puede cambiar los campos a mitad del archivo.
+
+| Cliente | Versión registrada | `originator` | `source` | Archivos (comprimidos) | Registros de consumo |
+|---|---|---|---|---:|---:|
+| Desktop | 0.163.0-alpha.10.2 a 0.174.0-alpha.17 | `Codex Desktop` | `vscode` | 6 (3) | 1.084 |
+| Extensión oficial de VS Code | 0.162.0-alpha.17.2 a 0.171.0-alpha.13.2 | `codex_vscode` | `vscode` | 12 (11) | 2.946 |
+| CLI no interactiva | 0.177.4 | `codex_exec` | `exec` | 1 (0) | 4 |
+
+Recuento en una sola pasada, incluidos los registros heredados. Los hilos activos siguen creciendo. La sonda `codex local` examina explícitamente `thread_source = user` en `CODEX_HOME` o `~/.codex`. Queda fuera de `all`. Para `.jsonl.zst` usa Python 3.14 o, con versiones anteriores, Node con `createZstdDecompress` (probado con Python 3.12 y Node 24). No escribe historiales descomprimidos.
+
+### Comprobaciones reproducibles
+
+- **CLI.** `codex turns` usa `gpt-6-luna` con esfuerzo bajo, entorno de solo lectura y dos `exec resume` por ID. Respuesta breve, listado del directorio y respuesta breve dieron **1 + 2 + 1** llamadas. Las tres ejecuciones compartieron hilo y archivo. Las cuatro respuestas tenían identificadores distintos. La suma de sus entradas y salidas fue 54.561 y 108, igual que los contadores finales de `turn.completed` de la última ejecución. No sumar los acumulados de cada reanudación.
+- **Archivo.** Tras la prueba, se archivó solo el hilo temporal mediante `thread/archive` del app-server de la CLI. Se repitió la lectura. El archivo pasó de `sessions/` a `archived_sessions/` sin alterar identificadores ni medidas. El archivado es una comprobación separada, no lo ejecuta la sonda automática.
+- **Desktop y extensión.** Para repetir la comparación, crear un hilo local por cliente en una carpeta de prueba, anotar la versión y repetir los tres pasos de la CLI, reabriendo el hilo antes del último. Ejecutar `codex local` antes y después, evitando actividad simultánea. Para la prueba cruzada, reanudar únicamente un hilo de prueba desde otro cliente y comprobar si conserva el hilo y las respuestas anteriores. No modificar hilos de trabajo.
+- **Sin acceso a historiales reales.** Los tests usan `tools/harness-probe/testdata/codex/sessions` con una raíz `CODEX_HOME` propia. Son extractos reales reducidos a claves permitidas, identificadores sustituidos y fechas y ordinales sintéticos. Incluyen una bifurcación y una sesión antigua sin modelo en la llamada.
+
+### Qué implica para el recolector
+
+1. Las tres variantes observadas permiten **un lector común de rollouts**. Buscar `rollout-*.jsonl` y `rollout-*.jsonl.zst` en ambas carpetas. `session_meta.model_provider` fue `openai` en los 19 archivos. `source` por sí solo no distingue Desktop de la extensión. Estos campos no demuestran el tipo de suscripción.
+2. La unidad candidata es `token_usage_record.payload.usage` por `response_id`. Un turno puede incluir varias respuestas. No contar además `event_msg.token_count`, `turn_token_usage` o `thread_token_usage`. No hace falta recurrir al total de SQLite en estas muestras.
+3. Hubo 905 registros de Desktop y 2.871 de la extensión sin `payload.model`. En todos ellos se encontró `turn_context.model` con el mismo `turn_id`. Conservar ese contexto entre lecturas incrementales.
+4. Una bifurcación de la extensión copiaba 23 registros del hilo indicado por `forked_from_id`. Coincidían `response_id`, `thread_id`, `turn_id`, modelo y medidas. De los 4.034 registros quedaron 4.011 respuestas distintas. Evaluar `codex` + `response_id` para D110. Usar la ruta o el ID del hilo que contiene la copia duplicaría el consumo.
+
+**Límites.** No se ha probado la CLI interactiva, el paso de un mismo hilo entre interfaces ni una sesión nueva controlada en cada interfaz gráfica. Solo estaba registrada la distro interna de Docker, sin entorno WSL de desarrollo. La raíz alternativa se probó con fixtures. El paquete 2 verificará la semántica de los contadores, cambios de modelo, compactación y subagentes. El chat nativo de VS Code se estudia aparte.
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

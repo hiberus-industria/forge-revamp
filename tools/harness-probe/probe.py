@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sondas de comportamiento de los harnesses (Claude Code, Copilot CLI, opencode).
+"""Sondas de comportamiento de los harnesses (Claude Code, Copilot CLI, opencode, Codex).
 
 Lanza escenarios fijos con el modelo más barato y esfuerzo bajo en un directorio
 temporal y lee SOLO metadatos de lo que el harness guarda en local (tipos, claves,
@@ -8,6 +8,7 @@ contadores de tokens, ids). Nunca imprime texto de prompts, respuestas ni códig
 Uso:
   python3 tools/harness-probe/probe.py all            # todos los escenarios
   python3 tools/harness-probe/probe.py copilot turns  # uno concreto
+  python3 tools/harness-probe/probe.py codex local    # solo metadatos, sin peticiones
   python3 tools/harness-probe/probe.py --list
 
 Cada escenario imprime las comprobaciones con ✅/❌ y la versión del harness. El
@@ -23,6 +24,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import codex_probe
 
 HOME = os.path.expanduser("~")
 PROMPT = "Ejecuta el comando ls con tu herramienta de shell y responde solo: ok"
@@ -218,8 +221,10 @@ SCENARIOS = {
     ("copilot", "turns"): copilot_turns,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
+    ("codex", "turns"): lambda: codex_probe.turns(check),
+    ("codex", "local"): lambda: codex_probe.local(check),
 }
-VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
+VERSIONS = {name: [name, "--version"] for name in ("claude", "copilot", "opencode", "codex")}
 
 
 def main(argv):
@@ -228,13 +233,22 @@ def main(argv):
             print(h, s)
         return
     sel = [k for k in SCENARIOS if not argv or argv[0] == "all" or (k[0] == argv[0] and (len(argv) < 2 or k[1] == argv[1]))]
+    failed = False
     for h, s in sel:
-        print(f"\n## {h} · {s} · {version(VERSIONS[h])}")
+        # La lectura de historiales existentes se pide expresamente y no requiere la CLI.
+        local = (h, s) == ("codex", "local")
+        if local and argv != ["codex", "local"]:
+            continue
         try:
-            SCENARIOS[(h, s)]()
+            label = "sin peticiones" if local else version(VERSIONS[h])
+            print(f"\n## {h} · {s} · {label}")
+            if SCENARIOS[(h, s)]() is False:
+                failed = True
         except Exception as e:  # una sonda rota no debe parar las demás
-            check("escenario ejecutado", False, repr(e))
+            failed = True
+            check(f"{h} {s} ejecutado", False, type(e).__name__ if h == "codex" else repr(e))
+    return int(failed)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

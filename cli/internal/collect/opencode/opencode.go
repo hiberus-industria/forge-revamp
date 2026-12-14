@@ -47,7 +47,7 @@ const DBEnv = "OPENCODE_DB"
 const Window = 24 * time.Hour
 
 // tested es el rango de versiones de los fixtures de testdata/ (D104).
-var tested = collect.VersionRange{Min: "1.15.13", Max: "2.4.3"}
+var tested = collect.VersionRange{Min: "1.15.13", Max: "2.5.1"}
 
 // Collector lee las BD de opencode.
 type Collector struct {

@@ -243,6 +243,48 @@ func TestProbeSessions(t *testing.T) {
 	}
 }
 
+func TestOpenAIProbe(t *testing.T) {
+	s := newSource(t, "opencode-openai.sql")
+	b, cur := s.collect(collect.Cursor{}, time.Time{})
+	got := byID(b.Events)
+	if len(got) != 6 || b.Read != 6 || len(b.Malformed) != 0 {
+		t.Fatalf("events %d, read %d, malformed %v", len(got), b.Read, b.Malformed)
+	}
+	for msg, initiator := range map[string]string{
+		"root-7": "user", "root-17": "user", "root-28": "agent", "root-37": "agent",
+		"root-47": "compaction", "child-5": "subagent",
+	} {
+		e := got[id(t, msg)]
+		if e.Provider.Raw != "openai" || e.Model.Raw != "gpt-6-luna" || str(e.Tool.Version) != "2.5.1" ||
+			e.Initiator == nil || e.Initiator.Value != initiator || e.Effort == nil || e.Effort.Value != "low" ||
+			e.Reported.CostUSD == nil || *e.Reported.CostUSD != 0 || e.Reported.Credits != nil {
+			t.Fatalf("unexpected metadata for %s: %+v", msg, e)
+		}
+	}
+	child := got[id(t, "child-5")]
+	if child.Session.ExternalID != "child" || str(child.Session.ParentExternalID) != "root" {
+		t.Fatal(child.Session)
+	}
+	compact := got[id(t, "root-47")]
+	if compact.Tokens != (event.Tokens{Input: 5351, Output: 155}) ||
+		!compact.OccurredAt.Equal(time.UnixMilli(1797242463219)) || compact.DurationMs != nil {
+		t.Fatal(compact)
+	}
+	// La misma llamada con caché y razonamiento se ingiere en el test de PostgreSQL.
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "examples", "valid", "opencode-openai.json"))
+	must(t, err)
+	var want event.UsageEvent
+	must(t, json.Unmarshal(raw, &want))
+	call := got[id(t, "root-17")]
+	call.DeviceID = want.DeviceID
+	if !reflect.DeepEqual(call, want) {
+		t.Fatalf("OpenAI event differs from contract example: %+v", call)
+	}
+	if next, _ := s.collect(cur, time.Time{}); next.Read != 0 {
+		t.Fatal("duplicate calls on incremental read")
+	}
+}
+
 func TestEventIDStableAndFromMessageID(t *testing.T) {
 	s := newSource(t, "opencode.sql", "handwritten.sql")
 	a, _ := s.collect(collect.Cursor{}, time.Time{})

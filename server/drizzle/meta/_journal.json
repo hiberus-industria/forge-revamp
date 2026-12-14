@@ -78,6 +78,13 @@
       "when": 1797250851112,
       "tag": "0010_codex_openai",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797253024501,
+      "tag": "0011_opencode_openai",
+      "breakpoints": true
     }
   ]
 }

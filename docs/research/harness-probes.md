@@ -8,6 +8,7 @@
 python3 tools/harness-probe/probe.py --list          # escenarios
 python3 tools/harness-probe/probe.py all             # escenarios activos, con consumo
 python3 tools/harness-probe/probe.py copilot turns   # uno
+python3 -B tools/harness-probe/probe.py opencode openai  # BD v2 existente, sin peticiones
 python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, sin peticiones
 python3 -B tools/harness-probe/probe.py codex semantics  # medidas y relaciones existentes
 python3 -B tools/harness-probe/probe.py codex lifecycle  # propietarios, copias y fechas
@@ -51,6 +52,7 @@ python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, s
 | VS Code 1.150 + Copilot Chat 0.78.0 (código y macOS) | doctor | VS Code guarda en `User/globalStorage/state.vscdb` (y en `User/profiles/<id>/globalStorage/state.vscdb` por perfil), tabla `ItemTable`, la clave `chat.setupContext` (JSON) con `installed`, `disabled`, `disabledInWorkspace` y `hidden` de la extensión de chat (`chatEntitlementService.ts`, `chatSetupContributions.ts`); se lee en solo lectura con VS Code abierto. `chat.disableAIFeatures` no se guarda ahí: solo en settings | ✅ | 2026-12-11 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
 | VS Code 1.150.0 + Codex 0.170.0 (Windows) | vscode | [Agent Host con ChatGPT](#chat-nativo-de-vs-code-con-codex-paquete-5) registra una llamada en el rollout y el archivo de Copilot sigue vacío | ✅ | 2026-12-14 |
+| OpenCode 2.5.1 (Windows) | openai | [Seis llamadas con ChatGPT](#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6), incluida una compactación y una llamada de un subagente | ✅ | 2026-12-14 |
 
 ## Codex · fuentes de consumo en Windows (issue #1, paquete 1)
 
@@ -172,6 +174,25 @@ La sonda `codex lifecycle` es de solo lectura y requiere selección explícita. 
 La relectura en orden normal, inverso y con los archivos repetidos produjo el mismo mapa de **19 respuestas originales, 323.252 tokens brutos registrados**, con fechas y directorios idénticos entre pasadas. Las 3 copias con fecha cambiada no suman. Al excluir el original `legacy` se obtuvieron 18 respuestas y una referencia sin original, aunque quedaban dos copias. Este total corresponde a los registros disponibles, no a una cuota de suscripción. Una eliminación antes de la primera lectura puede hacer irrecuperable el instante real y, con él, la imputación histórica.
 
 El ensayo comprueba la fuente y el criterio de selección de la sonda. Queda para el recolector Go probar la persistencia del cursor, `gitctx` y la relectura del daemon con estos casos. Los proyectos, hilos, repositorios y worktree creados para la prueba se retiraron al finalizar.
+
+## OpenCode con ChatGPT y validación de ingesta (paquete 6)
+
+**14-12-2026 · Windows.** Tras conectar OpenAI mediante ChatGPT en OpenCode Desktop 2.5.1 se usó el CLI 2.5.1 incluido en la aplicación. La base de datos v2 estaba inicialmente sin llamadas. En un repositorio temporal vacío se lanzó `opencode run --standalone --archived -m openai/gpt-6-luna#low` con una respuesta mínima. Se reanudó el mismo hilo con `-s` para pedir un único subagente general sin herramientas. Después se solicitó la compactación con `opencode api session.compact --param sessionID=<id> -d '{}'` y se esperó al estado final.
+
+La sonda `python3 -B tools/harness-probe/probe.py opencode openai` abre SQLite en solo lectura y muestra agregados por versión. Respeta `OPENCODE_DB` y `XDG_DATA_HOME`. Se ejecuta explícitamente y queda fuera de `all`. Para comparar en una máquina con historial, medir antes y después sin actividad simultánea. El acceso mediante ChatGPT se conoce por la configuración de la prueba. El registro de consumo solo acredita el proveedor.
+
+| Medida en la muestra | Resultado |
+|---|---|
+| Proveedor, modelo y variante | Las seis llamadas registran `openai`, `gpt-6-luna` y `low`. |
+| Origen | 2 `user`, 2 `agent` (una tras `synthetic`), 1 `subagent` con `parent_id` de la raíz y 1 `compaction`. |
+| Entrada, caché leída, salida, razonamiento | 18.721, 8.320, 224 y 178 tokens respectivamente. Sin escritura de caché. |
+| Desglose | En dos llamadas la caché supera la entrada y el razonamiento supera la salida. Los cuatro campos ya están separados. Restarlos de nuevo produciría cantidades negativas. |
+| Compactación | `status = completed` sin `time.completed`. Se usa `time.created` y se deja la duración nula. 5.351 tokens de entrada y 155 de salida. |
+| Coste de origen | `cost = 0` en las seis filas. Se conserva como dato reportado y los créditos quedan nulos. ChatGPT sigue sin precio configurado. |
+
+La [muestra SQL](../../cli/internal/collect/opencode/testdata/opencode-openai.sql) contiene solo claves permitidas, identificadores y directorio sustituidos y fechas desplazadas en bloque. `go test ./internal/collect/opencode -run TestOpenAIProbe` desde `cli/` prueba la lectura incremental y contrasta una llamada con el [ejemplo del contrato](../../contracts/examples/valid/opencode-openai.json). Desde `server/`, `pnpm exec vitest run test/integration/ingest.test.ts test/integration/valuation.test.ts` prueba la persistencia del mismo ejemplo, los canales, la deduplicación y la valoración pendiente con un modelo de tarifa conocida.
+
+**Prueba conjunta local.** Con identidades temporales y PostgreSQL 15 en Testcontainers, el daemon Go consultó los canales de la API local y envió por HTTP las muestras de Codex y OpenCode desde su cola. La primera pasada aceptó 15 llamadas, 9 de Codex y 6 de OpenCode. La segunda con el mismo cursor no generó otro envío. Al repetir desde una base de estado vacía, la API reconoció las 15 como duplicadas. Cero rechazos. PostgreSQL conservó los desgloses anteriores y el vínculo padre-hijo. Las dos llamadas simuladas de `codex + vscode-proxy` quedaron fuera. No se enviaron muestras al servidor de Hiberus.
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

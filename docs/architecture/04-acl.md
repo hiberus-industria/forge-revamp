@@ -272,6 +272,8 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
+**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0011_opencode_openai` vincula exclusivamente `opencode + openai` a la suscripción ChatGPT de `0010`. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. El cero en la fuente no determina el gasto de Hiberus. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
+
 **Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`; revisado de nuevo en `v2.4.6`, 2026-12-08) y en una BD local v2.3.0 (solo esquema y números). Ningún lector de terceros (ccusage, opencode-usage, toktrail) lee las tablas v2.
 
 **Cambios a tener en cuenta (v2.4.6):**

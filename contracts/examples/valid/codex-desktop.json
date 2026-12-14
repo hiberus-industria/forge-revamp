@@ -1,0 +1,24 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:39cf20fc4bc255c45e2fc79a1391d7f1594ded4fbff279074a747658a606d00d",
+  "occurredAt": "2026-12-14T10:00:02Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": { "kind": "codex", "version": "0.174.0-alpha.17" },
+  "parserRev": 1,
+  "session": { "externalId": "thread-2" },
+  "provider": { "raw": "openai" },
+  "model": { "raw": "gpt-6.2-sol" },
+  "tokens": {
+    "input": 7039,
+    "output": 57,
+    "cacheRead": 15232,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 0,
+    "reasoning": 0
+  },
+  "speed": "standard",
+  "reported": { "costUsd": null, "credits": null },
+  "context": { "repo": null, "branch": null, "path": null, "pathKind": null },
+  "durationMs": null,
+  "estimated": false
+}

@@ -344,6 +344,10 @@ ORDER BY m.time_created, m.id;
 
 ### Codex · diseño del recolector (issue #1, paquete 2)
 
+**Canal de ingesta (paquete 4).** La migración `0008_codex_openai` publica únicamente la pareja `codex` + `openai` para ChatGPT. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
+
+Desplegar primero el servidor y comprobar `GET /v1/ingest/channels` antes de activar la versión del CLI con Codex. El daemon refresca la lista cada 15 minutos y conserva la anterior si falla la petición. Si ya descartó llamadas con la lista antigua, esperar a que reciba la nueva y ejecutar `forge resync --tool codex --since AAAA-MM-DD` desde el primer día afectado. Los identificadores se mantienen en la relectura.
+
 Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). La interfaz de origen no forma parte de la identidad. El [adaptador Go](../../cli/internal/collect/codex) lee los rollouts JSONL de `sessions/` y `archived_sessions/`, incluidos los comprimidos con Zstandard, bajo `CODEX_HOME` o `~/.codex`. El chat nativo de VS Code queda pendiente de sus propias sondas.
 
 **Unidad e identidad.** Una llamada es un `token_usage_record` con medidas en `payload.usage`. Aplicar D110 con `eventId = hash("codex", response_id)` y el separador común. No usar la ruta, el turno ni el hilo contenedor. Si falta `response_id`, contar el registro como malformado. Las líneas `event_msg.token_count`, los acumulados de turno e hilo y la copia en `compacted.latest_token_usage_record` no producen eventos.

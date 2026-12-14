@@ -107,6 +107,20 @@ Con el descriptor Go abierto se pudo añadir una línea, archivar el archivo y s
 
 Una lectura local adicional de 24 archivos produjo 4.196 eventos distintos válidos según el contrato, con 18 compactaciones, un consumo de subagente y una llamada pendiente en el hilo activo. Es una instantánea del historial en crecimiento. No hubo peticiones al modelo ni envíos a Forge. El envío al servidor se verifica en el paquete 4.
 
+### Ingesta local de Codex (paquete 4)
+
+**14-12-2026 · Windows.** Se tomó el archivo de usuario más reciente de cada origen con `model_provider = openai`. Se proyectó la lista blanca del recolector, se seudonimizaron las rutas y los identificadores y se ejecutó el daemon con su propia base de estado temporal. El cliente Go obtuvo los canales de la API local y envió los lotes comprimidos por HTTP. La API usó identidades de prueba y PostgreSQL 15 en Testcontainers. Se repitió la ingesta con una base de estado vacía contra la misma API para forzar la relectura completa.
+
+| Origen del archivo | Aceptadas | Duplicadas al releer | Compactaciones incluidas | Tokens brutos |
+|---|---:|---:|---:|---:|
+| Codex Desktop | 523 | 523 | 3 | 62.908.789 |
+| CLI (`codex_exec`) | 3 | 3 | 0 | 41.093 |
+| Extensión oficial (`codex_vscode`) | 310 | 310 | 1 | 66.643.482 |
+
+Los recuentos corresponden a llamadas completas del mes en esas instantáneas. Las sumas del recolector y de PostgreSQL coincidieron. Todos los costes y créditos reportados quedaron nulos. Se reutilizaron historiales existentes sin lanzar consultas al modelo ni enviar datos al servidor de Hiberus. La prueba temporal no requiere que el servicio instalado use esta rama.
+
+Para repetir la parte automatizada con las muestras versionadas, ejecutar `go test ./internal/daemon -run TestCodexChannel` desde `cli/` y `pnpm exec vitest run test/integration/ingest.test.ts test/integration/pricing.test.ts test/integration/valuation.test.ts` desde `server/` con Docker disponible. El [ejemplo de Desktop](../../contracts/examples/valid/codex-desktop.json) enlaza la salida de la cola de Go y la entrada de la API. Se comprueba también el descarte de otro proveedor y que un modelo con tarifa API conocida siga sin valoración por falta de precio del crédito.
+
 ## Codex · ciclo de vida (paquete 2B)
 
 **14-12-2026 · Windows, Codex CLI y app-server 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Prueba de integración por el protocolo local de Codex y Git. Se usaron dos proyectos y dos repositorios temporales A y B con un commit vacío, una carpeta sin Git, un worktree de A y siete hilos desechables. Se verificaron los efectos en disco, sin automatizar la interfaz de Desktop. El traspaso entre local y worktree se reprodujo cambiando `cwd` en los turnos. El borrado y la recreación del worktree se hicieron con Git. No se validó la limpieza automática de la aplicación.

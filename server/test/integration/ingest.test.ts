@@ -1,5 +1,6 @@
 // Aceptación de P1.3a: registro de dispositivos, heartbeat e ingesta idempotente (D56, D114, D123).
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -249,6 +250,40 @@ describe("Ingesta (D56, D114)", () => {
     expect(rows).toEqual([{ period: "2026-12", tok_cache_write_1h: "40", has_person: true }]);
   });
 
+  it("guarda los tokens de Codex Desktop una sola vez sin inventar coste ni créditos", async () => {
+    const path = new URL("../../../contracts/examples/valid/codex-desktop.json", import.meta.url);
+    const example = JSON.parse(readFileSync(path, "utf8")) as { eventId: string };
+    const batch = [{ ...example, deviceId: anaDevice }];
+    expect(await json<IngestBody>(await ingest("ana", batch))).toMatchObject({
+      accepted: 1,
+      rejected: [],
+    });
+    expect(await json<IngestBody>(await ingest("ana", batch))).toMatchObject({
+      accepted: 0,
+      duplicated: 1,
+      rejected: [],
+    });
+    const { rows } = await pool.query(
+      `SELECT e.tool_kind, e.provider_raw, s.external_id, e.tok_input, e.tok_cache_read,
+              e.tok_output, e.reported_cost_usd, e.reported_credits
+         FROM usage.usage_events e JOIN usage.sessions s ON s.id = e.session_id
+        WHERE e.event_id = $1`,
+      [example.eventId],
+    );
+    expect(rows).toEqual([
+      {
+        tool_kind: "codex",
+        provider_raw: "openai",
+        external_id: "thread-2",
+        tok_input: "7039",
+        tok_cache_read: "15232",
+        tok_output: "57",
+        reported_cost_usd: null,
+        reported_credits: null,
+      },
+    ]);
+  });
+
   it("parserRev mayor → superseded = n y solo cambian las medidas (auditado)", async () => {
     const original = [event(anaDevice), event(anaDevice)];
     await ingest("ana", original);
@@ -395,10 +430,13 @@ describe("Canales (D58)", () => {
     );
     expect(body.items).toContainEqual({ toolKind: "claude_code", provider: "*" });
     expect(body.items).toContainEqual({ toolKind: "opencode", provider: "litellm" });
+    expect(body.items.filter((item) => item.toolKind === "codex")).toEqual([
+      { toolKind: "codex", provider: "openai" },
+    ]);
     expect(body.items).not.toContainEqual(expect.objectContaining({ provider: "opencode-go" }));
   });
 
-  it("(claude_code, github-copilot) → Copilot y (claude_code, anthropic) → Claude Enterprise", async () => {
+  it("resuelve el canal exacto antes del comodín y deja sin asignar los proveedores ajenos", async () => {
     const code = async (tool: string, provider: string) => {
       const id = await usage.subscriptionFor(tool, provider);
       const { rows } = await pool.query("SELECT code FROM pricing.subscriptions WHERE id = $1", [
@@ -409,6 +447,8 @@ describe("Canales (D58)", () => {
     expect(await code("claude_code", "github-copilot")).toBe("copilot");
     expect(await code("claude_code", "anthropic")).toBe("claude_enterprise");
     expect(await code("opencode", "github-copilot")).toBe("copilot");
+    expect(await code("codex", "openai")).toBe("chatgpt");
+    expect(await usage.subscriptionFor("codex", "external")).toBeNull();
     expect(await usage.subscriptionFor("opencode", "opencode-go")).toBeNull();
   });
 });

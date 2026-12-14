@@ -306,6 +306,12 @@ describe("API de Catálogo", () => {
 
   it("suscripciones: el seed y un precio por crédito nuevo desde una fecha", async () => {
     const list = await json<Items<{ code: string }>>(await call("/v1/subscriptions", "manager"));
+    expect(list.items.find((s) => s.code === "chatgpt")).toMatchObject({
+      name: "ChatGPT",
+      unit: "credits",
+      currentUnitPriceUsd: null,
+      unitPrices: [],
+    });
     const copilot = list.items.find((s) => s.code === "copilot");
     expect(copilot).toMatchObject({
       unit: "credits",

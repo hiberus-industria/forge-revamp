@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,13 +10,16 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/collect/codex"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
+	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -53,6 +57,11 @@ func (f *fakeServer) Ingest(_ context.Context, events []json.RawMessage) (api.In
 
 func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon, *sql.DB) {
 	t.Helper()
+	return setupWithEnv(t, srv, collect.Env{}, sources...)
+}
+
+func setupWithEnv(t *testing.T, srv *fakeServer, env collect.Env, sources ...collect.Collector) (*Daemon, *sql.DB) {
+	t.Helper()
 	ctx := context.Background()
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 	if err != nil {
@@ -62,12 +71,102 @@ func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon
 	if err := statedb.Set(ctx, db, DeviceIDKey, deviceID); err != nil {
 		t.Fatal(err)
 	}
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
+	d, err := New(Config{DB: db, API: srv, Ingester: srv, Env: env, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d, db
+}
+
+// Las sondas conservan los consumos pero omiten los finales de turno.
+// Envejecer las copias activa el cierre por inactividad del recolector.
+func codexEnv(t *testing.T) collect.Env {
+	t.Helper()
+	home := t.TempDir()
+	dest := filepath.Join(home, ".codex", "sessions")
+	if err := os.MkdirAll(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	put := func(name string, b []byte) {
+		path := filepath.Join(dest, name)
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := filepath.Join("..", "..", "..", "tools", "harness-probe", "testdata", "codex", "sessions")
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(src, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(entry.Name(), data)
+		if entry.Name() == "rollout-desktop.jsonl" {
+			// Mismo cliente y modelo, otro proveedor y respuestas distintas.
+			external := bytes.ReplaceAll(data, []byte("openai"), []byte("external"))
+			external = bytes.ReplaceAll(external, []byte("thread-2"), []byte("other-thread"))
+			external = bytes.ReplaceAll(external, []byte("response-"), []byte("external-"))
+			put("rollout-external.jsonl", external)
+		}
+	}
+	return collect.Env{UserHome: home}
+}
+
+func TestCodexChannel(t *testing.T) {
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: "codex", Provider: "openai"}}}
+	d, _ := setupWithEnv(t, srv, codexEnv(t), codex.New())
+	d.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
+	for range 2 {
+		if err := d.Pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(srv.ingested) != 8 {
+		t.Fatalf("sent %d events, want 8", len(srv.ingested))
+	}
+	// El servidor prueba la ingesta del mismo evento que sale de la cola.
+	example, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "examples", "valid", "codex-desktop.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var desktop event.UsageEvent
+	if err := json.Unmarshal(example, &desktop); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	seen := make(map[string]bool)
+	for _, raw := range srv.ingested {
+		var e event.UsageEvent
+		if err := json.Unmarshal(raw, &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Provider.Raw != "openai" || e.Tool.Kind != "codex" {
+			t.Fatal("unmapped channel sent")
+		}
+		if seen[e.EventID] {
+			t.Fatal("duplicate response")
+		}
+		seen[e.EventID] = true
+		if e.EventID == desktop.EventID {
+			found = reflect.DeepEqual(e, desktop)
+		}
+	}
+	if !found {
+		t.Fatal("Codex Desktop event does not match the shared example")
+	}
+	discarded := srv.heartbeats[len(srv.heartbeats)-1].DiscardedChannels
+	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "external", Count: 2}
+	if len(discarded) != 1 || discarded[0] != want {
+		t.Fatalf("discarded %+v", discarded)
+	}
 }
 
 func TestUnmappedChannelIsNotSentAndIsCounted(t *testing.T) {

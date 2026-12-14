@@ -39,9 +39,12 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | Subscription | Unidad | Precio por unidad |
 |---|---|---|
 | Copilot | `credits` | 0,01 $/crédito |
+| ChatGPT (migración `0008`) | `credits` | Pendiente, sin precio configurado |
 | Claude Enterprise | `usd` | — (tarifa API) |
 | LiteLLM → TensorX | `usd` | — (tarifa TensorX) |
 | Kiro (fase posterior) | `credits` | a fijar al incorporarlo |
+
+**ChatGPT.** Codex aporta tokens sin coste ni créditos reportados. La unidad `credits` permite registrar el canal y conservar el consumo pendiente de valoración. Si el modelo ya está resuelto, falta el precio por crédito (`no_unit_price`). Si falta decidir el alias, prevalece `model_pending`. Ninguno de los dos casos imputa dinero al proyecto. Antes de configurar un precio hay que acordar la conversión, ya que el cálculo genérico de créditos podría usar la tarifa API como referencia.
 
 ## Valoración por consumo
 

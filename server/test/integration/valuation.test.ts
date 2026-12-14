@@ -325,6 +325,18 @@ describe("barrido valuation.value", () => {
     expect(await row(ids.claudeSaturday)).toMatchObject({ cost_usd: "5.000000", version: 2 });
   });
 
+  it("ChatGPT sin precio por crédito queda pendiente incluso con tarifa API conocida", async () => {
+    const id = await insertEvent({
+      tool: "codex",
+      provider: "openai",
+      model: "gpt-5.3-codex",
+      at: "2026-12-09T12:00:00Z",
+    });
+    await valuation.sweep();
+    expect(await pendingOf(id)).toMatchObject({ reason: "no_unit_price" });
+    expect(await row(id)).toBeUndefined();
+  });
+
   it("un uso de hoy antes de que publique el BCE usa el último publicado, no el arrastrado (D141)", async () => {
     // Un snapshot de antes de las 16:00 deja hoy arrastrado; luego lo sustituirá el publicado.
     await pool.query(

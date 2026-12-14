@@ -249,9 +249,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - [x] *Fast mode* = 2× sobre todos los componentes (documentación oficial de Anthropic, 2026-12-06). Ver 06.
 - [x] Keycloak y Postgres los gestiona el equipo: realm como código y Postgres ≥ 15 son tareas de P1.2, no dependencias externas.
 - [x] P1.4 · opencode con proveedor `github-copilot`: en versiones antiguas reporta `cost = 0` con tokens; créditos = `cost × 100` solo si `cost > 0`, si no los calcula el servidor (D101, 2026-12-09).
-- [ ] Antes de P2.3c · Crear el campo numérico «Redmine» en los GitHub Projects de la organización (D67) y explicar al equipo que se rellena al crear o triagear cada issue.
+- [ ] Antes de P2.3c · Crear el campo numérico «Redmine» en los GitHub Projects de la organización (D67) y explicar al equipo que se rellena al crear o triagear cada issue. **2026-12-14: creado solo en el Project «Osiris»** (decisión del usuario: de momento solo ese); falta el resto y explicarlo al equipo.
 - [ ] Antes de P3.4 · Configurar los tipos de issue de la organización (Bug, Feature, Task…) y pedir que toda issue lleve tipo (D93).
-- [ ] Datos de acceso de la GitHub App (crear la App en la organización antes de P2.3c). Permisos y webhooks en `04-acl.md` § GitHub (incluidos *Projects: read*, D67, y *Checks* y *Actions: read*, D90).
+- [ ] GitHub App (antes de P2.3c). **2026-12-14: creada** con el manifest flow («Forge Hiberus Industria 5.0», privada de la organización), con los permisos y webhooks de `04-acl.md` § GitHub más el evento `repository` (D118); webhook a `POST /webhooks/github`. Credenciales fuera del repo, en el gestor de secretos del equipo. Falta: **instalarla** en la organización (o en los repos de Osiris) y añadir sus variables al AppHost y al `.env` del servidor en P2.3c.
 - [x] Keycloak es accesible desde internet (2026-12-06).
 - [x] Redmine: no se usan subproyectos (2026-12-06).
 - [x] Plan · La lectura de GitHub (issues, ramas vinculadas, campo «Redmine») se adelanta a F2 como P2.3c, antes del despliegue; en F3, P3.1 queda solo con el coste por PR (2026-12-08).

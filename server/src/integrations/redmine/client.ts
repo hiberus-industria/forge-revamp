@@ -144,6 +144,24 @@ const spentBetween = (from: Day, to: Day): Query => [
   ["v[spent_on][]", to],
 ];
 
+/**
+ * Sin los hijos del proyecto: Redmine los incluye por defecto y la instancia de Hiberus ignora
+ * `subproject_id` suelto (sondas S1-T y S1-H). Los proyectos de Redmine son independientes (D80).
+ */
+const withoutSubprojects: Query = [
+  ["f[]", "subproject_id"],
+  ["op[subproject_id]", "!*"],
+];
+
+/** Red de seguridad: descarta lo que Redmine devuelva de otro proyecto (un subproyecto). */
+const ownProject = async <T extends { readonly projectExternalId: string }>(
+  projectId: string,
+  read: AsyncResult<T[], TrackerError>,
+): AsyncResult<T[], TrackerError> => {
+  const r = await read;
+  return r.ok ? ok(r.value.filter((e) => e.projectExternalId === projectId)) : r;
+};
+
 /** Red de seguridad: descarta lo que Redmine devuelva fuera de la ventana pedida. */
 const within = async <T extends { readonly day: Day }>(
   from: Day,
@@ -224,16 +242,23 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
             [],
             sync(translateMemberships),
           ),
+        // Abiertas y cerradas, sin subproyectos: la instancia ignora `status_id` y `subproject_id`
+        // sueltos y solo respeta la sintaxis de filtros (D148).
         tasks: (projectId) =>
-          all(
-            "/issues.json",
-            [
-              ["project_id", projectId],
-              ["subproject_id", "!*"],
-              ["status_id", "*"],
-              ["sort", "id"],
-            ],
-            (body) => withStatuses(body, translateIssues),
+          ownProject(
+            projectId,
+            all(
+              "/issues.json",
+              [
+                ["project_id", projectId],
+                ["set_filter", "1"],
+                ...withoutSubprojects,
+                ["f[]", "status_id"],
+                ["op[status_id]", "*"],
+                ["sort", "id"],
+              ],
+              (body) => withStatuses(body, translateIssues),
+            ),
           ),
         async task(taskId): AsyncResult<TaskLookup, TrackerError> {
           const res = await get(`/issues/${encodeURIComponent(taskId)}.json`, [], secret);
@@ -247,13 +272,16 @@ export const redmineTracker = (opts: RedmineOptions): WorkTracker => {
           return task.ok ? ok({ kind: "found", task: task.value }) : task;
         },
         timeEntries: (projectId, from: Day, to: Day) =>
-          within(
-            from,
-            to,
-            all(
-              "/time_entries.json",
-              [["project_id", projectId], ...spentBetween(from, to)],
-              sync(translateTimeEntries),
+          ownProject(
+            projectId,
+            within(
+              from,
+              to,
+              all(
+                "/time_entries.json",
+                [["project_id", projectId], ...spentBetween(from, to), ...withoutSubprojects],
+                sync(translateTimeEntries),
+              ),
             ),
           ),
         ownTimeEntries: (from: Day, to: Day) =>

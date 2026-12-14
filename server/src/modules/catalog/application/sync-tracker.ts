@@ -21,6 +21,7 @@ import type {
   CatalogRepository,
   TrackerError,
   TrackerKeySource,
+  TrackerProject,
   TrackerSession,
   WorkTracker,
 } from "./ports.ts";
@@ -162,7 +163,7 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
 
   // 1. Candidatos: la unión de lo que ve cada clave, con el último día en que su dueño imputó
   //    horas a cada uno (D148: solo cuentan como «por decidir» los que tienen horas recientes).
-  const seen = new Map<string, { externalId: string; name: string; identifier: string }>();
+  const seen = new Map<string, TrackerProject>();
   const lastHours = new Map<string, Day>();
   const today = dayOf(clock.now());
   let complete = keys.length > 0;
@@ -186,7 +187,14 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
       if (!last || e.day > last) lastHours.set(e.projectExternalId, e.day);
     }
   }
-  if (seen.size > 0) await repository.upsertExternalProjects([...seen.values()], startedAt);
+  // Un proyecto con hijos agrupa (D149): lo sabe quien ve a alguno de sus hijos.
+  const parents = new Set([...seen.values()].flatMap((p) => p.parentExternalId ?? []));
+  if (seen.size > 0) {
+    await repository.upsertExternalProjects(
+      [...seen.values()].map((p) => ({ ...p, hasChildren: parents.has(p.externalId) })),
+      startedAt,
+    );
+  }
   if (lastHours.size > 0) await repository.recordRecentHours(lastHours);
   // Solo con todas las claves leídas enteras desaparece un candidato que nadie ve ya.
   if (complete) await repository.pruneExternalProjects(startedAt);

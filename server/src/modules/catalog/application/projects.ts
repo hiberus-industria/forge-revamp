@@ -8,7 +8,7 @@ import {
   ok,
 } from "../../../shared/kernel/index.ts";
 import { type ClientId, canReceiveProjects } from "../domain/client.ts";
-import type { ExternalProject, ProjectId } from "../domain/project.ts";
+import { type ExternalProject, isOffered, type ProjectId } from "../domain/project.ts";
 import type { CatalogRepository, ProjectSummary } from "./ports.ts";
 
 interface Deps {
@@ -117,7 +117,8 @@ export const projects = ({ repository, audit, clock }: Deps): Projects => {
       }
       return summary(id);
     },
-    candidates: () => repository.listExternalProjects(),
+    // Sin los que agrupan subproyectos ni los cerrados (D149).
+    candidates: async () => (await repository.listExternalProjects()).filter(isOffered),
     async dismissCandidate(externalId, dismissed, actor) {
       const candidate = await repository.getExternalProject(externalId);
       if (!candidate) return err({ kind: "candidate_not_found" });

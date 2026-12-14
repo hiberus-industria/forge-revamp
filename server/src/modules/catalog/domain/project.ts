@@ -27,7 +27,18 @@ export interface ExternalProject {
   readonly projectId: ProjectId | null;
   /** Último día con horas de alguien con clave en Forge (D148); nulo si no se le conocen. */
   readonly lastHoursOn: Day | null;
+  /** Cerrado en el gestor de tareas: no admite horas nuevas (D149). */
+  readonly closed: boolean;
+  /** Tiene subproyectos: agrupa proyectos y no tiene trabajo propio (D149). */
+  readonly hasChildren: boolean;
 }
+
+/**
+ * Se ofrece como candidato (D149): ni agrupa subproyectos ni está cerrado. Los ya dados de alta se
+ * listan siempre, aunque se cierren después.
+ */
+export const isOffered = (p: ExternalProject): boolean =>
+  p.projectId !== null || (!p.hasChildren && !p.closed);
 
 /** Días hacia atrás que cuentan como «horas recientes» (D148). */
 export const RECENT_HOURS_DAYS = 60;
@@ -44,4 +55,4 @@ export const hasRecentHours = (p: ExternalProject, today: Day): boolean =>
  * descartar y con horas recientes. Los demás se listan aparte y no cuentan.
  */
 export const isUndecided = (p: ExternalProject, today: Day): boolean =>
-  p.projectId === null && p.dismissedAt === null && hasRecentHours(p, today);
+  isOffered(p) && p.projectId === null && p.dismissedAt === null && hasRecentHours(p, today);

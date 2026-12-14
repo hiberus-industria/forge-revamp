@@ -61,6 +61,10 @@ export const externalProjects = catalogSchema.table(
     dismissedAt: timestamp("dismissed_at", tz),
     /** Último día con horas de alguien con clave en Forge (D148). */
     lastHoursOn: date("last_hours_on", { mode: "string" }),
+    /** Cerrado en el gestor: no admite horas nuevas (D149). */
+    closed: boolean("closed").notNull().default(false),
+    /** Agrupa subproyectos: no se ofrece como candidato (D149). */
+    hasChildren: boolean("has_children").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.system, t.externalId] })],
 );

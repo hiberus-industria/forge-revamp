@@ -147,7 +147,13 @@ type ClientView = {
   archived: boolean;
   projects: number;
 };
-type ProjectView = { id: string; clientId: string; redmineProjectId: number; archived: boolean };
+type ProjectView = {
+  id: string;
+  clientId: string;
+  redmineProjectId: number;
+  archived: boolean;
+  redmineClosed: boolean;
+};
 type Candidate = {
   redmineProjectId: number;
   name: string;
@@ -454,6 +460,44 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
     await sync();
     expect(state.requests.some((r) => r.startsWith("/projects/433/"))).toBe(false);
     await send(`/v1/projects/${p433?.id}`, "manager", "PATCH", { archived: false });
+  });
+
+  it("los que agrupan subproyectos y los cerrados no son candidatos; uno del catálogo cerrado se marca (D149)", async () => {
+    const visible = state.projects.get(ANA_KEY) ?? [];
+    const before = structuredClone(visible);
+    const p412 = visible.find((p) => p.id === 412);
+    if (p412) p412.status = 5;
+    visible.push(
+      { id: 500, name: "Bolsas", identifier: "bolsas", status: 1 },
+      {
+        id: 501,
+        name: "Bolsa cliente",
+        identifier: "bolsa-cliente",
+        status: 1,
+        parent: { id: 500 },
+      },
+      { id: 502, name: "Antiguo", identifier: "antiguo", status: 5 },
+    );
+    state.entries.push(
+      { id: 99010, project: { id: 500 }, user: { id: 57 }, hours: 1, spent_on: "2026-12-10" },
+      { id: 99011, project: { id: 502 }, user: { id: 57 }, hours: 1, spent_on: "2026-12-10" },
+    );
+    await sync();
+    const ids = (
+      await json<Items<Candidate>>(await call("/v1/redmine/candidates", "manager"))
+    ).items.map((c) => c.redmineProjectId);
+    expect(ids).toContain(501);
+    expect(ids).not.toContain(500);
+    expect(ids).not.toContain(502);
+    const projects = await json<Items<ProjectView>>(await call("/v1/projects", "manager"));
+    expect(projects.items.map((p) => [p.redmineProjectId, p.redmineClosed]).sort()).toEqual([
+      [412, true],
+      [433, false],
+    ]);
+    state.projects.set(ANA_KEY, before);
+    state.entries = state.entries.filter((e) => e.id < 99000);
+    await sync();
+    await one("DELETE FROM catalog.external_projects WHERE external_id IN ('500', '501', '502')");
   });
 
   it("401: la clave queda inválida, no se vuelve a usar y no se borra nada", async () => {

@@ -18,6 +18,7 @@ import {
 } from "../../src/modules/catalog/domain/client.ts";
 import {
   type ExternalProject,
+  isOffered,
   isUndecided,
   type ProjectId,
   recentHoursFrom,
@@ -121,6 +122,8 @@ describe("candidatos por decidir (D147, D148)", () => {
     dismissedAt: null,
     projectId: null,
     lastHoursOn: "2026-12-09" as Day,
+    closed: false,
+    hasChildren: false,
     ...over,
   });
   const today = "2026-12-11" as Day;
@@ -136,6 +139,15 @@ describe("candidatos por decidir (D147, D148)", () => {
     expect(isUndecided(candidate({ lastHoursOn: null }), today)).toBe(false);
     expect(isUndecided(candidate({ dismissedAt: new Date() }), today)).toBe(false);
     expect(isUndecided(candidate({ projectId: "p" as ProjectId }), today)).toBe(false);
+  });
+
+  it("no se ofrecen los que agrupan subproyectos ni los cerrados, salvo si ya están dados de alta (D149)", () => {
+    expect(isUndecided(candidate({ hasChildren: true }), today)).toBe(false);
+    expect(isUndecided(candidate({ closed: true }), today)).toBe(false);
+    expect(isOffered(candidate())).toBe(true);
+    expect(isOffered(candidate({ hasChildren: true }))).toBe(false);
+    expect(isOffered(candidate({ closed: true }))).toBe(false);
+    expect(isOffered(candidate({ closed: true, projectId: "p" as ProjectId }))).toBe(true);
   });
 });
 

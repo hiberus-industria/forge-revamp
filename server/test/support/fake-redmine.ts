@@ -27,6 +27,8 @@ export interface FakeRedmineState {
   /** Respuestas forzadas por ruta (p. ej. 503 con Retry-After). */
   failures: Map<string, { status: number; retryAfter?: string; times: number }>;
   requests: string[];
+  /** Subproyectos de cada proyecto: sus tareas y horas salen en el padre salvo `f[]=subproject_id`. */
+  children: Map<number, number[]>;
   /** Ignora también los filtros `f[]` (para probar la red de seguridad del cliente). */
   ignoreFilters?: boolean;
 }
@@ -50,6 +52,7 @@ export const fakeRedmineState = (): FakeRedmineState => {
     noTimeAccess: new Map(),
     failures: new Map(),
     requests: [],
+    children: new Map(),
   };
 };
 
@@ -83,6 +86,15 @@ export const fakeRedmineFetch =
     const q = url.searchParams;
     if (opts.pageSize) q.set("limit", String(Math.min(opts.pageSize, Number(q.get("limit")))));
     const path = url.pathname;
+    // Como la instancia real (sondas S1-T y S1-H): el proyecto incluye a sus hijos salvo con la
+    // sintaxis de filtros; `subproject_id` y `status_id` sueltos se ignoran.
+    const scope = (id: number): Set<number> =>
+      !state.ignoreFilters &&
+      q.get("set_filter") === "1" &&
+      q.getAll("f[]").includes("subproject_id") &&
+      q.get("op[subproject_id]") === "!*"
+        ? new Set([id])
+        : new Set([id, ...(state.children.get(id) ?? [])]);
     if (path === "/users/current.json") return json({ user: state.users.get(key) });
     if (path === "/projects.json") return paged("projects", state.projects.get(key) ?? [], q);
     if (path === "/issue_statuses.json") return json(fixture("issue_statuses.json"));
@@ -96,7 +108,8 @@ export const fakeRedmineFetch =
     if (path === "/issues.json") {
       const id = Number(q.get("project_id"));
       if (!visible.has(id)) return new Response("", { status: 403 });
-      const list = [...state.issues.values()].filter((i) => i.project.id === id);
+      const inScope = scope(id);
+      const list = [...state.issues.values()].filter((i) => inScope.has(i.project.id));
       return paged("issues", list, q);
     }
     const one = /^\/issues\/(\d+)\.json$/.exec(path);
@@ -129,7 +142,8 @@ export const fakeRedmineFetch =
       if (!visible.has(id) || state.noTimeAccess.get(key)?.has(id)) {
         return new Response("", { status: 403 });
       }
-      const list = state.entries.filter((e) => e.project.id === id && inWindow(e));
+      const inScope = scope(id);
+      const list = state.entries.filter((e) => inScope.has(e.project.id) && inWindow(e));
       return paged("time_entries", list, q);
     }
     return new Response("", { status: 404 });

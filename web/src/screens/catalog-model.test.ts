@@ -49,6 +49,7 @@ const project = (id: string, clientId: string, name: string, archived: boolean):
   name,
   redmineProjectId: 1,
   archived,
+  redmineClosed: false,
   openChargeCodes: 0,
   members: 0,
 });

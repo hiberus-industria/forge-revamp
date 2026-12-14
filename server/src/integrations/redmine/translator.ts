@@ -54,10 +54,14 @@ export interface Page<T> {
   readonly received: number;
 }
 
+// `status`: 1 activo, 5 cerrado (sin horas nuevas), 9 archivado; sin él, activo (D149).
+const ACTIVE = 1;
 const project = z.object({
   id: z.number().int().positive(),
   name: z.string(),
   identifier: z.string(),
+  status: z.number().int().optional(),
+  parent: ref.optional(),
 });
 
 export const translateProjects = (body: unknown): Result<Page<TrackerProject>, TranslateError> => {
@@ -67,6 +71,8 @@ export const translateProjects = (body: unknown): Result<Page<TrackerProject>, T
     externalId: String(p.id),
     name: p.name,
     identifier: p.identifier,
+    parentExternalId: p.parent ? String(p.parent.id) : null,
+    closed: p.status !== undefined && p.status !== ACTIVE,
   }));
   return ok({ items, totalCount: parsed.data.total_count ?? items.length, received: items.length });
 };
@@ -141,14 +147,18 @@ export const translateIssue = (
   return ok(toTask(parsed.data.issue, closed));
 };
 
+// La instancia de Hiberus (Redmine < 5.1) solo pone `is_closed` en los estados cerrados: sin la
+// clave, el estado está abierto (sonda R08, docs/research/redmine-probes.md).
 const statuses = z.object({
-  issue_statuses: z.array(z.object({ id: z.number().int(), is_closed: z.boolean() })),
+  issue_statuses: z.array(z.object({ id: z.number().int(), is_closed: z.boolean().optional() })),
 });
 
 export const translateStatuses = (body: unknown): Result<ClosedStatuses, TranslateError> => {
   const parsed = statuses.safeParse(body);
   if (!parsed.success) return fail("issue_statuses", parsed.error);
-  return ok(new Set(parsed.data.issue_statuses.filter((s) => s.is_closed).map((s) => s.id)));
+  return ok(
+    new Set(parsed.data.issue_statuses.filter((s) => s.is_closed === true).map((s) => s.id)),
+  );
 };
 
 const timeEntry = z.object({

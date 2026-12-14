@@ -124,7 +124,14 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
       void refreshCatalog(queryClient);
     },
   });
-  const note = project.archived ? "archivado" : props.justAdded ? "recién dado de alta" : "";
+  // Cerrado en Redmine: ya no admite horas; Forge no lo archiva solo (D149).
+  const note = project.archived
+    ? "archivado"
+    : props.justAdded
+      ? "recién dado de alta"
+      : project.redmineClosed
+        ? "cerrado en Redmine"
+        : "";
 
   return (
     <>

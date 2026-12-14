@@ -5,6 +5,8 @@ import { redmineAccounts, redmineTracker } from "../../src/integrations/redmine/
 import {
   translateCurrentUser,
   translateIssues,
+  translateProjects,
+  translateStatuses,
   translateTimeEntries,
 } from "../../src/integrations/redmine/translator.ts";
 import type { Day } from "../../src/shared/kernel/index.ts";
@@ -80,6 +82,31 @@ describe("traductor", () => {
     expect(JSON.stringify(result.value)).not.toContain("[Forge]");
   });
 
+  it("proyectos: padre y estado (D149); sin estado, activo", () => {
+    const result = translateProjects({
+      projects: [
+        { id: 1, name: "Padre", identifier: "padre", status: 1 },
+        { id: 2, name: "Hijo", identifier: "hijo", status: 1, parent: { id: 1, name: "Padre" } },
+        { id: 3, name: "Cerrado", identifier: "cerrado", status: 5 },
+        { id: 4, name: "Sin estado", identifier: "sin-estado" },
+      ],
+      total_count: 4,
+    });
+    expect(
+      result.ok && result.value.items.map((p) => [p.externalId, p.parentExternalId, p.closed]),
+    ).toEqual([
+      ["1", null, false],
+      ["2", "1", false],
+      ["3", null, true],
+      ["4", null, false],
+    ]);
+  });
+
+  it("estados: sin is_closed, el estado está abierto (Redmine < 5.1, sonda R08)", () => {
+    const result = translateStatuses(fixture("issue_statuses.json"));
+    expect(result.ok && [...result.value].sort()).toEqual([5, 6]);
+  });
+
   it("una forma inesperada es un error, no una excepción", () => {
     expect(translateIssues({ issues: [{ id: "x" }] }, new Set()).ok).toBe(false);
   });
@@ -123,8 +150,48 @@ describe("cliente", () => {
     expect(tasks.ok && tasks.value.map((t) => t.closed)).toEqual([false, true, true]);
     expect(state.requests.filter((r) => r.startsWith("/issue_statuses"))).toHaveLength(1);
     expect(state.requests.find((r) => r.startsWith("/issues.json"))).toContain(
-      "subproject_id=!*&status_id=*",
+      "set_filter=1&f[]=subproject_id&op[subproject_id]=!*&f[]=status_id&op[status_id]=*",
     );
+  });
+
+  describe("un proyecto con subproyectos (sondas S1-T y S1-H)", () => {
+    const withChild = () => {
+      const state = fakeRedmineState();
+      state.children.set(412, [418]);
+      const base = state.issues.get(4521);
+      state.issues.set(9001, { ...base, id: 9001, project: { id: 418, name: "Hijo" } } as never);
+      state.entries.push({
+        id: 99001,
+        project: { id: 418 },
+        issue: { id: 9001 },
+        user: { id: 57 },
+        hours: 2,
+        spent_on: "2026-12-02",
+      });
+      return state;
+    };
+
+    it("no trae las tareas ni las horas de los hijos", async () => {
+      const { session, state } = tracker(withChild());
+      const tasks = await session.tasks("412");
+      expect(tasks.ok && tasks.value.map((t) => t.externalId)).toEqual(["4521", "4522", "4523"]);
+      const entries = await session.timeEntries("412", "2026-12-01" as Day, "2026-12-31" as Day);
+      expect(entries.ok && entries.value.map((e) => e.externalId)).toEqual(["88001", "88003"]);
+      expect(state.requests.find((r) => r.startsWith("/time_entries.json"))).toContain(
+        "f[]=subproject_id&op[subproject_id]=!*",
+      );
+    });
+
+    it("descarta lo de otro proyecto aunque Redmine ignore los filtros", async () => {
+      const state = withChild();
+      state.ignoreFilters = true;
+      const { session } = tracker(state);
+      const tasks = await session.tasks("412");
+      expect(tasks.ok && tasks.value.every((t) => t.projectExternalId === "412")).toBe(true);
+      const entries = await session.timeEntries("412", "2000-01-01" as Day, "2099-12-31" as Day);
+      expect(entries.ok && entries.value.every((e) => e.projectExternalId === "412")).toBe(true);
+      expect(entries.ok && entries.value.some((e) => e.externalId === "99001")).toBe(false);
+    });
   });
 
   it("una tarea: 404 → gone, 403 → hidden, en otro proyecto → found", async () => {

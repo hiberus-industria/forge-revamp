@@ -106,9 +106,17 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
             AND cc.deleted_at IS NULL)`,
         members: sql<number>`(SELECT count(*)::int FROM catalog.project_members pm
           WHERE pm.project_id = "catalog"."projects"."id")`,
+        closedUpstream: externalProjects.closed,
       })
       .from(projects)
       .leftJoin(externalRefs, projectRefJoin)
+      .leftJoin(
+        externalProjects,
+        and(
+          eq(externalProjects.system, externalRefs.system),
+          eq(externalProjects.externalId, externalRefs.externalId),
+        ),
+      )
       .orderBy(asc(projects.name));
     return rows.map((r) => ({
       project: {
@@ -120,6 +128,7 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
       },
       openChargeCodes: r.openChargeCodes,
       members: r.members,
+      closedUpstream: r.closedUpstream ?? false,
     }));
   };
 
@@ -132,6 +141,8 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
         lastSeenAt: externalProjects.lastSeenAt,
         dismissedAt: externalProjects.dismissedAt,
         lastHoursOn: externalProjects.lastHoursOn,
+        closed: externalProjects.closed,
+        hasChildren: externalProjects.hasChildren,
         projectId: externalRefs.entityId,
       })
       .from(externalProjects)
@@ -296,6 +307,8 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
             name: p.name,
             identifier: p.identifier,
             lastSeenAt: at,
+            closed: p.closed,
+            hasChildren: p.hasChildren,
           })),
         )
         .onConflictDoUpdate({
@@ -304,6 +317,8 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
             name: sql`excluded.name`,
             identifier: sql`excluded.identifier`,
             lastSeenAt: sql`excluded.last_seen_at`,
+            closed: sql`excluded.closed`,
+            hasChildren: sql`excluded.has_children`,
           },
         });
     },

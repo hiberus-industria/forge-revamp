@@ -22,12 +22,13 @@ const clientView = ({ client, activeProjects }: ClientSummary) => ({
   projects: activeProjects,
 });
 
-const projectView = ({ project, openChargeCodes, members }: ProjectSummary) => ({
+const projectView = ({ project, openChargeCodes, members, closedUpstream }: ProjectSummary) => ({
   id: project.id,
   clientId: project.clientId,
   name: project.name,
   redmineProjectId: project.externalId === null ? null : Number(project.externalId),
   archived: project.archivedAt !== null,
+  redmineClosed: closedUpstream,
   openChargeCodes,
   members,
 });

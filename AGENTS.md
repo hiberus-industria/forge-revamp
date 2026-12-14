@@ -36,6 +36,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/adr.md` | Decisiones de arquitectura (ADR) resumidas. |
 | `docs/research/telemetry-feasibility.md` | Qué datos se pueden obtener de cada harness, GitHub, Redmine y git (evidencia, no decisión). |
 | `docs/research/harness-probes.md` | Sondas repetibles del comportamiento de cada harness: comprobaciones, versión y fecha. |
+| `docs/research/redmine-probes.md` | Sonda repetible de la instancia de Redmine frente a los supuestos de Forge (`tools/redmine-probe/probe.py`). |
 | `docs/phases/README.md` | Plan por fases y paquetes. |
 | `docs/progress.md` | Estado vivo del proyecto (actualízalo siempre). |
 

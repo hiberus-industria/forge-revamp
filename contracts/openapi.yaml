@@ -992,7 +992,8 @@ paths:
       description: |
         Solo managers. Los que ve alguna clave y no están en el catálogo, descartados
         incluidos (`dismissed`). «Por decidir» son los no descartados con horas recientes
-        (`recentHours`, D148).
+        (`recentHours`, D148). No se ofrecen los que tienen subproyectos ni los cerrados en
+        Redmine (D149).
       responses:
         "200":
           description: Candidatos y la hora de la última sincronización que terminó bien.
@@ -1183,7 +1184,8 @@ components:
           type: boolean
     Project:
       type: object
-      required: [id, clientId, name, redmineProjectId, archived, openChargeCodes, members]
+      required:
+        [id, clientId, name, redmineProjectId, archived, redmineClosed, openChargeCodes, members]
       properties:
         id:
           type: string
@@ -1197,6 +1199,11 @@ components:
           type: [integer, "null"]
         archived:
           type: boolean
+        redmineClosed:
+          type: boolean
+          description: |
+            El proyecto está cerrado en Redmine: no admite horas nuevas. Forge no lo archiva solo
+            (D149).
         openChargeCodes:
           type: integer
           minimum: 0

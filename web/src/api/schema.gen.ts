@@ -563,7 +563,8 @@ export interface paths {
      * Proyectos de Redmine sin dar de alta (D23, D147)
      * @description Solo managers. Los que ve alguna clave y no están en el catálogo, descartados
      *     incluidos (`dismissed`). «Por decidir» son los no descartados con horas recientes
-     *     (`recentHours`, D148).
+     *     (`recentHours`, D148). No se ofrecen los que tienen subproyectos ni los cerrados en
+     *     Redmine (D149).
      */
     get: operations["listRedmineCandidates"];
     put?: never;
@@ -658,6 +659,11 @@ export interface components {
       name: string;
       redmineProjectId: number | null;
       archived: boolean;
+      /**
+       * @description El proyecto está cerrado en Redmine: no admite horas nuevas. Forge no lo archiva solo
+       *     (D149).
+       */
+      redmineClosed: boolean;
       /** @description Tareas de Redmine abiertas. */
       openChargeCodes: number;
       members: number;

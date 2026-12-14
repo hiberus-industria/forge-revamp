@@ -18,6 +18,10 @@ export interface TrackerProject {
   readonly externalId: string;
   readonly name: string;
   readonly identifier: string;
+  /** Proyecto padre en el gestor de tareas, si lo tiene. */
+  readonly parentExternalId: string | null;
+  /** No admite horas nuevas (D149). */
+  readonly closed: boolean;
 }
 
 export interface TrackerTimeEntry {
@@ -81,6 +85,8 @@ export interface ProjectSummary {
   readonly project: Project;
   readonly openChargeCodes: number;
   readonly members: number;
+  /** Cerrado en el gestor de tareas (D149); `false` si no se conoce. */
+  readonly closedUpstream: boolean;
 }
 
 export interface ChargeCodeChange {
@@ -117,7 +123,10 @@ export interface CatalogRepository {
   countUndecided(today: Day): Promise<number>;
 
   // Sincronización
-  upsertExternalProjects(projects: readonly TrackerProject[], at: Date): Promise<void>;
+  upsertExternalProjects(
+    projects: readonly (TrackerProject & { readonly hasChildren: boolean })[],
+    at: Date,
+  ): Promise<void>;
   /** Quita los proyectos externos no vistos desde `before` que no están dados de alta. */
   pruneExternalProjects(before: Date): Promise<number>;
   /** Adelanta el último día con horas de cada proyecto externo (nunca lo atrasa, D148). */

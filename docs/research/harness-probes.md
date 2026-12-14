@@ -9,6 +9,7 @@ python3 tools/harness-probe/probe.py --list          # escenarios
 python3 tools/harness-probe/probe.py all             # escenarios activos, con consumo
 python3 tools/harness-probe/probe.py copilot turns   # uno
 python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, sin peticiones
+python3 -B tools/harness-probe/probe.py codex semantics  # medidas y relaciones existentes
 python3 -B tools/harness-probe/probe.py codex turns  # tres turnos reales con ChatGPT
 python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, sin peticiones
 ```
@@ -75,6 +76,27 @@ Recuento en una sola pasada, incluidos los registros heredados. Los hilos activo
 4. Una bifurcación de la extensión copiaba 23 registros del hilo indicado por `forked_from_id`. Coincidían `response_id`, `thread_id`, `turn_id`, modelo y medidas. De los 4.034 registros quedaron 4.011 respuestas distintas. Evaluar `codex` + `response_id` para D110. Usar la ruta o el ID del hilo que contiene la copia duplicaría el consumo.
 
 **Límites.** No se ha probado la CLI interactiva, el paso de un mismo hilo entre interfaces ni una sesión nueva controlada en cada interfaz gráfica. Solo estaba registrada la distro interna de Docker, sin entorno WSL de desarrollo. La raíz alternativa se probó con fixtures. El paquete 2 verificará la semántica de los contadores, cambios de modelo, compactación y subagentes. El chat nativo de VS Code se estudia aparte.
+
+## Codex · semántica y lectura concurrente (paquete 2)
+
+**14-12-2026 · Windows.** `codex semantics` analiza sin peticiones los rollouts de usuario y subagentes de trabajo. Se excluyen las revisiones internas. Recuento de una pasada posterior al paquete 1 sobre las mismas versiones, con el hilo activo en crecimiento y una prueba adicional de CLI 0.177.4. Las cifras son registros leídos, incluidas las copias de bifurcaciones. No son un total facturable.
+
+| Comprobación | Resultado |
+|---|---|
+| Desglose de 4.086 registros | 4.080 con caché de lectura y 2.840 con razonamiento. En todos, caché ≤ entrada, razonamiento ≤ salida, entrada + salida = total. Sin escrituras de caché positivas. |
+| Acumulados | La suma de medidas individuales por turno coincidió en cada paso con `turn_token_usage.total_tokens`. En dos archivos el primer acumulado de hilo ya excedía la primera llamada. Los incrementos posteriores coincidieron. |
+| Cambio de modelo | 3 transiciones. Cuando la llamada incluye modelo coincidió con el contexto de su turno. Sin modelo en la llamada se pudo recuperar en todos los casos. |
+| Compactación | 17 marcas (5 Desktop, 12 extensión). En las 17, `compaction_response_id` y `latest_token_usage_record.response_id` coincidieron con el consumo inmediatamente anterior. En 4, la compactación abrió el turno y su `turn_context` llegó después. |
+| Subagente | Hilo padre con 3 llamadas y 41.093 tokens brutos. Hilo hijo con 1 llamada y 13.553 tokens. El hijo tenía su propio `thread_id` y el enlace `session_meta.source.subagent.thread_spawn.parent_thread_id`. Ambos usaron `gpt-6-luna` con esfuerzo bajo. |
+| Inicio de turno | `task_started.turn_attribution.turn_trigger` dentro del payload distingue `composer`, `edit_user_message`, `send_user_message_async_question` y `exec` en la muestra. El hijo también tenía `exec`, por lo que la relación entre hilos tiene prioridad. |
+
+**Ejemplo de D111.** En el extracto de cambio de modelo, 180.330 de entrada incluyen 179.584 de caché y 388 de salida incluyen 133 de razonamiento. Al separar los componentes quedan 746 de entrada, 179.584 de lectura, 255 de salida y 133 de razonamiento. Suman 180.718, el total de la fuente.
+
+**Reproducción.** `codex semantics` solo lee y avisa si faltan muestras. Para obtener la del hijo se usó una única sesión temporal de `codex exec` con ChatGPT, `--ignore-user-config -m gpt-6-luna -c model_reasoning_effort="low" -c agents.max_threads=1 -c agents.max_depth=1 --sandbox read-only --skip-git-repo-check`. Se pidió lanzar un único subagente del mismo modelo y esfuerzo, responder OK sin herramientas y esperar su fin. Este escenario manual no se repite en `all`. Las compactaciones y los cambios de modelo proceden de sesiones previas, sin forzar consumo adicional.
+
+Los extractos de `tools/harness-probe/testdata/codex-semantics` conservan solo los campos de la sonda. En `rollout-switch.jsonl` se conservan las primeras llamadas de dos turnos y se omite el acumulado de hilo porque se han eliminado llamadas intermedias. Identificadores y fechas sintéticos.
+
+**Escritura concurrente.** Con el lector estándar de Python en Windows, renombrar el fichero abierto devolvía el error 32. Con acceso compartido de lectura, escritura y borrado, las pruebas temporales permiten terminar una línea cortada entre bytes de UTF-8 y renombrar el fichero con el lector abierto. La pasada conserva su límite inicial y la siguiente ve los nuevos registros completos. Se rechazan truncados durante la lectura y tramas Zstandard incompletas. La prueba usa un escritor controlado y la sonda de Python, no el daemon Go. Véase [el diseño de lectura y traducción](../architecture/04-acl.md#codex--diseño-del-recolector-issue-1-paquete-2).
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

@@ -9,6 +9,7 @@ Uso:
   python3 tools/harness-probe/probe.py all            # todos los escenarios
   python3 tools/harness-probe/probe.py copilot turns  # uno concreto
   python3 tools/harness-probe/probe.py codex local    # solo metadatos, sin peticiones
+  python3 tools/harness-probe/probe.py codex semantics  # contadores, compactación, hijos
   python3 tools/harness-probe/probe.py --list
 
 Cada escenario imprime las comprobaciones con ✅/❌ y la versión del harness. El
@@ -223,6 +224,7 @@ SCENARIOS = {
     ("opencode", "compaction"): opencode_compaction,
     ("codex", "turns"): lambda: codex_probe.turns(check),
     ("codex", "local"): lambda: codex_probe.local(check),
+    ("codex", "semantics"): lambda: codex_probe.semantics(check),
 }
 VERSIONS = {name: [name, "--version"] for name in ("claude", "copilot", "opencode", "codex")}
 
@@ -236,8 +238,8 @@ def main(argv):
     failed = False
     for h, s in sel:
         # La lectura de historiales existentes se pide expresamente y no requiere la CLI.
-        local = (h, s) == ("codex", "local")
-        if local and argv != ["codex", "local"]:
+        local = h == "codex" and s in ("local", "semantics")
+        if local and argv != [h, s]:
             continue
         try:
             label = "sin peticiones" if local else version(VERSIONS[h])

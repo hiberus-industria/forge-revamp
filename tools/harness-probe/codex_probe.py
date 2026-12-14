@@ -20,13 +20,28 @@ def rollouts(root):
                 yield path
 
 
-@contextmanager
-def open_rollout(path):
-    if path.suffix != ".zst":
-        with path.open("rb") as stream:
-            yield stream
-        return
+def shared_reader(path):
+    if os.name != "nt":
+        return path.open("rb")
 
+    # open() en Windows deja escribir pero puede impedir archivar o sustituir.
+    import _winapi
+    import msvcrt
+
+    share_read_write_delete = 1 | 2 | 4
+    handle = _winapi.CreateFile(
+        str(path), _winapi.GENERIC_READ, share_read_write_delete, 0, _winapi.OPEN_EXISTING, 0, 0
+    )
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except OSError:
+        _winapi.CloseHandle(handle)
+        raise
+    return os.fdopen(fd, "rb")
+
+
+@contextmanager
+def decompress(source):
     try:
         from compression import zstd  # Python 3.14+
     except ImportError:
@@ -37,48 +52,88 @@ def open_rollout(path):
             pipeline(process.stdin, createZstdDecompress(), process.stdout)
                 .catch(() => process.exitCode = 1);
         """
-        with path.open("rb") as source, subprocess.Popen(
+        with subprocess.Popen(
             ["node", "-e", script], stdin=source, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         ) as proc:
-            yield proc.stdout
+            with proc.stdout:
+                yield proc.stdout
             if proc.wait() != 0:
                 raise RuntimeError("no se pudo descomprimir el rollout")
     else:
-        with zstd.open(path, "rb") as stream:
+        with zstd.open(source, "rb") as stream:
             yield stream
+
+
+def complete_lines(path):
+    """Fin fijo por pasada. La siguiente lectura recupera la última línea sin LF."""
+    with shared_reader(path) as source:
+        size = os.fstat(source.fileno()).st_size
+        if path.suffix == ".zst":
+            with decompress(source) as stream:
+                for line in stream:
+                    if not line.endswith(b"\n"):
+                        raise EOFError("última línea comprimida incompleta")
+                    yield line
+            if os.fstat(source.fileno()).st_size != size:
+                raise EOFError("el archivo comprimido cambió durante la lectura")
+            return
+
+        remaining = size
+        while remaining:
+            line = source.readline(remaining)
+            if not line.endswith(b"\n"):
+                if len(line) < remaining:
+                    raise EOFError("el rollout se acortó durante la lectura")
+                return
+            remaining -= len(line)
+            yield line
+        if os.fstat(source.fileno()).st_size < size:
+            raise EOFError("el rollout se acortó durante la lectura")
 
 
 # No deserializar instrucciones, mensajes ni respuestas. SQLite proyecta
 # solo las claves permitidas, incluso si hay campos nuevos en el mismo objeto.
 FIELDS = {
-    "session_meta": ("id", "originator", "source", "thread_source", "model_provider", "cli_version", "forked_from_id"),
-    "turn_context": ("turn_id", "model"),
+    "session_meta": (
+        "id", "originator", "source", "thread_source", "model_provider", "cli_version",
+        "forked_from_id", "source.subagent.thread_spawn.parent_thread_id",
+    ),
+    "turn_context": ("turn_id", "model", "effort"),
+    "event_msg": ("type", "turn_id", "turn_attribution.turn_trigger"),
+    "compacted": ("compaction_response_id", "latest_token_usage_record.response_id"),
     "token_usage_record": (
         "thread_id", "turn_id", "response_id", "model", "usage.input_tokens",
         "usage.cached_input_tokens", "usage.cache_write_input_tokens", "usage.output_tokens",
         "usage.reasoning_output_tokens", "usage.total_tokens",
+        "turn_token_usage.total_tokens", "thread_token_usage.total_tokens",
     ),
 }
-QUERIES = {
-    kind: "SELECT " + ", ".join(f"json_extract(?1, '$.payload.{key}')" for key in fields)
-    for kind, fields in FIELDS.items()
-}
+MARKERS = tuple(f'"{name}"'.encode() for name in FIELDS if name != "event_msg") + (b'"task_started"',)
+
+
+def projection(key):
+    # source también puede ser un objeto. En tal caso solo interesa el ID del padre.
+    if key == "source":
+        return "CASE WHEN json_type(?1, '$.payload.source') = 'text' THEN json_extract(?1, '$.payload.source') END"
+    return f"json_extract(?1, '$.payload.{key}')"
+
+
+QUERIES = {kind: "SELECT " + ", ".join(map(projection, fields)) for kind, fields in FIELDS.items()}
 
 
 def metadata(path):
     db = sqlite3.connect(":memory:")
     try:
-        with open_rollout(path) as stream:
-            for line in stream:
-                if not line.endswith(b"\n"):  # escritura en curso
+        for line in complete_lines(path):
+            if not any(marker in line for marker in MARKERS):
+                continue
+            args = (line.decode("utf-8"),)
+            kind = db.execute("SELECT json_extract(?, '$.type')", args).fetchone()[0]
+            if kind in FIELDS:
+                row = db.execute(QUERIES[kind], args).fetchone()
+                if kind == "event_msg" and row[0] != "task_started":
                     continue
-                if not any(marker in line for marker in (b'"session_meta"', b'"turn_context"', b'"token_usage_record"')):
-                    continue
-                args = (line.decode("utf-8"),)
-                kind = db.execute("SELECT json_extract(?, '$.type')", args).fetchone()[0]
-                if kind in FIELDS:
-                    row = db.execute(QUERIES[kind], args).fetchone()
-                    yield kind, dict(zip(FIELDS[kind], row))
+                yield kind, dict(zip(FIELDS[kind], row))
     finally:
         db.close()
 
@@ -90,7 +145,7 @@ def inspect_rollout(path):
             meta = data
         elif kind == "turn_context":
             models[data["turn_id"]] = data["model"]
-        else:
+        elif kind == "token_usage_record":
             calls.append(data)
     return meta, models, calls
 
@@ -144,6 +199,107 @@ def local(check):
               not any(s["sin_contexto"] for s in totals.values())),
         check("mismo response_id conserva hilo, turno, modelo y medidas", conflicts == 0, f"{conflicts} conflictos"),
     ])
+
+
+def valid_usage(call):
+    """Comprobar el desglose antes de restar. No asignar una duración a cache_write."""
+    incoming = call["usage.input_tokens"]
+    cached = call["usage.cached_input_tokens"]
+    outgoing = call["usage.output_tokens"]
+    reasoning = call["usage.reasoning_output_tokens"]
+    total = call["usage.total_tokens"]
+    return (
+        all(type(n) is int for n in (incoming, cached, outgoing, reasoning, total))
+        and 0 <= cached <= incoming and 0 <= reasoning <= outgoing
+        and incoming + outgoing == total
+        and call["usage.cache_write_input_tokens"] in (None, 0)
+    )
+
+
+def inspect_semantics(path, stats, parents, children):
+    rows = list(metadata(path))
+    if not rows or rows[0][0] != "session_meta":
+        return
+    meta = rows[0][1]
+    thread = meta["thread_source"]
+    if thread not in ("user", "subagent"):
+        return  # guardian_review no es un subagente de trabajo.
+    parents.add(meta["id"])  # Un hijo también puede lanzar otro agente.
+    if thread == "subagent":
+        children[meta["id"]] = meta["source.subagent.thread_spawn.parent_thread_id"]
+
+    # Una compactación al abrir turno puede preceder a su turn_context.
+    contexts = {row["turn_id"]: row["model"] for kind, row in rows if kind == "turn_context"}
+    turns = Counter()
+    observed_context = set()
+    triggers = {}
+    previous_model = previous_id = previous_total = None
+    for kind, data in rows:
+        if kind == "event_msg":
+            triggers[data["turn_id"]] = data["turn_attribution.turn_trigger"]
+        elif kind == "turn_context":
+            observed_context.add(data["turn_id"])
+        elif kind == "compacted":
+            stats["compactaciones"] += 1
+            response = data["compaction_response_id"]
+            if not response or response != previous_id or response != data["latest_token_usage_record.response_id"]:
+                stats["compactaciones_sin_correspondencia"] += 1
+        elif kind == "token_usage_record":
+            stats["registros"] += 1
+            turn = data["turn_id"]
+            previous_id = data["response_id"]
+            if not valid_usage(data):
+                stats["desgloses_desconocidos"] += 1
+                continue
+            stats["con_cache"] += data["usage.cached_input_tokens"] > 0
+            stats["con_razonamiento"] += data["usage.reasoning_output_tokens"] > 0
+            stats["subagente"] += thread == "subagent"
+            stats["hilo_hijo_incorrecto"] += thread == "subagent" and data["thread_id"] != meta["id"]
+            stats["sin_disparador"] += not triggers.get(turn)
+            model = data["model"] or contexts.get(turn)
+            stats["sin_modelo"] += not model
+            stats["contexto_posterior"] += not data["model"] and turn not in observed_context and bool(model)
+            stats["modelo_distinto_del_contexto"] += model != contexts.get(turn)
+            if previous_model and model != previous_model:
+                stats["cambios_modelo"] += 1
+            previous_model = model
+            total = data["usage.total_tokens"]
+            turns[turn] += total
+            stats["turno_inconsistente"] += turns[turn] != data["turn_token_usage.total_tokens"]
+            cumulative = data["thread_token_usage.total_tokens"]
+            if cumulative is None:
+                stats["sin_acumulado"] += 1
+            elif previous_total is None:
+                stats["inicio_con_saldo"] += cumulative != total
+            elif cumulative != previous_total + total:
+                stats["salto_acumulado"] += 1
+            previous_total = cumulative
+
+
+def semantics(check):
+    """Contrasta las medidas con los acumulados de la fuente, sin hacer peticiones."""
+    stats = Counter()
+    parents, children = set(), {}
+    for path in rollouts(home()):
+        inspect_semantics(path, stats, parents, children)
+    print("  " + ", ".join(f"{key}={value}" for key, value in stats.items()))
+    if not check("hay registros con uso", stats["registros"] > 0):
+        return False
+    for key in ("compactaciones", "subagente", "cambios_modelo", "con_cache", "con_razonamiento"):
+        if not stats[key]:
+            print(f"  Sin muestra: {key}")
+    checks = [
+        check("desglose sin solapamiento", not stats["desgloses_desconocidos"]),
+        check("suma por turno coincide con turn_token_usage", not stats["turno_inconsistente"]),
+        check("incrementos del acumulado de hilo tras el primer registro", not stats["salto_acumulado"]),
+        check("modelo y contexto del turno", not stats["sin_modelo"] and not stats["modelo_distinto_del_contexto"]),
+    ]
+    if stats["compactaciones"]:
+        checks.append(check("compacted referencia la respuesta previa", not stats["compactaciones_sin_correspondencia"]))
+    if children:
+        linked = all(parent and parent in parents and parent != child for child, parent in children.items())
+        checks.append(check("subagentes con hilo propio y padre presente", linked and not stats["hilo_hijo_incorrecto"]))
+    return all(checks)
 
 
 def run_turn(cwd, prompt, sid=None):

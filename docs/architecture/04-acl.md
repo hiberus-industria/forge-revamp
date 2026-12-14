@@ -342,6 +342,30 @@ ORDER BY m.time_created, m.id;
 
 ⚠️ **opencode no guarda la rama.** Se obtiene con `gitctx.branchAt(repo, time.completed)` desde el reflog (D66): exacta también en backfill y lecturas tardías.
 
+### Codex · diseño del recolector (issue #1, paquete 2)
+
+Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). La interfaz de origen no forma parte de la identidad. El futuro adaptador Go usará los rollouts JSONL activos y archivados, incluidos los comprimidos con Zstandard, bajo `CODEX_HOME` o `~/.codex`. El chat nativo de VS Code queda pendiente de sus propias sondas.
+
+**Unidad e identidad.** Una llamada es un `token_usage_record` con medidas en `payload.usage`. D110 fija `eventId = hash("codex", response_id)`, con el separador común. No usar la ruta, el turno ni el hilo contenedor. Al bifurcar se copian respuestas anteriores. Conservar su `thread_id` original y no atribuirlas al proyecto de la copia. Si falta `response_id`, contar el registro como malformado. Las líneas `event_msg.token_count`, los acumulados de turno e hilo y la copia en `compacted.latest_token_usage_record` no producen eventos.
+
+| Metadato permitido | Traducción a UsageEvent v1 |
+|---|---|
+| `session_meta` | `tool.kind = codex`, `tool.version` desde `cli_version`, `provider.raw` desde `model_provider`. No inferir el proveedor por el modelo ni el acceso por `source`. |
+| `token_usage_record` | `occurredAt` desde el `timestamp` exterior y `session.externalId` desde `payload.thread_id`. Usar `payload.model` o `turn_context.model` del mismo `turn_id`, incluso si llega después. Nunca heredar el último modelo conocido de otro turno. |
+| `usage` | `cacheRead = cached_input_tokens`, `input = input_tokens − cacheRead`, `reasoning = reasoning_output_tokens`, `output = output_tokens − reasoning`. Sin desglose de razonamiento, usar 0 según D111. Comprobar enteros no negativos, subconjuntos y, si consta, `total_tokens = input_tokens + output_tokens`. |
+| Escritura de caché | En las muestras `cache_write_input_tokens = 0`, por lo que ambos contadores de escritura valen 0. Si aparece una cantidad positiva sin duración verificable, tratarla como semántica desconocida (D104). No inventar una asignación de 5 min o 1 h. |
+| `turn_context` | Contexto de trabajo por turno con el tratamiento común de rutas y Git. Para `effort`, usar solo los valores del contrato. `xhigh` no equivale automáticamente a `max`. Sin equivalencia conocida, nulo. |
+| `session_meta.thread_source = subagent` | `session.parentExternalId` desde `source.subagent.thread_spawn.parent_thread_id` (D109). Una bifurcación (`forked_from_id`) y una revisión interna (`guardian_review`) no prueban esa relación. |
+
+**Iniciador (D89).** Primero resolver `compacted.compaction_response_id` contra el `response_id` de la llamada, que pasa a `compaction`. La marca por sí sola no acredita consumo. Para las demás llamadas de un hilo hijo usar `subagent`. En el hilo raíz, `event_msg.task_started` aporta `turn_id` y `turn_attribution.turn_trigger`. Con `composer` o `edit_user_message`, la primera llamada ordinaria del turno es `user` y las siguientes son `agent`. Una compactación inicial no consume ese primer turno. En `exec` y disparadores sin evidencia de intervención humana, dejar nulo el origen dudoso. No leer mensajes, instrucciones, historial de reemplazo ni credenciales.
+
+**Lectura mientras Codex escribe.** Requisitos para el paquete 3, probados por ahora en la sonda de Python.
+
+- Abrir en solo lectura, sin bloqueo exclusivo. En Windows compartir lectura, escritura y borrado para permitir el archivado con el lector abierto. Verificar el comportamiento del descriptor real de Go. Mantener el tratamiento común de identidad y estado de `FileCursor`.
+- Acotar cada pasada al tamaño inicial obtenido del descriptor abierto. Procesar solo líneas con LF. No decodificar una cola parcial ni avanzar sobre ella aunque parezca JSON válido. Si el fichero se acorta durante la lectura, se pierde acceso o la descompresión falla, descartar la pasada y reintentar sin confirmar el cursor. Una sustitución obliga a empezar desde cero con el estado del parser limpio.
+- La última llamada completa puede estar pendiente de una marca `compacted` o del contexto. Esperar la siguiente señal que la resuelva y conservar los metadatos mínimos en el cursor, o retener el cursor antes de la llamada, como en Copilot VS Code. Una lectura sin novedades no cierra un turno. Usar fin de turno, aborto o la política de inactividad de turnos interrumpidos para no dejarlo pendiente indefinidamente. Una línea truncada nunca es una llamada cerrada.
+- Validar íntegramente el flujo comprimido antes de aceptar sus resultados. No trasladar un offset de texto a bytes comprimidos. Ante archivo movido, comprimido o releído, D110 mantiene la identidad. Probar en Go el corte entre consumo, marca y contexto, la rotación con escritor activo y la repetición sin duplicados antes de conectar el daemon.
+
 ### Kiro (fase posterior)
 
 Solo créditos por interacción (sin tokens). `tokens` a cero, `estimated=true`, `reported.credits`. Fuentes a investigar: `~/.kiro/sessions/cli/*.json`, `/usage`.

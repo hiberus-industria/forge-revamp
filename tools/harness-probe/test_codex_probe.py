@@ -15,6 +15,74 @@ FIXTURES = Path(__file__).parent / "testdata" / "codex"
 
 
 class CodexProbeTest(unittest.TestCase):
+    def test_usage_models_compaction_and_child(self):
+        root = FIXTURES.parent / "codex-semantics"
+        with patch.dict(os.environ, {"CODEX_HOME": str(root)}), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(probe.main(["codex", "semantics"]), 0)
+        report = output.getvalue()
+        for result in ("registros=7", "subagente=1", "cambios_modelo=1", "compactaciones=1",
+                       "contexto_posterior=1", "con_razonamiento=2"):
+            self.assertIn(result, report)
+        self.assertNotIn("anon-", report)
+
+    def test_invalid_breakdown_is_not_normalized(self):
+        path = FIXTURES.parent / "codex-semantics/sessions/rollout-switch.jsonl"
+        _, _, calls = codex_probe.inspect_rollout(path)
+        original = calls[0]
+        self.assertTrue(codex_probe.valid_usage(original))
+        for key, value in (("cached_input_tokens", 180331), ("reasoning_output_tokens", 389),
+                           ("input_tokens", -1), ("total_tokens", 1), ("cache_write_input_tokens", 5)):
+            with self.subTest(key=key):
+                self.assertFalse(codex_probe.valid_usage({**original, "usage." + key: value}))
+
+    def test_writer_can_finish_a_split_line_during_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rollout-active.jsonl"
+            first = b'{"type":"session_meta","payload":{"id":"a"}}' + b"\r\n"
+            second = b'{"type":"turn_context","payload":{"turn_id":"b","model":"\xc3'
+            path.write_bytes(first + second)
+            reader = codex_probe.metadata(path)
+            self.assertEqual(next(reader)[0], "session_meta")
+            # El descriptor del lector sigue abierto mientras el escritor completa el UTF-8.
+            with path.open("ab", buffering=0) as writer:
+                writer.write(b'\xb1"}}\n')
+                self.assertEqual(list(reader), [])
+                self.assertEqual(list(codex_probe.metadata(path))[1][1]["model"], "ñ")
+
+    def test_rotation_does_not_mix_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rollout-active.jsonl"
+            path.write_bytes(b"first\nold\n")
+            reader = codex_probe.complete_lines(path)
+            self.assertEqual(next(reader), b"first\n")
+            path.rename(Path(tmp) / "archived.jsonl")
+            path.write_bytes(b"new\n")
+            self.assertEqual(list(reader), [b"old\n"])
+            self.assertEqual(list(codex_probe.complete_lines(path)), [b"new\n"])
+
+    def test_incomplete_compressed_file_can_be_retried(self):
+        # Trama zstd de «first\nsecond\n» con el último byte aún pendiente.
+        frame = bytes.fromhex("28b52ffd200d69000066697273740a7365636f6e640a")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rollout-test.jsonl.zst"
+            path.write_bytes(frame[:-1])
+            with self.assertRaises((RuntimeError, EOFError)):
+                list(codex_probe.complete_lines(path))
+            with path.open("ab") as writer:
+                writer.write(frame[-1:])
+            self.assertEqual(list(codex_probe.complete_lines(path)), [b"first\n", b"second\n"])
+
+    def test_truncation_invalidates_the_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rollout-active.jsonl"
+            path.write_bytes(b"first\nsecond\n")
+            reader = codex_probe.complete_lines(path)
+            self.assertEqual(next(reader), b"first\n")
+            path.write_bytes(b"new\n")
+            with self.assertRaises(EOFError):
+                list(reader)
+            self.assertEqual(list(codex_probe.complete_lines(path)), [b"new\n"])
+
     def test_clients_and_inherited_response(self):
         with patch.dict(os.environ, {"CODEX_HOME": str(FIXTURES)}), redirect_stdout(io.StringIO()) as output:
             self.assertEqual(probe.main(["codex", "local"]), 0)

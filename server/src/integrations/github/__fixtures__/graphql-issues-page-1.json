@@ -1,0 +1,67 @@
+{
+  "data": {
+    "repository": {
+      "issues": {
+        "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xM1Qx" },
+        "nodes": [
+          {
+            "number": 56,
+            "title": "Pantalla de login",
+            "state": "OPEN",
+            "stateReason": "REOPENED",
+            "closedAt": null,
+            "updatedAt": "2026-12-13T10:00:00Z",
+            "repository": {
+              "databaseId": 900001,
+              "nameWithOwner": "acme/picking",
+              "defaultBranchRef": { "name": "main" }
+            },
+            "issueType": { "name": "Feature" },
+            "labels": { "nodes": [{ "name": "frontend" }, { "name": "auth" }] },
+            "linkedBranches": {
+              "nodes": [{ "ref": { "name": "pantalla-login" } }, { "ref": null }]
+            },
+            "projectItems": {
+              "nodes": [
+                {
+                  "fieldValueByName": {
+                    "__typename": "ProjectV2ItemFieldNumberValue",
+                    "number": 4521
+                  }
+                },
+                { "fieldValueByName": null }
+              ]
+            },
+            "timelineItems": {
+              "nodes": [
+                {
+                  "__typename": "ReopenedEvent",
+                  "id": "RE_kwDOAAAAAAAAAAAA1",
+                  "createdAt": "2026-12-12T09:30:00Z"
+                }
+              ]
+            }
+          },
+          {
+            "number": 97,
+            "title": "Decimales con coma en la dosis",
+            "state": "CLOSED",
+            "stateReason": "COMPLETED",
+            "closedAt": "2026-12-13T23:02:38Z",
+            "updatedAt": "2026-12-13T23:02:38Z",
+            "repository": {
+              "databaseId": 900001,
+              "nameWithOwner": "acme/picking",
+              "defaultBranchRef": { "name": "main" }
+            },
+            "issueType": null,
+            "labels": { "nodes": [{ "name": "enhancement" }] },
+            "linkedBranches": { "nodes": [] },
+            "projectItems": { "nodes": [{ "fieldValueByName": null }] },
+            "timelineItems": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}

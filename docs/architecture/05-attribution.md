@@ -94,7 +94,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 
 ## Recálculo
 
-- Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70). Ámbitos: usos concretos (asignación, reabrir un día), issues (los usos que ya apuntan a ellas), partidas (las que cambian en Redmine o al archivar un proyecto, y las issues que apuntan a ellas), ramas recién vinculadas e issue nueva (los usos en ramas que empiezan por su número).
+- Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70). Ámbitos: usos concretos (asignación, reabrir un día), issues (los usos que ya apuntan a ellas), partidas (las que cambian en Redmine o al archivar un proyecto, y las issues que apuntan a ellas), ramas recién vinculadas e issues nuevas de un repo (los usos en ramas que empiezan por alguno de sus números; uno por repo y pasada, D151).
 - El barrido `attribution.resolve` imputa los usos nuevos (lista de cambios con su cursor, D143; también los tardíos de meses cerrados) y, como red de seguridad, vuelve a evaluar los sin resolver y sin congelar de los meses abiertos (D150). Un uso nuevo de un día ya confirmado nace congelado (D70).
 - Las asignaciones manuales (paso 1 de cada parte) son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
 - `version` se incrementa en cada recálculo; `reporting` y comentarios de PR se refrescan.

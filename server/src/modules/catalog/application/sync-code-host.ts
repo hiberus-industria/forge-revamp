@@ -1,0 +1,341 @@
+import { type AsyncResult, type Clock, err, ok } from "../../../shared/kernel/index.ts";
+import type { SweepRecorder } from "../../../shared/sweeps/index.ts";
+import type { TaskLookup } from "../domain/charge-code.ts";
+import type { ProjectId } from "../domain/project.ts";
+import {
+  type ChargeCodeField,
+  type ChargeCodeLink,
+  type ChargeCodeResolution,
+  chargeCodeFieldOf,
+  fieldChanged,
+  isTaskRef,
+  linkAffectsAttribution,
+  linkOf,
+  type RepositoryId,
+  type UpstreamIssue,
+  type WorkItemId,
+} from "../domain/work-item.ts";
+import type {
+  CatalogRepository,
+  CodeHost,
+  CodeHostError,
+  CodeHostSignal,
+  CodeRepository,
+  StoredRepository,
+  TrackerKeySource,
+  WorkItemChange,
+  WorkTracker,
+} from "./ports.ts";
+
+export const SYNC_CODE_HOST_JOB = "catalog.syncGithub";
+export const CODE_HOST_SIGNAL_JOB = "catalog.githubSignal";
+
+/** Margen al leer las issues cambiadas desde la última pasada (relojes y escrituras en curso). */
+const SINCE_MARGIN_MS = 10 * 60 * 1000;
+/** Lo que se recuerda un aviso de webhook para deduplicarlo (GitHub reenvía en horas, no semanas). */
+const DELIVERY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** Usos por job de recálculo: el ámbito viaja entero en los datos del job. */
+const IDS_PER_JOB = 500;
+
+export interface CodeSyncResult {
+  readonly repositories: number;
+  readonly issues: number;
+  readonly created: number;
+  readonly relinked: number;
+  readonly recomputes: number;
+}
+
+export type CodeSyncError = CodeHostError;
+
+interface Deps {
+  readonly code: CodeRepository;
+  readonly catalog: Pick<CatalogRepository, "linkedProjects" | "upsertChargeCodes">;
+  readonly host: CodeHost;
+  /** Para saber por qué no está en el catálogo un id del campo «Redmine»; sin él, `not_found`. */
+  readonly tracker: { readonly source: WorkTracker; readonly keys: TrackerKeySource } | null;
+  readonly sweeps: SweepRecorder;
+  readonly clock: Clock;
+  readonly recompute: (change: WorkItemChange) => Promise<void>;
+}
+
+/** Cambios de una pasada o un aviso, agrupados para encolar pocos recálculos. */
+class Changes {
+  private readonly workItems = new Set<WorkItemId>();
+  private readonly branches = new Map<RepositoryId, Set<string>>();
+  private readonly issues = new Map<RepositoryId, Set<number>>();
+  created = 0;
+  relinked = 0;
+
+  workItem(id: WorkItemId): void {
+    this.workItems.add(id);
+  }
+
+  branch(repositoryId: RepositoryId, names: readonly string[]): void {
+    if (names.length === 0) return;
+    const set = this.branches.get(repositoryId) ?? new Set();
+    for (const n of names) set.add(n);
+    this.branches.set(repositoryId, set);
+  }
+
+  issue(repositoryId: RepositoryId, number: number): void {
+    this.created += 1;
+    const set = this.issues.get(repositoryId) ?? new Set();
+    set.add(number);
+    this.issues.set(repositoryId, set);
+  }
+
+  scopes(): WorkItemChange[] {
+    const ids = [...this.workItems];
+    const out: WorkItemChange[] = [];
+    for (let i = 0; i < ids.length; i += IDS_PER_JOB) {
+      out.push({ kind: "work_items", ids: ids.slice(i, i + IDS_PER_JOB) });
+    }
+    for (const [repositoryId, set] of this.branches) {
+      out.push({ kind: "branches", repositoryId, branches: [...set] });
+    }
+    for (const [repositoryId, set] of this.issues) {
+      out.push({ kind: "issues", repositoryId, numbers: [...set] });
+    }
+    return out;
+  }
+}
+
+/**
+ * Consulta la tarea al gestor con la primera clave que la ve (como `catalog.syncRedmine`): un 401
+ * marca la clave inválida, una tarea oculta prueba la siguiente; sin claves o sin respuesta, `null`.
+ */
+const lookupTask = async (deps: Deps, ref: string): Promise<TaskLookup | null> => {
+  if (!deps.tracker) return null;
+  let hidden = false;
+  for (const key of await deps.tracker.keys.usable()) {
+    const result = await deps.tracker.source.session(key.secret).task(ref);
+    if (result.ok) {
+      if (result.value.kind !== "hidden") return result.value;
+      hidden = true;
+      continue;
+    }
+    if (result.error.kind === "unauthorized") await deps.tracker.keys.markInvalid(key.personId);
+    else if (result.error.kind === "unavailable") return null;
+  }
+  return hidden ? { kind: "hidden" } : null;
+};
+
+/**
+ * Partida de un id del campo «Redmine» (D67): la del catálogo; si no está, se pregunta al gestor
+ * para distinguir «no existe» de «su proyecto no está dado de alta»; una tarea de un proyecto del
+ * catálogo que aún no se sincronizó se da de alta ya.
+ */
+const resolveRef = async (deps: Deps, ref: string): Promise<ChargeCodeResolution> => {
+  if (!isTaskRef(ref)) return { kind: "not_found" };
+  const known = await deps.code.resolveChargeCodeRef(ref);
+  if (known) return known;
+  const lookup = await lookupTask(deps, ref);
+  if (lookup === null || lookup.kind === "gone") return { kind: "not_found" };
+  if (lookup.kind === "hidden") return { kind: "unknown_project" };
+  const projects = await deps.catalog.linkedProjects();
+  const project = projects.find((p) => p.externalId === lookup.task.projectExternalId);
+  if (!project) return { kind: "unknown_project" };
+  const [change] = await deps.catalog.upsertChargeCodes(
+    project.id as ProjectId,
+    [lookup.task],
+    deps.clock.now(),
+  );
+  const after = change?.after;
+  if (!after) return (await deps.code.resolveChargeCodeRef(ref)) ?? { kind: "not_found" };
+  return { kind: "known", id: after.id, status: after.status, deleted: after.deletedAt !== null };
+};
+
+const linkFor = async (deps: Deps, field: ChargeCodeField): Promise<ChargeCodeLink> =>
+  linkOf(field, field.kind === "ref" ? await resolveRef(deps, field.ref) : null);
+
+/**
+ * Guarda una issue leída del alojamiento. `expected` es dónde se pidió: si la issue está en otro
+ * sitio, se transfirió (D118) y el work item de origen pasa al destino.
+ */
+const applyIssue = async (
+  deps: Deps,
+  changes: Changes,
+  issue: UpstreamIssue,
+  expected?: { readonly repositoryId: RepositoryId; readonly number: number },
+): Promise<void> => {
+  const { code } = deps;
+  const repository = await code.upsertRepository(issue.repository);
+  if (expected && (expected.repositoryId !== repository.id || expected.number !== issue.number)) {
+    const origin = await code.findWorkItem(expected.repositoryId, expected.number);
+    if (origin) {
+      const moved = await code.moveWorkItem(origin.id, repository, issue.number);
+      if (moved) changes.workItem(origin.id);
+      else await code.markWorkItemDeleted(origin.id, deps.clock.now());
+    }
+  }
+  const stored = await code.findWorkItem(repository.id, issue.number);
+  const field = chargeCodeFieldOf(issue.chargeCodeRefs);
+  const link =
+    stored && !fieldChanged(stored.link, field) ? stored.link : await linkFor(deps, field);
+  const saved = await code.saveIssue(repository, issue, link);
+  if (saved.created) changes.issue(repository.id, issue.number);
+  changes.branch(repository.id, saved.newBranches);
+  if (!saved.created && linkAffectsAttribution(stored?.link ?? null, link)) {
+    changes.workItem(saved.workItem.id);
+  }
+};
+
+const dispatch = async (deps: Deps, changes: Changes): Promise<number> => {
+  const scopes = changes.scopes();
+  for (const scope of scopes) await deps.recompute(scope);
+  return scopes.length;
+};
+
+/** Relee las issues abiertas de un repo: así se ven a tiempo las ramas recién vinculadas (F027). */
+const refreshOpenIssues = async (
+  deps: Deps,
+  changes: Changes,
+  repository: StoredRepository,
+): AsyncResult<number, CodeHostError> => {
+  const open = await deps.host.issues(repository.canonical, { state: "open" });
+  if (!open.ok) return open;
+  for (const issue of open.value) await applyIssue(deps, changes, issue);
+  return ok(open.value.length);
+};
+
+/**
+ * Issues cuyo id del campo «Redmine» no casaba con ninguna partida: si la partida ya está en el
+ * catálogo (proyecto dado de alta, tarea sincronizada), se enlazan. Sin llamadas externas.
+ */
+const relinkPending = async (deps: Deps, changes: Changes): Promise<void> => {
+  for (const pending of await deps.code.pendingLinks()) {
+    const known = isTaskRef(pending.ref) ? await deps.code.resolveChargeCodeRef(pending.ref) : null;
+    if (!known) continue;
+    const link = linkOf({ kind: "ref", ref: pending.ref }, known);
+    await deps.code.setLink(pending.id, link);
+    changes.relinked += 1;
+    if (link.chargeCodeId !== null) changes.workItem(pending.id);
+  }
+};
+
+/**
+ * Job `catalog.syncGithub`, respaldo de los webhooks (D121, D151): repos de la instalación, issues
+ * cambiadas desde la última pasada de cada repo (todas la primera vez) y, siempre, las abiertas
+ * (ramas vinculadas y campo «Redmine», que no cambian la fecha de la issue). Repetirla no duplica.
+ */
+export const syncCodeHost =
+  (deps: Deps) => async (): AsyncResult<CodeSyncResult, CodeSyncError> => {
+    await deps.sweeps.started(SYNC_CODE_HOST_JOB);
+    const result = await runSync(deps);
+    if (result.ok) {
+      const r = result.value;
+      await deps.sweeps.succeeded(SYNC_CODE_HOST_JOB, { processed: r.issues });
+    } else {
+      await deps.sweeps.failed(SYNC_CODE_HOST_JOB, result.error.reason);
+    }
+    return result;
+  };
+
+const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> => {
+  const startedAt = deps.clock.now();
+  const changes = new Changes();
+  const listed = await deps.host.repositories();
+  if (!listed.ok) return listed;
+  const repositories: StoredRepository[] = [];
+  for (const upstream of listed.value) {
+    repositories.push(await deps.code.upsertRepository(upstream));
+  }
+  let issues = 0;
+  for (const repository of repositories) {
+    const since = repository.issuesSyncedAt
+      ? new Date(repository.issuesSyncedAt.getTime() - SINCE_MARGIN_MS)
+      : null;
+    const changed = await deps.host.issues(repository.canonical, { since });
+    if (!changed.ok) return changed;
+    for (const issue of changed.value) await applyIssue(deps, changes, issue);
+    issues += changed.value.length;
+    // La primera lectura ya trae las abiertas.
+    if (since !== null) {
+      const open = await refreshOpenIssues(deps, changes, repository);
+      if (!open.ok) return open;
+      issues += open.value;
+    }
+    await deps.code.setIssuesSyncedAt(repository.id, startedAt);
+  }
+  await relinkPending(deps, changes);
+  await deps.code.pruneDeliveries(new Date(startedAt.getTime() - DELIVERY_RETENTION_MS));
+  const recomputes = await dispatch(deps, changes);
+  return ok({
+    repositories: repositories.length,
+    issues,
+    created: changes.created,
+    relinked: changes.relinked,
+    recomputes,
+  });
+};
+
+/** Job `catalog.githubSignal`: relee el recurso de un webhook y aplica su último estado (D121). */
+export const handleCodeHostSignal =
+  (deps: Deps) =>
+  async (signal: CodeHostSignal): AsyncResult<{ recomputes: number }, CodeSyncError> => {
+    const changes = new Changes();
+    const handled = await handle(deps, changes, signal);
+    if (!handled.ok) return handled;
+    return ok({ recomputes: await dispatch(deps, changes) });
+  };
+
+const handle = async (
+  deps: Deps,
+  changes: Changes,
+  signal: CodeHostSignal,
+): AsyncResult<void, CodeSyncError> => {
+  const { code, host } = deps;
+  switch (signal.kind) {
+    case "issue": {
+      const repository = await code.upsertRepository(signal.repository);
+      const read = await host.issue(repository.canonical, signal.number);
+      if (!read.ok) return read;
+      const expected = { repositoryId: repository.id, number: signal.number };
+      if (read.value) await applyIssue(deps, changes, read.value, expected);
+      else await markDeleted(deps, expected);
+      return ok(undefined);
+    }
+    case "issue_deleted": {
+      const repository = await code.upsertRepository(signal.repository);
+      await markDeleted(deps, { repositoryId: repository.id, number: signal.number });
+      return ok(undefined);
+    }
+    case "issue_transferred": {
+      const repository = await code.upsertRepository(signal.repository);
+      const expected = { repositoryId: repository.id, number: signal.number };
+      const read = await host.issue(signal.to.repository.canonical, signal.to.number);
+      if (!read.ok) return read;
+      // Fuera del alcance de la App (otra organización): como borrada; sus usos se conservan.
+      if (read.value) await applyIssue(deps, changes, read.value, expected);
+      else await markDeleted(deps, expected);
+      return ok(undefined);
+    }
+    case "branch_created": {
+      const repository = await code.upsertRepository(signal.repository);
+      await code.insertBranch(repository.id, signal.branch, new Date(signal.at));
+      const open = await refreshOpenIssues(deps, changes, repository);
+      return open.ok ? ok(undefined) : open;
+    }
+    case "repository": {
+      const read = await host.repository(signal.externalId);
+      if (!read.ok) return read;
+      if (read.value) await code.upsertRepository(read.value);
+      return ok(undefined);
+    }
+    case "project_item": {
+      const read = await host.issueByNodeId(signal.nodeId);
+      if (!read.ok) return read;
+      if (read.value) await applyIssue(deps, changes, read.value);
+      return ok(undefined);
+    }
+  }
+  return err({ kind: "unavailable", reason: "aviso desconocido" });
+};
+
+const markDeleted = async (
+  deps: Deps,
+  at: { readonly repositoryId: RepositoryId; readonly number: number },
+): Promise<void> => {
+  const item = await deps.code.findWorkItem(at.repositoryId, at.number);
+  if (item && !item.deleted) await deps.code.markWorkItemDeleted(item.id, deps.clock.now());
+};

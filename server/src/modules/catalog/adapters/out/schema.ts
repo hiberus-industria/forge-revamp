@@ -76,6 +76,8 @@ export const repositories = catalogSchema.table("repositories", {
   canonical: text("canonical").notNull().unique(),
   aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
   defaultBranch: text("default_branch"),
+  /** Hasta cuándo se leyeron sus issues (cursor de `catalog.syncGithub`); nulo = nunca, lectura entera. */
+  issuesSyncedAt: timestamp("issues_synced_at", tz),
 });
 
 /** Copia de los miembros de cada proyecto (D52, D119): lo que el gestor ya no devuelve se borra. */
@@ -126,6 +128,8 @@ export const workItems = catalogSchema.table(
     state: text("state").notNull(),
     chargeCodeId: uuid("charge_code_id").references(() => chargeCodes.id),
     chargeCodeError: text("charge_code_error"),
+    /** Valor del campo «Redmine» (id de la tarea) tal como está en GitHub; nulo = vacío o en conflicto (D67). */
+    chargeCodeRef: text("charge_code_ref"),
     type: text("type"),
     labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
     closedAt: timestamp("closed_at", tz),
@@ -163,6 +167,47 @@ export const workItemBranches = catalogSchema.table(
     primaryKey({ columns: [t.workItemId, t.repositoryId, t.branch] }),
     index("work_item_branches_branch_idx").on(t.repositoryId, t.branch),
   ],
+);
+
+/** Creación de cada rama, del webhook `create`: única fuente de la fecha; se inserta si no existe (D122). */
+export const branches = catalogSchema.table(
+  "branches",
+  {
+    repositoryId: uuid("repository_id")
+      .notNull()
+      .references(() => repositories.id),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", tz).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repositoryId, t.name] })],
+);
+
+/** Reaperturas de una issue, de su *timeline*: la sincronización las reconstruye (D90, D121). */
+export const workItemEvents = catalogSchema.table(
+  "work_item_events",
+  {
+    workItemId: uuid("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    externalId: text("external_id").notNull(),
+    kind: text("kind").notNull(),
+    at: timestamp("at", tz).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workItemId, t.externalId] }),
+    check("work_item_events_kind_check", sql`${t.kind} IN ('reopened')`),
+  ],
+);
+
+/** Webhooks ya recibidos, por `X-GitHub-Delivery` (D121); se olvidan pasados unos días. */
+export const webhookDeliveries = catalogSchema.table(
+  "webhook_deliveries",
+  {
+    deliveryId: text("delivery_id").primaryKey(),
+    event: text("event").notNull(),
+    receivedAt: timestamp("received_at", tz).notNull(),
+  },
+  (t) => [index("webhook_deliveries_received_idx").on(t.receivedAt)],
 );
 
 /** Vínculo de una entidad del catálogo con un sistema externo; `meta` es opaco (03, 07). */

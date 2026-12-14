@@ -1,9 +1,17 @@
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import { type CatalogLookups, keyOf } from "../../application/lookups.ts";
 import type { ChargeCodeId } from "../../domain/charge-code.ts";
 import type { RepositoryId, WorkItemId } from "../../domain/work-item.ts";
-import { chargeCodes, projects, repositories, workItemBranches, workItems } from "./schema.ts";
+import { issueRefOf } from "./postgres-code-repository.ts";
+import {
+  chargeCodes,
+  externalRefs,
+  projects,
+  repositories,
+  workItemBranches,
+  workItems,
+} from "./schema.ts";
 
 const lower = (names: readonly string[]): string[] => [
   ...new Set(names.map((n) => n.toLowerCase())),
@@ -93,12 +101,47 @@ export const postgresCatalogLookups = (db: Database): CatalogLookups => ({
           inArray(workItems.number, [...new Set(keys.map((k) => k.number))]),
         ),
       );
-    return new Map(
+    const out = new Map(
       rows.map((r) => [
         keyOf({ repositoryId: r.repositoryId as RepositoryId, number: r.number }),
         r.id as WorkItemId,
       ]),
     );
+    // Una issue transferida guarda su número anterior como alias (D118): `<id del repo>#<n>`.
+    const missing = keys.filter((k) => !out.has(keyOf(k)));
+    if (missing.length === 0) return out;
+    const repos = await db
+      .select({ id: repositories.id, githubId: repositories.githubId })
+      .from(repositories)
+      .where(
+        and(
+          inArray(repositories.id, [...new Set(missing.map((k) => k.repositoryId))]),
+          isNotNull(repositories.githubId),
+        ),
+      );
+    const githubIdOf = new Map(repos.map((r) => [r.id, r.githubId]));
+    const wanted = new Map<string, string>();
+    for (const k of missing) {
+      const githubId = githubIdOf.get(k.repositoryId);
+      if (githubId != null) wanted.set(issueRefOf(githubId, k.number), keyOf(k));
+    }
+    if (wanted.size === 0) return out;
+    const aliases = await db
+      .select({ externalId: externalRefs.externalId, id: externalRefs.entityId })
+      .from(externalRefs)
+      .where(
+        and(
+          eq(externalRefs.entityType, "work_item"),
+          eq(externalRefs.system, "github"),
+          eq(externalRefs.kind, "issue"),
+          inArray(externalRefs.externalId, [...wanted.keys()]),
+        ),
+      );
+    for (const a of aliases) {
+      const key = wanted.get(a.externalId);
+      if (key) out.set(key, a.id as WorkItemId);
+    }
+    return out;
   },
 
   async workItemChargeCodes(ids) {

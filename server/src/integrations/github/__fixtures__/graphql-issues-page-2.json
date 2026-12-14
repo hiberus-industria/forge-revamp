@@ -1,0 +1,44 @@
+{
+  "data": {
+    "repository": {
+      "issues": {
+        "pageInfo": { "hasNextPage": false, "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xM1Qy" },
+        "nodes": [
+          {
+            "number": 63,
+            "title": "La nave se desplaza al rotarla",
+            "state": "CLOSED",
+            "stateReason": "NOT_PLANNED",
+            "closedAt": "2026-12-13T13:23:55Z",
+            "updatedAt": "2026-12-13T13:23:55Z",
+            "repository": {
+              "databaseId": 900001,
+              "nameWithOwner": "acme/picking",
+              "defaultBranchRef": { "name": "main" }
+            },
+            "issueType": { "name": "Bug" },
+            "labels": { "nodes": [{ "name": "bug" }] },
+            "linkedBranches": { "nodes": [] },
+            "projectItems": {
+              "nodes": [
+                {
+                  "fieldValueByName": {
+                    "__typename": "ProjectV2ItemFieldNumberValue",
+                    "number": 4521
+                  }
+                },
+                {
+                  "fieldValueByName": {
+                    "__typename": "ProjectV2ItemFieldNumberValue",
+                    "number": 4600
+                  }
+                }
+              ]
+            },
+            "timelineItems": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}

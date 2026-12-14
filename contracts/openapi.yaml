@@ -38,6 +38,8 @@ tags:
       clientes, proyectos y Redmine (P2.3a, D86, D146, D147)
   - name: dashboards
     description: Lecturas de las pantallas (09 § Dashboards)
+  - name: webhooks
+    description: Avisos de la GitHub App (P2.3c, D121)
 paths:
   /v1/dashboards/home:
     get:
@@ -159,6 +161,57 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /webhooks/github:
+    post:
+      operationId: postGithubWebhook
+      tags: [webhooks]
+      summary: Aviso de la GitHub App
+      description: |
+        Autenticado por la firma HMAC `X-Hub-Signature-256` con el secreto del webhook, no por
+        token. Se deduplica por `X-GitHub-Delivery` y solo encola la relectura del recurso
+        (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos que
+        lee P2.3c: `issues`, `create`, `repository` y `projects_v2_item`; el resto se contesta
+        con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
+      security: []
+      parameters:
+        - { name: X-GitHub-Event, in: header, required: true, schema: { type: string } }
+        - { name: X-GitHub-Delivery, in: header, required: true, schema: { type: string } }
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Ese aviso ya había llegado; no se hace nada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [duplicate] }
+        "202":
+          description: Aviso aceptado; la relectura va en un job.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [accepted] }
+        "204":
+          description: Evento que Forge no lee (aún).
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
   /install.sh:
     get:
       operationId: getInstallSh

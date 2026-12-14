@@ -56,8 +56,12 @@ export type RecomputeScope =
       readonly repositoryId: RepositoryId;
       readonly branches: readonly string[];
     }
-  /** Issue nueva: los usos en ramas que empiezan por su número (P2.3c). */
-  | { readonly kind: "issue"; readonly repositoryId: RepositoryId; readonly number: number };
+  /** Issues nuevas de un repositorio: los usos en ramas que empiezan por su número (P2.3c). */
+  | {
+      readonly kind: "issues";
+      readonly repositoryId: RepositoryId;
+      readonly numbers: readonly number[];
+    };
 
 export interface ProcessResult {
   readonly seen: number;
@@ -222,10 +226,14 @@ const idsInScope = async (
       const names = await catalog.repositoryNames(scope.repositoryId);
       return (await usage.onBranches(names, scope.branches)).map((u) => u.id);
     }
-    case "issue": {
+    case "issues": {
       const names = await catalog.repositoryNames(scope.repositoryId);
+      const numbers = new Set(scope.numbers);
       return (await usage.onBranches(names, null))
-        .filter((u) => u.branch !== null && issueNumberFromBranch(u.branch) === scope.number)
+        .filter((u) => {
+          const n = u.branch === null ? null : issueNumberFromBranch(u.branch);
+          return n !== null && numbers.has(n);
+        })
         .map((u) => u.id);
     }
   }

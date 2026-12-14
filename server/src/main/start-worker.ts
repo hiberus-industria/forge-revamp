@@ -1,6 +1,7 @@
 // forge-worker: espera a que forge-api migre (D125) y arranca pg-boss.
 import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
+import { githubCodeHost } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { redmineTracker } from "../integrations/redmine/client.ts";
 import { createAttributionModule } from "../modules/attribution/index.ts";
@@ -21,6 +22,7 @@ import {
 import { type AsyncResult, ok, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
+import { githubConfig } from "./github.ts";
 import { registerAttributionJobs, requestRecompute } from "./jobs/attribution.ts";
 import { registerCatalogJobs } from "./jobs/catalog.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
@@ -35,6 +37,9 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   const logger = createLogger("forge-worker", config.LOG_LEVEL);
   const tracker = trackerConfig(config);
   if (!tracker.ok) return tracker;
+  const github = githubConfig(config);
+  if (!github.ok) return github;
+  const codeHost = github.value ? githubCodeHost(github.value) : null;
   const pool = createPool(config.DATABASE_URL);
   const ready = await checkServerVersion(pool).then(async (version) =>
     version.ok ? waitForSchema(pool, { timeoutMs: config.SCHEMA_WAIT_SECONDS * 1000 }) : version,
@@ -87,6 +92,9 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     sweeps,
     // Partidas borradas, movidas, cerradas o reabiertas en Redmine (D119).
     chargeCodesChanged: (ids) => recomputeAttribution({ kind: "charge_codes", ids }),
+    // Campo «Redmine», ramas vinculadas e issues nuevas de GitHub (P2.3c).
+    workItemsChanged: (change) => recomputeAttribution(change),
+    ...(codeHost ? { codeHost } : {}),
     ...(tracker.value && keyStore
       ? {
           tracker: {

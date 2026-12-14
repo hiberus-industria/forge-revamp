@@ -23,6 +23,13 @@ import {
   type ProjectId,
   recentHoursFrom,
 } from "../../src/modules/catalog/domain/project.ts";
+import {
+  chargeCodeFieldOf,
+  fieldChanged,
+  isTaskRef,
+  linkAffectsAttribution,
+  linkOf,
+} from "../../src/modules/catalog/domain/work-item.ts";
 import type { Person, PersonId } from "../../src/modules/identity/domain/person.ts";
 import { checkTrackerAccount } from "../../src/modules/identity/domain/tracker-account.ts";
 import { parseKeyRing } from "../../src/shared/crypto/key-ring.ts";
@@ -237,5 +244,70 @@ describe("anillo de claves", () => {
     expect(parseKeyRing("").ok).toBe(false);
     expect(parseKeyRing("1:corta").ok).toBe(false);
     expect(parseKeyRing(`1:${key()},1:${key()}`).ok).toBe(false);
+  });
+});
+
+describe("campo «Redmine» de una issue (D67)", () => {
+  const CC = "01938000-0000-7000-8000-0000000000cc" as never;
+
+  it("vacío, un id, o valores distintos en varios Projects (conflicto)", () => {
+    expect(chargeCodeFieldOf([])).toEqual({ kind: "empty" });
+    expect(chargeCodeFieldOf(["4521", "4521"])).toEqual({ kind: "ref", ref: "4521" });
+    expect(chargeCodeFieldOf(["4521", "4600"])).toEqual({ kind: "conflict" });
+  });
+
+  it("solo un entero positivo es un id de tarea", () => {
+    expect(isTaskRef("4521")).toBe(true);
+    for (const bad of ["0", "-3", "4521.5", "045", "", "1e3"]) expect(isTaskRef(bad)).toBe(false);
+  });
+
+  it("el enlace: partida abierta sin error; cerrada o borrada con su motivo; desconocida sin partida", () => {
+    const ref = { kind: "ref", ref: "4521" } as const;
+    expect(linkOf({ kind: "empty" }, null)).toEqual({ chargeCodeId: null, error: null, ref: null });
+    expect(linkOf({ kind: "conflict" }, null)).toEqual({
+      chargeCodeId: null,
+      error: "conflict",
+      ref: null,
+    });
+    expect(linkOf(ref, { kind: "known", id: CC, status: "open", deleted: false })).toEqual({
+      chargeCodeId: CC,
+      error: null,
+      ref: "4521",
+    });
+    expect(linkOf(ref, { kind: "known", id: CC, status: "closed", deleted: false })).toMatchObject({
+      chargeCodeId: CC,
+      error: "closed",
+    });
+    expect(linkOf(ref, { kind: "known", id: CC, status: "open", deleted: true })).toMatchObject({
+      error: "not_found",
+    });
+    expect(linkOf(ref, { kind: "unknown_project" })).toEqual({
+      chargeCodeId: null,
+      error: "unknown_project",
+      ref: "4521",
+    });
+    expect(linkOf(ref, { kind: "not_found" })).toMatchObject({
+      chargeCodeId: null,
+      error: "not_found",
+    });
+  });
+
+  it("solo se vuelve a resolver si el campo cambió; solo recalcula si cambia la partida", () => {
+    const stored = { chargeCodeId: CC, error: null, ref: "4521" };
+    expect(fieldChanged(null, { kind: "empty" })).toBe(true);
+    expect(fieldChanged(stored, { kind: "ref", ref: "4521" })).toBe(false);
+    expect(fieldChanged(stored, { kind: "ref", ref: "4600" })).toBe(true);
+    expect(fieldChanged(stored, { kind: "empty" })).toBe(true);
+    expect(fieldChanged({ chargeCodeId: null, error: null, ref: null }, { kind: "empty" })).toBe(
+      false,
+    );
+    expect(
+      fieldChanged({ chargeCodeId: null, error: "conflict", ref: null }, { kind: "conflict" }),
+    ).toBe(false);
+    expect(linkAffectsAttribution(stored, { ...stored, error: "closed" })).toBe(false);
+    expect(linkAffectsAttribution(stored, { chargeCodeId: null, error: null, ref: null })).toBe(
+      true,
+    );
+    expect(linkAffectsAttribution(null, stored)).toBe(true);
   });
 });

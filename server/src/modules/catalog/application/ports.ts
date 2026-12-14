@@ -8,6 +8,15 @@ import type {
 } from "../domain/charge-code.ts";
 import type { Client, ClientId } from "../domain/client.ts";
 import type { ExternalProject, Project, ProjectId } from "../domain/project.ts";
+import type {
+  ChargeCodeLink,
+  ChargeCodeResolution,
+  RepositoryId,
+  StoredLink,
+  UpstreamIssue,
+  UpstreamRepository,
+  WorkItemId,
+} from "../domain/work-item.ts";
 
 type PersonId = Id<"Person">;
 
@@ -72,6 +81,134 @@ export interface TrackerKeySource {
   markInvalid(personId: PersonId): Promise<void>;
   /** Persona de Forge de cada usuario del gestor. */
   personsByTrackerUser(): Promise<ReadonlyMap<string, PersonId>>;
+}
+
+// ── Alojamiento de código (ACL `integrations/github`) ─────────────────────────────────────────
+
+export type CodeHostError = {
+  /** Sin respuesta útil (red, 5xx, límite de la API, formato): la pasada falla y pg-boss reintenta. */
+  readonly kind: "unavailable";
+  readonly reason: string;
+};
+
+/** Qué issues de un repositorio se leen: las cambiadas desde una fecha (todas si es nula) o las abiertas. */
+export type IssueFilter = { readonly since: Date | null } | { readonly state: "open" };
+
+/**
+ * Lecturas del alojamiento de código con la instalación de la App de la organización (D17, D28).
+ * Los listados se recorren enteros; `null` = el recurso no existe o la App no lo ve.
+ */
+export interface CodeHost {
+  repositories(): AsyncResult<UpstreamRepository[], CodeHostError>;
+  repository(externalId: number): AsyncResult<UpstreamRepository | null, CodeHostError>;
+  /** `canonical` = `github.com/org/repo`. */
+  issues(canonical: string, filter: IssueFilter): AsyncResult<UpstreamIssue[], CodeHostError>;
+  issue(canonical: string, number: number): AsyncResult<UpstreamIssue | null, CodeHostError>;
+  /** Issue por su id global (el de los items de los Projects). */
+  issueByNodeId(nodeId: string): AsyncResult<UpstreamIssue | null, CodeHostError>;
+}
+
+/**
+ * Aviso de un webhook, ya traducido (D121): dice qué recurso releer, no su estado. Viaja como datos
+ * de un job, así que solo lleva valores JSON.
+ */
+export type CodeHostSignal =
+  | { readonly kind: "issue"; readonly repository: UpstreamRepository; readonly number: number }
+  | {
+      readonly kind: "issue_deleted";
+      readonly repository: UpstreamRepository;
+      readonly number: number;
+    }
+  | {
+      readonly kind: "issue_transferred";
+      readonly repository: UpstreamRepository;
+      readonly number: number;
+      readonly to: { readonly repository: UpstreamRepository; readonly number: number };
+    }
+  | {
+      readonly kind: "branch_created";
+      readonly repository: UpstreamRepository;
+      readonly branch: string;
+      /** ISO 8601: cuándo llegó el aviso (la fecha de creación de la rama, D122). */
+      readonly at: string;
+    }
+  | { readonly kind: "repository"; readonly externalId: number }
+  | { readonly kind: "project_item"; readonly nodeId: string };
+
+/** Lo que cambió en las issues y obliga a recalcular imputaciones (05 § Recálculo). */
+export type WorkItemChange =
+  | { readonly kind: "work_items"; readonly ids: readonly WorkItemId[] }
+  | {
+      readonly kind: "branches";
+      readonly repositoryId: RepositoryId;
+      readonly branches: readonly string[];
+    }
+  | {
+      readonly kind: "issues";
+      readonly repositoryId: RepositoryId;
+      readonly numbers: readonly number[];
+    };
+
+export interface StoredRepository {
+  readonly id: RepositoryId;
+  readonly externalId: number | null;
+  readonly canonical: string;
+  readonly issuesSyncedAt: Date | null;
+}
+
+export interface StoredWorkItem {
+  readonly id: WorkItemId;
+  readonly repositoryId: RepositoryId;
+  readonly number: number;
+  readonly link: StoredLink;
+  readonly deleted: boolean;
+}
+
+export interface SavedIssue {
+  readonly workItem: StoredWorkItem;
+  readonly created: boolean;
+  /** Ramas vinculadas que no tenía. */
+  readonly newBranches: readonly string[];
+}
+
+/** Persistencia de lo que viene del alojamiento de código (repos, issues, ramas, webhooks). */
+export interface CodeRepository {
+  /**
+   * Alta o actualización por id externo (o por nombre, si se creó sin él). Un nombre nuevo pasa a
+   * `canonical` y el anterior a los alias (D118).
+   */
+  upsertRepository(repository: UpstreamRepository): Promise<StoredRepository>;
+  /** Repositorios de la App (con id externo). */
+  listRepositories(): Promise<StoredRepository[]>;
+  setIssuesSyncedAt(id: RepositoryId, at: Date): Promise<void>;
+  findWorkItem(repositoryId: RepositoryId, number: number): Promise<StoredWorkItem | null>;
+  /**
+   * Guarda la issue (alta o cambios: título, estado, tipo, etiquetas, cierre, enlace con la partida),
+   * añade sus ramas vinculadas y sus reaperturas (nunca borra ninguna, D118, D121).
+   */
+  saveIssue(
+    repository: StoredRepository,
+    issue: UpstreamIssue,
+    link: ChargeCodeLink,
+  ): Promise<SavedIssue>;
+  /**
+   * Issue transferida (D118): el mismo work item pasa al repo y número nuevos y el antiguo queda
+   * como alias. `false` si ya hay un work item en el destino (no se fusionan).
+   */
+  moveWorkItem(id: WorkItemId, to: StoredRepository, number: number): Promise<boolean>;
+  /** Issue borrada: se marca y conserva sus usos (D118). */
+  markWorkItemDeleted(id: WorkItemId, at: Date): Promise<void>;
+  /** Creación de una rama (D122); `false` si ya estaba. */
+  insertBranch(repositoryId: RepositoryId, name: string, at: Date): Promise<boolean>;
+  /** Partida conocida con ese id de tarea, si existe (viva o no). */
+  resolveChargeCodeRef(ref: string): Promise<ChargeCodeResolution | null>;
+  /** Issues con un id en el campo «Redmine» que aún no casa con ninguna partida. */
+  pendingLinks(): Promise<{ readonly id: WorkItemId; readonly ref: string }[]>;
+  setLink(id: WorkItemId, link: ChargeCodeLink): Promise<void>;
+  /** Dedupe de webhooks (D121): `false` si ese aviso ya llegó. */
+  recordDelivery(deliveryId: string, event: string, at: Date): Promise<boolean>;
+  forgetDelivery(deliveryId: string): Promise<void>;
+  pruneDeliveries(before: Date): Promise<number>;
 }
 
 // ── Persistencia ──────────────────────────────────────────────────────────────────────────────

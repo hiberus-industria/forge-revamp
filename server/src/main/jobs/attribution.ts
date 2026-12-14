@@ -50,9 +50,9 @@ const scopeSchema = z.discriminatedUnion("kind", [
     branches: z.array(z.string().min(1)).min(1),
   }),
   z.object({
-    kind: z.literal("issue"),
+    kind: z.literal("issues"),
     repositoryId: z.uuid(),
-    number: z.number().int().positive(),
+    numbers: z.array(z.number().int().positive()).min(1),
   }),
 ]);
 
@@ -111,7 +111,7 @@ export const registerAttributionJobs = async (
       logger.error({ issues: scope.error.issues }, "attribution recompute: invalid scope");
       return;
     }
-    const r = await attribution.recompute(scope.data as RecomputeScope);
+    const r = await attribution.recompute(scope.data as unknown as RecomputeScope);
     runs.add(1, { "forge.job": RECOMPUTE_JOB, "forge.result": "ok" });
     written.add(r.written, { "forge.job": RECOMPUTE_JOB });
     processed.add(r.seen, { "forge.step": "recompute" });

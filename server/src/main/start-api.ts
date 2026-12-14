@@ -5,6 +5,7 @@ import { serve } from "@hono/node-server";
 import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
+import { githubWebhookRoutes } from "../integrations/github/webhook.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { redmineAccounts } from "../integrations/redmine/client.ts";
@@ -31,7 +32,7 @@ import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
 import { createAttributionQueues, requestRecompute, wakeAttribution } from "./jobs/attribution.ts";
-import { createCatalogQueue, requestCatalogSync } from "./jobs/catalog.ts";
+import { createCatalogQueue, enqueueCodeHostSignal, requestCatalogSync } from "./jobs/catalog.ts";
 import { createValuationQueue, wakeValuation } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 import { trackerConfig } from "./tracker.ts";
@@ -183,8 +184,21 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     clock,
     logger,
   });
+  if (!config.FORGE_GITHUB_WEBHOOK_SECRET) {
+    logger.warn("github webhooks disabled: FORGE_GITHUB_WEBHOOK_SECRET not set");
+  }
+  const githubWebhooks = config.FORGE_GITHUB_WEBHOOK_SECRET
+    ? githubWebhookRoutes({
+        secret: config.FORGE_GITHUB_WEBHOOK_SECRET,
+        clock,
+        record: catalog.code.recordDelivery,
+        forget: catalog.code.forgetDelivery,
+        enqueue: enqueueCodeHostSignal(boss, logger),
+      })
+    : null;
   const app = buildApp({
     logger,
+    githubWebhooks,
     cliConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_CLI_CLIENT_ID },
     webConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_WEB_CLIENT_ID },
     spa: spa.value,

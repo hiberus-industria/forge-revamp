@@ -1,0 +1,10 @@
+{
+  "data": { "repository": { "issue": null } },
+  "errors": [
+    {
+      "type": "FORBIDDEN",
+      "path": ["repository", "issue", "projectItems"],
+      "message": "Resource not accessible by integration"
+    }
+  ]
+}

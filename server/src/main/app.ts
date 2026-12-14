@@ -29,6 +29,8 @@ export interface OidcClientConfig {
 
 export interface AppDeps {
   readonly logger: Logger;
+  /** `POST /webhooks/github` (firma HMAC); nulo sin secreto del webhook (P2.3c). */
+  readonly githubWebhooks?: Hono<{ Variables: RequestVariables }> | null;
   readonly cliConfig: OidcClientConfig;
   readonly webConfig: OidcClientConfig;
   /** SPA compilada; sin ella (en local la sirve Vite), forge-api solo sirve la API. */
@@ -44,6 +46,7 @@ export interface AppDeps {
 /** Composición de rutas HTTP. Sin I/O propio: lo reciben los módulos ya construidos. */
 export const buildApp = ({
   logger,
+  githubWebhooks,
   cliConfig,
   webConfig,
   spa,
@@ -71,6 +74,8 @@ export const buildApp = ({
   );
   // Distribución del CLI (D134): instaladores, `/downloads/*` y `GET /v1/cli/versions`, públicos.
   app.route("/", distribution.routes);
+  // Webhooks de la GitHub App (09): sin sesión, autenticados por la firma HMAC.
+  if (githubWebhooks) app.route("/webhooks/github", githubWebhooks);
 
   const v1 = new Hono<AuthenticatedEnv>();
   v1.use(requirePerson(identity.authenticate));

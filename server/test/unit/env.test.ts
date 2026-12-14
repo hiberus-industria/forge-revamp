@@ -1,4 +1,6 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { githubConfig } from "../../src/main/github.ts";
 import { describeStartupError } from "../../src/main/run-service.ts";
 import { loadEnv, RELEASE_PUBLIC_KEY } from "../../src/shared/config/env.ts";
 
@@ -40,5 +42,35 @@ describe("loadEnv", () => {
       "PORT",
     ]);
     expect(describeStartupError(env.error)).toMatch(/^Configuración no válida: DATABASE_URL/);
+  });
+});
+
+describe("GitHub App (P2.3c)", () => {
+  const pem = generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey.export({ type: "pkcs1", format: "pem" })
+    .toString();
+
+  it("vacía = sin GitHub; la organización por defecto es la del área", () => {
+    const env = loadEnv({ ...base, FORGE_GITHUB_APP_ID: "", FORGE_GITHUB_APP_PRIVATE_KEY: "" });
+    expect(env.ok && env.value.FORGE_GITHUB_ORG).toBe("hiberus-industria");
+    expect(env.ok && githubConfig(env.value)).toEqual({ ok: true, value: null });
+  });
+
+  it("con id y clave (PEM en una línea con \\n) queda configurada", () => {
+    const env = loadEnv({
+      ...base,
+      FORGE_GITHUB_APP_ID: "123456",
+      FORGE_GITHUB_APP_PRIVATE_KEY: pem.replace(/\n/g, "\\n"),
+    });
+    expect(env.ok && githubConfig(env.value)).toMatchObject({
+      ok: true,
+      value: { appId: "123456", org: "hiberus-industria" },
+    });
+  });
+
+  it("una clave que no se puede leer o un id no numérico no arrancan", () => {
+    const bad = loadEnv({ ...base, FORGE_GITHUB_APP_ID: "1", FORGE_GITHUB_APP_PRIVATE_KEY: "x" });
+    expect(bad.ok && githubConfig(bad.value).ok).toBe(false);
+    expect(loadEnv({ ...base, FORGE_GITHUB_APP_ID: "abc" }).ok).toBe(false);
   });
 });

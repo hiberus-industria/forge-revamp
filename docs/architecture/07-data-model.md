@@ -50,13 +50,15 @@ external_projects(system /*redmine*/, external_id, name, identifier, last_seen_a
         PRIMARY KEY(system, external_id))   -- candidatos (D23, D147): lo que ve alguna clave; dados de alta = con external_refs; descartados = dismissed_at
 repositories(id, github_id bigint UNIQUE NULL /*id de GitHub, estable al renombrar o transferir, D118*/, canonical UNIQUE /*github.com/org/repo*/,
         aliases text[] /*nombres anteriores; ctx_repo casa con canonical o alias (D118)*/,
-        default_branch NULL /*de repository.default_branch en cada webhook y en la sync; nulo fuera de la App*/)   -- se crea al aparecer en un work item o en un uso (attribution → catalog.ensureRepository, D116)
+        default_branch NULL /*de repository.default_branch en cada webhook y en la sync; nulo fuera de la App*/,
+        issues_synced_at NULL /*cursor de catalog.syncGithub: issues cambiadas desde aquí (− 10 min); nulo = lectura entera, D151*/)   -- solo nace de la App: lista de la instalación, webhooks y sync (D153); un repo borrado y recreado con el mismo nombre pasa a canonical#<github_id>
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
         PRIMARY KEY(project_id, external_user))   -- D52, D68; copia de memberships.json: lo que ya no devuelve se borra (D119)
 charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL,
         estimated_hours numeric(8,2) NULL, synced_at, deleted_at NULL)   -- partidas; horas estimadas de Redmine (D90); borrada, movida o cerrada: D119
 work_items(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, state, charge_code_id NULL,
         charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/,
+        charge_code_ref NULL /*valor del campo «Redmine» tal cual; nulo = vacío o en conflicto (D153)*/,
         type NULL /*tipo de issue de GitHub; nulo = "Sin tipo", D93*/, labels text[],
         closed_at NULL, state_reason NULL /*completed|not_planned|duplicate*/,
         deleted_at NULL /*issue borrada en GitHub: se conserva con sus usos (D118)*/, updated_at)
@@ -72,13 +74,13 @@ change_request_checks(change_request_id, head_sha, kind /*check_suite|workflow_r
         conclusion, attempt int, completed_at, PRIMARY KEY(change_request_id, kind, external_id, attempt))   -- con la PR: un SHA puede ser head de varias PRs   -- CI en rojo antes del merge y re-runs (D90)
 work_item_events(work_item_id, external_id /*id del evento de la timeline*/, kind /*reopened*/, at,
         PRIMARY KEY(work_item_id, external_id))   -- reaperturas = count(*) de kind = reopened; la sync las reconstruye (D121)
-branches(repository_id, name, created_at, PRIMARY KEY(repository_id, name))   -- del webhook create, única fuente de la creación de una rama; insertar si no existe (D122)
-webhook_deliveries(delivery_id PRIMARY KEY /*X-GitHub-Delivery*/, event, received_at)   -- dedupe de webhooks (D121)
+branches(repository_id, name, created_at, PRIMARY KEY(repository_id, name))   -- del webhook create (created_at = llegada del aviso), única fuente de la creación de una rama; insertar si no existe (D122, D151)
+webhook_deliveries(delivery_id PRIMARY KEY /*X-GitHub-Delivery*/, event, received_at)   -- dedupe de webhooks (D121); se olvidan a los 7 días
 change_request_work_items(change_request_id, work_item_id, PRIMARY KEY(change_request_id, work_item_id))
 external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
         UNIQUE(system, kind, external_id))
 -- meta guarda datos propios del sistema externo que el dominio no necesita (opacos)
--- una issue transferida conserva su fila antigua como alias hacia el mismo work item (D118)
+-- issues: (github, issue, '<github_id del repo>#<número>'); una issue transferida conserva su fila antigua como alias hacia el mismo work item (D118)
 project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_code_id NULL,
         person_id NULL /*por persons.redmine_user_id*/, external_user, day date,
         hours numeric(6,2), synced_at, deleted_at NULL)   -- horas de todo el proyecto (D52); la escribe catalog.syncRedmine y timesheets la lee con catalog.projectTimeEntries (D116)

@@ -1,0 +1,20 @@
+{
+  "action": "edited",
+  "projects_v2_item": {
+    "id": 110001,
+    "node_id": "PVTI_lADOAAAAAc4AAAAAzgAAAAE",
+    "project_node_id": "PVT_kwDOAAAAAc4AAAAA",
+    "content_node_id": "I_kwDOAAAAAc4AAAAB",
+    "content_type": "Issue",
+    "creator": { "login": "someone", "id": 700001 },
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-14T08:00:00Z",
+    "archived_at": null
+  },
+  "changes": {
+    "field_value": { "field_node_id": "PVTF_lADOAAAAAc4AAAAAzgAAAAE", "field_type": "number" }
+  },
+  "organization": { "login": "acme", "id": 800001 },
+  "sender": { "login": "someone", "id": 700001, "type": "User" },
+  "installation": { "id": 600001, "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNjAwMDAx" }
+}

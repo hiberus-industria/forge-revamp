@@ -30,6 +30,7 @@ import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/k
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
+import { createAttributionQueues, requestRecompute, wakeAttribution } from "./jobs/attribution.ts";
 import { createCatalogQueue, requestCatalogSync } from "./jobs/catalog.ts";
 import { createValuationQueue, wakeValuation } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
@@ -103,9 +104,19 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   await boss.start();
   await createValuationQueue(boss);
   await createCatalogQueue(boss);
+  await createAttributionQueues(boss);
   const sweeps = postgresSweepRecorder(db, clock);
   const syncCatalog = requestCatalogSync(boss, logger);
-  const catalog = createCatalogModule({ db, audit, clock, sweeps, requestSync: syncCatalog });
+  const recomputeAttribution = requestRecompute(boss, logger);
+  const catalog = createCatalogModule({
+    db,
+    audit,
+    clock,
+    sweeps,
+    requestSync: syncCatalog,
+    // Archivar o recuperar un proyecto cambia qué partidas admiten imputación (D147).
+    chargeCodesChanged: (ids) => recomputeAttribution({ kind: "charge_codes", ids }),
+  });
   const pricing = createPricingModule({
     db,
     audit,
@@ -148,7 +159,14 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     devices: identity.devices,
     audit,
     clock,
-    changed: wakeValuation(boss, logger),
+    changed: (() => {
+      const valuation = wakeValuation(boss, logger);
+      const attribution = wakeAttribution(boss, logger);
+      return () => {
+        valuation();
+        attribution();
+      };
+    })(),
   });
   const reporting = createReportingModule({
     db,

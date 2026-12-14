@@ -1,5 +1,5 @@
-import type { Id, Period } from "../../../shared/kernel/index.ts";
-import type { PersonId } from "../domain/usage-event.ts";
+import type { Day, Id, Period } from "../../../shared/kernel/index.ts";
+import type { DeviceId, PersonId } from "../domain/usage-event.ts";
 
 /**
  * Posición en la lista de cambios de los consumos (D143): el id de la transacción que guardó el
@@ -14,6 +14,7 @@ export interface ChangeCursor {
 export interface UsageRecord {
   readonly id: Id<"UsageEvent">;
   readonly personId: PersonId;
+  readonly deviceId: DeviceId;
   readonly toolKind: string;
   readonly providerRaw: string;
   readonly modelRaw: string;
@@ -31,6 +32,15 @@ export interface UsageRecord {
   readonly reportedCostUsd: string | null;
   readonly reportedCredits: string | null;
   readonly speed: "standard" | "fast";
+  /** Repositorio canónico (`github.com/org/repo`) y rama del momento; nulos fuera de un repo. */
+  readonly ctxRepo: string | null;
+  readonly ctxBranch: string | null;
+}
+
+/** Un consumo hecho en un repositorio, con su rama (recálculo por rama, 05). */
+export interface UsageOnBranch {
+  readonly id: Id<"UsageEvent">;
+  readonly branch: string | null;
 }
 
 export interface ChangedUsage {
@@ -50,4 +60,14 @@ export interface UsageReads {
   byIds(ids: readonly Id<"UsageEvent">[]): Promise<UsageRecord[]>;
   /** Consumos de un mes, por id, a partir de `afterId` (exclusivo). */
   inPeriod(period: Period, afterId: Id<"UsageEvent"> | null, limit: number): Promise<UsageRecord[]>;
+  /**
+   * Consumos hechos en alguno de estos repositorios (nombres tal como los guarda el contexto) y,
+   * si se pasan, en alguna de estas ramas.
+   */
+  onBranches(
+    repos: readonly string[],
+    branches: readonly string[] | null,
+  ): Promise<UsageOnBranch[]>;
+  /** Consumos de una persona en un día de Madrid. */
+  idsOnDay(personId: PersonId, day: Day): Promise<Id<"UsageEvent">[]>;
 }

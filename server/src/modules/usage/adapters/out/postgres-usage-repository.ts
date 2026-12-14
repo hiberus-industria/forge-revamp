@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
-import { type Id, newId, type Period, periodOf } from "../../../../shared/kernel/index.ts";
+import {
+  BUSINESS_TIME_ZONE,
+  type Id,
+  newId,
+  type Period,
+  periodOf,
+} from "../../../../shared/kernel/index.ts";
 import type { ChangeCursor, UsageReads, UsageRecord } from "../../application/changes.ts";
 import type { ChannelRepository, UsageRepository, UsageWrite } from "../../application/ports.ts";
 import type { ChannelMapping, SubscriptionId } from "../../domain/channel.ts";
@@ -199,6 +205,7 @@ export const postgresChannelRepository = (db: Database): ChannelRepository => ({
 const toRecord = (row: EventRow): UsageRecord => ({
   id: row.id as Id<"UsageEvent">,
   personId: row.personId as PersonId,
+  deviceId: row.deviceId as DeviceId,
   toolKind: row.toolKind,
   providerRaw: row.providerRaw,
   modelRaw: row.modelRaw,
@@ -215,6 +222,8 @@ const toRecord = (row: EventRow): UsageRecord => ({
   reportedCostUsd: row.reportedCostUsd,
   reportedCredits: row.reportedCredits,
   speed: row.speed as UsageRecord["speed"],
+  ctxRepo: row.ctxRepo,
+  ctxBranch: row.ctxBranch,
 });
 
 export const postgresUsageReads = (db: Database): UsageReads => ({
@@ -257,6 +266,33 @@ export const postgresUsageReads = (db: Database): UsageReads => ({
       .orderBy(asc(usageEvents.id))
       .limit(limit);
     return rows.map(toRecord);
+  },
+
+  async onBranches(repos, branches) {
+    if (repos.length === 0 || branches?.length === 0) return [];
+    const rows = await db
+      .select({ id: usageEvents.id, branch: usageEvents.ctxBranch })
+      .from(usageEvents)
+      .where(
+        and(
+          inArray(usageEvents.ctxRepo, [...repos]),
+          branches ? inArray(usageEvents.ctxBranch, [...branches]) : undefined,
+        ),
+      );
+    return rows.map((r) => ({ id: r.id as Id<"UsageEvent">, branch: r.branch }));
+  },
+
+  async idsOnDay(personId, day) {
+    const rows = await db
+      .select({ id: usageEvents.id })
+      .from(usageEvents)
+      .where(
+        and(
+          eq(usageEvents.personId, personId),
+          sql`(${usageEvents.occurredAt} AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${day}::date`,
+        ),
+      );
+    return rows.map((r) => r.id as Id<"UsageEvent">);
   },
 });
 

@@ -144,10 +144,11 @@ attributions(usage_event_id PRIMARY KEY, status /*resolved|unresolved*/,
         charge_code_id NULL /*obligatoria si resolved*/,
         work_item_id NULL, work_item_source NULL /*manual|active_context|branch; independiente de la partida, D98*/,
         frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
--- índices: (charge_code_id), (work_item_id)
-manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
+-- índices: (charge_code_id), (work_item_id), parcial (usage_event_id) de los sin resolver y sin congelar (red de seguridad, D150)
+manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- al menos uno: cada parte por separado (D150)
         by_person_id, at)   -- «Horas», sin tarea
 confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))   -- lo registra timesheets con confirmDay (D70)
+resolve_cursor(id = 1, change_xid xid8, usage_event_id)   -- D143: hasta dónde ha leído attribution.resolve
 ```
 
 ## periods
@@ -200,7 +201,7 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, updated_at)   --
 
 ## Vistas de lectura (`reporting`)
 
-- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade la imputación.
+- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade con `LEFT JOIN` `attribution_status` (nulo si aún no se imputó), `attribution_source`, `charge_code_id`, `project_id`, `client_id`, `work_item_id`, `work_item_source` y `frozen_at`.
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - **Refresco** de todas las vistas materializadas: `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si hubo ingesta, imputación o valoración desde el último; la duración y el resultado van a `sweep_runs` (fila `reporting.refresh`) y a Salud.
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).

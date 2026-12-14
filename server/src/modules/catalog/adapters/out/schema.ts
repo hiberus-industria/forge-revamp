@@ -143,6 +143,28 @@ export const workItems = catalogSchema.table(
   ],
 );
 
+/**
+ * Ramas vinculadas a una issue (`linkedBranches`). El número al principio de la rama no se guarda:
+ * se calcula al imputar (05). No se borra nunca: una rama renombrada añade fila (D118). P2.3c la
+ * sincroniza.
+ */
+export const workItemBranches = catalogSchema.table(
+  "work_item_branches",
+  {
+    workItemId: uuid("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    repositoryId: uuid("repository_id")
+      .notNull()
+      .references(() => repositories.id),
+    branch: text("branch").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workItemId, t.repositoryId, t.branch] }),
+    index("work_item_branches_branch_idx").on(t.repositoryId, t.branch),
+  ],
+);
+
 /** Vínculo de una entidad del catálogo con un sistema externo; `meta` es opaco (03, 07). */
 export const externalRefs = catalogSchema.table(
   "external_refs",

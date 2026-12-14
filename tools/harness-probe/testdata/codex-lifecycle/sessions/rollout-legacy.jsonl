@@ -1,0 +1,3 @@
+{"type":"session_meta","payload":{"id":"legacy","cwd":"/test/a","history_mode":"legacy","git":{"repository_url":"https://example.invalid/test/a.git","branch":"main"}}}
+{"type":"turn_context","payload":{"turn_id":"t32","cwd":"/test/a"}}
+{"timestamp":"2026-12-14T10:12:00Z","type":"token_usage_record","payload":{"thread_id":"legacy","turn_id":"t32","response_id":"t33","usage":{"total_tokens":14938}}}

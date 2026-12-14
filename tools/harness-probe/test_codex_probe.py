@@ -15,6 +15,52 @@ FIXTURES = Path(__file__).parent / "testdata" / "codex"
 
 
 class CodexProbeTest(unittest.TestCase):
+    def test_replay_never_promotes_a_fork_copy_to_original(self):
+        files = sorted(codex_probe.rollouts(FIXTURES.parent / "codex-lifecycle"))
+        originals, counts = codex_probe.replay(files)
+        self.assertEqual(len(originals), 19)
+        self.assertEqual(sum(call.tokens for call in originals.values()), 323252)
+        self.assertEqual(counts["copias"], 3)
+        self.assertEqual(counts["fechas_distintas"], 3)
+        self.assertEqual(counts["conflictos"], 0)
+        self.assertEqual(originals["t33"].timestamp, "2026-12-14T10:12:00Z")
+        self.assertEqual(codex_probe.replay(reversed(files))[0], originals)
+        self.assertEqual(codex_probe.replay(files + files)[0], originals)
+
+        # Dos copias de una respuesta sin original no demuestran cuándo ocurrió.
+        remaining = [p for p in files if p.name != "rollout-legacy.jsonl"]
+        after, counts = codex_probe.replay(remaining)
+        self.assertEqual(counts["sin_original"], 1)
+        self.assertEqual(after, {k: v for k, v in originals.items() if k != "t33"})
+
+    def test_first_header_owns_nested_fork(self):
+        path = FIXTURES.parent / "codex-lifecycle/sessions/rollout-legacy-nested.jsonl"
+        header, _, calls = codex_probe.inspect_rollout(path)
+        self.assertEqual(header["id"], "olddeep")
+        self.assertEqual(header["forked_from_id"], "oldcopy")
+        self.assertEqual([c["thread_id"] for c in calls], ["legacy", "oldcopy", "olddeep"])
+
+    def test_context_is_per_turn_even_after_edits_moves_and_interruptions(self):
+        root = FIXTURES.parent / "codex-lifecycle"
+        originals, counts = codex_probe.replay(codex_probe.rollouts(root))
+        self.assertEqual(counts["hilos_multifichero"], 1)
+        self.assertEqual(counts["interrupciones"], 1)
+        self.assertEqual(counts["varias_raices"], 1)
+
+        def locations(thread):
+            rows = sorted(originals.values(), key=lambda call: call.timestamp)
+            return [call.cwd for call in rows if call.thread == thread]
+
+        self.assertEqual(locations("root"), ["/test/a", "/test/a", "/test/plain", "/test/b", "/test/b", "/test/b"])
+        self.assertEqual(locations("fork"), ["/test/b", "/test/b", "/test/b", "/test/moved"])
+        worktree = "/test/worktrees/one/a"
+        self.assertEqual(locations("deep"), [worktree, worktree, "/test/a", worktree, worktree])
+        self.assertEqual(locations("multi"), ["/test/a"])
+        with patch.dict(os.environ, {"CODEX_HOME": str(root)}), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(probe.main(["codex", "lifecycle"]), 0)
+        self.assertNotIn("/test/", output.getvalue())
+        self.assertNotIn("olddeep", output.getvalue())
+
     def test_usage_models_compaction_and_child(self):
         root = FIXTURES.parent / "codex-semantics"
         with patch.dict(os.environ, {"CODEX_HOME": str(root)}), redirect_stdout(io.StringIO()) as output:

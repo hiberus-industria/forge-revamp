@@ -18,6 +18,7 @@
 | P1.5 Recolectores Copilot CLI y VS Code | ✅ | 2026-12-10 | `collect/copilotcli`, `collect/copilotvscode` (con truncado) y `harnesscfg/vscode`; comprobaciones (c), (d), (e) y truncado en Windows en verde con ficheros reales |
 | #1 · Codex 1/6 · Fuentes | ✅ | 2026-12-14 | Windows, Desktop y extensión con historiales reales, CLI con tres turnos controlados. [Evidencia y límites](research/harness-probes.md#codex--fuentes-de-consumo-en-windows-issue-1-paquete-1). Pendientes las pruebas cruzadas, CLI interactiva y WSL. |
 | #1 · Codex 2/6 · Semántica | ✅ | 2026-12-14 | [Medidas, 17 compactaciones, cambios de modelo y un subagente real](research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). Lectura compartida probada en la sonda de Windows. |
+| #1 · Codex 2B · Ciclo de vida | ✅ | 2026-12-14 | [Pruebas de app-server, CLI y Git en Windows](research/harness-probes.md#codex--ciclo-de-vida-paquete-2b). 19 respuestas propias y 3 copias con fecha cambiada. |
 | P1.6a Daemon y servicio en los cuatro SO | ✅ | 2026-12-10 | `internal/service` (LaunchAgent, `systemd --user`, WSL bajo demanda, clave Run + supervisor), lock, `--ensure`, logs rotados, salida por inactividad en WSL; probado en WSL real (systemd y bajo demanda). **Pendiente** la prueba manual en Windows y macOS (checklist en *Dudas abiertas*) |
 | P1.6b Actualización y desinstalación | ✅ | 2026-12-10 | `forge update` firmado (D131), auto-actualización por `minCliVersion`, señales de reinicio/parada, `forge uninstall [--purge]`; e2e con binarios reales en Linux. **Pendiente** la prueba manual en Windows (checklist abajo) |
 | P1.7a Setup y doctor | ✅ | 2026-12-10 | `forge setup` (login, harnesses, servicio, backfill con resumen), `forge doctor [--fix]`, doctor horario en el heartbeat (D133). **Pendiente** la prueba en equipos reales (va con P1.7b) |
@@ -49,6 +50,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 - 1/6 · Fuentes. Un lector común de rollouts para Desktop, CLI y extensión oficial. En una bifurcación se repiten 23 respuestas con el mismo `response_id`. El modelo puede requerir el `turn_context` del turno.
 - 2/6 · Traducción en `04-acl.md`. D110 con `codex` y `response_id`. La marca de compactación y el contexto pueden llegar después del consumo.
+- 2B · Usar la primera cabecera de cada archivo y el directorio por turno. Leer todos los segmentos de una edición. Las copias heredadas no son fuente de fecha. Si se borró el original antes de recogerlo, señalar la limitación sin inventar una fecha.
 - Siguiente paso, 3/6 · Recolector Go. Verificar en Windows que el lector permite escribir y archivar, ignora la cola sin LF y conserva el estado entre consumo, compactación y contexto. Probar relectura y archivos comprimidos antes de conectarlo al daemon.
 - Después, 4/6 · Ingesta con Desktop y comprobación con los otros clientes. Consultar entonces la suscripción y unidad para los canales de OpenAI. 5/6 · Chat nativo de VS Code y solapamientos con Copilot. 6/6 · opencode con ChatGPT y validación final.
 

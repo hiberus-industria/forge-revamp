@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
+from typing import NamedTuple
 
 
 def home():
@@ -96,7 +97,7 @@ def complete_lines(path):
 FIELDS = {
     "session_meta": (
         "id", "originator", "source", "thread_source", "model_provider", "cli_version",
-        "forked_from_id", "source.subagent.thread_spawn.parent_thread_id",
+        "forked_from_id", "source.subagent.thread_spawn.parent_thread_id", "history_mode",
     ),
     "turn_context": ("turn_id", "model", "effort"),
     "event_msg": ("type", "turn_id", "turn_attribution.turn_trigger"),
@@ -108,7 +109,7 @@ FIELDS = {
         "turn_token_usage.total_tokens", "thread_token_usage.total_tokens",
     ),
 }
-MARKERS = tuple(f'"{name}"'.encode() for name in FIELDS if name != "event_msg") + (b'"task_started"',)
+MARKERS = tuple(f'"{name}"'.encode() for name in FIELDS if name != "event_msg") + (b'"task_started"', b'"turn_aborted"')
 
 
 def projection(key):
@@ -121,7 +122,7 @@ def projection(key):
 QUERIES = {kind: "SELECT " + ", ".join(map(projection, fields)) for kind, fields in FIELDS.items()}
 
 
-def metadata(path):
+def metadata(path, *, lifecycle=False):
     db = sqlite3.connect(":memory:")
     try:
         for line in complete_lines(path):
@@ -131,9 +132,19 @@ def metadata(path):
             kind = db.execute("SELECT json_extract(?, '$.type')", args).fetchone()[0]
             if kind in FIELDS:
                 row = db.execute(QUERIES[kind], args).fetchone()
-                if kind == "event_msg" and row[0] != "task_started":
+                if kind == "event_msg" and row[0] != "task_started" and not (lifecycle and row[0] == "turn_aborted"):
                     continue
-                yield kind, dict(zip(FIELDS[kind], row))
+                record = dict(zip(FIELDS[kind], row))
+                if lifecycle:
+                    if kind == "token_usage_record":
+                        record["timestamp"] = db.execute("SELECT json_extract(?, '$.timestamp')", args).fetchone()[0]
+                    elif kind == "turn_context":
+                        record["cwd"] = db.execute("SELECT json_extract(?, '$.payload.cwd')", args).fetchone()[0]
+                    elif kind == "session_meta":
+                        record["roots"] = db.execute(
+                            "SELECT json_array_length(?, '$.payload.runtime_workspace_roots')", args
+                        ).fetchone()[0]
+                yield kind, record
     finally:
         db.close()
 
@@ -141,7 +152,7 @@ def metadata(path):
 def inspect_rollout(path):
     meta, models, calls = {}, {}, []
     for kind, data in metadata(path):
-        if kind == "session_meta":
+        if kind == "session_meta" and not meta:  # En legacy las siguientes cabeceras son heredadas.
             meta = data
         elif kind == "turn_context":
             models[data["turn_id"]] = data["model"]
@@ -178,7 +189,7 @@ def local(check):
                 stats["sin_id"] += 1
                 continue
             # Una bifurcación puede copiar registros anteriores con el hilo original.
-            if call["thread_id"] == meta["forked_from_id"]:
+            if meta["forked_from_id"] and call["thread_id"] != meta["id"]:
                 stats["heredados"] += 1
             if response in seen:
                 stats["repetidos"] += 1
@@ -198,6 +209,79 @@ def local(check):
         check("modelo directo o en turn_context del mismo turno",
               not any(s["sin_contexto"] for s in totals.values())),
         check("mismo response_id conserva hilo, turno, modelo y medidas", conflicts == 0, f"{conflicts} conflictos"),
+    ])
+
+
+class Call(NamedTuple):
+    thread: str
+    turn: str
+    cwd: str | None
+    tokens: int
+    timestamp: str
+
+
+def replay(paths):
+    """Contrastar identidad y contexto. La primera cabecera identifica al dueño del fichero."""
+    originals, copies = {}, []
+    stats = Counter()
+    files_per_thread = Counter()
+    for path in paths:
+        rows = list(metadata(path, lifecycle=True))
+        if not rows or rows[0][0] != "session_meta":
+            continue
+        meta = rows[0][1]
+        owner = meta["id"]
+        if not owner or meta["thread_source"] == "guardian_review":
+            continue
+        files_per_thread[owner] += 1
+        stats["varias_raices"] += (meta["roots"] or 0) > 1
+        contexts = {row["turn_id"]: row["cwd"] for kind, row in rows if kind == "turn_context"}
+        stats["varios_directorios"] += len(set(contexts.values())) > 1
+        for kind, row in rows:
+            if kind == "event_msg" and row["type"] == "turn_aborted":
+                stats["interrupciones"] += 1
+            if kind != "token_usage_record":
+                continue
+            response = row["response_id"]
+            thread = row["thread_id"]
+            turn = row["turn_id"]
+            if not all((response, thread, turn, row["timestamp"])):
+                stats["incompletos"] += 1
+                continue
+            record = Call(thread, turn, contexts.get(turn), row["usage.total_tokens"], row["timestamp"])
+            if thread == owner:
+                if originals.setdefault(response, record) != record:
+                    stats["conflictos"] += 1
+            elif meta["forked_from_id"]:
+                copies.append((response, record))
+            else:
+                stats["hilo_inesperado"] += 1
+
+    stats["hilos_multifichero"] = sum(n > 1 for n in files_per_thread.values())
+    stats["originales"] = len(originals)
+    stats["copias"] = len(copies)
+    orphans = set()
+    for response, copy in copies:
+        original = originals.get(response)
+        if original is None:
+            orphans.add(response)
+        else:
+            stats["conflictos"] += original != copy._replace(timestamp=original.timestamp)
+            stats["fechas_distintas"] += original.timestamp != copy.timestamp
+    stats["sin_original"] = len(orphans)
+    return originals, stats
+
+
+def lifecycle(check):
+    """Auditoría de solo lectura. No se imprimen rutas, nombres ni identificadores."""
+    originals, stats = replay(rollouts(home()))
+    print("  " + ", ".join(f"{key}={value}" for key, value in stats.items()))
+    if stats["sin_original"]:
+        print("  Hay copias sin original. No se les asigna la fecha de la bifurcación.")
+    return all([
+        check("hay llamadas originales", bool(originals)),
+        check("identidad completa y sin conflictos",
+              not (stats["incompletos"] or stats["conflictos"] or stats["hilo_inesperado"])),
     ])
 
 

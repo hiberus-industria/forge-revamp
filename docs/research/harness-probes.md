@@ -10,6 +10,7 @@ python3 tools/harness-probe/probe.py all             # escenarios activos, con c
 python3 tools/harness-probe/probe.py copilot turns   # uno
 python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, sin peticiones
 python3 -B tools/harness-probe/probe.py codex semantics  # medidas y relaciones existentes
+python3 -B tools/harness-probe/probe.py codex lifecycle  # propietarios, copias y fechas
 python3 -B tools/harness-probe/probe.py codex turns  # tres turnos reales con ChatGPT
 python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, sin peticiones
 ```
@@ -97,6 +98,39 @@ Recuento en una sola pasada, incluidos los registros heredados. Los hilos activo
 Los extractos de `tools/harness-probe/testdata/codex-semantics` conservan solo los campos de la sonda. En `rollout-switch.jsonl` se conservan las primeras llamadas de dos turnos y se omite el acumulado de hilo porque se han eliminado llamadas intermedias. Identificadores y fechas sintéticos.
 
 **Escritura concurrente.** Con el lector estándar de Python en Windows, renombrar el fichero abierto devolvía el error 32. Con acceso compartido de lectura, escritura y borrado, las pruebas temporales permiten terminar una línea cortada entre bytes de UTF-8 y renombrar el fichero con el lector abierto. La pasada conserva su límite inicial y la siguiente ve los nuevos registros completos. Se rechazan truncados durante la lectura y tramas Zstandard incompletas. La prueba usa un escritor controlado y la sonda de Python, no el daemon Go. Véase [el diseño de lectura y traducción](../architecture/04-acl.md#codex--diseño-del-recolector-issue-1-paquete-2).
+
+## Codex · ciclo de vida (paquete 2B)
+
+**14-12-2026 · Windows, Codex CLI y app-server 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Prueba de integración por el protocolo local de Codex y Git. Se usaron dos proyectos y dos repositorios temporales A y B con un commit vacío, una carpeta sin Git, un worktree de A y siete hilos desechables. Se verificaron los efectos en disco, sin automatizar la interfaz de Desktop. El traspaso entre local y worktree se reprodujo cambiando `cwd` en los turnos. El borrado y la recreación del worktree se hicieron con Git. No se validó la limpieza automática de la aplicación.
+
+### Matriz de operaciones reales
+
+| Operación reproducible | Observación |
+|---|---|
+| Iniciar en A, renombrar con `thread/name/set`, comprobar con `thread/read` | Cambió el nombre y se conservó la misma respuesta con el mismo instante, hilo y medidas. |
+| Crear proyectos A y B con `project/create`. Asignar A, cambiar a B y quitar con `thread/metadata/update` y `projectId` vacío | El identificador de proyecto cambió como se pidió. El turno posterior a cambiar a B siguió en A hasta cambiar la carpeta. Quitar el proyecto mantuvo el directorio. |
+| Enviar turnos con `turn/start` en carpeta sin Git y después en B | Secuencia de directorios A, A, sin Git, B, B. La cabecera siguió en A. El repositorio de A no sirve para los otros turnos. |
+| Cambiar B de `main` a `feature-probe` con el chat abierto | El reflog situó una llamada en B antes del cambio y otra después. La carpeta se mantuvo estable. La rama de cabecera no sigue los cambios. |
+| Bifurcar en B con `thread/fork` y lanzar un turno en original y copia antes de esperar ambos | Ambos terminaron con respuestas distintas. En modo `paginated` el hijo referenciaba el historial previo sin duplicar registros de consumo. |
+| Bifurcar el hijo en un worktree creado con `git worktree add --detach` y crear rama después | Nuevo hilo y consumos propios. El primer turno tuvo HEAD desacoplado y la cabecera Git carecía de rama. Después de crear `worktree-probe`, el reflog registró el cambio. |
+| Mantener el mismo hilo y pasar del worktree a A y de vuelta | `turn_context.cwd` siguió la secuencia worktree, worktree, A, worktree. El ID del hilo no cambió. |
+| Archivar y desarchivar mediante `thread/archive` y `thread/unarchive` | Cambia la carpeta del historial. Se conservan las respuestas y sus fechas, incluso con dos segmentos del mismo hilo. En el ensayo del paquete 2 se comprobó también que el padre y su subagente acabaron archivados con sus 3 y 1 llamadas. |
+| Retirar el worktree archivado, restaurar el hilo sin carpeta y recrear el worktree | Los 5 consumos del hilo y sus directorios persistieron sin cambios. El historial local de la rama anterior no queda garantizado por recrear la ruta. |
+| Editar a partir del penúltimo turno con `thread/revert` y enviar un reemplazo con `turnTrigger=edit_user_message` | En `paginated` se conservó el archivo con 5 llamadas y apareció otro del mismo hilo con la sexta. El servidor rechazó `thread/revert` en `legacy`. |
+| Interrumpir tras el primer fragmento de respuesta con `turn/interrupt` y reintentar | Un `turn_aborted` sin medida en ese intento y una respuesta nueva con medida en el reintento. Esto no demuestra que las interrupciones sean gratuitas. |
+| Reanudar desde otra interfaz con `codex exec resume` | Se conservó el ID de app-server y las dos respuestas anteriores. La CLI añadió una tercera. No se probó el salto gráfico Desktop ↔ extensión. |
+| Renombrar físicamente B y continuar en su ruta nueva | Las rutas anteriores se conservaron. Solo el nuevo turno apuntó a la nueva ubicación. El remoto del repo de prueba se mantuvo. |
+| Abrir con `runtimeWorkspaceRoots` de A y B | El servidor confirmó dos raíces. La cabecera tenía dos y el turno un único `cwd` en A. No hay un reparto de uso por carpeta en el registro. |
+| Abrir con `historyMode=legacy`, bifurcar en worktree y volver a bifurcar en A | El primer hijo tenía dos cabeceras y el nieto tres. Primero figura el titular, después los antecesores. Las tres copias heredadas conservaban respuesta, hilo, turno y medidas con otra fecha. |
+| Eliminar originales de prueba con `thread/delete` conservando sus bifurcaciones | En `legacy` desapareció el original y sobrevivieron dos copias de su respuesta con fechas diferentes. En `paginated` se rechazó el borrado mientras había referencias. Después de retirar los descendientes se pudo borrar el padre. |
+
+### Relectura y límites
+
+La sonda `codex lifecycle` es de solo lectura y requiere selección explícita. Solo presenta recuentos. Para repetir la comprobación sin conversaciones reales, ejecutar los tests de Python indicados al principio. Los ocho extractos de `tools/harness-probe/testdata/codex-lifecycle` proceden de los siete hilos antes del borrado. Se sustituyeron identificadores, horas y rutas conservando el orden y las relaciones. Los extractos se limitan a los campos que necesita esta prueba.
+
+La relectura en orden normal, inverso y con los archivos repetidos produjo el mismo mapa de **19 respuestas originales, 323.252 tokens brutos registrados**, con fechas y directorios idénticos entre pasadas. Las 3 copias con fecha cambiada no suman. Al excluir el original `legacy` se obtuvieron 18 respuestas y una referencia sin original, aunque quedaban dos copias. Este total corresponde a los registros disponibles, no a una cuota de suscripción. Una eliminación antes de la primera lectura puede hacer irrecuperable el instante real y, con él, la imputación histórica.
+
+El ensayo comprueba la fuente y el criterio de selección de la sonda. Queda para el recolector Go probar la persistencia del cursor, `gitctx` y la relectura del daemon con estos casos. Los proyectos, hilos, repositorios y worktree creados para la prueba se retiraron al finalizar.
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

@@ -346,7 +346,7 @@ ORDER BY m.time_created, m.id;
 
 Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). La interfaz de origen no forma parte de la identidad. El futuro adaptador Go usará los rollouts JSONL activos y archivados, incluidos los comprimidos con Zstandard, bajo `CODEX_HOME` o `~/.codex`. El chat nativo de VS Code queda pendiente de sus propias sondas.
 
-**Unidad e identidad.** Una llamada es un `token_usage_record` con medidas en `payload.usage`. D110 fija `eventId = hash("codex", response_id)`, con el separador común. No usar la ruta, el turno ni el hilo contenedor. Al bifurcar se copian respuestas anteriores. Conservar su `thread_id` original y no atribuirlas al proyecto de la copia. Si falta `response_id`, contar el registro como malformado. Las líneas `event_msg.token_count`, los acumulados de turno e hilo y la copia en `compacted.latest_token_usage_record` no producen eventos.
+**Unidad e identidad.** Una llamada es un `token_usage_record` con medidas en `payload.usage`. Aplicar D110 con `eventId = hash("codex", response_id)` y el separador común. No usar la ruta, el turno ni el hilo contenedor. Si falta `response_id`, contar el registro como malformado. Las líneas `event_msg.token_count`, los acumulados de turno e hilo y la copia en `compacted.latest_token_usage_record` no producen eventos.
 
 | Metadato permitido | Traducción a UsageEvent v1 |
 |---|---|
@@ -358,6 +358,14 @@ Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#code
 | `session_meta.thread_source = subagent` | `session.parentExternalId` desde `source.subagent.thread_spawn.parent_thread_id` (D109). Una bifurcación (`forked_from_id`) y una revisión interna (`guardian_review`) no prueban esa relación. |
 
 **Iniciador (D89).** Primero resolver `compacted.compaction_response_id` contra el `response_id` de la llamada, que pasa a `compaction`. La marca por sí sola no acredita consumo. Para las demás llamadas de un hilo hijo usar `subagent`. En el hilo raíz, `event_msg.task_started` aporta `turn_id` y `turn_attribution.turn_trigger`. Con `composer` o `edit_user_message`, la primera llamada ordinaria del turno es `user` y las siguientes son `agent`. Una compactación inicial no consume ese primer turno. En `exec` y disparadores sin evidencia de intervención humana, dejar nulo el origen dudoso. No leer mensajes, instrucciones, historial de reemplazo ni credenciales.
+
+**Cambios de conversación y repositorio.** [Evidencia del paquete 2B](../research/harness-probes.md#codex--ciclo-de-vida-paquete-2b). La identidad de D114 incluye instante, hilo, proveedor y contexto. Si la primera versión enviada es incorrecta, repetir el mismo identificador no corrige esos campos.
+
+- Procesar **cada archivo** de ambas carpetas, incluso si hay varios para un mismo hilo tras una edición. La primera cabecera `session_meta` identifica al dueño. En `legacy` puede haber más cabeceras dentro de la copia, incluidas las de varios antecesores. En `paginated` se observan referencias al historial y registros propios. No recorrer la historia referenciada ni extraer su contenido.
+- En una bifurcación, emitir únicamente registros cuyo `thread_id` sea el del dueño. Los heredados conservan el identificador de respuesta pero tienen fechas reescritas. Ignorarlos aunque se lea primero la copia. Si solo sobrevive la copia, el diagnóstico de relectura puede contar respuestas sin original. No inventar la fecha ni recuperar llamadas borradas desde el texto. Una bifurcación no es un subagente. Sin prueba de bifurcación, una identidad de hilo inesperada requiere diagnóstico.
+- Usar el `cwd` de `turn_context` por `turn_id` y la hora original de cada respuesta. El título, el proyecto visual de Codex, la carpeta inicial y las raíces adicionales no sustituyen ese contexto. No repartir un consumo entre raíces. Sin directorio o repo verificable, conservar solo los datos disponibles. La desaparición de una ruta antes de la primera lectura puede impedir reconstruir la imputación. No reasignar al proyecto actual.
+- Aplicar `gitctx` y `BranchAt` al directorio del turno (D66). Un worktree puede empezar sin rama, cambiarla y desaparecer. No usar la rama inicial de `session_meta.git` para todas las llamadas. Si una ruta se recrea, invalidar información Git obsoleta al detectar el cambio y no inferir la rama antigua de la actual.
+- Reintentos, ediciones e interrupciones no anulan consumo ya realizado. Contar solo llamadas con medidas propias, sin estimar las ausentes. El archivado, el cambio de nombre y el borrado en origen no solicitan eliminar eventos de Forge.
 
 **Lectura mientras Codex escribe.** Requisitos para el paquete 3, probados por ahora en la sonda de Python.
 

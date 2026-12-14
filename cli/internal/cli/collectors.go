@@ -6,6 +6,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
+	"github.com/hiberus-industria/forge/cli/internal/collect/codex"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotcli"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
@@ -21,7 +22,7 @@ const fakeHarnessEnv = "FORGE_DEV_FAKE_HARNESS"
 
 // collectors son los recolectores de este CLI.
 func collectors() collect.Registry {
-	reg := collect.Registry{claudecode.New(), opencode.New(), copilotcli.New(), copilotvscode.New()}
+	reg := collect.Registry{claudecode.New(), opencode.New(), copilotcli.New(), copilotvscode.New(), codex.New()}
 	if dir := os.Getenv(fakeHarnessEnv); dir != "" {
 		reg = append(reg, fake.NewFile(dir))
 	}

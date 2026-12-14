@@ -344,7 +344,7 @@ ORDER BY m.time_created, m.id;
 
 ### Codex · diseño del recolector (issue #1, paquete 2)
 
-Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). La interfaz de origen no forma parte de la identidad. El futuro adaptador Go usará los rollouts JSONL activos y archivados, incluidos los comprimidos con Zstandard, bajo `CODEX_HOME` o `~/.codex`. El chat nativo de VS Code queda pendiente de sus propias sondas.
+Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). La interfaz de origen no forma parte de la identidad. El [adaptador Go](../../cli/internal/collect/codex) lee los rollouts JSONL de `sessions/` y `archived_sessions/`, incluidos los comprimidos con Zstandard, bajo `CODEX_HOME` o `~/.codex`. El chat nativo de VS Code queda pendiente de sus propias sondas.
 
 **Unidad e identidad.** Una llamada es un `token_usage_record` con medidas en `payload.usage`. Aplicar D110 con `eventId = hash("codex", response_id)` y el separador común. No usar la ruta, el turno ni el hilo contenedor. Si falta `response_id`, contar el registro como malformado. Las líneas `event_msg.token_count`, los acumulados de turno e hilo y la copia en `compacted.latest_token_usage_record` no producen eventos.
 
@@ -367,12 +367,12 @@ Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#code
 - Aplicar `gitctx` y `BranchAt` al directorio del turno (D66). Un worktree puede empezar sin rama, cambiarla y desaparecer. No usar la rama inicial de `session_meta.git` para todas las llamadas. Si una ruta se recrea, invalidar información Git obsoleta al detectar el cambio y no inferir la rama antigua de la actual.
 - Reintentos, ediciones e interrupciones no anulan consumo ya realizado. Contar solo llamadas con medidas propias, sin estimar las ausentes. El archivado, el cambio de nombre y el borrado en origen no solicitan eliminar eventos de Forge.
 
-**Lectura mientras Codex escribe.** Requisitos para el paquete 3, probados por ahora en la sonda de Python.
+**Lectura mientras Codex escribe.** Las pruebas de Go reproducen el corte entre pasadas, el archivado con el descriptor abierto y los fallos de lectura. El ejecutor común confirma los eventos y el cursor en la misma transacción.
 
 - Abrir en solo lectura, sin bloqueo exclusivo. En Windows compartir lectura, escritura y borrado para permitir el archivado con el lector abierto. Verificar el comportamiento del descriptor real de Go. Mantener el tratamiento común de identidad y estado de `FileCursor`.
 - Acotar cada pasada al tamaño inicial obtenido del descriptor abierto. Procesar solo líneas con LF. No decodificar una cola parcial ni avanzar sobre ella aunque parezca JSON válido. Si el fichero se acorta durante la lectura, se pierde acceso o la descompresión falla, descartar la pasada y reintentar sin confirmar el cursor. Una sustitución obliga a empezar desde cero con el estado del parser limpio.
-- La última llamada completa puede estar pendiente de una marca `compacted` o del contexto. Esperar la siguiente señal que la resuelva y conservar los metadatos mínimos en el cursor, o retener el cursor antes de la llamada, como en Copilot VS Code. Una lectura sin novedades no cierra un turno. Usar fin de turno, aborto o la política de inactividad de turnos interrumpidos para no dejarlo pendiente indefinidamente. Una línea truncada nunca es una llamada cerrada.
-- Validar íntegramente el flujo comprimido antes de aceptar sus resultados. No trasladar un offset de texto a bytes comprimidos. Ante archivo movido, comprimido o releído, D110 mantiene la identidad. Probar en Go el corte entre consumo, marca y contexto, la rotación con escritor activo y la repetición sin duplicados antes de conectar el daemon.
+- Guardar en el cursor los metadatos pendientes de una marca `compacted` o del contexto. Con el contexto disponible, la siguiente llamada del turno o la marca de compactación resuelven la anterior. También cierran las llamadas el fin de turno, el aborto, el fin de archivo comprimido validado o 30 minutos sin cambios en el archivo. Una lectura sin novedades por sí sola no cierra un turno. Una línea truncada nunca es una llamada cerrada.
+- Validar íntegramente el flujo comprimido antes de aceptar sus resultados. No trasladar un offset de texto a bytes comprimidos. Ante archivo movido, comprimido o releído, D110 mantiene la identidad.
 
 ### Kiro (fase posterior)
 

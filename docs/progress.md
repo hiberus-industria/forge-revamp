@@ -51,8 +51,9 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 1/6 · Fuentes. Un lector común de rollouts para Desktop, CLI y extensión oficial. En una bifurcación se repiten 23 respuestas con el mismo `response_id`. El modelo puede requerir el `turn_context` del turno.
 - 2/6 · Traducción en `04-acl.md`. D110 con `codex` y `response_id`. La marca de compactación y el contexto pueden llegar después del consumo.
 - 2B · Usar la primera cabecera de cada archivo y el directorio por turno. Leer todos los segmentos de una edición. Las copias heredadas no son fuente de fecha. Si se borró el original antes de recogerlo, señalar la limitación sin inventar una fecha.
-- Siguiente paso, 3/6 · Recolector Go. Verificar en Windows que el lector permite escribir y archivar, ignora la cola sin LF y conserva el estado entre consumo, compactación y contexto. Probar relectura y archivos comprimidos antes de conectarlo al daemon.
-- Después, 4/6 · Ingesta con Desktop y comprobación con los otros clientes. Consultar entonces la suscripción y unidad para los canales de OpenAI. 5/6 · Chat nativo de VS Code y solapamientos con Copilot. 6/6 · opencode con ChatGPT y validación final.
+- 3/6 · Recolector Go `codex` registrado en el CLI. Reutiliza el ejecutor, el contrato v1 y el contexto Git, con caché por pasada para los worktrees. Lee rollouts activos y archivados, conserva las llamadas pendientes en el cursor y valida los archivos Zstandard completos. Incluye diagnóstico de originales ausentes y extracción de muestras. [Verificación en Windows](research/harness-probes.md#verificación-del-recolector-go-paquete-3) sin envíos al servidor.
+  - En Windows pasan las 10 pruebas de Codex y su lint. En `go test ./...` fallan cinco pruebas que también fallan con el código anterior (`ada493b`). Afectan al JSON de rutas en Copilot VS Code, una ruta POSIX en gitctx, los tiempos de supervisor y dos pruebas de update. El bloqueo de un ejecutable de prueba ocurre al renombrar con los cambios y al limpiar el directorio en la versión anterior.
+- Siguiente paso, 4/6 · Ingesta con Desktop y comprobación con los otros clientes. Consultar entonces la suscripción y unidad para los canales de OpenAI. 5/6 · Chat nativo de VS Code y solapamientos con Copilot. 6/6 · opencode con ChatGPT y validación final.
 
 ## Sesión en curso
 

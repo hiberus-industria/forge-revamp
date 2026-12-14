@@ -99,6 +99,14 @@ Los extractos de `tools/harness-probe/testdata/codex-semantics` conservan solo l
 
 **Escritura concurrente.** Con el lector estándar de Python en Windows, renombrar el fichero abierto devolvía el error 32. Con acceso compartido de lectura, escritura y borrado, las pruebas temporales permiten terminar una línea cortada entre bytes de UTF-8 y renombrar el fichero con el lector abierto. La pasada conserva su límite inicial y la siguiente ve los nuevos registros completos. Se rechazan truncados durante la lectura y tramas Zstandard incompletas. La prueba usa un escritor controlado y la sonda de Python, no el daemon Go. Véase [el diseño de lectura y traducción](../architecture/04-acl.md#codex--diseño-del-recolector-issue-1-paquete-2).
 
+### Verificación del recolector Go (paquete 3)
+
+**14-12-2026 · Windows, Go 1.26.12.** Desde `cli/`, ejecutar `go test -cover ./internal/collect/codex`. Pasaron las diez pruebas con un 90,6 % de cobertura de sentencias. Usan las muestras de los paquetes 1, 2 y 2B, directorios temporales y una base de estado de Forge desechable. Para 2B se añaden proveedor, modelo y desglose sintéticos a una copia en memoria porque la sonda solo conserva los totales. Se comprueban 19 respuestas propias y 323.252 tokens en ocho archivos. Los tres registros heredados quedan fuera.
+
+Con el descriptor Go abierto se pudo añadir una línea, archivar el archivo y sustituirlo. La lectura respetó el límite inicial. Se verificaron también la espera del LF, del contexto y de la marca de compactación entre pasadas, el rechazo de Zstandard incompleto y la reanudación del ejecutor con su cursor guardado.
+
+Una lectura local adicional de 24 archivos produjo 4.196 eventos distintos válidos según el contrato, con 18 compactaciones, un consumo de subagente y una llamada pendiente en el hilo activo. Es una instantánea del historial en crecimiento. No hubo peticiones al modelo ni envíos a Forge. El envío al servidor se verifica en el paquete 4.
+
 ## Codex · ciclo de vida (paquete 2B)
 
 **14-12-2026 · Windows, Codex CLI y app-server 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Prueba de integración por el protocolo local de Codex y Git. Se usaron dos proyectos y dos repositorios temporales A y B con un commit vacío, una carpeta sin Git, un worktree de A y siete hilos desechables. Se verificaron los efectos en disco, sin automatizar la interfaz de Desktop. El traspaso entre local y worktree se reprodujo cambiando `cwd` en los turnos. El borrado y la recreación del worktree se hicieron con Git. No se validó la limpieza automática de la aplicación.

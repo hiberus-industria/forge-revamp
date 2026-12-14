@@ -1,9 +1,11 @@
 // forge-worker: espera a que forge-api migre (D125) y arranca pg-boss.
 import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
+import { githubCodeHost } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { redmineTracker } from "../integrations/redmine/client.ts";
-import { createCatalogModule } from "../modules/catalog/index.ts";
+import { createAttributionModule } from "../modules/attribution/index.ts";
+import { createCatalogLookups, createCatalogModule } from "../modules/catalog/index.ts";
 import { createTrackerKeyStore } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
@@ -20,6 +22,8 @@ import {
 import { type AsyncResult, ok, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
+import { githubConfig } from "./github.ts";
+import { registerAttributionJobs, requestRecompute } from "./jobs/attribution.ts";
 import { registerCatalogJobs } from "./jobs/catalog.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
 import { registerValuationJobs } from "./jobs/valuation.ts";
@@ -33,6 +37,9 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   const logger = createLogger("forge-worker", config.LOG_LEVEL);
   const tracker = trackerConfig(config);
   if (!tracker.ok) return tracker;
+  const github = githubConfig(config);
+  if (!github.ok) return github;
+  const codeHost = github.value ? githubCodeHost(github.value) : null;
   const pool = createPool(config.DATABASE_URL);
   const ready = await checkServerVersion(pool).then(async (version) =>
     version.ok ? waitForSchema(pool, { timeoutMs: config.SCHEMA_WAIT_SECONDS * 1000 }) : version,
@@ -43,6 +50,15 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   }
   const db = createDatabase(pool);
   const clock = systemClock;
+  // pg-boss gestiona su propio esquema (`pgboss`). Cada módulo registra sus jobs.
+  // OpenTelemetry (D130): spans `send`/`process {queue}` y métricas de mensajería; con
+  // `propagateContext` el job continúa la traza de quien lo encoló.
+  const boss = new PgBoss({
+    connectionString: config.DATABASE_URL,
+    schema: "pgboss",
+    openTelemetry: { enabled: true, propagateContext: true },
+  });
+  boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
   const sweeps = postgresSweepRecorder(db, clock);
   const usage = createUsageHistory(db);
   const periods = createPeriodsModule({ db });
@@ -68,11 +84,17 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
           logger.error({ personId, reason }, "redmine key cannot be decrypted"),
       })
     : null;
+  const recomputeAttribution = requestRecompute(boss, logger);
   const catalog = createCatalogModule({
     db,
     audit: postgresAuditRecorder(db, clock),
     clock,
     sweeps,
+    // Partidas borradas, movidas, cerradas o reabiertas en Redmine (D119).
+    chargeCodesChanged: (ids) => recomputeAttribution({ kind: "charge_codes", ids }),
+    // Campo «Redmine», ramas vinculadas e issues nuevas de GitHub (P2.3c).
+    workItemsChanged: (change) => recomputeAttribution(change),
+    ...(codeHost ? { codeHost } : {}),
     ...(tracker.value && keyStore
       ? {
           tracker: {
@@ -90,19 +112,21 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
       : {}),
   });
 
-  // pg-boss gestiona su propio esquema (`pgboss`). Cada módulo registra sus jobs.
-  // OpenTelemetry (D130): spans `send`/`process {queue}` y métricas de mensajería; con
-  // `propagateContext` el job continúa la traza de quien lo encoló.
-  const boss = new PgBoss({
-    connectionString: config.DATABASE_URL,
-    schema: "pgboss",
-    openTelemetry: { enabled: true, propagateContext: true },
+  const attribution = createAttributionModule({
+    db,
+    usage,
+    catalog: createCatalogLookups(db),
+    periods,
+    audit: postgresAuditRecorder(db, clock),
+    sweeps,
+    clock,
   });
-  boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
+
   await boss.start();
   await registerPricingJobs(boss, pricing, logger);
   await registerValuationJobs(boss, valuation, sweeps, logger);
   await registerCatalogJobs(boss, catalog, logger);
+  await registerAttributionJobs(boss, attribution, sweeps, logger);
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

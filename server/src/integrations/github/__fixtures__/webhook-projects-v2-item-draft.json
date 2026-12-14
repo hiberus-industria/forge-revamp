@@ -1,0 +1,13 @@
+{
+  "action": "created",
+  "projects_v2_item": {
+    "id": 110002,
+    "node_id": "PVTI_lADOAAAAAc4AAAAAzgAAAAI",
+    "project_node_id": "PVT_kwDOAAAAAc4AAAAA",
+    "content_node_id": "DI_lADOAAAAAc4AAAAAzgAAAAI",
+    "content_type": "DraftIssue"
+  },
+  "organization": { "login": "acme", "id": 800001 },
+  "sender": { "login": "someone", "id": 700001, "type": "User" },
+  "installation": { "id": 600001, "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNjAwMDAx" }
+}

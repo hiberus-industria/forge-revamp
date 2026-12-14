@@ -36,6 +36,8 @@ const RELEASE_PUBLIC_KEY = "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=";
  * Postgres local. El del servidor es un secreto del `.env` (`encryption-keys`) y no está en el repo.
  */
 const DEV_ENCRYPTION_KEYS = "dev:Zm9yZ2UtZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzI=";
+/** Organización de GitHub donde está instalada la App de Forge (D17, D28, P2.3c). */
+const GITHUB_ORG = "hiberus-industria";
 
 const builder = await createBuilder();
 const isRun = await builder.executionContext().isRunMode();
@@ -99,6 +101,10 @@ const serverParameters = async () => ({
   // Vacíos = sin Redmine (no se guardan claves ni se sincroniza el catálogo).
   redmineUrl: await builder.addParameter("redmine-url"),
   encryptionKeys: await builder.addParameter("encryption-keys", { secret: true }),
+  // GitHub App (P2.3c): id y clave privada (worker) y secreto del webhook (API). Vacíos = sin GitHub.
+  githubAppId: await builder.addParameter("github-app-id"),
+  githubAppPrivateKey: await builder.addParameter("github-app-private-key", { secret: true }),
+  githubWebhookSecret: await builder.addParameter("github-webhook-secret", { secret: true }),
 });
 
 const local = isRun ? await localDependencies() : null;
@@ -142,6 +148,23 @@ const configure = async (
   }
 };
 
+/**
+ * GitHub App en el worker (lee repos e issues, P2.3c). En local, solo si quien desarrolla la pasa
+ * (`FORGE_GITHUB_APP_ID=… FORGE_GITHUB_APP_PRIVATE_KEY=… make dev`): sin ella no se sincroniza.
+ */
+const configureGithubApp = async (worker: NodeAppResource | ContainerResource): Promise<void> => {
+  await worker
+    .withEnvironment("FORGE_GITHUB_ORG", GITHUB_ORG)
+    .withEnvironment(
+      "FORGE_GITHUB_APP_ID",
+      server ? server.githubAppId : (process.env.FORGE_GITHUB_APP_ID ?? ""),
+    )
+    .withEnvironment(
+      "FORGE_GITHUB_APP_PRIVATE_KEY",
+      server ? server.githubAppPrivateKey : (process.env.FORGE_GITHUB_APP_PRIVATE_KEY ?? ""),
+    );
+};
+
 /** Servicio de compose sobre la imagen de Harbor, con la etiqueta que fije `FORGE_TAG` (D125). */
 const composeService = async (svc: Service): Promise<void> => {
   await svc.image.set(`${REGISTRY}/${IMAGE}:\${FORGE_TAG:-latest}`);
@@ -168,7 +191,12 @@ await api
   // HTTPS a GitHub; la caché va al disco del contenedor y se rellena sola tras un redespliegue.
   .withEnvironment("FORGE_CLI_RELEASES_REPO", CLI_RELEASES_REPO)
   .withEnvironment("FORGE_RELEASE_PUBLIC_KEY", RELEASE_PUBLIC_KEY)
-  .withEnvironment("FORGE_DOWNLOADS_CACHE_DIR", "/tmp/forge-downloads");
+  .withEnvironment("FORGE_DOWNLOADS_CACHE_DIR", "/tmp/forge-downloads")
+  // `POST /webhooks/github` (P2.3c). En local GitHub no llega: vacío salvo que se pase.
+  .withEnvironment(
+    "FORGE_GITHUB_WEBHOOK_SECRET",
+    server ? server.githubWebhookSecret : (process.env.FORGE_GITHUB_WEBHOOK_SECRET ?? ""),
+  );
 await api
   .publishAsDockerFile(async (container: ContainerResource) => {
     await container
@@ -192,6 +220,7 @@ if (isRun) {
     .withPnpm({ install: false })
     .withRunScript("dev:worker");
   await configure(worker, "forge-worker");
+  await configureGithubApp(worker);
   // forge-api aplica las migraciones; el worker espera al esquema (D125).
   await worker.waitFor(api);
 } else {
@@ -200,6 +229,7 @@ if (isRun) {
     .withImageTag(IMAGE_TAG)
     .withArgs(["node", ...INSTRUMENTATION, "src/main/worker.ts"]);
   await configure(worker, "forge-worker");
+  await configureGithubApp(worker);
   await worker.waitFor(api).publishAsDockerComposeService(async (_resource, svc) => {
     await composeService(svc);
   });

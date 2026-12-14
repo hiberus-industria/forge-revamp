@@ -1,5 +1,5 @@
 {
-  "id": "0ae007df-8ec4-48b7-820b-44337aba879a",
+  "id": "e9a8ddff-8f5d-4b35-8809-421ec5c337d5",
   "prevId": "fdbf7407-849e-42f0-b664-e611538f1388",
   "version": "7",
   "dialect": "postgresql",
@@ -157,6 +157,345 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "attribution.active_contexts": {
+      "name": "active_contexts",
+      "schema": "attribution",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_id": {
+          "name": "device_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "active_contexts_person_idx": {
+          "name": "active_contexts_person_idx",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "active_contexts_target_check": {
+          "name": "active_contexts_target_check",
+          "value": "(\"attribution\".\"active_contexts\".\"charge_code_id\" IS NULL) <> (\"attribution\".\"active_contexts\".\"work_item_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "attribution.attributions": {
+      "name": "attributions",
+      "schema": "attribution",
+      "columns": {
+        "usage_event_id": {
+          "name": "usage_event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_item_source": {
+          "name": "work_item_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "frozen_at": {
+          "name": "frozen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "attributions_charge_code_idx": {
+          "name": "attributions_charge_code_idx",
+          "columns": [
+            {
+              "expression": "charge_code_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attributions_work_item_idx": {
+          "name": "attributions_work_item_idx",
+          "columns": [
+            {
+              "expression": "work_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attributions_unresolved_idx": {
+          "name": "attributions_unresolved_idx",
+          "columns": [
+            {
+              "expression": "usage_event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"attribution\".\"attributions\".\"status\" = 'unresolved' AND \"attribution\".\"attributions\".\"frozen_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "attributions_status_check": {
+          "name": "attributions_status_check",
+          "value": "\"attribution\".\"attributions\".\"status\" IN ('resolved', 'unresolved')"
+        },
+        "attributions_source_check": {
+          "name": "attributions_source_check",
+          "value": "\"attribution\".\"attributions\".\"source\" IN ('manual', 'active_context', 'work_item')"
+        },
+        "attributions_work_item_source_check": {
+          "name": "attributions_work_item_source_check",
+          "value": "\"attribution\".\"attributions\".\"work_item_source\" IN ('manual', 'active_context', 'branch')"
+        },
+        "attributions_resolved_check": {
+          "name": "attributions_resolved_check",
+          "value": "(\"attribution\".\"attributions\".\"status\" = 'resolved') = (\"attribution\".\"attributions\".\"charge_code_id\" IS NOT NULL AND \"attribution\".\"attributions\".\"source\" IS NOT NULL)"
+        },
+        "attributions_work_item_check": {
+          "name": "attributions_work_item_check",
+          "value": "(\"attribution\".\"attributions\".\"work_item_id\" IS NULL) = (\"attribution\".\"attributions\".\"work_item_source\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "attribution.confirmed_days": {
+      "name": "confirmed_days",
+      "schema": "attribution",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "confirmed_days_person_id_day_pk": {
+          "name": "confirmed_days_person_id_day_pk",
+          "columns": ["person_id", "day"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "attribution.manual_assignments": {
+      "name": "manual_assignments",
+      "schema": "attribution",
+      "columns": {
+        "usage_event_id": {
+          "name": "usage_event_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "by_person_id": {
+          "name": "by_person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "manual_assignments_target_check": {
+          "name": "manual_assignments_target_check",
+          "value": "\"attribution\".\"manual_assignments\".\"charge_code_id\" IS NOT NULL OR \"attribution\".\"manual_assignments\".\"work_item_id\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "attribution.resolve_cursor": {
+      "name": "resolve_cursor",
+      "schema": "attribution",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "change_xid": {
+          "name": "change_xid",
+          "type": "xid8",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usage_event_id": {
+          "name": "usage_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "resolve_cursor_single_row": {
+          "name": "resolve_cursor_single_row",
+          "value": "\"attribution\".\"resolve_cursor\".\"id\" = 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "catalog.charge_codes": {
@@ -755,6 +1094,85 @@
           "columns": ["canonical"]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "catalog.work_item_branches": {
+      "name": "work_item_branches",
+      "schema": "catalog",
+      "columns": {
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repository_id": {
+          "name": "repository_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch": {
+          "name": "branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "work_item_branches_branch_idx": {
+          "name": "work_item_branches_branch_idx",
+          "columns": [
+            {
+              "expression": "repository_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "work_item_branches_work_item_id_work_items_id_fk": {
+          "name": "work_item_branches_work_item_id_work_items_id_fk",
+          "tableFrom": "work_item_branches",
+          "tableTo": "work_items",
+          "schemaTo": "catalog",
+          "columnsFrom": ["work_item_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "work_item_branches_repository_id_repositories_id_fk": {
+          "name": "work_item_branches_repository_id_repositories_id_fk",
+          "tableFrom": "work_item_branches",
+          "tableTo": "repositories",
+          "schemaTo": "catalog",
+          "columnsFrom": ["repository_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "work_item_branches_work_item_id_repository_id_branch_pk": {
+          "name": "work_item_branches_work_item_id_repository_id_branch_pk",
+          "columns": ["work_item_id", "repository_id", "branch"]
+        }
+      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2551,6 +2969,7 @@
   },
   "enums": {},
   "schemas": {
+    "attribution": "attribution",
     "catalog": "catalog",
     "identity": "identity",
     "periods": "periods",

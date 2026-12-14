@@ -1,0 +1,18 @@
+{
+  "ref": "v1.2.0",
+  "ref_type": "tag",
+  "master_branch": "main",
+  "description": null,
+  "pusher_type": "user",
+  "repository": {
+    "id": 900001,
+    "node_id": "R_kgDOAAAAAQ",
+    "name": "picking",
+    "full_name": "acme/picking",
+    "private": true,
+    "default_branch": "main"
+  },
+  "organization": { "login": "acme", "id": 800001 },
+  "sender": { "login": "someone", "id": 700001, "type": "User" },
+  "installation": { "id": 600001, "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNjAwMDAx" }
+}

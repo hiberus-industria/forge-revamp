@@ -50,7 +50,9 @@ Después se resuelven **dos partes independientes** (D98).
 3. **Tarea de la issue** de la parte A (su campo "Redmine", D67).
 4. Nada de lo anterior → **sin resolver** → "Sin tarea" en «Horas». Si hay issue sin tarea, «Horas» lo dice ("la issue #56 no tiene tarea Redmine", D67); si alguien rellena el campo, el recálculo lo resuelve solo (salvo días confirmados).
 
-Una asignación manual o un `forge use` hacia una **tarea** solo cambian la parte B: la issue de la rama se conserva, para que el coste de la issue no se pierda (D98).
+Una asignación manual o un `forge use` hacia una **tarea** solo cambian la parte B: la issue de la rama se conserva, para que el coste de la issue no se pierda (D98). La asignación manual guarda las dos partes por separado: asignar una tarea conserva la issue elegida a mano, y asignar una issue quita la tarea elegida a mano (D150).
+
+Una tarea que no admite imputación (borrada, cerrada o de un proyecto archivado, D119, D147) no cuenta en ningún paso de B: se prueba el siguiente y, si ninguno da tarea, el uso queda «Sin tarea» (D150).
 
 Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: manual|active_context|work_item (de la tarea), chargeCodeId?, workItemId?, workItemSource: manual|active_context|branch?, frozenAt?, version }`. Un consumo resuelto tiene exactamente una tarea; el proyecto es el de la tarea. Sin repartos.
 
@@ -92,7 +94,8 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 
 ## Recálculo
 
-- Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70).
+- Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70). Ámbitos: usos concretos (asignación, reabrir un día), issues (los usos que ya apuntan a ellas), partidas (las que cambian en Redmine o al archivar un proyecto, y las issues que apuntan a ellas), ramas recién vinculadas e issues nuevas de un repo (los usos en ramas que empiezan por alguno de sus números; uno por repo y pasada, D151).
+- El barrido `attribution.resolve` imputa los usos nuevos (lista de cambios con su cursor, D143; también los tardíos de meses cerrados) y, como red de seguridad, vuelve a evaluar los sin resolver y sin congelar de los meses abiertos (D150). Un uso nuevo de un día ya confirmado nace congelado (D70).
 - Las asignaciones manuales (paso 1 de cada parte) son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
 - `version` se incrementa en cada recálculo; `reporting` y comentarios de PR se refrescan.
 

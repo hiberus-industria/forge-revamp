@@ -1,8 +1,10 @@
 // Módulo catalog para los tests: con Postgres real y, si el test lo pasa, un gestor de tareas falso.
 import {
   type CatalogModule,
+  type CodeHost,
   createCatalogModule,
   type TrackerKeySource,
+  type WorkItemChange,
   type WorkTracker,
 } from "../../src/modules/catalog/index.ts";
 import type { AuditRecorder } from "../../src/shared/audit/index.ts";
@@ -17,6 +19,8 @@ export const testCatalogModule = (deps: {
   tracker?: { source: WorkTracker; keys: TrackerKeySource };
   requestSync?: () => Promise<void>;
   chargeCodesChanged?: (ids: readonly string[]) => Promise<void>;
+  codeHost?: CodeHost;
+  workItemsChanged?: (change: WorkItemChange) => Promise<void>;
 }): CatalogModule => {
   const clock = deps.clock ?? systemClock;
   return createCatalogModule({
@@ -27,5 +31,7 @@ export const testCatalogModule = (deps: {
     ...(deps.tracker ? { tracker: deps.tracker } : {}),
     ...(deps.requestSync ? { requestSync: deps.requestSync } : {}),
     ...(deps.chargeCodesChanged ? { chargeCodesChanged: deps.chargeCodesChanged } : {}),
+    ...(deps.codeHost ? { codeHost: deps.codeHost } : {}),
+    ...(deps.workItemsChanged ? { workItemsChanged: deps.workItemsChanged } : {}),
   });
 };

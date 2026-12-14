@@ -50,13 +50,15 @@ external_projects(system /*redmine*/, external_id, name, identifier, last_seen_a
         PRIMARY KEY(system, external_id))   -- candidatos (D23, D147): lo que ve alguna clave; dados de alta = con external_refs; descartados = dismissed_at
 repositories(id, github_id bigint UNIQUE NULL /*id de GitHub, estable al renombrar o transferir, D118*/, canonical UNIQUE /*github.com/org/repo*/,
         aliases text[] /*nombres anteriores; ctx_repo casa con canonical o alias (D118)*/,
-        default_branch NULL /*de repository.default_branch en cada webhook y en la sync; nulo fuera de la App*/)   -- se crea al aparecer en un work item o en un uso (attribution → catalog.ensureRepository, D116)
+        default_branch NULL /*de repository.default_branch en cada webhook y en la sync; nulo fuera de la App*/,
+        issues_synced_at NULL /*cursor de catalog.syncGithub: issues cambiadas desde aquí (− 10 min); nulo = lectura entera, D151*/)   -- solo nace de la App: lista de la instalación, webhooks y sync (D153); un repo borrado y recreado con el mismo nombre pasa a canonical#<github_id>
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
         PRIMARY KEY(project_id, external_user))   -- D52, D68; copia de memberships.json: lo que ya no devuelve se borra (D119)
 charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL,
         estimated_hours numeric(8,2) NULL, synced_at, deleted_at NULL)   -- partidas; horas estimadas de Redmine (D90); borrada, movida o cerrada: D119
 work_items(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, state, charge_code_id NULL,
         charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/,
+        charge_code_ref NULL /*valor del campo «Redmine» tal cual; nulo = vacío o en conflicto (D153)*/,
         type NULL /*tipo de issue de GitHub; nulo = "Sin tipo", D93*/, labels text[],
         closed_at NULL, state_reason NULL /*completed|not_planned|duplicate*/,
         deleted_at NULL /*issue borrada en GitHub: se conserva con sus usos (D118)*/, updated_at)
@@ -72,13 +74,13 @@ change_request_checks(change_request_id, head_sha, kind /*check_suite|workflow_r
         conclusion, attempt int, completed_at, PRIMARY KEY(change_request_id, kind, external_id, attempt))   -- con la PR: un SHA puede ser head de varias PRs   -- CI en rojo antes del merge y re-runs (D90)
 work_item_events(work_item_id, external_id /*id del evento de la timeline*/, kind /*reopened*/, at,
         PRIMARY KEY(work_item_id, external_id))   -- reaperturas = count(*) de kind = reopened; la sync las reconstruye (D121)
-branches(repository_id, name, created_at, PRIMARY KEY(repository_id, name))   -- del webhook create, única fuente de la creación de una rama; insertar si no existe (D122)
-webhook_deliveries(delivery_id PRIMARY KEY /*X-GitHub-Delivery*/, event, received_at)   -- dedupe de webhooks (D121)
+branches(repository_id, name, created_at, PRIMARY KEY(repository_id, name))   -- del webhook create (created_at = llegada del aviso), única fuente de la creación de una rama; insertar si no existe (D122, D151)
+webhook_deliveries(delivery_id PRIMARY KEY /*X-GitHub-Delivery*/, event, received_at)   -- dedupe de webhooks (D121); se olvidan a los 7 días
 change_request_work_items(change_request_id, work_item_id, PRIMARY KEY(change_request_id, work_item_id))
 external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
         UNIQUE(system, kind, external_id))
 -- meta guarda datos propios del sistema externo que el dominio no necesita (opacos)
--- una issue transferida conserva su fila antigua como alias hacia el mismo work item (D118)
+-- issues: (github, issue, '<github_id del repo>#<número>'); una issue transferida conserva su fila antigua como alias hacia el mismo work item (D118)
 project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_code_id NULL,
         person_id NULL /*por persons.redmine_user_id*/, external_user, day date,
         hours numeric(6,2), synced_at, deleted_at NULL)   -- horas de todo el proyecto (D52); la escribe catalog.syncRedmine y timesheets la lee con catalog.projectTimeEntries (D116)
@@ -144,10 +146,11 @@ attributions(usage_event_id PRIMARY KEY, status /*resolved|unresolved*/,
         charge_code_id NULL /*obligatoria si resolved*/,
         work_item_id NULL, work_item_source NULL /*manual|active_context|branch; independiente de la partida, D98*/,
         frozen_at NULL /*D70: día confirmado*/, version int, resolved_at)
--- índices: (charge_code_id), (work_item_id)
-manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- exactamente uno
+-- índices: (charge_code_id), (work_item_id), parcial (usage_event_id) de los sin resolver y sin congelar (red de seguridad, D150)
+manual_assignments(usage_event_id PRIMARY KEY, charge_code_id NULL, work_item_id NULL,   -- al menos uno: cada parte por separado (D150)
         by_person_id, at)   -- «Horas», sin tarea
 confirmed_days(person_id, day date, confirmed_at, PRIMARY KEY(person_id, day))   -- lo registra timesheets con confirmDay (D70)
+resolve_cursor(id = 1, change_xid xid8, usage_event_id)   -- D143: hasta dónde ha leído attribution.resolve
 ```
 
 ## periods
@@ -200,7 +203,7 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, updated_at)   --
 
 ## Vistas de lectura (`reporting`)
 
-- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade la imputación.
+- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade con `LEFT JOIN` `attribution_status` (nulo si aún no se imputó), `attribution_source`, `charge_code_id`, `project_id`, `client_id`, `work_item_id`, `work_item_source` y `frozen_at`.
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - **Refresco** de todas las vistas materializadas: `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si hubo ingesta, imputación o valoración desde el último; la duración y el resultado van a `sweep_runs` (fila `reporting.refresh`) y a Salud.
 - `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).

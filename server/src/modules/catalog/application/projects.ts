@@ -7,6 +7,7 @@ import {
   newId,
   ok,
 } from "../../../shared/kernel/index.ts";
+import type { ChargeCodeId } from "../domain/charge-code.ts";
 import { type ClientId, canReceiveProjects } from "../domain/client.ts";
 import { type ExternalProject, isOffered, type ProjectId } from "../domain/project.ts";
 import type { CatalogRepository, ProjectSummary } from "./ports.ts";
@@ -15,6 +16,8 @@ interface Deps {
   readonly repository: CatalogRepository;
   readonly audit: AuditRecorder;
   readonly clock: Clock;
+  /** Partidas que dejan de admitir imputación, o vuelven a admitirla, al archivar (D147). */
+  readonly chargeCodesChanged: (ids: readonly ChargeCodeId[]) => Promise<void>;
 }
 
 type Actor = Id<"Person">;
@@ -50,7 +53,7 @@ export interface Projects {
 
 const ENTITY = "project";
 
-export const projects = ({ repository, audit, clock }: Deps): Projects => {
+export const projects = ({ repository, audit, clock, chargeCodesChanged }: Deps): Projects => {
   const summary = async (id: ProjectId): AsyncResult<ProjectSummary, ProjectError> => {
     const found = (await repository.listProjects()).find((p) => p.project.id === id);
     return found ? ok(found) : err({ kind: "not_found" });
@@ -114,6 +117,10 @@ export const projects = ({ repository, audit, clock }: Deps): Projects => {
             ...(archiving ? { archived: change.archived } : {}),
           },
         });
+      }
+      if (archiving) {
+        const codes = await repository.liveChargeCodesOf(id);
+        if (codes.length > 0) await chargeCodesChanged(codes.map((c) => c.id));
       }
       return summary(id);
     },

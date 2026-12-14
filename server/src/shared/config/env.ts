@@ -70,6 +70,31 @@ const schema = z.object({
    * separadas por comas, la activa primero. Vacío = no se guardan claves de Redmine.
    */
   FORGE_ENCRYPTION_KEYS: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+  /**
+   * GitHub App de la organización (D17, D28, P2.3c): id, clave privada (PEM, con los saltos de línea
+   * como `\n` o en base64) y organización donde está instalada. Vacíos = sin GitHub: no se leen
+   * issues ni ramas (una imagen nueva arranca con el compose anterior).
+   */
+  FORGE_GITHUB_APP_ID: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().regex(/^\d+$/).optional(),
+  ),
+  FORGE_GITHUB_APP_PRIVATE_KEY: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().optional(),
+  ),
+  FORGE_GITHUB_ORG: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .string()
+      .regex(/^[\w.-]+$/)
+      .default("hiberus-industria"),
+  ),
+  /** Secreto del webhook de la App (`X-Hub-Signature-256`). Vacío = `POST /webhooks/github` no existe. */
+  FORGE_GITHUB_WEBHOOK_SECRET: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().min(1).optional(),
+  ),
   /** Segundos que el worker espera a que forge-api aplique las migraciones (D125). */
   SCHEMA_WAIT_SECONDS: z.coerce.number().int().positive().default(300),
 });

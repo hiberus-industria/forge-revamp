@@ -39,7 +39,7 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | Subscription | Unidad | Precio por unidad |
 |---|---|---|
 | Copilot | `credits` | 0,01 $/crédito |
-| ChatGPT (migración `0008`) | `credits` | Pendiente, sin precio configurado |
+| ChatGPT (migración `0010`) | `credits` | Pendiente, sin precio configurado |
 | Claude Enterprise | `usd` | — (tarifa API) |
 | LiteLLM → TensorX | `usd` | — (tarifa TensorX) |
 | Kiro (fase posterior) | `credits` | a fijar al incorporarlo |

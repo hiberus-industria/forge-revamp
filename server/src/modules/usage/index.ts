@@ -18,6 +18,7 @@ import { type SubscriptionId, subscriptionFor } from "./domain/channel.ts";
 export type {
   ChangeCursor,
   ChangedUsage,
+  UsageOnBranch,
   UsageReads,
   UsageRecord,
 } from "./application/changes.ts";

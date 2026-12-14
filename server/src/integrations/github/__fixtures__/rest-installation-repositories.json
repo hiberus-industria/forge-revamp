@@ -1,0 +1,24 @@
+{
+  "total_count": 2,
+  "repository_selection": "all",
+  "repositories": [
+    {
+      "id": 900001,
+      "node_id": "R_kgDOAAAAAQ",
+      "name": "picking",
+      "full_name": "acme/picking",
+      "private": true,
+      "default_branch": "main",
+      "archived": false
+    },
+    {
+      "id": 900002,
+      "node_id": "R_kgDOAAAAAg",
+      "name": "osiris",
+      "full_name": "acme/osiris",
+      "private": true,
+      "default_branch": "develop",
+      "archived": false
+    }
+  ]
+}

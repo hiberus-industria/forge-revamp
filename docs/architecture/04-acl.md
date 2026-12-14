@@ -344,7 +344,7 @@ ORDER BY m.time_created, m.id;
 
 ### Codex · diseño del recolector (issue #1, paquete 2)
 
-**Canal de ingesta (paquete 4).** La migración `0008_codex_openai` publica únicamente la pareja `codex` + `openai` para ChatGPT. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
+**Canal de ingesta (paquete 4).** La migración `0010_codex_openai` publica únicamente la pareja `codex` + `openai` para ChatGPT. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
 
 Desplegar primero el servidor y comprobar `GET /v1/ingest/channels` antes de activar la versión del CLI con Codex. El daemon refresca la lista cada 15 minutos y conserva la anterior si falla la petición. Si ya descartó llamadas con la lista antigua, esperar a que reciba la nueva y ejecutar `forge resync --tool codex --since AAAA-MM-DD` desde el primer día afectado. Los identificadores se mantienen en la relectura.
 
@@ -412,13 +412,13 @@ Subproyectos y estados (sonda del 2026-12-14, `docs/research/redmine-probes.md`)
 
 ## ACL de GitHub (servidor)
 
-GitHub App de la organización (D17/D28). **Webhooks (D121)**: se deduplican por `X-GitHub-Delivery` y solo disparan la relectura del recurso por API (último estado), así que el orden y la repetición no importan; la sincronización periódica cubre los perdidos. Excepción: `create` trae la fecha de creación de la rama, que la API no da; se guarda tal cual en `branches`, solo si no existe (D122). Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
+GitHub App de la organización (D17/D28), en `integrations/github`: JWT de la App (RS256) → token de la instalación de la organización (`GET /orgs/{org}/installation`, `POST /app/installations/{id}/access_tokens`, se renueva 5 min antes de caducar) → REST (repos) y GraphQL (issues). Sin Octokit: `fetch` + Zod como el resto de ACL. **Webhooks (D121)**: `POST /webhooks/github` comprueba la firma HMAC, se deduplican por `X-GitHub-Delivery` (`webhook_deliveries`, 7 días) y solo encolan la relectura del recurso (`catalog.githubSignal`, último estado), así que el orden y la repetición no importan; la sincronización periódica (`catalog.syncGithub`, cada 15 min, D151) cubre los perdidos. Excepción: `create` no trae fecha; la de creación de la rama es la de llegada del aviso, se guarda en `branches` solo si no existe (D122) y el aviso relee al momento las issues abiertas del repo para ver su vínculo (F027, D151). En GraphQL solo `NOT_FOUND` se trata como «no existe»; cualquier otro error (p. ej. `FORBIDDEN` en `projectItems`) corta la pasada, para no vaciar el campo «Redmine» por un permiso. Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
 
 | GitHub | Dominio |
 |---|---|
 | Issue | `WorkItem` (`ExternalRef(github, issue, owner/repo#n)`, título, estado, repo) |
 | Repo: `id`; webhooks `repository.renamed` / `repository.transferred` y sincronización periódica | `repositories.github_id`; nombre nuevo en `canonical` y el viejo en `aliases` (D118). `repository.default_branch` de cualquier payload → `default_branch` (rama de integración, D75) |
-| `issues.transferred` (`changes.new_issue`, `changes.new_repository`) | Mismo `WorkItem` con repo y número nuevos; la referencia vieja queda como alias en `external_refs` (D118) |
+| `issues.transferred` (`changes.new_issue`, `changes.new_repository`) | Mismo `WorkItem` con repo y número nuevos; la referencia vieja queda como alias en `external_refs` (`github`, `issue`, `<github_id del repo>#<número>`, D118): un uso en `56-…` del repo viejo sigue llevando a la misma issue. Destino fuera de la App → como borrada. Si la sincronización ya había creado el destino, no se fusionan: el origen se marca borrado |
 | `issues.deleted` | `work_items.deleted_at`; sus usos siguen imputados (D118) |
 | Rama vinculada a issue (`linkedBranches` GraphQL) | `WorkItem.branches[]` — **vínculo oficial** (D47). Los vínculos no se borran: si la rama cambia de nombre, se añade el nuevo (D118) |
 | Número de issue al principio del nombre de la rama, con prefijo opcional (`56-…`, `feat/56-…`; nunca en `release/*`) | pista de `WorkItem` (fallback) |
@@ -432,8 +432,8 @@ GitHub App de la organización (D17/D28). **Webhooks (D121)**: se deduplican por
 
 **Campo "Redmine"** (D67): campo de tipo **número** llamado `Redmine` en cada GitHub Project (convención; no se configura por proyecto). Quien crea o triagea la issue escribe el id de la tarea Redmine (`4521`). Forge no escribe en Projects:
 1. Webhook `projects_v2_item` **y** sync periódico → leer el valor del campo `Redmine` del item. El webhook está en *public preview*, la doc solo indica disponibilidad `organization` y su payload de `edited` trae el id del campo, no el valor: se relee por GraphQL (`fieldValueByName`) y el sync periódico es imprescindible.
-2. Buscar `ChargeCode` con `ExternalRef(redmine, issue, 4521)`. Existe, abierta y de un proyecto del catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`.
-3. No existe, cerrada o de un proyecto sin dar de alta → no se enlaza (`work_items.charge_code_error`); aviso en «Horas» de quien trabajó en la issue y en `/admin/health`.
+2. Buscar `ChargeCode` con `ExternalRef(redmine, issue, 4521)`. Existe, abierta y de un proyecto del catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`. El valor se guarda tal cual en `work_items.charge_code_ref`; solo se vuelve a resolver si cambia.
+3. No está en el catálogo → se consulta una vez a Redmine para dar el motivo (D153): `not_found` o `unknown_project` (o se da de alta la partida si su proyecto ya está en el catálogo). Cerrada o borrada → se enlaza con `closed`/`not_found` y la imputación la salta (D150). En todos los casos, aviso en «Horas» de quien trabajó en la issue y en `/admin/health` (P2.4). Cada pasada enlaza sola las que ya casan.
 4. Issue en varios Projects con valores distintos → no se enlaza y aviso (resultado determinista).
 
 ## ACL de precios y tipos de cambio

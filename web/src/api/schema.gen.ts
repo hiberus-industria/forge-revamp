@@ -113,6 +113,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/webhooks/github": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Aviso de la GitHub App
+     * @description Autenticado por la firma HMAC `X-Hub-Signature-256` con el secreto del webhook, no por
+     *     token. Se deduplica por `X-GitHub-Delivery` y solo encola la relectura del recurso
+     *     (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos que
+     *     lee P2.3c: `issues`, `create`, `repository` y `projects_v2_item`; el resto se contesta
+     *     con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
+     */
+    post: operations["postGithubWebhook"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/install.sh": {
     parameters: {
       query?: never;
@@ -1282,6 +1306,60 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+    };
+  };
+  postGithubWebhook: {
+    parameters: {
+      query?: never;
+      header: {
+        "X-GitHub-Event": string;
+        "X-GitHub-Delivery": string;
+        "X-Hub-Signature-256": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Ese aviso ya había llegado; no se hace nada. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status: "duplicate";
+          };
+        };
+      };
+      /** @description Aviso aceptado; la relectura va en un job. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            status: "accepted";
+          };
+        };
+      };
+      /** @description Evento que Forge no lee (aún). */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Problem"];
+      413: components["responses"]["Problem"];
+      503: components["responses"]["Problem"];
     };
   };
   getInstallSh: {

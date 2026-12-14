@@ -65,7 +65,7 @@ def decompress(source):
             yield stream
 
 
-def complete_lines(path):
+def complete_lines(path, *, start=0):
     """Fin fijo por pasada. La siguiente lectura recupera la última línea sin LF."""
     with shared_reader(path) as source:
         size = os.fstat(source.fileno()).st_size
@@ -79,7 +79,10 @@ def complete_lines(path):
                 raise EOFError("el archivo comprimido cambió durante la lectura")
             return
 
-        remaining = size
+        if start > size:
+            raise EOFError("archivo truncado antes de la lectura")
+        source.seek(start)
+        remaining = size - start
         while remaining:
             line = source.readline(remaining)
             if not line.endswith(b"\n"):
@@ -124,12 +127,12 @@ QUERIES = {kind: "SELECT " + ", ".join(map(projection, fields)) for kind, fields
 
 
 def metadata(path, *, lifecycle=False, settings=False):
-    markers = MARKERS + (b'"thread_settings_applied"',) if settings else MARKERS
+    markers = MARKERS + (b'"thread_settings_applied"', b'"task_complete"') if settings else MARKERS
     signals = {"task_started"}
     if lifecycle:
         signals.add("turn_aborted")
     if settings:
-        signals.add("thread_settings_applied")
+        signals.update(("thread_settings_applied", "task_complete"))
     db = sqlite3.connect(":memory:")
     try:
         for line in complete_lines(path):
@@ -186,7 +189,7 @@ def local(check):
         meta, models, calls = inspect_rollout(path)
         if not user_thread(meta):
             continue
-        client = clients.get(meta["originator"], "otro")
+        client = "CLI interactiva" if meta["source"] == "cli" else clients.get(meta["originator"], "otro")
         stats = totals[client]
         stats["archivos"] += 1
         stats["zst"] += path.suffix == ".zst"
@@ -227,15 +230,20 @@ def local(check):
     ])
 
 
-def copilot_responses(path):
+def copilot_file():
+    root = Path(os.environ.get("FORGE_HOME") or Path.home() / "forge")
+    return root / "telemetry/vscode/copilot-chat.jsonl"
+
+
+def copilot_spans(path, *, start=0):
     """Candidatos para cotejar IDs. No estima créditos ni emite eventos."""
     query = """
-        SELECT json_extract(?1, '$.attributes."gen_ai.response.id"')
+        SELECT json_extract(?1, '$.attributes."gen_ai.response.id"'),
+               json_extract(?1, '$.attributes."copilot_chat.copilot_usage_nano_aiu"')
         WHERE json_extract(?1, '$.traceId') <> '' AND json_extract(?1, '$.spanId') <> ''
           AND (json_extract(?1, '$.name') = 'chat' OR json_extract(?1, '$.name') GLOB 'chat *'
                OR (json_extract(?1, '$.attributes."gen_ai.operation.name"') = 'chat'
                    AND json_extract(?1, '$.name') NOT GLOB 'invoke_agent*'))
-          AND CAST(json_extract(?1, '$.attributes."copilot_chat.copilot_usage_nano_aiu"') AS INTEGER) > 0
           AND json_extract(?1, '$.attributes."gen_ai.agent.name"') IS NOT 'copilotcli'
           AND json_extract(?1, '$.resource.attributes."service.name"') IS NOT 'github-copilot'
           AND NOT EXISTS (SELECT 1 FROM json_each(?1, '$.resource._rawAttributes')
@@ -244,13 +252,33 @@ def copilot_responses(path):
     """
     db = sqlite3.connect(":memory:")
     try:
-        for line in complete_lines(path):
-            if b"copilot_usage_nano_aiu" in line:
-                row = db.execute(query, (line.decode("utf-8"),)).fetchone()
-                if row:
-                    yield row[0]
+        for line in complete_lines(path, start=start):
+            if b'"traceId"' not in line or b'"spanId"' not in line:
+                continue
+            row = db.execute(query, (line.decode("utf-8"),)).fetchone()
+            if row:
+                response, nano = row
+                yield response, int(nano) if str(nano).isdecimal() else 0
     finally:
         db.close()
+
+
+def session_usage(records, meta):
+    """Fijar el proveedor por turno como el lector Go, ignorando las copias."""
+    provider = meta["model_provider"]
+    providers, contexts, calls, settings = {}, {}, {}, set()
+    for kind, data in records:
+        if kind == "event_msg" and data["type"] == "thread_settings_applied":
+            if data["thread_id"] == meta["id"] and data["thread_settings.model_provider_id"]:
+                provider = data["thread_settings.model_provider_id"]
+                settings.add(provider)
+        elif kind == "turn_context" and data["turn_id"]:
+            providers.setdefault(data["turn_id"], provider)
+            contexts[data["turn_id"]] = data
+        elif kind == "token_usage_record" and data["thread_id"] == meta["id"]:
+            providers.setdefault(data["turn_id"], provider)
+            calls[data["response_id"]] = data
+    return providers, contexts, calls, settings
 
 
 def vscode(check):
@@ -266,25 +294,13 @@ def vscode(check):
             records.close()
             continue
         stats[meta["originator"]] += 1
-        provider = meta["model_provider"]
-        providers, contexts, used = {}, {}, set()
-        for kind, data in records:
-            if kind == "event_msg" and data["type"] == "thread_settings_applied":
-                if data["thread_id"] == meta["id"]:
-                    provider = data["thread_settings.model_provider_id"] or provider
-                continue
-            turn = data.get("turn_id")
-            if not turn or kind not in ("turn_context", "token_usage_record"):
-                continue
-            if kind == "token_usage_record" and data["thread_id"] != meta["id"]:
-                continue
-            providers.setdefault(turn, provider)
-            if kind == "turn_context":
-                contexts[turn] = data
-            elif kind == "token_usage_record" and data["response_id"]:
-                used.add(turn)
-                channel = providers[turn]
-                responses[channel if channel in ("openai", "vscode-proxy") else "otro"].add(data["response_id"])
+        providers, contexts, calls, _ = session_usage(records, meta)
+        used = set()
+        for rid, data in calls.items():
+            if rid and data["turn_id"]:
+                used.add(data["turn_id"])
+                channel = providers[data["turn_id"]]
+                responses[channel if channel in ("openai", "vscode-proxy") else "otro"].add(rid)
         previous = {}
         for turn, context in contexts.items():
             if turn not in used:
@@ -294,10 +310,12 @@ def vscode(check):
                     stats["cambios_" + label] += 1
             previous = context
 
-    telemetry = Path.home() / "forge/telemetry/vscode/copilot-chat.jsonl"
+    telemetry = copilot_file()
     ids = set()
     if telemetry.is_file():
-        for response in copilot_responses(telemetry):
+        for response, nano in copilot_spans(telemetry):
+            if not nano:
+                continue
             stats["spans_con_consumo"] += 1
             if response:
                 ids.add(response)

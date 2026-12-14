@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -142,7 +143,7 @@ class CodexProbeTest(unittest.TestCase):
 
     def test_vscode_compares_only_billed_spans_by_exact_id(self):
         source = FIXTURES / "sessions/rollout-agent-host.jsonl"
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"CODEX_HOME": tmp}), \
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"CODEX_HOME": tmp, "FORGE_HOME": ""}), \
                 patch.object(Path, "home", return_value=Path(tmp)):
             path = Path(tmp) / "sessions" / source.name
             path.parent.mkdir()
@@ -169,6 +170,76 @@ class CodexProbeTest(unittest.TestCase):
             self.assertIn("sin_id=1", report)
             self.assertIn("cambios_esfuerzo=1", report)
             self.assertNotIn("private-id", report)
+
+    def test_copilot_window_isolates_new_agent_host_usage(self):
+        source = (FIXTURES / "sessions/rollout-agent-host.jsonl").read_text()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CODEX_HOME": tmp, "FORGE_HOME": tmp, "COPILOT_HOME": tmp,
+        }):
+            root = Path(tmp)
+            sessions = root / "sessions"
+            sessions.mkdir()
+            (sessions / "rollout-old.jsonl").write_text(source)
+            log = root / "telemetry/vscode/copilot-chat.jsonl"
+            log.parent.mkdir(parents=True)
+            span = json.dumps({"traceId": "private", "spanId": "s", "name": "chat", "attributes": {
+                "gen_ai.response.id": "response-9", "copilot_chat.copilot_usage_nano_aiu": 500,
+            }}) + "\n"
+            log.write_text(span)
+            db = sqlite3.connect(root / "session-store.db")
+            try:
+                db.execute("CREATE TABLE assistant_usage_events (total_nano_aiu INTEGER)")
+
+                def send(_):
+                    data = source.replace('"openai"', '"vscode-proxy"').replace("thread-5", "private-thread")
+                    data = data.replace('"usage":{', '"usage":{"credits":23456789,')
+                    (sessions / "rollout-new.jsonl").write_text(data)
+                    with log.open("a") as out:
+                        out.write(span + span.replace("500", "0"))
+                    db.execute("INSERT INTO assistant_usage_events VALUES (123)")
+                    db.commit()
+
+                with patch("builtins.input", send), redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(probe.main(["codex", "copilot"]), 0)
+            finally:
+                db.close()
+            report = output.getvalue()
+            for expected in ("vscode-proxy=1", "input_tokens=38981", "en usage=sí", "con consumo=1",
+                             "nano-AIU=500", "Coincidencias exactas de respuesta=1", "variación de filas=1"):
+                self.assertIn(expected, report)
+            for secret in ("private", "response-9", "23456789", tmp):
+                self.assertNotIn(secret, report)
+
+    def test_copilot_window_rejects_chatgpt_and_detects_truncation(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CODEX_HOME": tmp, "FORGE_HOME": tmp, "COPILOT_HOME": tmp,
+        }):
+            path = Path(tmp) / "sessions/rollout-new.jsonl"
+            path.parent.mkdir()
+            log = Path(tmp) / "telemetry/vscode/copilot-chat.jsonl"
+            log.parent.mkdir(parents=True)
+            log.write_text('{"name":"old"}\n')
+
+            def send(_):
+                path.write_bytes((FIXTURES / "sessions/rollout-agent-host.jsonl").read_bytes())
+                log.write_text("")
+
+            with patch("builtins.input", send), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(probe.main(["codex", "copilot"]), 1)
+            self.assertIn("openai=1", output.getvalue())
+            self.assertIn("truncado", output.getvalue())
+            with patch("builtins.input", return_value=""), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(probe.main(["codex", "copilot"]), 1)
+            self.assertIn("Sin IDs comparables", output.getvalue())
+
+            def partial(_):
+                data = path.read_text().replace('"openai"', '"vscode-proxy"')
+                (path.parent / "rollout-partial.jsonl").write_text(data.rstrip("\n"))
+
+            with patch("builtins.input", partial), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(probe.main(["codex", "copilot"]), 1)
+            self.assertIn("vscode-proxy=1", output.getvalue())
+            self.assertIn("Muestra no concluyente", output.getvalue())
 
     def test_content_and_partial_lines_are_excluded(self):
         with tempfile.TemporaryDirectory() as tmp:

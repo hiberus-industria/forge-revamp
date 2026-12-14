@@ -13,6 +13,7 @@ Uso:
   python3 tools/harness-probe/probe.py codex semantics  # contadores, compactación, hijos
   python3 tools/harness-probe/probe.py codex lifecycle  # movimientos y bifurcaciones
   python3 tools/harness-probe/probe.py codex vscode  # chat nativo y posibles coincidencias con Copilot
+  python3 tools/harness-probe/probe.py codex copilot  # una petición manual en un hilo nuevo
   python3 tools/harness-probe/probe.py --list
 
 Cada escenario imprime las comprobaciones con ✅/❌ y la versión del harness. El
@@ -31,6 +32,7 @@ import tempfile
 import time
 
 import codex_probe
+import copilot_probe
 
 HOME = os.path.expanduser("~")
 PROMPT = "Ejecuta el comando ls con tu herramienta de shell y responde solo: ok"
@@ -275,6 +277,7 @@ SCENARIOS = {
     ("codex", "semantics"): lambda: codex_probe.semantics(check),
     ("codex", "lifecycle"): lambda: codex_probe.lifecycle(check),
     ("codex", "vscode"): lambda: codex_probe.vscode(check),
+    ("codex", "copilot"): copilot_probe.run,
 }
 VERSIONS = {name: [name, "--version"] for name in ("claude", "copilot", "opencode", "codex")}
 
@@ -288,11 +291,11 @@ def main(argv):
     failed = False
     for h, s in sel:
         # La lectura de historiales existentes se pide expresamente y no requiere la CLI.
-        local = (h == "codex" and s in ("local", "semantics", "lifecycle", "vscode")) or (h, s) == ("opencode", "openai")
+        local = (h == "codex" and s in ("local", "semantics", "lifecycle", "vscode", "copilot")) or (h, s) == ("opencode", "openai")
         if local and argv != [h, s]:
             continue
         try:
-            label = "sin peticiones" if local else version(VERSIONS[h])
+            label = "sin peticiones automáticas" if local else version(VERSIONS[h])
             print(f"\n## {h} · {s} · {label}")
             if SCENARIOS[(h, s)]() is False:
                 failed = True

@@ -13,6 +13,7 @@ python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, s
 python3 -B tools/harness-probe/probe.py codex semantics  # medidas y relaciones existentes
 python3 -B tools/harness-probe/probe.py codex lifecycle  # propietarios, copias y fechas
 python3 -B tools/harness-probe/probe.py codex vscode  # canales y coincidencias por ID, sin peticiones
+python3 -B tools/harness-probe/probe.py codex copilot  # medición antes y después de un envío manual
 python3 -B tools/harness-probe/probe.py codex turns  # tres turnos reales con ChatGPT
 python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, sin peticiones
 ```
@@ -53,6 +54,7 @@ python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, s
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
 | VS Code 1.150.0 + Codex 0.170.0 (Windows) | vscode | [Agent Host con ChatGPT](#chat-nativo-de-vs-code-con-codex-paquete-5) registra una llamada en el rollout y el archivo de Copilot sigue vacío | ✅ | 2026-12-14 |
 | OpenCode 2.5.1 (Windows) | openai | [Seis llamadas con ChatGPT](#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6), incluida una compactación y una llamada de un subagente | ✅ | 2026-12-14 |
+| Codex 0.177.4 (Windows y WSL 2) | local, semantics, lifecycle | [Reanudación entre clientes y lectura en dos sistemas de archivos](#cli-interactiva-reanudación-y-wsl-2). Respuestas simuladas en localhost | ✅ | 2026-12-14 |
 
 ## Codex · fuentes de consumo en Windows (issue #1, paquete 1)
 
@@ -140,7 +142,30 @@ Para repetir la parte automatizada con las muestras versionadas, ejecutar `go te
 
 El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/src/vs/platform/agentHost/common/codexModelSelection.ts#L10-L25) utiliza `openai` para ChatGPT y `vscode-proxy` para Copilot. Su [lector de rollouts](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/src/vs/platform/agentHost/node/codex/codexRolloutMetadata.ts#L103-L129) combina la cabecera con `thread_settings_applied` y el contexto de cada turno. En los historiales examinados, los 1.106 ajustes tenían identificador de hilo y 8 pertenecían a antecesores. Forge ignora estos últimos.
 
-**Para validar Copilot cuando haya licencia**, ejecutar `python3 -B tools/harness-probe/probe.py codex vscode` antes y después de una petición aislada por cada canal. Repetir alternando ambos en el mismo hilo si la interfaz lo permite. Comprobar el aumento de respuestas propias por proveedor y los spans de chat con nano-AIU positivos. La sonda compara `response_id` con `gen_ai.response.id` cuando existe y solo muestra agregados. Si faltan IDs o spans, el cruce queda sin verificar. Antes de habilitar `codex + vscode-proxy` hay que comprobar dónde se registran los créditos y si un mismo consumo llegaría por las dos vías. Las claves de Forge son distintas para Codex y Copilot, así que la idempotencia de cada recolector por separado no resolvería esa duplicación.
+#### Prueba pendiente con licencia de Copilot
+
+Usar Windows local con Forge configurado y una cuenta que pueda seleccionar modelos de Copilot dentro del destino Codex. Mantener la configuración habitual de Forge. En particular, no activar `chat.agentHost.otel.*` ni la captura de contenido. Evitar otras consultas durante la medición.
+
+1. Antes de abrir el hilo, ejecutar `py -3 -B -X utf8 tools/harness-probe/probe.py codex copilot` con Python 3.10 o posterior. Si falta la telemetría de Copilot Chat, verificar primero la configuración y las rutas. La sonda respeta `CODEX_HOME`, `FORGE_HOME` y `COPILOT_HOME`.
+2. En la vista **Chat** de VS Code, abrir una conversación **nueva**, elegir **Codex** como destino y **Copilot** en el selector de modelos. Usar Luna con esfuerzo bajo u otro modelo económico. Si aparece «Upgrade», detenerse.
+3. Enviar una sola vez «Responde solo OK, sin herramientas». Esperar 15 segundos tras la respuesta y pulsar Intro en la consola sin archivar la conversación.
+4. Compartir solo el bloque del informe, la versión de VS Code y el modelo seleccionado. No enviar historiales ni archivos de telemetría.
+
+La sonda cuenta las respuestas propias del nuevo hilo y busca nombres de campos de créditos, AIU o coste en `token_usage_record.payload.usage`. No trata el saldo de la cuenta como consumo. Examina los spans de chat añadidos al archivo de Forge y la variación de filas y nano-AIU de Copilot CLI si hay base de datos. Estos últimos son agregados de la ventana temporal y por sí solos no identifican una llamada.
+
+Un ID de respuesta común con un span de consumo positivo indica un posible doble registro. La ausencia de coincidencias, los ficheros rotados o la falta de IDs dejan el cruce sin verificar. Un span candidato puede carecer de otros campos obligatorios para el recolector. Detectar `vscode-proxy` no confirma que se ingiera el consumo ni habilita el canal. Para analizar un cambio de proveedor dentro del mismo hilo, usar después la sonda histórica `codex vscode`.
+
+### CLI interactiva, reanudación y WSL 2
+
+**14-12-2026 · Codex 0.177.4.** Se ejecutaron los clientes reales con perfiles temporales, modelo `gpt-6-luna`, esfuerzo `low` y un servidor local de respuestas sintéticas. Se usó un proveedor de prueba sin credenciales. La comprobación cubre los metadatos y el recolector antes del filtro de canales. No prueba la autenticación de ChatGPT en WSL ni la transferencia entre ventanas gráficas.
+
+| Prueba | Resultado |
+|---|---|
+| Windows · CLI interactiva → `codex exec resume` → `app-server` con `thread/resume` → `codex resume` interactivo | Un historial con `source = cli`, cuatro respuestas propias, cuatro IDs y el mismo hilo. Forge obtuvo 49 tokens de entrada, 8 de caché, 8 de salida y 4 de razonamiento. |
+| WSL 2 · CLI Linux → reanudación con `exec` → dos reanudaciones con `app-server` | Cuatro respuestas propias. Forge obtuvo 46 tokens de entrada, 8 de caché, 8 de salida y 4 de razonamiento. Se verificó el directorio de trabajo POSIX. |
+| Lector Go nativo de Linux | Se probaron `~/.codex`, una raíz alternativa y el historial de Windows en `/mnt/c`. Las medidas coincidieron con las de cada fuente. En cada caso se leyeron cuatro llamadas, cero nuevas con el cursor y las mismas cuatro desde cero. |
+
+Las respuestas sintéticas variaban la entrada por petición. En Windows hubo cinco peticiones al servidor simulado y cuatro registros de uso en el hilo. Se compararon las medidas con los registros propios del hilo. Para repetir el contraste en un perfil de prueba, apuntar `CODEX_HOME` a ese perfil, ejecutar `codex local`, `codex semantics` y `codex lifecycle` con `probe.py` y comparar el número de originales y sus medidas tras cada reanudación. La distribución temporal se retiró al terminar.
 
 ## Codex · ciclo de vida (paquete 2B)
 

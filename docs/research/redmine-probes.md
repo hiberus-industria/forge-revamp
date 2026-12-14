@@ -55,7 +55,7 @@ python3 tools/redmine-probe/probe.py --hierarchy              # jerarquía con n
 - **Un mismo cliente aparece bajo varios padres** (proyecto, bolsa y mantenimiento del mismo cliente): el cliente solo está en el nombre del hijo. D86 (clientes de Forge, asignados por un manager) se mantiene.
 - Las otras 9 raíces son proyectos sueltos (alguno de cliente, con trabajo propio) o de imputación interna (vacaciones, bajas y ausencias, no imputables, formación).
 - Campo personalizado de proyecto `OT (solo para sincro con ADN)` relleno en 109 de 117 con 49 valores: varias hojas comparten OT (orden de trabajo). No se usa por ahora.
-- Las horas tienen dos campos personalizados, «Rol de imputación» y «Tipo»; las tareas, «Área responsable». W1 creó la entrada sin enviarlos (no son obligatorios), pero falta ver con qué valor quedan (W1b, próxima pasada con `--write`).
+- Las horas tienen dos campos personalizados, «Rol de imputación» y «Tipo»; las tareas, «Área responsable». W1 creó la entrada sin enviarlos (no son obligatorios), pero no se ha visto con qué valor quedan (W1b). Decisión del usuario (2026-12-14): se ignoran de momento.
 
 ### 2026-12-14 · tercera pasada (con `--write`, 3 proyectos del catálogo y 2 padres)
 

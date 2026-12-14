@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import codex_probe
+import copilot_probe
 import probe
 
 FIXTURES = Path(__file__).parent / "testdata" / "codex"
@@ -199,16 +200,26 @@ class CodexProbeTest(unittest.TestCase):
                     db.execute("INSERT INTO assistant_usage_events VALUES (123)")
                     db.commit()
 
+                destination = root / "report.md"
                 with patch("builtins.input", send), redirect_stdout(io.StringIO()) as output:
-                    self.assertEqual(probe.main(["codex", "copilot"]), 0)
+                    self.assertTrue(copilot_probe.run(destination))
             finally:
                 db.close()
             report = output.getvalue()
+            markdown = destination.read_text(encoding="utf-8")
+            summary = report.split("--- Inicio del informe de Forge ---\n")[1].split("--- Fin del informe")[0]
+            self.assertIn(f"```text\n{summary}```", markdown)
+            self.assertNotIn("Responde solo", markdown)
+            with patch("builtins.input") as again, redirect_stdout(io.StringIO()):
+                self.assertFalse(copilot_probe.run(destination))
+                again.assert_not_called()
+            self.assertEqual(destination.read_text(encoding="utf-8"), markdown)
             for expected in ("vscode-proxy=1", "input_tokens=38981", "en usage=sí", "con consumo=1",
                              "nano-AIU=500", "Coincidencias exactas de respuesta=1", "variación de filas=1"):
                 self.assertIn(expected, report)
             for secret in ("private", "response-9", "23456789", tmp):
                 self.assertNotIn(secret, report)
+                self.assertNotIn(secret, markdown)
 
     def test_copilot_window_rejects_chatgpt_and_detects_truncation(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {

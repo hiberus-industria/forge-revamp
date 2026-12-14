@@ -55,6 +55,7 @@ python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, s
 | VS Code 1.150.0 + Codex 0.170.0 (Windows) | vscode | [Agent Host con ChatGPT](#chat-nativo-de-vs-code-con-codex-paquete-5) registra una llamada en el rollout y el archivo de Copilot sigue vacío | ✅ | 2026-12-14 |
 | OpenCode 2.5.1 (Windows) | openai | [Seis llamadas con ChatGPT](#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6), incluida una compactación y una llamada de un subagente | ✅ | 2026-12-14 |
 | Codex 0.177.4 (Windows y WSL 2) | local, semantics, lifecycle | [Reanudación entre clientes y lectura en dos sistemas de archivos](#cli-interactiva-reanudación-y-wsl-2). Respuestas simuladas en localhost | ✅ | 2026-12-14 |
+| Codex 0.177.4 (Windows) | local, semantics | [Extensión oficial de VS Code → Desktop](#de-la-extensión-oficial-de-vs-code-a-desktop) con ChatGPT, dos turnos y un hilo | ✅ | 2026-12-14 |
 
 ## Codex · fuentes de consumo en Windows (issue #1, paquete 1)
 
@@ -146,14 +147,38 @@ El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf
 
 Usar Windows local con Forge configurado y una cuenta que pueda seleccionar modelos de Copilot dentro del destino Codex. Mantener la configuración habitual de Forge. En particular, no activar `chat.agentHost.otel.*` ni la captura de contenido. Evitar otras consultas durante la medición.
 
-1. Antes de abrir el hilo, ejecutar `py -3 -B -X utf8 tools/harness-probe/probe.py codex copilot` con Python 3.10 o posterior. Si falta la telemetría de Copilot Chat, verificar primero la configuración y las rutas. La sonda respeta `CODEX_HOME`, `FORGE_HOME` y `COPILOT_HOME`.
+1. Antes de abrir el hilo, ejecutar desde la raíz de la rama actualizada en PowerShell **una** de estas opciones. El lanzador busca el Python incluido con Codex o Python 3.10 o superior. Si falta la telemetría de Copilot Chat, cancelar con Ctrl+C y verificar primero la configuración y las rutas. La sonda respeta `CODEX_HOME`, `FORGE_HOME` y `COPILOT_HOME`.
+
+   ```powershell
+   # Para compartir el resultado por mensaje
+   .\tools\harness-probe\copilot-probe.cmd
+
+   # Para guardarlo en un archivo nuevo que se pueda incluir en un commit
+   .\tools\harness-probe\copilot-probe.cmd --report docs/research/codex-copilot-result.md
+   ```
+
 2. En la vista **Chat** de VS Code, abrir una conversación **nueva**, elegir **Codex** como destino y **Copilot** en el selector de modelos. Usar Luna con esfuerzo bajo u otro modelo económico. Si aparece «Upgrade», detenerse.
 3. Enviar una sola vez «Responde solo OK, sin herramientas». Esperar 15 segundos tras la respuesta y pulsar Intro en la consola sin archivar la conversación.
-4. Compartir solo el bloque del informe, la versión de VS Code y el modelo seleccionado. No enviar historiales ni archivos de telemetría.
+4. Compartir solo el bloque del informe por mensaje o revisar el Markdown generado y subirlo a la rama. Incluir la versión de VS Code y el modelo elegido en el mensaje o en el documento. No adjuntar historiales ni archivos de telemetría. La sonda no envía datos ni ejecuta Git.
+
+   ```powershell
+   # Solo si se ha elegido guardar y compartir el Markdown
+   git add -- docs/research/codex-copilot-result.md
+   git commit -m "docs(research): record Codex usage through Copilot" -- docs/research/codex-copilot-result.md
+   git push origin HEAD:feat/1-codex-opencode-openai-ingestion
+   ```
 
 La sonda cuenta las respuestas propias del nuevo hilo y busca nombres de campos de créditos, AIU o coste en `token_usage_record.payload.usage`. No trata el saldo de la cuenta como consumo. Examina los spans de chat añadidos al archivo de Forge y la variación de filas y nano-AIU de Copilot CLI si hay base de datos. Estos últimos son agregados de la ventana temporal y por sí solos no identifican una llamada.
 
 Un ID de respuesta común con un span de consumo positivo indica un posible doble registro. La ausencia de coincidencias, los ficheros rotados o la falta de IDs dejan el cruce sin verificar. Un span candidato puede carecer de otros campos obligatorios para el recolector. Detectar `vscode-proxy` no confirma que se ingiera el consumo ni habilita el canal. Para analizar un cambio de proveedor dentro del mismo hilo, usar después la sonda histórica `codex vscode`.
+
+### De la extensión oficial de VS Code a Desktop
+
+**14-12-2026 · Windows, Codex 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Se creó un hilo en la pestaña **Codex** de VS Code y se envió una petición mínima. Desktop lo mostraba abierto en otra aplicación incluso tras cambiar de conversación en la extensión. Al cerrar la ventana de VS Code se pudo continuar el mismo hilo desde Desktop y completar un segundo turno.
+
+El historial conservó `originator = codex_vscode`, proveedor `openai`, dos turnos completados y dos respuestas propias distintas. La cabecera indica el origen del hilo y no permite inferir la interfaz de cada petición. Con una copia temporal de los metadatos permitidos, se reprodujo la escritura en dos pasos, cortando tras el primer `task_complete`. El recolector Go obtuvo una llamada en cada paso, cero al repetir y los mismos dos eventos al releer desde cero. Totales de Forge: 6.931 tokens de entrada sin caché, 27.904 de caché, 10 de salida y 0 de razonamiento.
+
+El otro hilo de prueba, creado desde **Chat** con `vscode_agent_host` (0.170.0), conservaba una respuesta y el perfil `active_permission_profile.id = vscode-workspace` definido por Agent Host. Desktop avisó de que no podía cargar ese perfil al abrir otra conversación. Es compatible con ese hilo, pero no se verificó su reanudación. El perfil no aparecía en el hilo de la extensión. No se modificaron permisos ni se añadieron estos campos a la ingesta.
 
 ### CLI interactiva, reanudación y WSL 2
 

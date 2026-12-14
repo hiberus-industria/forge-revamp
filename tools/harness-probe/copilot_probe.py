@@ -1,7 +1,10 @@
 """Prueba manual aislada de Codex en Agent Host. El informe solo contiene agregados."""
+import argparse
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+from datetime import datetime, timezone
 import hashlib
+import io
 import os
 from pathlib import Path
 import re
@@ -88,7 +91,10 @@ def report_telemetry(path, before, calls):
         print("Sin IDs comparables. No se puede descartar un solapamiento.")
 
 
-def run():
+def run(report=None):
+    if report is not None and (report.exists() or not report.parent.is_dir()):
+        print("El archivo de destino ya existe o falta su carpeta. No se ha iniciado la prueba.")
+        return False
     telemetry = codex.copilot_file()
     known = {p.name.removesuffix(".zst") for p in codex.rollouts(codex.home())}
     before = boundary(telemetry)
@@ -99,7 +105,25 @@ def run():
     print("Elige Luna o un modelo económico, esfuerzo bajo. Envía solo una vez:")
     print("Responde solo OK, sin herramientas.")
     input("Espera 15 segundos tras la respuesta y pulsa Intro aquí. No archives el hilo. ")
+    with redirect_stdout(io.StringIO()) as summary:
+        valid = measure(known, telemetry, before, cli)
+    text = summary.getvalue()
     print("\n--- Inicio del informe de Forge ---")
+    print(text, end="")
+    print("--- Fin del informe de Forge ---")
+    if report is not None:
+        try:
+            with report.open("x", encoding="utf-8") as output:
+                date = datetime.now(timezone.utc).date()
+                output.write(f"# Codex con Copilot en VS Code · {date} UTC\n\n```text\n{text}```\n")
+        except OSError:
+            print("No se pudo guardar el archivo. Copia el bloque anterior sin repetir la consulta.")
+            return False
+        print("Informe guardado. Revísalo antes de compartirlo.")
+    return valid
+
+
+def measure(known, telemetry, before, cli):
     threads = []
     for path in codex.rollouts(codex.home()):
         if path.name.removesuffix(".zst") not in known:
@@ -145,13 +169,15 @@ def run():
         print("Copilot CLI: sin base comparable.")
     print("Muestra de vscode-proxy detectada." if valid else
           "Muestra no concluyente. Verificar el destino, la cuenta y que sea un único hilo nuevo.")
-    print("--- Fin del informe de Forge ---")
     return valid
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, help="Fichero Markdown nuevo para el informe agregado")
+    args = parser.parse_args()
     try:
-        raise SystemExit(0 if run() else 1)
+        raise SystemExit(0 if run(args.report) else 1)
     except KeyboardInterrupt:
         raise SystemExit(1) from None
     except (OSError, EOFError, sqlite3.Error, ValueError, TypeError, RuntimeError) as error:

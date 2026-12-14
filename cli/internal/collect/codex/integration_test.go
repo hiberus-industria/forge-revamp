@@ -56,7 +56,7 @@ func TestRunnerResumesPendingCall(t *testing.T) {
 func TestDebugProjectsOnlyMetadata(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, "sessions", "rollout-SECRET.jsonl")
-	data := meta + `{"type":"response_item","payload":{"content":["SECRET"]}}` + "\n" + start + working + response("one") + marker + end
+	data := meta + `{"type":"response_item","payload":{"content":["SECRET"]}}` + "\n" + start + proxySettings + working + response("one") + marker + end
 	put(t, path, []byte(data))
 	env, c := testEnv(home), New()
 	src, err := c.Schema(t.Context(), env)
@@ -80,7 +80,7 @@ func TestDebugProjectsOnlyMetadata(t *testing.T) {
 		}
 	}
 	events, cur := gather(t, c, testEnv(dir), collect.Cursor{})
-	if len(events) != 1 || events[0].Initiator.Value != "compaction" {
+	if len(events) != 1 || events[0].Initiator.Value != "compaction" || events[0].Provider.Raw != "vscode-proxy" {
 		t.Fatal("anonymization broke linkage")
 	}
 	for _, fc := range cur.Files {

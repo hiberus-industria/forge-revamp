@@ -11,6 +11,7 @@ Uso:
   python3 tools/harness-probe/probe.py codex local    # solo metadatos, sin peticiones
   python3 tools/harness-probe/probe.py codex semantics  # contadores, compactación, hijos
   python3 tools/harness-probe/probe.py codex lifecycle  # movimientos y bifurcaciones
+  python3 tools/harness-probe/probe.py codex vscode  # chat nativo y posibles coincidencias con Copilot
   python3 tools/harness-probe/probe.py --list
 
 Cada escenario imprime las comprobaciones con ✅/❌ y la versión del harness. El
@@ -227,6 +228,7 @@ SCENARIOS = {
     ("codex", "local"): lambda: codex_probe.local(check),
     ("codex", "semantics"): lambda: codex_probe.semantics(check),
     ("codex", "lifecycle"): lambda: codex_probe.lifecycle(check),
+    ("codex", "vscode"): lambda: codex_probe.vscode(check),
 }
 VERSIONS = {name: [name, "--version"] for name in ("claude", "copilot", "opencode", "codex")}
 
@@ -240,7 +242,7 @@ def main(argv):
     failed = False
     for h, s in sel:
         # La lectura de historiales existentes se pide expresamente y no requiere la CLI.
-        local = h == "codex" and s in ("local", "semantics", "lifecycle")
+        local = h == "codex" and s in ("local", "semantics", "lifecycle", "vscode")
         if local and argv != [h, s]:
             continue
         try:

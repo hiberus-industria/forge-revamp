@@ -11,6 +11,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, sin peticiones
 python3 -B tools/harness-probe/probe.py codex semantics  # medidas y relaciones existentes
 python3 -B tools/harness-probe/probe.py codex lifecycle  # propietarios, copias y fechas
+python3 -B tools/harness-probe/probe.py codex vscode  # canales y coincidencias por ID, sin peticiones
 python3 -B tools/harness-probe/probe.py codex turns  # tres turnos reales con ChatGPT
 python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, sin peticiones
 ```
@@ -49,6 +50,7 @@ python3 -B -m unittest discover -s tools/harness-probe -v  # muestras locales, s
 | VS Code 1.150 (a mano) | agente Claude | Con un modelo del grupo Copilot (el único grupo visible) el transcript sale con `entrypoint = sdk-ts` y sin `requestId` (D60). El modo `native` sigue sin probar | ✅ | 2026-12-10 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (código y macOS) | doctor | VS Code guarda en `User/globalStorage/state.vscdb` (y en `User/profiles/<id>/globalStorage/state.vscdb` por perfil), tabla `ItemTable`, la clave `chat.setupContext` (JSON) con `installed`, `disabled`, `disabledInWorkspace` y `hidden` de la extensión de chat (`chatEntitlementService.ts`, `chatSetupContributions.ts`); se lee en solo lectura con VS Code abierto. `chat.disableAIFeatures` no se guarda ahí: solo en settings | ✅ | 2026-12-11 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
+| VS Code 1.150.0 + Codex 0.170.0 (Windows) | vscode | [Agent Host con ChatGPT](#chat-nativo-de-vs-code-con-codex-paquete-5) registra una llamada en el rollout y el archivo de Copilot sigue vacío | ✅ | 2026-12-14 |
 
 ## Codex · fuentes de consumo en Windows (issue #1, paquete 1)
 
@@ -120,6 +122,23 @@ Una lectura local adicional de 24 archivos produjo 4.196 eventos distintos váli
 Los recuentos corresponden a llamadas completas del mes en esas instantáneas. Las sumas del recolector y de PostgreSQL coincidieron. Todos los costes y créditos reportados quedaron nulos. Se reutilizaron historiales existentes sin lanzar consultas al modelo ni enviar datos al servidor de Hiberus. La prueba temporal no requiere que el servicio instalado use esta rama.
 
 Para repetir la parte automatizada con las muestras versionadas, ejecutar `go test ./internal/daemon -run TestCodexChannel` desde `cli/` y `pnpm exec vitest run test/integration/ingest.test.ts test/integration/pricing.test.ts test/integration/valuation.test.ts` desde `server/` con Docker disponible. El [ejemplo de Desktop](../../contracts/examples/valid/codex-desktop.json) enlaza la salida de la cola de Go y la entrada de la API. Se comprueba también el descarte de otro proveedor y que un modelo con tarifa API conocida siga sin valoración por falta de precio del crédito.
+
+### Chat nativo de VS Code con Codex (paquete 5)
+
+**14-12-2026 · Windows, VS Code 1.150.0, Copilot Chat 0.78.0 y extensión OpenAI 26.51209.41427.** La [documentación de VS Code](https://code.visualstudio.com/docs/agents/run/agent-harnesses) distingue la integración de la extensión y el agente integrado en VS Code. El manifiesto de la extensión declara `openai-codex`. La prueba manual en Chat → Codex → ChatGPT produjo un archivo nuevo de Agent Host. El origen se comprobó en el archivo, no por el nombre de la pestaña.
+
+| Comprobación | Observación |
+|---|---|
+| Una consulta con GPT-6-Luna y esfuerzo bajo | `originator = vscode_agent_host`, `source = vscode`, `cli_version = 0.170.0`, `model_provider = openai`. Faltaba `thread_source`. |
+| [Muestra anonimizada](../../tools/harness-probe/testdata/codex/sessions/rollout-agent-host.jsonl) | Una respuesta con 38.981 tokens de entrada, 5 de salida y 0 de caché y razonamiento. Modelo y esfuerzo en `turn_context`. Sin disparador de usuario, `initiator` queda nulo. |
+| Recolector Go en lectura local | Una llamada en la primera lectura, cero nuevas con el cursor y una al releer desde cero. Sin registros malformados. |
+| Copilot Chat | `~/forge/telemetry/vscode/copilot-chat.jsonl` tenía 0 bytes antes y después. Solo es evidencia de esta prueba con ChatGPT. El selector de Copilot indicaba «Upgrade». |
+
+**Cambios en el mismo hilo.** La sonda encontró cuatro cambios de esfuerzo entre turnos con consumo en 12 historiales de la extensión y uno de Agent Host. En una prueba separada con `codex app-server` 0.177.4, una raíz temporal y respuestas simuladas en localhost, iniciar un hilo y reanudarlo dos veces conservó la secuencia `low → medium → low`. La CLI rechazó cambiar de proveedor al reanudar. Las pruebas de Go simulan la transición entre proveedores, el cambio de modelo, los ajustes heredados de un antecesor y una lectura intermedia con consumo pendiente.
+
+El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/src/vs/platform/agentHost/common/codexModelSelection.ts#L10-L25) utiliza `openai` para ChatGPT y `vscode-proxy` para Copilot. Su [lector de rollouts](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/src/vs/platform/agentHost/node/codex/codexRolloutMetadata.ts#L103-L129) combina la cabecera con `thread_settings_applied` y el contexto de cada turno. En los historiales examinados, los 1.106 ajustes tenían identificador de hilo y 8 pertenecían a antecesores. Forge ignora estos últimos.
+
+**Para validar Copilot cuando haya licencia**, ejecutar `python3 -B tools/harness-probe/probe.py codex vscode` antes y después de una petición aislada por cada canal. Repetir alternando ambos en el mismo hilo si la interfaz lo permite. Comprobar el aumento de respuestas propias por proveedor y los spans de chat con nano-AIU positivos. La sonda compara `response_id` con `gen_ai.response.id` cuando existe y solo muestra agregados. Si faltan IDs o spans, el cruce queda sin verificar. Antes de habilitar `codex + vscode-proxy` hay que comprobar dónde se registran los créditos y si un mismo consumo llegaría por las dos vías. Las claves de Forge son distintas para Codex y Copilot, así que la idempotencia de cada recolector por separado no resolvería esa duplicación.
 
 ## Codex · ciclo de vida (paquete 2B)
 

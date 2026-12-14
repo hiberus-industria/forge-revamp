@@ -65,7 +65,7 @@ func TestClientRollouts(t *testing.T) {
 		t.Fatal(det)
 	}
 	events, cur := gather(t, c, env, collect.Cursor{})
-	if len(events) != 8 || len(cur.Files) != 4 {
+	if len(events) != 9 || len(cur.Files) != 5 {
 		t.Fatalf("events %d, files %d", len(events), len(cur.Files))
 	}
 	seen := map[string]bool{}
@@ -75,6 +75,12 @@ func TestClientRollouts(t *testing.T) {
 			t.Fatalf("invalid or duplicate event %+v", e)
 		}
 		seen[e.EventID] = true
+		if e.Session.ExternalID == "thread-5" {
+			if e.Model.Raw != "gpt-6-luna" || e.Effort == nil || e.Effort.Value != "low" ||
+				e.Tokens != (event.Tokens{Input: 38981, Output: 5}) || e.Initiator != nil {
+				t.Fatal("unexpected native VS Code usage", e)
+			}
+		}
 		if e.Session.ExternalID == "thread-1" {
 			in += e.Tokens.Input + e.Tokens.CacheRead
 			out += e.Tokens.Output + e.Tokens.Reasoning

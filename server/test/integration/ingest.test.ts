@@ -448,6 +448,7 @@ describe("Canales (D58)", () => {
     expect(await code("claude_code", "anthropic")).toBe("claude_enterprise");
     expect(await code("opencode", "github-copilot")).toBe("copilot");
     expect(await code("codex", "openai")).toBe("chatgpt");
+    expect(await usage.subscriptionFor("codex", "vscode-proxy")).toBeNull();
     expect(await usage.subscriptionFor("codex", "external")).toBeNull();
     expect(await usage.subscriptionFor("opencode", "opencode-go")).toBeNull();
   });

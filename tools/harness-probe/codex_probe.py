@@ -100,7 +100,8 @@ FIELDS = {
         "forked_from_id", "source.subagent.thread_spawn.parent_thread_id", "history_mode",
     ),
     "turn_context": ("turn_id", "model", "effort"),
-    "event_msg": ("type", "turn_id", "turn_attribution.turn_trigger"),
+    "event_msg": ("type", "turn_id", "turn_attribution.turn_trigger", "thread_id",
+                  "thread_settings.model_provider_id"),
     "compacted": ("compaction_response_id", "latest_token_usage_record.response_id"),
     "token_usage_record": (
         "thread_id", "turn_id", "response_id", "model", "usage.input_tokens",
@@ -122,17 +123,23 @@ def projection(key):
 QUERIES = {kind: "SELECT " + ", ".join(map(projection, fields)) for kind, fields in FIELDS.items()}
 
 
-def metadata(path, *, lifecycle=False):
+def metadata(path, *, lifecycle=False, settings=False):
+    markers = MARKERS + (b'"thread_settings_applied"',) if settings else MARKERS
+    signals = {"task_started"}
+    if lifecycle:
+        signals.add("turn_aborted")
+    if settings:
+        signals.add("thread_settings_applied")
     db = sqlite3.connect(":memory:")
     try:
         for line in complete_lines(path):
-            if not any(marker in line for marker in MARKERS):
+            if not any(marker in line for marker in markers):
                 continue
             args = (line.decode("utf-8"),)
             kind = db.execute("SELECT json_extract(?, '$.type')", args).fetchone()[0]
             if kind in FIELDS:
                 row = db.execute(QUERIES[kind], args).fetchone()
-                if kind == "event_msg" and row[0] != "task_started" and not (lifecycle and row[0] == "turn_aborted"):
+                if kind == "event_msg" and row[0] not in signals:
                     continue
                 record = dict(zip(FIELDS[kind], row))
                 if lifecycle:
@@ -161,15 +168,23 @@ def inspect_rollout(path):
     return meta, models, calls
 
 
+def user_thread(meta):
+    # Agent Host 0.170.0 no incluye thread_source en el hilo del usuario.
+    return meta.get("thread_source") == "user" or (
+        meta.get("originator") == "vscode_agent_host" and meta.get("thread_source") is None
+    )
+
+
 def local(check):
     """Inventario explícito, sin nuevas peticiones. Solo salen recuentos agregados."""
-    clients = {"Codex Desktop": "Desktop", "codex_vscode": "VS Code", "codex_exec": "exec"}
+    clients = {"Codex Desktop": "Desktop", "codex_vscode": "VS Code", "codex_exec": "exec",
+               "vscode_agent_host": "VS Code Agent Host"}
     totals = defaultdict(Counter)
     seen = {}
     conflicts = 0
     for path in rollouts(home()):
         meta, models, calls = inspect_rollout(path)
-        if meta.get("thread_source") != "user":
+        if not user_thread(meta):
             continue
         client = clients.get(meta["originator"], "otro")
         stats = totals[client]
@@ -210,6 +225,94 @@ def local(check):
               not any(s["sin_contexto"] for s in totals.values())),
         check("mismo response_id conserva hilo, turno, modelo y medidas", conflicts == 0, f"{conflicts} conflictos"),
     ])
+
+
+def copilot_responses(path):
+    """Candidatos para cotejar IDs. No estima créditos ni emite eventos."""
+    query = """
+        SELECT json_extract(?1, '$.attributes."gen_ai.response.id"')
+        WHERE json_extract(?1, '$.traceId') <> '' AND json_extract(?1, '$.spanId') <> ''
+          AND (json_extract(?1, '$.name') = 'chat' OR json_extract(?1, '$.name') GLOB 'chat *'
+               OR (json_extract(?1, '$.attributes."gen_ai.operation.name"') = 'chat'
+                   AND json_extract(?1, '$.name') NOT GLOB 'invoke_agent*'))
+          AND CAST(json_extract(?1, '$.attributes."copilot_chat.copilot_usage_nano_aiu"') AS INTEGER) > 0
+          AND json_extract(?1, '$.attributes."gen_ai.agent.name"') IS NOT 'copilotcli'
+          AND json_extract(?1, '$.resource.attributes."service.name"') IS NOT 'github-copilot'
+          AND NOT EXISTS (SELECT 1 FROM json_each(?1, '$.resource._rawAttributes')
+                          WHERE json_extract(value, '$[0]') = 'service.name'
+                            AND json_extract(value, '$[1]') = 'github-copilot')
+    """
+    db = sqlite3.connect(":memory:")
+    try:
+        for line in complete_lines(path):
+            if b"copilot_usage_nano_aiu" in line:
+                row = db.execute(query, (line.decode("utf-8"),)).fetchone()
+                if row:
+                    yield row[0]
+    finally:
+        db.close()
+
+
+def vscode(check):
+    """Comparación local por ID exacto, sin deduplicar por hora, tokens o modelo."""
+    responses = defaultdict(set)
+    stats = Counter()
+    for path in rollouts(home()):
+        records = metadata(path, settings=True)
+        kind, meta = next(records, (None, {}))
+        if kind != "session_meta" or not user_thread(meta) or meta["originator"] not in (
+            "codex_vscode", "vscode_agent_host"
+        ):
+            records.close()
+            continue
+        stats[meta["originator"]] += 1
+        provider = meta["model_provider"]
+        providers, contexts, used = {}, {}, set()
+        for kind, data in records:
+            if kind == "event_msg" and data["type"] == "thread_settings_applied":
+                if data["thread_id"] == meta["id"]:
+                    provider = data["thread_settings.model_provider_id"] or provider
+                continue
+            turn = data.get("turn_id")
+            if not turn or kind not in ("turn_context", "token_usage_record"):
+                continue
+            if kind == "token_usage_record" and data["thread_id"] != meta["id"]:
+                continue
+            providers.setdefault(turn, provider)
+            if kind == "turn_context":
+                contexts[turn] = data
+            elif kind == "token_usage_record" and data["response_id"]:
+                used.add(turn)
+                channel = providers[turn]
+                responses[channel if channel in ("openai", "vscode-proxy") else "otro"].add(data["response_id"])
+        previous = {}
+        for turn, context in contexts.items():
+            if turn not in used:
+                continue
+            for key, label in (("model", "modelo"), ("effort", "esfuerzo")):
+                if context[key] and previous.get(key) and previous[key] != context[key]:
+                    stats["cambios_" + label] += 1
+            previous = context
+
+    telemetry = Path.home() / "forge/telemetry/vscode/copilot-chat.jsonl"
+    ids = set()
+    if telemetry.is_file():
+        for response in copilot_responses(telemetry):
+            stats["spans_con_consumo"] += 1
+            if response:
+                ids.add(response)
+            else:
+                stats["sin_id"] += 1
+    else:
+        print("  Sin archivo de telemetría de Copilot")
+    for key in ("codex_vscode", "vscode_agent_host", "cambios_modelo", "cambios_esfuerzo",
+                "spans_con_consumo", "sin_id"):
+        print(f"  {key}={stats[key]}")
+    for channel in ("openai", "vscode-proxy", "otro"):
+        calls = responses[channel]
+        matches = len(calls & ids) if ids and calls else "sin muestra comparable"
+        print(f"  {channel}: respuestas={len(calls)}, coincidencias={matches}")
+    return check("hay llamadas propias de Codex en VS Code", any(responses.values()))
 
 
 class Call(NamedTuple):
@@ -306,7 +409,7 @@ def inspect_semantics(path, stats, parents, children):
         return
     meta = rows[0][1]
     thread = meta["thread_source"]
-    if thread not in ("user", "subagent"):
+    if thread != "subagent" and not user_thread(meta):
         return  # guardian_review no es un subagente de trabajo.
     parents.add(meta["id"])  # Un hijo también puede lanzar otro agente.
     if thread == "subagent":

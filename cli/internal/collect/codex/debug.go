@@ -55,6 +55,7 @@ var rules = fixture.Rules{
 	Keep: []string{
 		"timestamp", "type", "payload.type", "payload.model_provider", "payload.cli_version", "payload.thread_source",
 		"payload.turn_attribution.turn_trigger", "payload.model", "payload.effort",
+		"payload.thread_settings.model_provider_id",
 		"payload.usage.input_tokens", "payload.usage.cached_input_tokens", "payload.usage.cache_write_input_tokens",
 		"payload.usage.output_tokens", "payload.usage.reasoning_output_tokens", "payload.usage.total_tokens",
 	},

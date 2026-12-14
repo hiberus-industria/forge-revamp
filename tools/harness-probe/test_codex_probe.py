@@ -134,11 +134,41 @@ class CodexProbeTest(unittest.TestCase):
             self.assertEqual(probe.main(["codex", "local"]), 0)
             self.assertTrue(codex_probe.verify_turns("thread-1", probe.check))
         report = output.getvalue()
-        for client in ("Desktop", "VS Code", "exec"):
+        for client in ("Desktop", "VS Code", "VS Code Agent Host", "exec"):
             self.assertIn(client, report)
         self.assertIn("heredados=1", report)
         self.assertIn("repetidos=1", report)
         self.assertNotIn("response-7", report)
+
+    def test_vscode_compares_only_billed_spans_by_exact_id(self):
+        source = FIXTURES / "sessions/rollout-agent-host.jsonl"
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"CODEX_HOME": tmp}), \
+                patch.object(Path, "home", return_value=Path(tmp)):
+            path = Path(tmp) / "sessions" / source.name
+            path.parent.mkdir()
+            rows = source.read_text().splitlines()
+            proxy = rows[3].replace('"openai"', '"vscode-proxy"')
+            foreign = rows[3].replace("thread-5", "ancestor")
+            second = [line.replace("turn-7", "turn-8").replace("response-9", "private-id")
+                      .replace('"low"', '"medium"') for line in (rows[1], rows[2], rows[4], rows[6])]
+            path.write_text("\n".join(rows + [proxy, foreign] + second) + "\n")
+            telemetry = Path(tmp) / "forge/telemetry/vscode/copilot-chat.jsonl"
+            telemetry.parent.mkdir(parents=True)
+
+            def span(response, nano):
+                return json.dumps({"traceId": "trace", "spanId": "span", "name": "chat", "attributes": {
+                    "gen_ai.response.id": response, "copilot_chat.copilot_usage_nano_aiu": nano,
+                }}) + "\n"
+
+            telemetry.write_text(span("response-9", 0) + span("private-id", 1) + span(None, 2))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(probe.main(["codex", "vscode"]), 0)
+            report = output.getvalue()
+            self.assertIn("openai: respuestas=1, coincidencias=0", report)
+            self.assertIn("vscode-proxy: respuestas=1, coincidencias=1", report)
+            self.assertIn("sin_id=1", report)
+            self.assertIn("cambios_esfuerzo=1", report)
+            self.assertNotIn("private-id", report)
 
     def test_content_and_partial_lines_are_excluded(self):
         with tempfile.TemporaryDirectory() as tmp:

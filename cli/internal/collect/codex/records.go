@@ -47,8 +47,12 @@ type turnContext struct {
 }
 
 type signal struct {
-	Type        string `json:"type"`
-	Turn        string `json:"turn_id"`
+	Type     string `json:"type"`
+	Thread   string `json:"thread_id,omitempty"`
+	Turn     string `json:"turn_id,omitempty"`
+	Settings *struct {
+		Provider string `json:"model_provider_id"`
+	} `json:"thread_settings,omitempty"`
 	Attribution *struct {
 		Trigger string `json:"turn_trigger"`
 	} `json:"turn_attribution,omitempty"`
@@ -117,8 +121,12 @@ func decode(line []byte) (record, bool) {
 	if json.Unmarshal(line, &r) != nil || r.Payload == nil {
 		return record{Type: tag.Type}, false
 	}
-	if msg, ok := r.Payload.(*signal); ok && msg.Type != "task_started" && msg.Type != "task_complete" && msg.Type != "turn_aborted" {
-		return record{}, true
+	if msg, ok := r.Payload.(*signal); ok {
+		switch msg.Type {
+		case "task_started", "task_complete", "turn_aborted", "thread_settings_applied":
+		default:
+			return record{}, true
+		}
 	}
 	return r, true
 }

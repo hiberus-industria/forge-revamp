@@ -17,6 +17,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/codex"
+	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/event"
@@ -79,7 +80,7 @@ func setupWithEnv(t *testing.T, srv *fakeServer, env collect.Env, sources ...col
 	return d, db
 }
 
-// Las sondas conservan los consumos pero omiten los finales de turno.
+// Algunas sondas conservan los consumos pero omiten los finales de turno.
 // Envejecer las copias activa el cierre por inactividad del recolector.
 func codexEnv(t *testing.T) collect.Env {
 	t.Helper()
@@ -110,8 +111,9 @@ func codexEnv(t *testing.T) collect.Env {
 		}
 		put(entry.Name(), data)
 		if entry.Name() == "rollout-desktop.jsonl" {
-			// Mismo cliente y modelo, otro proveedor y respuestas distintas.
-			external := bytes.ReplaceAll(data, []byte("openai"), []byte("external"))
+			// Simular un cambio a Copilot sin modificar la cabecera de OpenAI.
+			settings := `{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_id":"thread-2","thread_settings":{"model_provider_id":"vscode-proxy"}}}`
+			external := bytes.Replace(data, []byte("\n"), []byte("\n"+settings+"\n"), 1)
 			external = bytes.ReplaceAll(external, []byte("thread-2"), []byte("other-thread"))
 			external = bytes.ReplaceAll(external, []byte("response-"), []byte("external-"))
 			put("rollout-external.jsonl", external)
@@ -129,8 +131,8 @@ func TestCodexChannel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(srv.ingested) != 8 {
-		t.Fatalf("sent %d events, want 8", len(srv.ingested))
+	if len(srv.ingested) != 9 {
+		t.Fatalf("sent %d events, want 9", len(srv.ingested))
 	}
 	// El servidor prueba la ingesta del mismo evento que sale de la cola.
 	example, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "examples", "valid", "codex-desktop.json"))
@@ -163,9 +165,38 @@ func TestCodexChannel(t *testing.T) {
 		t.Fatal("Codex Desktop event does not match the shared example")
 	}
 	discarded := srv.heartbeats[len(srv.heartbeats)-1].DiscardedChannels
-	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "external", Count: 2}
+	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "vscode-proxy", Count: 2}
 	if len(discarded) != 1 || discarded[0] != want {
 		t.Fatalf("discarded %+v", discarded)
+	}
+}
+
+func TestCodexAndCopilotChannelsStaySeparate(t *testing.T) {
+	// El nombre del modelo no identifica el canal. Esta llamada sintética
+	// de Copilot es independiente del rollout de Codex con el mismo modelo.
+	env := codexEnv(t)
+	env.ForgeHome = t.TempDir()
+	path := copilotvscode.File(env.ForgeHome)
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	span := `{"name":"chat","traceId":"trace","spanId":"span","startTime":[1797240601,0],"endTime":[1797240602,0],"attributes":{"gen_ai.response.model":"gpt-6-luna","gen_ai.usage.input_tokens":38981,"gen_ai.usage.output_tokens":5,"copilot_chat.copilot_usage_nano_aiu":100000000,"copilot_chat.chat_session_id":"native"}}`
+	must(t, os.WriteFile(path, []byte(span+"\n"), 0o600))
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: codex.Kind, Provider: "openai"}, {ToolKind: copilotvscode.Kind, Provider: "*"}}}
+	d, _ := setupWithEnv(t, srv, env, codex.New(), copilotvscode.New())
+	d.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
+	for range 2 {
+		must(t, d.Pass(t.Context()))
+	}
+	channels := map[string]int{}
+	for _, raw := range srv.ingested {
+		var e event.UsageEvent
+		must(t, json.Unmarshal(raw, &e))
+		channels[e.Tool.Kind+"/"+e.Provider.Raw]++
+		if e.Tool.Kind == copilotvscode.Kind && (e.Reported.Credits == nil || *e.Reported.Credits != 0.1) {
+			t.Fatal("lost Copilot credits")
+		}
+	}
+	if !reflect.DeepEqual(channels, map[string]int{"codex/openai": 9, "copilot_vscode/github-copilot": 1}) {
+		t.Fatal(channels)
 	}
 }
 

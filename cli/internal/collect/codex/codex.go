@@ -1,5 +1,5 @@
-// Package codex traduce los rollouts locales de Desktop, CLI y extensión
-// oficial de VS Code a UsageEvent v1 (04 ` Codex).
+// Package codex traduce a UsageEvent v1 los rollouts locales de Desktop,
+// CLI, la extensión oficial y el chat nativo de VS Code (04 § Codex).
 package codex
 
 import (
@@ -18,10 +18,10 @@ import (
 )
 
 const (
-	// Kind es común a las tres interfaces.
+	// Kind es común a las interfaces que comparten los rollouts de Codex.
 	Kind = "codex"
 	// ParserRev identifica la traducción aplicada (D56).
-	ParserRev = 1
+	ParserRev = 2
 	// ConfigDirEnv permite cambiar la raíz de Codex.
 	ConfigDirEnv = "CODEX_HOME"
 	staleAfter   = 30 * time.Minute

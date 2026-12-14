@@ -12,11 +12,13 @@ import (
 // El último consumo puede preceder a compacted y al propio turn_context.
 // El cursor solo conserva turnos abiertos, nunca líneas del historial.
 type state struct {
-	Owner header
-	Turns map[string]*turn `json:",omitempty"`
+	Owner           header
+	CurrentProvider string           `json:",omitempty"`
+	Turns           map[string]*turn `json:",omitempty"`
 }
 
 type turn struct {
+	Provider string       `json:",omitempty"`
 	Context  *turnContext `json:",omitempty"`
 	Human    bool
 	Ordinary bool
@@ -51,7 +53,13 @@ func (p *parser) turn(id string) *turn {
 	if p.Turns[id] == nil {
 		p.Turns[id] = &turn{}
 	}
-	return p.Turns[id]
+	t := p.Turns[id]
+	// Los ajustes pueden llegar entre task_started y turn_context. El primer
+	// contexto o consumo fija el proveedor, incluso con llamadas pendientes.
+	if t.Context == nil && len(t.Pending) == 0 {
+		t.Provider = p.CurrentProvider
+	}
+	return t
 }
 
 func (p *parser) malformed(reason string) {
@@ -78,12 +86,20 @@ func (p *parser) line(line []byte) error {
 	}
 	switch v := r.Payload.(type) {
 	case *signal:
+		if v.Type == "thread_settings_applied" {
+			// Una bifurcación legacy puede incluir ajustes de sus antecesores.
+			if v.Thread == p.Owner.ID && v.Settings != nil && v.Settings.Provider != "" {
+				p.CurrentProvider = v.Settings.Provider
+			}
+			return nil
+		}
 		if v.Turn == "" {
 			return nil
 		}
 		if v.Type == "task_started" {
+			t := p.turn(v.Turn)
 			if a := v.Attribution; a != nil {
-				p.turn(v.Turn).Human = a.Trigger == "composer" || a.Trigger == "edit_user_message"
+				t.Human = a.Trigger == "composer" || a.Trigger == "edit_user_message"
 			}
 		} else {
 			p.finish(v.Turn)
@@ -188,10 +204,15 @@ func (p *parser) emit(t *turn, c call) {
 		p.malformed("invalid_response_id")
 		return
 	}
+	provider := t.Provider
+	if provider == "" {
+		// Primera configuración del hilo o cursor de la revisión 1.
+		provider = p.Owner.Provider
+	}
 	e := event.UsageEvent{
 		Schema: event.SchemaVersion, EventID: id, OccurredAt: c.At, ParserRev: ParserRev,
 		Tool: event.Tool{Kind: Kind}, Session: event.Session{ExternalID: p.Owner.ID},
-		Provider: event.Provider{Raw: p.Owner.Provider}, Model: event.Model{Raw: model},
+		Provider: event.Provider{Raw: provider}, Model: event.Model{Raw: model},
 		Tokens: c.Tokens, Speed: "standard", Context: collect.ResolveContext(p.ctx, p.env, tc.CWD, "", c.At),
 	}
 	if p.Owner.Version != "" {

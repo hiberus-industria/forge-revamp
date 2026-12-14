@@ -76,6 +76,50 @@ func TestPendingAcrossReads(t *testing.T) {
 	}
 }
 
+const proxySettings = `{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_id":"original","thread_settings":{"model_provider_id":"vscode-proxy","instructions":"SECRET"}}}` + "\n"
+
+func TestSettingsAcrossTurnsAndReads(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "sessions", "rollout-switch.jsonl")
+	put(t, path, []byte(meta))
+	c, env := New(), testEnv(home)
+	cur := collect.Cursor{}
+	var ids []string
+	for _, step := range []struct {
+		id, model, effort, provider, nextSettings string
+	}{
+		{"A", "test", "low", "openai", ""},
+		{"B", "test", "medium", "openai", proxySettings},
+		{"C", "other", "low", "vscode-proxy", strings.Replace(proxySettings, "vscode-proxy", "openai", 1)},
+		{"D", "other", "low", "openai", ""},
+	} {
+		// El cambio ya está en disco pero la llamada anterior aún no se ha emitido.
+		contextLine := strings.NewReplacer("test", step.model, "high", step.effort).Replace(working)
+		turn := strings.NewReplacer(`"A"`, `"`+step.id+`"`)
+		appendTo(t, path, turn.Replace(start+contextLine+response("call-"+step.id))+step.nextSettings)
+		events, saved := gather(t, c, env, cur)
+		if len(events) != 0 {
+			t.Fatal("premature emission")
+		}
+		appendTo(t, path, turn.Replace(end)+strings.Replace(proxySettings, "original", "ancestor", 1))
+		events, cur = gather(t, c, env, saved)
+		if len(events) != 1 || events[0].Provider.Raw != step.provider || events[0].Model.Raw != step.model ||
+			events[0].Effort == nil || events[0].Effort.Value != step.effort {
+			t.Fatalf("turn %s: %+v", step.id, events)
+		}
+		ids = append(ids, events[0].EventID)
+	}
+	replayed, _ := gather(t, c, env, collect.Cursor{})
+	if len(replayed) != len(ids) {
+		t.Fatal("lost calls on replay")
+	}
+	for i, e := range replayed {
+		if e.EventID != ids[i] || (e.Provider.Raw == "vscode-proxy") != (i == 2) {
+			t.Fatal("replay changed identity or channel")
+		}
+	}
+}
+
 func TestWriterCanAppendArchiveAndReplace(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, "rollout-live.jsonl")

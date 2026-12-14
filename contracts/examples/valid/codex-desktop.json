@@ -4,7 +4,7 @@
   "occurredAt": "2026-12-14T10:00:02Z",
   "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
   "tool": { "kind": "codex", "version": "0.174.0-alpha.17" },
-  "parserRev": 1,
+  "parserRev": 2,
   "session": { "externalId": "thread-2" },
   "provider": { "raw": "openai" },
   "model": { "raw": "gpt-6.2-sol" },

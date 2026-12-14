@@ -46,6 +46,9 @@ jobs:
       Parameters__min-cli-version: unused
       Parameters__redmine-url: unused
       Parameters__encryption-keys: unused
+      Parameters__github-app-id: unused
+      Parameters__github-app-private-key: unused
+      Parameters__github-webhook-secret: unused
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

@@ -30,6 +30,7 @@ export {
   RECOMPUTE_JOB,
   RESOLVE_JOB,
   type RecomputeScope,
+  type ResolveNowQuery,
   type ResolveRunResult,
 } from "./application/engine.ts";
 export { attributionFingerprint } from "./application/fingerprint.ts";

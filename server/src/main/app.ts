@@ -89,6 +89,7 @@ export const buildApp = ({
   v1.route("/me/timesheets", timesheets.routes.timesheets);
   v1.route("/me/assign-targets", timesheets.routes.assignTargets);
   v1.route("/me/active-context", timesheets.routes.activeContext);
+  v1.route("/me/context", reporting.routes.context);
   v1.route("/work-calendar", timesheets.routes.workCalendar);
   v1.route("/me", meRoutes(identity.menuCounters, identity.onboarding));
   v1.route("/devices", deviceRoutes(identity.devices));

@@ -87,6 +87,15 @@ func litellmModels(path string) (map[string]bool, error) {
 // global de opencode: su coste llega a 0 y el servidor lo valora con el
 // respaldo (D29, D101) (collect.Diagnoser).
 func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Finding {
+	out := c.priceFindings(env)
+	if c.Detect(env).Installed {
+		out = append(out, pluginFinding(env))
+	}
+	return out
+}
+
+// priceFindings avisa de modelos de LiteLLM sin precio.
+func (c *Collector) priceFindings(env collect.Env) []collect.Finding {
 	files := configFiles(env)
 	priced := map[string]bool{}
 	f := collect.Finding{ID: "opencode.litellm_prices", Title: "opencode: precios de LiteLLM"}

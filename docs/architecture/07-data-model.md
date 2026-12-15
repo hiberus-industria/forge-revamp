@@ -228,6 +228,6 @@ Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 
 ## Retención
 
-- `usage_events`: indefinida (son metadatos y base de auditoría).
+- `usage_events`: indefinida (son metadatos y base de auditoría). Provisional (D174, pendiente del DPO): el detalle por persona se conserva 24 meses y después se anonimiza (`person_id` fuera); los agregados por cliente y proyecto se quedan. El barrido de anonimización está en el backlog.
 - `attributions`/`valuations`: solo versión vigente (el histórico queda en `period_snapshots`).
 - `audit_log`: indefinida.

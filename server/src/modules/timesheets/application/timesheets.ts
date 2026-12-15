@@ -14,7 +14,14 @@ import {
   type WorkCalendar,
   type WorkDayKind,
 } from "../../../shared/kernel/index.ts";
-import type { AttributionCommands, StoredAttribution, Target } from "../../attribution/index.ts";
+import type {
+  AttributionCommands,
+  ChargeCodeSource,
+  ResolveNowQuery,
+  StoredAttribution,
+  Target,
+  WorkItemSource,
+} from "../../attribution/index.ts";
 import type { CatalogDirectory, ChargeCodeLabel, WorkItemLabel } from "../../catalog/index.ts";
 import type { UsageRecord } from "../../usage/index.ts";
 import type { EventCosts } from "../../valuation/index.ts";
@@ -56,7 +63,7 @@ export interface TimesheetDeps {
   };
   readonly attribution: Pick<
     AttributionCommands,
-    "assign" | "unassign" | "confirmDay" | "reopenDay" | "attributionsFor"
+    "assign" | "unassign" | "confirmDay" | "reopenDay" | "attributionsFor" | "resolveNow"
   >;
   /** Huella de la imputación de un día (la de `attribution`, que la vuelve a calcular al confirmar). */
   readonly fingerprint: (
@@ -667,7 +674,37 @@ export const timesheets = (deps: TimesheetDeps) => {
         .map((c) => ({ kind: "charge_code" as const, ...c }));
       return { recent: recentViews, assigned, results: [] };
     },
+
+    /**
+     * Dónde se imputaría ahora un uso en ese repo y rama, con sus etiquetas (05 § Contexto para
+     * statusline): la tarea resuelta y su issue, o «sin tarea» con la issue de la rama si la hay.
+     */
+    async currentTarget(personId: PersonId, query: ResolveNowQuery): Promise<CurrentTarget> {
+      const r = await attribution.resolveNow(personId, query);
+      const code = r.chargeCodeId
+        ? ((await catalog.chargeCodeLabels([r.chargeCodeId])).get(r.chargeCodeId) ?? null)
+        : null;
+      const item = r.workItemId
+        ? ((await catalog.workItemLabels([r.workItemId])).get(r.workItemId) ?? null)
+        : null;
+      return {
+        status: code ? r.status : "unresolved",
+        source: code ? r.source : null,
+        chargeCode: code,
+        workItem: item,
+        workItemSource: item ? r.workItemSource : null,
+      };
+    },
   };
 };
+
+/** `currentTarget`: la tarea y la issue de un uso hecho ahora, con sus etiquetas. */
+export interface CurrentTarget {
+  readonly status: "resolved" | "unresolved";
+  readonly source: ChargeCodeSource | null;
+  readonly chargeCode: ChargeCodeLabel | null;
+  readonly workItem: WorkItemLabel | null;
+  readonly workItemSource: WorkItemSource | null;
+}
 
 export type Timesheets = ReturnType<typeof timesheets>;

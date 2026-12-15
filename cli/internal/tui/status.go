@@ -6,7 +6,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/hint"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
@@ -27,6 +29,10 @@ type Status struct {
 	LastSent    time.Time
 	// Collectors son los recolectores con el harness instalado (D104).
 	Collectors []Collector
+	// Context es el último contexto que guardó el daemon (gasto del mes,
+	// días sin confirmar, cierre); nil si aún no hay. ContextAt, cuándo.
+	Context   *api.MeContext
+	ContextAt time.Time
 }
 
 // Collector es el estado de un recolector para forge status.
@@ -90,6 +96,9 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 	}
 
 	cards := []string{card(th, "Cuenta", account), card(th, "Este equipo", device), card(th, "Envío", send)}
+	if s.Context != nil {
+		cards = append(cards, card(th, "Gasto y «Horas»", spendRows(th, *s.Context, s.ContextAt, now)))
+	}
 	if len(s.Collectors) > 0 {
 		cards = append(cards, card(th, "Harnesses", collectorRows(th, s.Collectors, now)))
 	}
@@ -150,4 +159,36 @@ func card(th theme.Theme, title string, rows []row) string {
 		lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Top, th.Label.Render(r.label), r.value))
 	}
 	return th.Card.Width(78).Render(strings.Join(lines, "\n"))
+}
+
+// spendRows es el gasto del mes por suscripción y, desde el día 25, los días
+// sin confirmar y la cuenta atrás al cierre (D50, D100).
+func spendRows(th theme.Theme, c api.MeContext, at, now time.Time) []row {
+	rows := []row{}
+	for _, sub := range c.Month.Subscriptions {
+		rows = append(rows, row{truncateLabel(sub.Name), th.Text.Render(hint.EUR(sub.CostEUR))})
+	}
+	rows = append(rows, row{"Total " + c.Month.Period, th.OK.Render(hint.EUR(c.Month.TotalEUR)) + th.Muted.Render(" · al día "+theme.Ago(at, now))})
+	if n := len(c.Unconfirmed); n > 0 {
+		rows = append(rows, row{"Sin confirmar", th.Error.Render(theme.IconPending+" "+theme.Count(int64(n), "día", "días")) + th.Muted.Render(" · forge timesheet")})
+	}
+	if c.Close != nil {
+		left := "hoy"
+		switch {
+		case c.Close.DaysLeft == 1:
+			left = "mañana"
+		case c.Close.DaysLeft > 1:
+			left = "en " + theme.Count(int64(c.Close.DaysLeft), "día", "días")
+		}
+		rows = append(rows, row{"Cierre " + c.Close.Period, th.Text.Render(left + " (" + c.Close.Target + ")")})
+	}
+	return rows
+}
+
+func truncateLabel(s string) string {
+	r := []rune(s)
+	if len(r) <= 13 {
+		return s
+	}
+	return string(r[:12]) + "…"
 }

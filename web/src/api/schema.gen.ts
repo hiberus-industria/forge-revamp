@@ -884,6 +884,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/me/context": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Contexto para la statusline, el toast y `forge status` (05, D33, D50, D100)
+     * @description Dónde se imputaría ahora un uso en ese repo y rama (contexto activo, issue de la rama y su
+     *     tarea; sin asignación manual), el gasto de hoy, el del mes por suscripción, los días
+     *     pasados sin confirmar y la cuenta atrás al cierre. El daemon lo guarda por repo y rama
+     *     para que el CLI responda sin red. Sin `repo` ni `branch` solo cuenta el contexto activo.
+     */
+    get: operations["getMeContext"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/work-calendar": {
     parameters: {
       query?: never;
@@ -1608,6 +1631,53 @@ export interface components {
       lastWebhookAt: string | null;
       /** @description Desde el 1 de noviembre, el año siguiente si no tiene calendario laboral (D108). */
       missingCalendarYear: number | null;
+    };
+    MeContext: {
+      /** Format: date */
+      today: string;
+      target: {
+        /** @enum {string} */
+        status: "resolved" | "unresolved";
+        /** @enum {string|null} */
+        source: "active_context" | "work_item" | null;
+        chargeCode: null | {
+          /** Format: uuid */
+          id: string;
+          /** @example 4821 */
+          number: string | null;
+          name: string;
+          projectName: string;
+          clientName: string;
+        };
+        workItem: null | {
+          /** Format: uuid */
+          id: string;
+          repository: string;
+          number: number;
+          title: string;
+        };
+        /** @enum {string|null} */
+        workItemSource: "active_context" | "branch" | null;
+      };
+      todayEur: components["schemas"]["Euros"];
+      month: {
+        period: string;
+        totalEur: components["schemas"]["Euros"];
+        subscriptions: {
+          id: string;
+          name: string;
+          costEur: components["schemas"]["Euros"];
+        }[];
+      };
+      /** @description Días pasados con actividad sin confirmar, del más antiguo al más reciente. */
+      unconfirmed: string[];
+      /** @description Cuenta atrás al cierre (D50, D100), como en `HomeDashboard.close`. */
+      close: null | {
+        period: string;
+        /** Format: date */
+        target: string;
+        daysLeft: number;
+      };
     };
     /** @description Minutos, en múltiplos de 15. */
     Minutes: number;
@@ -3373,6 +3443,36 @@ export interface operations {
         };
         content?: never;
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getMeContext: {
+    parameters: {
+      query?: {
+        /** @description Repo canónico del clon (`github.com/org/repo`). */
+        repo?: string;
+        branch?: string;
+        /** @description Dispositivo que pregunta; sin él solo cuentan los contextos de todos los dispositivos. */
+        deviceId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Contexto de la persona autenticada. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeContext"];
+        };
+      };
+      400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       default: components["responses"]["Problem"];

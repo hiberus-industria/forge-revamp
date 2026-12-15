@@ -225,6 +225,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     clock,
     personExists: identity.personExists,
     pendingDays: (personId) => timesheets.pendingDays(personId),
+    targetOf: (personId, query) => timesheets.currentTarget(personId, query),
     team: () => identity.team.report(),
     sweepRules: SWEEP_RULES,
   });

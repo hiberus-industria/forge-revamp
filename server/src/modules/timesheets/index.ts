@@ -7,6 +7,7 @@ import {
   type AttributionCommands,
   attributionFingerprint,
   type PersonDay,
+  type ResolveNowQuery,
 } from "../attribution/index.ts";
 import type { CatalogDirectory } from "../catalog/index.ts";
 import type { UsageReads } from "../usage/index.ts";
@@ -17,7 +18,7 @@ import { postgresTimesheetRepository } from "./adapters/out/postgres-timesheet-r
 import { activeContexts } from "./application/active-context.ts";
 import { type ExportOutcome, timeEntryExport } from "./application/export.ts";
 import type { ExportKeys, PersonDayRef, PersonId, TimeEntrySink } from "./application/ports.ts";
-import { type PendingDays, timesheets } from "./application/timesheets.ts";
+import { type CurrentTarget, type PendingDays, timesheets } from "./application/timesheets.ts";
 
 export type { ExportOutcome } from "./application/export.ts";
 export type {
@@ -29,6 +30,7 @@ export type {
   TimeEntrySinkSession,
 } from "./application/ports.ts";
 export type {
+  CurrentTarget,
   DaySummary,
   DayView,
   PendingDays,
@@ -49,6 +51,8 @@ export interface TimesheetsModule {
   unconfirmedDays(personId: PersonId): Promise<number>;
   /** Lo pendiente de «Horas», día a día (Tu trabajo, D165). */
   pendingDays(personId: PersonId): Promise<PendingDays>;
+  /** Dónde se imputaría ahora un uso en ese repo y rama, con etiquetas (`GET /me/context`). */
+  currentTarget(personId: PersonId, query: ResolveNowQuery): Promise<CurrentTarget>;
   /** Envía un día confirmado al gestor (job `timesheets.export`). */
   exportDay(personId: PersonId, day: Day): Promise<ExportOutcome>;
   /**
@@ -95,6 +99,7 @@ export const createTimesheetsModule = (deps: {
     reopenDay: (...a) => deps.attribution().reopenDay(...a),
     setActiveContext: (...a) => deps.attribution().setActiveContext(...a),
     clearActiveContext: (...a) => deps.attribution().clearActiveContext(...a),
+    resolveNow: (...a) => deps.attribution().resolveNow(...a),
     attributionsFor: (...a) => deps.attribution().attributionsFor(...a),
   };
   const exports = postgresExportRepository(deps.db);
@@ -129,6 +134,7 @@ export const createTimesheetsModule = (deps: {
     refreshDays: (days) => service.refreshDays(days),
     unconfirmedDays: (personId) => service.unconfirmedDays(personId),
     pendingDays: (personId) => service.pending(personId),
+    currentTarget: (personId, query) => service.currentTarget(personId, query),
     routes: {
       ...timesheetRoutes({
         timesheets: service,

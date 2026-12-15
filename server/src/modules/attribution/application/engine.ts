@@ -11,6 +11,7 @@ import type { UsageReads, UsageRecord } from "../../usage/index.ts";
 import {
   activeContextAt,
   type ChargeCodeId,
+  type ManualAssignment,
   type Resolution,
   resolve,
   sameResolution,
@@ -91,13 +92,22 @@ const chunks = <T>(xs: readonly T[], size: number): T[][] => {
  * Carga, por lotes, todo lo que `resolve` necesita de un grupo de usos: asignaciones manuales,
  * contextos activos, issue por rama (vínculo oficial o número) y la tarea de cada issue.
  */
+/** Lo que `resolveAll` mira de cada uso. */
+type ResolvableUse = Pick<
+  UsageRecord,
+  "id" | "personId" | "deviceId" | "occurredAt" | "ctxRepo" | "ctxBranch"
+>;
+
 const resolveAll = async (
-  deps: EngineDeps,
-  records: readonly UsageRecord[],
+  deps: Pick<EngineDeps, "repository" | "catalog">,
+  records: readonly ResolvableUse[],
+  options: { readonly withManual: boolean } = { withManual: true },
 ): Promise<Map<UsageEventId, Resolution>> => {
   const { repository, catalog } = deps;
   const ids = records.map((r) => r.id);
-  const manual = await repository.manualFor(ids);
+  const manual = options.withManual
+    ? await repository.manualFor(ids)
+    : new Map<UsageEventId, ManualAssignment>();
   const times = records.map((r) => r.occurredAt.getTime());
   const contexts = await repository.activeContexts(
     unique(records.map((r) => r.personId)),
@@ -126,7 +136,7 @@ const resolveAll = async (
     return (b && linked.get(keyOf(b))) ?? (i && numbered.get(keyOf(i))) ?? null;
   };
 
-  const contextOf = (r: UsageRecord) =>
+  const contextOf = (r: ResolvableUse) =>
     activeContextAt(contexts.get(r.personId as PersonId) ?? [], r.occurredAt, r.deviceId)?.target ??
     null;
 
@@ -163,6 +173,35 @@ const resolveAll = async (
     ]),
   );
 };
+
+/** Dónde se imputaría ahora un uso en ese repo y rama: lo que muestra la statusline (05, D33). */
+export interface ResolveNowQuery {
+  readonly deviceId: string | null;
+  readonly repo: string | null;
+  readonly branch: string | null;
+}
+
+/**
+ * `resolve` para un uso que aún no existe (05 § Contexto para statusline): sin asignación manual,
+ * con el contexto activo de este instante y la issue de la rama. Sin dispositivo solo cuentan los
+ * contextos de todos los dispositivos.
+ */
+export const resolveNow =
+  (deps: Pick<EngineDeps, "repository" | "catalog" | "clock">) =>
+  async (personId: PersonId, query: ResolveNowQuery): Promise<Resolution> => {
+    const use: ResolvableUse = {
+      id: "now" as UsageEventId,
+      personId,
+      deviceId: (query.deviceId ?? "") as UsageRecord["deviceId"],
+      occurredAt: deps.clock.now(),
+      ctxRepo: query.repo,
+      ctxBranch: query.branch,
+    };
+    const resolved = await resolveAll(deps, [use], { withManual: false });
+    const resolution = resolved.get(use.id);
+    if (!resolution) throw new Error("resolveNow: sin resultado para el uso pedido");
+    return resolution;
+  };
 
 /**
  * Imputa un lote y guarda lo que cambia. Los usos congelados no se evalúan (paso 0, D70); los de

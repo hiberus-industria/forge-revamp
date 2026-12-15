@@ -1563,6 +1563,49 @@ paths:
           $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/me/context:
+    get:
+      operationId: getMeContext
+      tags: [timesheets]
+      summary: Contexto para la statusline, el toast y `forge status` (05, D33, D50, D100)
+      description: |
+        Dónde se imputaría ahora un uso en ese repo y rama (contexto activo, issue de la rama y su
+        tarea; sin asignación manual), el gasto de hoy, el del mes por suscripción, los días
+        pasados sin confirmar y la cuenta atrás al cierre. El daemon lo guarda por repo y rama
+        para que el CLI responda sin red. Sin `repo` ni `branch` solo cuenta el contexto activo.
+      parameters:
+        - name: repo
+          in: query
+          description: Repo canónico del clon (`github.com/org/repo`).
+          schema:
+            type: string
+            maxLength: 300
+        - name: branch
+          in: query
+          schema:
+            type: string
+            maxLength: 300
+        - name: deviceId
+          in: query
+          description: Dispositivo que pregunta; sin él solo cuentan los contextos de todos los dispositivos.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Contexto de la persona autenticada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeContext"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/work-calendar:
     get:
       operationId: getWorkCalendar
@@ -2908,6 +2951,111 @@ components:
           type:
             - integer
             - "null"
+    MeContext:
+      type: object
+      additionalProperties: false
+      required: [today, target, todayEur, month, unconfirmed, close]
+      properties:
+        today:
+          type: string
+          format: date
+        target:
+          type: object
+          additionalProperties: false
+          required: [status, source, chargeCode, workItem, workItemSource]
+          properties:
+            status:
+              type: string
+              enum: [resolved, unresolved]
+            source:
+              type: [string, "null"]
+              enum: [active_context, work_item, null]
+            chargeCode:
+              oneOf:
+                - type: "null"
+                - type: object
+                  additionalProperties: false
+                  required: [id, number, name, projectName, clientName]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    number:
+                      type: [string, "null"]
+                      examples: ["4821"]
+                    name:
+                      type: string
+                    projectName:
+                      type: string
+                    clientName:
+                      type: string
+            workItem:
+              oneOf:
+                - type: "null"
+                - type: object
+                  additionalProperties: false
+                  required: [id, repository, number, title]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    repository:
+                      type: string
+                    number:
+                      type: integer
+                    title:
+                      type: string
+            workItemSource:
+              type: [string, "null"]
+              enum: [active_context, branch, null]
+        todayEur:
+          $ref: "#/components/schemas/Euros"
+        month:
+          type: object
+          additionalProperties: false
+          required: [period, totalEur, subscriptions]
+          properties:
+            period:
+              type: string
+              pattern: "^\\d{4}-\\d{2}$"
+            totalEur:
+              $ref: "#/components/schemas/Euros"
+            subscriptions:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name, costEur]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  costEur:
+                    $ref: "#/components/schemas/Euros"
+        unconfirmed:
+          description: Días pasados con actividad sin confirmar, del más antiguo al más reciente.
+          type: array
+          items:
+            type: string
+            format: date
+        close:
+          description: Cuenta atrás al cierre (D50, D100), como en `HomeDashboard.close`.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [period, target, daysLeft]
+              properties:
+                period:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}$"
+                target:
+                  type: string
+                  format: date
+                daysLeft:
+                  type: integer
+                  minimum: 0
     Minutes:
       description: Minutos, en múltiplos de 15.
       type: integer

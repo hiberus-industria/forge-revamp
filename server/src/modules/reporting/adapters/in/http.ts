@@ -8,6 +8,7 @@ import {
   parseDay,
   parseId,
 } from "../../../../shared/kernel/index.ts";
+import type { GetMeContext, MeContext } from "../../application/context.ts";
 import type { GetHomeDashboard, HomeDashboard } from "../../application/home.ts";
 import type { PersonExists } from "../../application/ports.ts";
 import { EUR_SCALE, isMonday } from "../../domain/month-spend.ts";
@@ -98,4 +99,67 @@ export const dashboardRoutes = (deps: {
       personId = id;
     }
     return c.json(homeView(await deps.home(personId, week)));
+  });
+
+const contextView = ({ today, target, todayEur, month, unconfirmed, close }: MeContext) => ({
+  today,
+  target: {
+    status: target.status,
+    source: target.source,
+    chargeCode: target.chargeCode && {
+      id: target.chargeCode.id,
+      number: target.chargeCode.number,
+      name: target.chargeCode.name,
+      projectName: target.chargeCode.projectName,
+      clientName: target.chargeCode.clientName,
+    },
+    workItem: target.workItem && {
+      id: target.workItem.id,
+      repository: target.workItem.repository,
+      number: target.workItem.number,
+      title: target.workItem.title,
+    },
+    workItemSource: target.workItemSource,
+  },
+  todayEur: eur(todayEur),
+  month: {
+    period: month.period,
+    totalEur: eur(month.totalEur),
+    subscriptions: month.subscriptions.map((s) => ({
+      id: s.id,
+      name: s.name,
+      costEur: eur(s.costEur),
+    })),
+  },
+  unconfirmed,
+  close,
+});
+
+/** Como mucho lo que cabe en un nombre de repo o de rama razonable. */
+const MAX_REF = 300;
+
+/**
+ * `GET /v1/me/context?repo&branch&deviceId` (05 § Contexto para statusline / toast): de la persona
+ * autenticada. Sin `repo` ni `branch` solo cuenta el contexto activo.
+ */
+export const contextRoutes = (context: GetMeContext): Hono<Env> =>
+  new Hono<Env>().get("/", async (c) => {
+    const text = (name: string): string | null => {
+      const v = c.req.query(name)?.trim();
+      return v ? v.slice(0, MAX_REF) : null;
+    };
+    const rawDevice = c.req.query("deviceId");
+    const deviceId = rawDevice === undefined ? null : parseId<"Device">(rawDevice);
+    if (rawDevice !== undefined && deviceId === null) {
+      return problem(c, 400, "Dispositivo no válido", "deviceId: el id del dispositivo (UUID).");
+    }
+    return c.json(
+      contextView(
+        await context(c.var.current.person.id, {
+          deviceId,
+          repo: text("repo"),
+          branch: text("branch"),
+        }),
+      ),
+    );
   });

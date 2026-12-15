@@ -10,8 +10,8 @@ import {
   type Period,
   startOfDay,
 } from "../../../shared/kernel/index.ts";
-import { assignTo, type Target } from "../domain/attribution.ts";
-import { type EngineDeps, recomputeEvents } from "./engine.ts";
+import { assignTo, type Resolution, type Target } from "../domain/attribution.ts";
+import { type EngineDeps, type ResolveNowQuery, recomputeEvents, resolveNow } from "./engine.ts";
 import { attributionFingerprint } from "./fingerprint.ts";
 import type { PersonId, StoredAttribution, UsageEventId } from "./ports.ts";
 
@@ -86,6 +86,8 @@ export interface AttributionCommands {
     options?: { readonly deviceId?: string; readonly until?: Date },
   ): AsyncResult<{ readonly until: Date }, ActiveContextError>;
   clearActiveContext(personId: PersonId): Promise<void>;
+  /** Dónde se imputaría ahora un uso en ese repo y rama (statusline, `GET /me/context`). */
+  resolveNow(personId: PersonId, query: ResolveNowQuery): Promise<Resolution>;
   attributionsFor(ids: readonly UsageEventId[]): Promise<Map<UsageEventId, StoredAttribution>>;
 }
 
@@ -250,6 +252,8 @@ export const attributionCommands = (
     async clearActiveContext(personId) {
       await repository.replaceActiveContext(personId, null, clock.now());
     },
+
+    resolveNow: resolveNow(deps),
 
     attributionsFor: (ids) => repository.current(ids),
   };

@@ -54,6 +54,7 @@ beforeAll(async () => {
   const audit = postgresAuditRecorder(db, systemClock);
   const identity = createIdentityModule({
     db,
+    calendar: workCalendar([]),
     audit,
     clock: systemClock,
     minCliVersion: "0.3.0",

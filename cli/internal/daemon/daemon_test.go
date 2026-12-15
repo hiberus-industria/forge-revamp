@@ -123,8 +123,13 @@ func codexEnv(t *testing.T) collect.Env {
 }
 
 func TestCodexChannel(t *testing.T) {
-	srv := &fakeServer{channels: []api.Channel{{ToolKind: "codex", Provider: "openai"}}}
+	request := api.ResyncRequest{ID: "r-codex", ToolKind: "codex", Since: "2026-12-01", MinCLIVersion: "0.3.0"}
+	srv := &fakeServer{
+		channels: []api.Channel{{ToolKind: "codex", Provider: "openai"}},
+		replies:  []api.HeartbeatReply{{}, {ResyncRequests: []api.ResyncRequest{request}}},
+	}
 	d, _ := setupWithEnv(t, srv, codexEnv(t), codex.New())
+	d.version = "0.3.0"
 	d.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
 	for range 2 {
 		if err := d.Pass(t.Context()); err != nil {
@@ -133,6 +138,13 @@ func TestCodexChannel(t *testing.T) {
 	}
 	if len(srv.ingested) != 9 {
 		t.Fatalf("sent %d events, want 9", len(srv.ingested))
+	}
+	hb := srv.heartbeats[0]
+	if b := hb.Backfill; b == nil || b.Since != request.Since || b.DoneAt == nil {
+		t.Fatalf("backfill = %+v", b)
+	}
+	if len(hb.Collectors) != 1 || hb.Collectors[0].ToolKind != codex.Kind || !hb.Collectors[0].Detected || hb.Collectors[0].HarnessVersion == nil {
+		t.Fatalf("collectors = %+v", hb.Collectors)
 	}
 	// El servidor prueba la ingesta del mismo evento que sale de la cola.
 	example, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "examples", "valid", "codex-desktop.json"))
@@ -168,6 +180,21 @@ func TestCodexChannel(t *testing.T) {
 	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "vscode-proxy", Count: 2}
 	if len(discarded) != 1 || discarded[0] != want {
 		t.Fatalf("discarded %+v", discarded)
+	}
+
+	// La relectura pedida desde Salud debe conservar los identificadores de ingesta.
+	must(t, d.Pass(t.Context()))
+	if got := srv.heartbeats[2].ResyncDone; len(got) != 1 || got[0] != request.ID {
+		t.Fatalf("resyncDone = %v", got)
+	}
+	if len(srv.ingested) != 18 {
+		t.Fatalf("sent %d events after resync, want 18", len(srv.ingested))
+	}
+	for _, raw := range srv.ingested[9:] {
+		delete(seen, eventID(raw))
+	}
+	if len(seen) != 0 {
+		t.Fatalf("missing events after resync: %v", seen)
 	}
 }
 
@@ -594,5 +621,60 @@ func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
 	checks, _ = srv.heartbeats[2].Doctor["checks"].([]any)
 	if runs != 2 || len(checks) != 0 {
 		t.Fatalf("after an hour runs=%d doctor=%v", runs, srv.heartbeats[2].Doctor)
+	}
+}
+
+// failingIngest no acepta lotes: la cola no se vacía.
+type failingIngest struct{ *fakeServer }
+
+func (failingIngest) Ingest(context.Context, []json.RawMessage) (api.IngestResult, error) {
+	return api.IngestResult{}, errors.New("connection refused")
+}
+
+func TestBackfillIsDoneAfterACompletePassThatEmptiesTheQueue(t *testing.T) {
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
+	d, _ := setup(t, srv, fake.NewGenerator("hiberus", 3))
+	now := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	d.SetClock(func() time.Time { return now })
+	must(t, d.Pass(context.Background()))
+	b := srv.heartbeats[0].Backfill
+	if b == nil || b.Since != "2026-12-01" || b.DoneAt == nil || *b.DoneAt != "2026-12-15T09:30:00Z" {
+		t.Fatalf("backfill = %+v, want since 2026-12-01 and done at the pass", b)
+	}
+	// Ya terminada, no se vuelve a anotar.
+	now = now.Add(time.Hour)
+	must(t, d.Pass(context.Background()))
+	if b := srv.heartbeats[1].Backfill; b == nil || *b.DoneAt != "2026-12-15T09:30:00Z" {
+		t.Fatalf("second pass backfill = %+v, want the first end", b)
+	}
+}
+
+func TestBackfillIsNotDoneWithoutChannelListOrWithQueuedEvents(t *testing.T) {
+	srv := &fakeServer{channelsErr: errors.New("connection refused")}
+	ingest := failingIngest{srv}
+	ctx := context.Background()
+	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	must(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+	now := func() time.Time { return time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC) } // 1 de diciembre en Madrid
+	gen := fake.NewGenerator("hiberus", 2)
+	gen.Now = now
+	d, err := New(Config{DB: db, API: srv, Ingester: ingest, Collectors: []collect.Collector{gen},
+		Policy: collect.DefaultPolicy(), Version: "test", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	must(t, err)
+	d.SetClock(now)
+
+	// Sin lista de canales no se lee nada: la pasada no cuenta.
+	must(t, d.Pass(ctx))
+	if b := srv.heartbeats[0].Backfill; b == nil || b.Since != "2026-12-01" || b.DoneAt != nil {
+		t.Fatalf("without channels backfill = %+v, want started and not done", b)
+	}
+	// Con lista, pero el envío falla: la cola sigue con usos.
+	srv.channelsErr = nil
+	srv.channels = []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}
+	must(t, d.Pass(ctx))
+	if b := srv.heartbeats[1].Backfill; b == nil || b.DoneAt != nil {
+		t.Fatalf("with queued events backfill = %+v, want not done", b)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -82,6 +83,12 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 	states, err := collect.ListStates(ctx, db)
 	if err != nil {
 		return s, err
+	}
+	// El gasto y los días sin confirmar salen de la caché del daemon (sin red).
+	if file, err := ctxcache.New(l.home.State()).Read(); err == nil {
+		if e := file.General(); e != nil {
+			s.Context, s.ContextAt = &e.Context, e.FetchedAt
+		}
 	}
 	for _, st := range states {
 		if st.Detected {

@@ -1,15 +1,18 @@
 // Aceptación de P2.4a1 con Postgres real: el día de «Horas» (líneas por tarea, grupos «Sin tarea»,
 // horas sugeridas y aviso de jornada), asignar y deshacer, editar minutos, confirmar con versión
 // (F034) y sin nada «Sin tarea», usos tardíos en un día confirmado (F037), reabrir conservando los
-// minutos editados, el contexto activo (F070), el selector, la lista de días y el calendario.
+// minutos editados, el contexto activo (F070), el selector, la lista de días, el calendario y el
+// contexto de la statusline (`GET /me/context`, P2.5).
 import { randomUUID } from "node:crypto";
 import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AttributionModule } from "../../src/modules/attribution/index.ts";
+import { createReportingModule } from "../../src/modules/reporting/index.ts";
 import type { TimesheetsModule } from "../../src/modules/timesheets/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
+import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
@@ -137,6 +140,17 @@ beforeAll(async () => {
   app.route("/v1/me/assign-targets", timesheets.routes.assignTargets as never);
   app.route("/v1/me/active-context", timesheets.routes.activeContext as never);
   app.route("/v1/work-calendar", timesheets.routes.workCalendar as never);
+  const calendar = loadWorkCalendar();
+  if (!calendar.ok) throw new Error(calendar.error.issues.join("\n"));
+  const reporting = createReportingModule({
+    db,
+    calendar: calendar.value,
+    clock,
+    personExists: async () => true,
+    pendingDays: (p) => timesheets.pendingDays(p),
+    targetOf: (p, q) => timesheets.currentTarget(p, q),
+  });
+  app.route("/v1/me/context", reporting.routes.context as never);
 
   session = randomUUID();
   await pool.query(
@@ -465,5 +479,98 @@ describe("calendario laboral", () => {
       kind: "reduced",
     });
     expect((await call("GET", "/v1/work-calendar?year=abc")).status).toBe(400);
+  });
+});
+
+describe("contexto para la statusline (GET /me/context)", () => {
+  const ctx = async (query: string) => call("GET", `/v1/me/context${query}`);
+
+  it("con un contexto activo, su tarea gana a la rama", async () => {
+    now = new Date("2026-12-14T11:00:00Z");
+    await call("POST", "/v1/me/active-context", { chargeCodeId: T.t9 });
+    const r = await ctx(
+      `?repo=github.com/hiberus/picking&branch=pantalla-login&deviceId=${device}`,
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.target).toEqual({
+      status: "resolved",
+      source: "active_context",
+      chargeCode: {
+        id: T.t9,
+        number: "4797",
+        name: "Reuniones",
+        projectName: "Forge",
+        clientName: expect.any(String),
+      },
+      workItem: {
+        id: W.i56,
+        repository: "github.com/hiberus/picking",
+        number: 56,
+        title: "Issue 56",
+      },
+      workItemSource: "branch",
+    });
+    expect(r.body).toMatchObject({
+      today: "2026-12-14",
+      todayEur: expect.stringMatching(/^\d+\.\d{6}$/),
+      month: { period: "2026-12", totalEur: expect.stringMatching(/^\d+\.\d{6}$/) },
+      close: null,
+    });
+    expect(Array.isArray(r.body.unconfirmed)).toBe(true);
+    await call("DELETE", "/v1/me/active-context");
+  });
+
+  it("sin contexto activo: la issue de la rama y su tarea", async () => {
+    const r = await ctx("?repo=github.com/hiberus/picking&branch=pantalla-login");
+    // Un test anterior pudo cambiar el campo «Redmine» de la #56: vale la que tenga ahora.
+    const { rows } = await pool.query(
+      "SELECT charge_code_id FROM catalog.work_items WHERE id = $1",
+      [W.i56],
+    );
+    expect(r.body.target).toMatchObject({
+      status: "resolved",
+      source: "work_item",
+      chargeCode: { id: rows[0].charge_code_id },
+      workItem: { number: 56 },
+    });
+  });
+
+  it("issue por el número de la rama sin tarea, o nada: «sin tarea»", async () => {
+    let r = await ctx("?repo=github.com/hiberus/picking&branch=feat/60-filtros");
+    expect(r.body.target).toEqual({
+      status: "unresolved",
+      source: null,
+      chargeCode: null,
+      workItem: {
+        id: W.i60,
+        repository: "github.com/hiberus/picking",
+        number: 60,
+        title: "Issue 60",
+      },
+      workItemSource: "branch",
+    });
+    r = await ctx("");
+    expect(r.body.target).toEqual({
+      status: "unresolved",
+      source: null,
+      chargeCode: null,
+      workItem: null,
+      workItemSource: null,
+    });
+  });
+
+  it("un contexto activo de otro dispositivo no cuenta", async () => {
+    await call("POST", "/v1/me/active-context", { chargeCodeId: T.t9, deviceId: device });
+    expect((await ctx(`?deviceId=${device}`)).body.target.chargeCode?.id).toBe(T.t9);
+    expect((await ctx(`?deviceId=${randomUUID()}`)).body.target.status).toBe("unresolved");
+    await call("DELETE", "/v1/me/active-context");
+  });
+
+  it("desde el día 25, la cuenta atrás al cierre; deviceId no válido → 400", async () => {
+    now = new Date("2026-12-28T10:00:00Z");
+    const r = await ctx("");
+    expect(r.body.close).toMatchObject({ period: "2026-12", daysLeft: expect.any(Number) });
+    expect(r.body.close.daysLeft).toBeGreaterThan(0);
+    expect((await ctx("?deviceId=no")).status).toBe(400);
   });
 });

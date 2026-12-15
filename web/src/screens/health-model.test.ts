@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import {
+  deviceRows,
+  type HealthReport,
+  healthHeadline,
+  resyncRow,
+  serverRows,
+  upToDateLine,
+  versionRows,
+} from "./health-model.ts";
+
+const NOW = new Date("2026-12-18T10:00:00Z");
+
+const report = (over: Partial<HealthReport> = {}): HealthReport => ({
+  generatedAt: NOW.toISOString(),
+  counter: 0,
+  versions: [],
+  resyncs: [],
+  rereadableTools: ["claude_code", "codex", "copilot_cli", "opencode"],
+  minCliVersion: "0.3.0",
+  devices: [],
+  chargeCodeIssues: [],
+  server: {
+    sweeps: [
+      {
+        job: "valuation.value",
+        lastStartedAt: "2026-12-18T09:57:00Z",
+        lastFinishedAt: "2026-12-18T09:57:00Z",
+        lastSucceededAt: "2026-12-18T09:57:00Z",
+        processed: 3,
+        error: null,
+        late: false,
+        lateAfterMinutes: 15,
+      },
+    ],
+    failedJobs: [],
+    valuation: { byReason: {}, undecidedModels: 0, unknown: 0 },
+    attribution: { unknown: 0 },
+    missingPriceProviders: [],
+    lastWebhookAt: null,
+    missingCalendarYear: null,
+  },
+  ...over,
+});
+
+const paused = {
+  toolKind: "claude_code",
+  harnessVersion: "2.2.0",
+  devices: 1,
+  state: "paused" as const,
+  testedMax: "2.1.341",
+  malformed: 0,
+  retentionDays: 30,
+  paused: [
+    {
+      deviceId: "d-1",
+      deviceLabel: "portátil",
+      personName: "Javier",
+      since: "2026-12-16T08:00:00Z",
+      daysLeft: 28,
+    },
+  ],
+};
+
+describe("Salud: titular (11 § 7)", () => {
+  it("abre con la herramienta en pausa con el plazo más corto", () => {
+    expect(healthHeadline(report({ versions: [paused] }), NOW)).toEqual({
+      title: "Forge no lee Claude Code 2.2.0 en el portátil de Javier.",
+      lead: "Hay 28 días para arreglarlo antes de que Claude Code borre esos datos.",
+    });
+  });
+
+  it("sin problemas, «Todo llega.»", () => {
+    expect(healthHeadline(report(), NOW).title).toBe("Todo llega.");
+  });
+
+  it("un trabajo fallido, antes que un dispositivo sin conexión", () => {
+    const h = report({
+      devices: [
+        {
+          id: "d-2",
+          label: "portátil Windows",
+          os: "windows",
+          personName: "Pablo",
+          lastSeenAt: "2026-12-15T08:00:00Z",
+          problems: [{ kind: "offline", since: "2026-12-15T08:00:00Z" }],
+        },
+      ],
+    });
+    expect(healthHeadline(h, NOW).title).toBe(
+      "El portátil Windows de Pablo no se conecta desde el martes 15.",
+    );
+    h.server.failedJobs = [
+      { queue: "pricing.snapshot", failedAt: "2026-12-18T09:20:00Z", error: "models.dev: 503" },
+    ];
+    expect(healthHeadline(h, NOW).title).toBe("Precios y tipo de cambio ha fallado.");
+  });
+});
+
+describe("Salud: hojas", () => {
+  it("versiones: en pausa con su plazo, sin probar en grafito y las demás en una línea", () => {
+    const untested = {
+      ...paused,
+      toolKind: "copilot_cli",
+      harnessVersion: "1.0.9",
+      state: "untested" as const,
+      devices: 5,
+      paused: [],
+      retentionDays: null,
+    };
+    const ok = { ...untested, toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" as const };
+    const rows = versionRows([paused, untested, ok]);
+    expect(rows.map((r) => [r.name, r.state, r.note, r.problem])).toEqual([
+      ["Claude Code 2.2.0", "En pausa desde el 16", "Se pierde en 28 días.", true],
+      ["Copilot CLI 1.0.9", "Sin probar", "Se lee. Falta su fixture.", false],
+    ]);
+    expect(upToDateLine([paused, untested, ok])).toBe("Al día: opencode 2.4.3.");
+    expect(upToDateLine([{ ...ok, toolKind: "codex", harnessVersion: "0.177.4" }])).toBe(
+      "Todas al día: Codex 0.177.4.",
+    );
+  });
+
+  it("relecturas: «5 de 6» y quién falta, con Forge antiguo", () => {
+    const row = resyncRow(
+      {
+        id: "r-1",
+        toolKind: "claude_code",
+        toolVersion: null,
+        since: "2026-11-20",
+        minCliVersion: "0.3.0",
+        reason: "subagentes contados dos veces",
+        requestedBy: "Diego",
+        requestedAt: "2026-12-18T09:00:00Z",
+        done: 5,
+        total: 6,
+        missing: [
+          {
+            deviceId: "d-3",
+            deviceLabel: "portátil",
+            personName: "Pablo",
+            state: "old_cli",
+            deliveredAt: null,
+          },
+        ],
+      },
+      NOW,
+    );
+    expect(row).toMatchObject({
+      name: "Claude Code, desde el 20 nov",
+      state: "5 de 6",
+      note: "Falta: portátil de Pablo (Forge antiguo, no la ejecuta).",
+      noteProblem: true,
+    });
+  });
+
+  it("dispositivos: una fila por problema", () => {
+    const rows = deviceRows([
+      {
+        id: "d-4",
+        label: "Portátil Linux",
+        os: "linux",
+        personName: "Elena",
+        lastSeenAt: NOW.toISOString(),
+        problems: [
+          { kind: "doctor", checks: ["vscode.settings"] },
+          {
+            kind: "discarded",
+            channels: [{ toolKind: "opencode", providerRaw: "openrouter", count: 214 }],
+          },
+        ],
+      },
+    ]);
+    expect(rows.map((r) => [r.state, r.problem])).toEqual([
+      ["VS Code sin configurar", true],
+      ["214 usos descartados", false],
+    ]);
+  });
+
+  it("servidor: modelos sin decidir enlazan a Catálogo; atrasada y trabajos fallidos en rojo", () => {
+    const h = report();
+    h.server.valuation = { byReason: { model_pending: 50 }, undecidedModels: 2, unknown: 0 };
+    const [valuation] = serverRows(h.server, NOW);
+    expect(valuation).toMatchObject({
+      name: "Valoración",
+      meta: "Hace 3 min",
+      state: "50 usos pendientes",
+      problem: false,
+      note: "Faltan 2 modelos en Catálogo.",
+      link: { to: "/catalog" },
+    });
+    h.server.sweeps = [{ ...(h.server.sweeps[0] as (typeof h.server.sweeps)[number]), late: true }];
+    h.server.failedJobs = [
+      {
+        queue: "timesheets.export",
+        failedAt: "2026-12-18T09:20:00Z",
+        error: "Redmine no responde (503)",
+      },
+    ];
+    const rows = serverRows(h.server, NOW);
+    expect(rows[0]).toMatchObject({ state: "Atrasada", problem: true });
+    expect(rows[1]).toMatchObject({
+      name: "Envío de horas a Redmine",
+      state: "Redmine no responde (503)",
+      problem: true,
+    });
+  });
+});

@@ -1,6 +1,7 @@
 import type { Result } from "../../../shared/kernel/index.ts";
 import type { Device, DeviceId, DeviceOs, DeviceStatus, ResyncRequest } from "../domain/device.ts";
 import type { Person, PersonId, VerifiedIdentity } from "../domain/person.ts";
+import type { ResyncDeviceRow, ResyncRequestRecord } from "../domain/resync.ts";
 import type { TrackerAccount } from "../domain/tracker-account.ts";
 
 /** Verifica un token de acceso y devuelve la identidad. Lo implementa la ACL del proveedor. */
@@ -22,6 +23,11 @@ export interface PersonRepository {
   /** Alta idempotente por `subject`: si ya existe (dos primeras peticiones a la vez), actualiza el perfil. */
   upsert(person: NewPerson): Promise<Person>;
   updateProfile(id: PersonId, profile: { email: string; name: string }): Promise<Person>;
+  /** Marca los pasos guardados de Primeros pasos (D169); la primera fecha se conserva. */
+  markOnboarding(
+    id: PersonId,
+    marks: { intro: boolean; dismissed: boolean; at: Date },
+  ): Promise<Person>;
 }
 
 export interface NewDevice {
@@ -37,6 +43,17 @@ export interface NewDevice {
 export interface DeviceWithStatus {
   readonly device: Device;
   readonly status: DeviceStatus | null;
+}
+
+/** Un dispositivo del equipo con el nombre de su persona (Salud, D105). */
+export interface TeamDevice extends DeviceWithStatus {
+  readonly personName: string;
+}
+
+export interface StoredResync {
+  readonly request: ResyncRequestRecord;
+  readonly requestedByName: string;
+  readonly devices: readonly ResyncDeviceRow[];
 }
 
 export interface DeviceRepository {
@@ -56,10 +73,14 @@ export interface DeviceRepository {
   activeIdsOf(personId: PersonId, ids: readonly DeviceId[]): Promise<DeviceId[]>;
   listActive(personId: PersonId): Promise<DeviceWithStatus[]>;
   /** Los dispositivos vivos de todas las personas activas (Salud, D105). */
-  listAllActive(): Promise<DeviceWithStatus[]>;
+  listAllActive(): Promise<TeamDevice[]>;
   saveStatus(status: DeviceStatus): Promise<void>;
   /** Confirma las relecturas hechas y devuelve (y marca entregadas) las pendientes. */
   syncResyncs(deviceId: DeviceId, done: readonly string[], at: Date): Promise<ResyncRequest[]>;
+  /** Guarda una petición de relectura con una fila por dispositivo, en una transacción. */
+  createResync(request: ResyncRequestRecord, deviceIds: readonly DeviceId[]): Promise<void>;
+  /** Las últimas peticiones, de la más reciente a la más antigua, con sus dispositivos. */
+  recentResyncs(limit: number): Promise<StoredResync[]>;
 }
 
 /** Clave personal del gestor de tareas ya cifrada (el anillo vive en el adaptador). */

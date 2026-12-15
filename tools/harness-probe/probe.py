@@ -266,14 +266,85 @@ def opencode_compaction():
     print("   filas tras la compactación:", after)
 
 
+def claude_statusline():
+    """JSON de entrada de la statusline (D33, D91, D173). Sin gastar tokens: la
+    statusline se pinta al arrancar, antes de cualquier mensaje. Necesita tmux;
+    acepta el aviso de confianza de la carpeta (los settings del proyecto)."""
+    w = workspace()
+    out = os.path.join(w, "statusline-input.json")
+    os.makedirs(os.path.join(w, ".claude"))
+    json.dump({"statusLine": {"type": "command", "command": f"cat > {out}; echo probe"}},
+              open(os.path.join(w, ".claude/settings.json"), "w"))
+    exe = shutil.which("claude")
+    s = "forge-probe-statusline"
+    subprocess.run(["tmux", "new-session", "-d", "-s", s, "-x", "200", "-y", "50", "-c", w, f"{exe} {' '.join(CHEAP['claude'])}; sleep 30"])
+    try:
+        time.sleep(4)
+        subprocess.run(["tmux", "send-keys", "-t", s, "Down"])  # «Yes, I trust this folder»
+        time.sleep(1)
+        subprocess.run(["tmux", "send-keys", "-t", s, "Enter"])
+        for _ in range(20):
+            if os.path.exists(out) and os.path.getsize(out) > 0:
+                break
+            time.sleep(1)
+    finally:
+        subprocess.run(["tmux", "kill-session", "-t", s], capture_output=True)
+    d = json.load(open(out))
+    cw = d.get("context_window") or {}
+    check("trae session_id, cwd y workspace.current_dir", bool(d.get("session_id") and d.get("cwd") and (d.get("workspace") or {}).get("current_dir")))
+    check("model.id sin sufijo de variante (igual que message.model del transcript)", "[" not in (d.get("model") or {}).get("id", ""), (d.get("model") or {}).get("id", ""))
+    check("context_window.context_window_size numérico", isinstance(cw.get("context_window_size"), int), str(cw.get("context_window_size")))
+    check("context_window.used_percentage presente (nulo antes de la primera llamada)", "used_percentage" in cw, str(cw.get("used_percentage")))
+
+def opencode_plugin():
+    """Plugin global de opencode v2 para el toast de Forge (D33, D104). Sin gastar
+    tokens y sin tocar la configuración real: XDG_* aislados en un temporal, la TUI
+    se arranca en un pty (`script`) unos segundos. Un plugin es una carpeta en
+    `<config>/plugins/<nombre>/` con `tui.js` (y opcional `server.js`), cada uno con
+    `export default {id, setup(ctx)}`."""
+    root = os.path.realpath(tempfile.mkdtemp(prefix="forge-probe-oc-"))
+    env = {k: os.path.join(root, k.lower()) for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")}
+    plug = os.path.join(env["XDG_CONFIG_HOME"], "opencode", "plugins", "forge")
+    os.makedirs(plug)
+    log = os.path.join(root, "tui.log")
+    open(os.path.join(plug, "tui.js"), "w").write(f"""
+import {{ appendFileSync }} from "node:fs";
+import {{ execFileSync }} from "node:child_process";
+const log = (s) => appendFileSync({json.dumps(log)}, s + "\\n");
+export default {{ id: "forge-probe", setup(ctx) {{
+  log("setup");
+  log("toast=" + typeof ctx.ui?.toast?.show + " on=" + typeof ctx.data?.on);
+  log("exec=" + execFileSync("echo", ["ok"]).toString().trim());
+  ctx.ui.toast.show({{ title: "Forge", message: "forge-probe-toast", variant: "warning", duration: 5000 }});
+  log("toast-called");
+}} }};
+""")
+    w = workspace()
+    screen = os.path.join(root, "screen.out")
+    cmd = f"{shutil.which('opencode')} --standalone"
+    try:
+        subprocess.run(["script", "-qfc", cmd, screen], cwd=w, env=dict(os.environ, TERM="xterm-256color", **env),
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        pass  # la TUI no termina sola: basta con que arranque
+    lines = open(log).read().splitlines() if os.path.exists(log) else []
+    check("la carpeta plugins/forge con tui.js carga y llama a setup(ctx)", "setup" in lines)
+    check("ctx.ui.toast.show y ctx.data.on son funciones", "toast=function on=function" in lines)
+    check("el plugin puede lanzar un comando (node:child_process)", "exec=ok" in lines)
+    shown = "forge-probe-toast" in open(screen, errors="replace").read() if os.path.exists(screen) else False
+    check("el toast se pinta en la TUI", "toast-called" in lines and shown)
+
+
 SCENARIOS = {
     ("opencode", "openai"): opencode_openai,
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
+    ("claude", "statusline"): claude_statusline,
     ("copilot", "turns"): copilot_turns,
     ("copilot", "latest"): copilot_probe.latest,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
+    ("opencode", "plugin"): opencode_plugin,
     ("codex", "turns"): lambda: codex_probe.turns(check),
     ("codex", "local"): lambda: codex_probe.local(check),
     ("codex", "semantics"): lambda: codex_probe.semantics(check),

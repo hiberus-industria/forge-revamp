@@ -166,6 +166,8 @@ describe("clave de Redmine (D120)", () => {
     name: "Ana",
     createdAt: new Date(),
     deactivatedAt: null,
+    onboardingIntroAt: null,
+    onboardingDismissedAt: null,
   };
   const account = { userId: 57, login: "ana.garcia", email: "Ana.Garcia@Hiberus.com" };
   const check = (over: Partial<Parameters<typeof checkTrackerAccount>[0]> = {}) =>

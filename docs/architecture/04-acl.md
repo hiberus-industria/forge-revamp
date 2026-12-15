@@ -116,7 +116,7 @@ Traducción (líneas `type: "assistant"`):
 | Campo D89 | Regla |
 |---|---|
 | `initiator` | `subagent` si la línea está en `subagents/agent-*.jsonl`; `compaction` si es una llamada `model_call` con `source = compact` (D107); `user` si es la primera línea `assistant` (por `message.id`) tras una línea `user` con `origin.kind = "human"` sin `isMeta` ni `isCompactSummary` (`peer`, `task-notification` y `coordinator` no son turnos de la persona; una línea `<synthetic>` no consume el turno); `agent` en el resto; nulo en versiones sin `origin` (anteriores a 2.1.304) y en modo `-p` (headless), donde las líneas `user` no llevan `origin` (verificado en 2.1.340), salvo los subagentes y la compactación. Una misma respuesta puede estar en el transcript principal y en uno de `subagents/` (fork que copia el último mensaje del padre) y el servidor se queda con la primera que llega: para que el `initiator` sea estable, el recolector lee en cada pasada, por sesión, el fichero principal antes que los de `subagents/`. Se acepta el caso residual (p. ej. un subagente leído en una pasada anterior a su padre). El estado (turno pendiente, si la sesión trae `origin`) se guarda con el cursor del fichero: el mensaje y su respuesta pueden caer en pasadas distintas |
-| `contextLimit` | Nulo: el transcript no lo trae (el servidor usa `models.context_window`, D107) |
+| `contextLimit` | El transcript no lo trae (ni distingue la variante de 1M, F018): sale de `~/forge/state/claude-context.json`, donde `forge statusline` anota por sesión `context_window.context_window_size` (D173). Sin dato, nulo y el servidor usa `models.context_window` (D107) |
 | `effort` | `assistant.effort` (`low`…`max`); ausente → nulo |
 
 En 2.1.30x–2.1.339 un transcript tiene más de 30 tipos de línea (2026-12-08, 64.220 líneas locales). Varios llevan contenido aunque no lo parezca y se ignoran enteros:
@@ -272,7 +272,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
-**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0012_chatgpt_api_price` vincula `opencode + openai` a la suscripción ChatGPT. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. La valoración usa los tokens a tarifa API incluso si la fuente reporta un coste positivo. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
+**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0013_chatgpt_api_price` vincula `opencode + openai` a la suscripción ChatGPT. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. La valoración usa los tokens a tarifa API incluso si la fuente reporta un coste positivo. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
 
 **Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`; revisado de nuevo en `v2.4.6`, 2026-12-08) y en una BD local v2.3.0 (solo esquema y números). Ningún lector de terceros (ccusage, opencode-usage, toktrail) lee las tablas v2.
 
@@ -281,7 +281,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 - **Gasto sin fila de mensaje.** La generación de títulos y `generate` suman a `session_v2.cost` y `tokens_*`, pero no crean `session_message` (`C/session/title.ts`, `C/session/generate.ts`). Medido en una BD real (2026-12-09): 78 de 187 sesiones difieren de la suma de sus mensajes, pero solo en el 0,05 % del coste (0,04 $ de 81,39 $), y nunca hacia abajo. **No se recupera** (D101).
 - **Tokens de contexto, no facturados**, en respuestas multi-iteración de Anthropic y en Google (`C/session/usage.ts`): `$.cost` sí es el facturado. Si `cost` es 0 y se valora por tokens (D29), esas llamadas salen por debajo.
 - **Un *revert* borra mensajes** (`session_message` con `seq` ≥ el punto de revert). Lo ya ingerido se conserva en el servidor; un backfill tardío no lo verá.
-- El plugin de toast debe usar la API de plugins **v2** (`@opencode/plugin`, `api.toast.show`): los plugins v1 (`@opencode-ai/plugin`) no cargan en v2.
+- El plugin de toast usa la API de plugins **v2** (sonda `opencode plugin`, 2.4.3): una carpeta `~/.config/opencode/plugins/forge/` con `tui.js` que exporta `{id, setup(ctx)}`; el toast es `ctx.ui.toast.show({title, message, variant})` y los eventos llegan por `ctx.data.on(tipo, fn)`. Un plugin solo con JS no importa `@opencode/plugin`; los plugins v1 (`@opencode-ai/plugin`) no cargan en v2.
 
 **Ruta de la BD** (`packages/util/src/global-roots.ts`, `packages/cli/src/database-path.ts`): `$OPENCODE_DB` (relativa → bajo el dir de datos) o `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db`. Canales no estándar escriben `opencode-<canal>.db` → **buscar `opencode*.db`**. Comprobación: `opencode debug paths db`.
 
@@ -346,7 +346,7 @@ ORDER BY m.time_created, m.id;
 
 ### Codex · diseño del recolector (issue #1, paquete 2)
 
-**Canal de ingesta (paquete 4).** Para Codex, la migración `0012_chatgpt_api_price` publica únicamente la pareja `codex` + `openai` para ChatGPT. La [valoración](06-valuation.md) usa la tarifa API del modelo. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
+**Canal de ingesta (paquete 4).** Para Codex, la migración `0013_chatgpt_api_price` publica únicamente la pareja `codex` + `openai` para ChatGPT. La [valoración](06-valuation.md) usa la tarifa API del modelo. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
 
 Desplegar primero el servidor y comprobar `GET /v1/ingest/channels` antes de activar la versión del CLI con Codex. El daemon refresca la lista cada 15 minutos y conserva la anterior si falla la petición. Si ya descartó llamadas con la lista antigua, esperar a que reciba la nueva y ejecutar `forge resync --tool codex --since AAAA-MM-DD` desde el primer día afectado. Los identificadores se mantienen en la relectura.
 

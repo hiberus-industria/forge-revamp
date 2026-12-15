@@ -1,5 +1,6 @@
 import type { Day, Decimal, Id, Period } from "../../../shared/kernel/index.ts";
 import type { DailyCost } from "../domain/month-spend.ts";
+import type { SweepRun } from "../domain/server-health.ts";
 import type { IssueCandidate, IssueSession } from "../domain/week-issues.ts";
 
 export interface ReportingRepository {
@@ -38,3 +39,37 @@ export type PendingDaysOf = (personId: Id<"Person">) => Promise<PendingDays>;
 
 /** Si una persona existe (lo da identity): para el `personId` de un manager (D92). */
 export type PersonExists = (personId: Id<"Person">) => Promise<boolean>;
+
+/** Un trabajo de pg-boss cuyo último intento falló (D138, D171). */
+export interface FailedJob {
+  readonly queue: string;
+  readonly failedAt: Date;
+  /** Mensaje del error, p. ej. «models.dev: unavailable: 503». */
+  readonly error: string | null;
+}
+
+/** Una issue cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). */
+export interface ChargeCodeIssue {
+  readonly workItemId: Id<"WorkItem">;
+  readonly repository: string;
+  readonly number: number;
+  readonly title: string;
+  readonly error: "not_found" | "closed" | "unknown_project" | "conflict";
+  readonly chargeCodeRef: string | null;
+}
+
+/** Lecturas de Salud de otros esquemas y de pg-boss (reporting solo lee). */
+export interface HealthRepository {
+  sweepRuns(): Promise<SweepRun[]>;
+  /** Trabajos cuyo último intento (misma cola y misma clave o datos) falló desde `since`. */
+  failedJobs(since: Date): Promise<FailedJob[]>;
+  pendingValuations(): Promise<{
+    byReason: Record<string, number>;
+    undecidedModels: number;
+  }>;
+  /** Usos ingeridos antes de `olderThan` sin valoración ni motivo, y sin imputación. */
+  unknownPending(olderThan: Date): Promise<{ valuation: number; attribution: number }>;
+  chargeCodeIssues(): Promise<ChargeCodeIssue[]>;
+  missingPriceProviders(): Promise<string[]>;
+  lastWebhookAt(): Promise<Date | null>;
+}

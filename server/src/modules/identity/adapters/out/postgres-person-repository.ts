@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import type { NewPerson, PersonRepository } from "../../application/ports.ts";
 import type { Person, PersonId } from "../../domain/person.ts";
@@ -13,6 +13,8 @@ const toPerson = (row: Row): Person => ({
   name: row.name,
   createdAt: row.createdAt,
   deactivatedAt: row.deactivatedAt,
+  onboardingIntroAt: row.onboardingIntroAt,
+  onboardingDismissedAt: row.onboardingDismissedAt,
 });
 
 const one = (rows: Row[]): Person => {
@@ -53,5 +55,21 @@ export const postgresPersonRepository = (db: Database): PersonRepository => ({
   },
   async updateProfile(id: PersonId, profile) {
     return one(await db.update(persons).set(profile).where(eq(persons.id, id)).returning());
+  },
+  async markOnboarding(id, marks) {
+    // Se guarda la primera vez: repetir no cambia la fecha.
+    const set = {
+      ...(marks.intro && {
+        onboardingIntroAt: sql`coalesce(${persons.onboardingIntroAt}, ${marks.at})`,
+      }),
+      ...(marks.dismissed && {
+        onboardingDismissedAt: sql`coalesce(${persons.onboardingDismissedAt}, ${marks.at})`,
+      }),
+    };
+    if (Object.keys(set).length === 0) {
+      const rows = await db.select().from(persons).where(eq(persons.id, id)).limit(1);
+      return one(rows);
+    }
+    return one(await db.update(persons).set(set).where(eq(persons.id, id)).returning());
   },
 });

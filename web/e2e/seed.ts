@@ -1,4 +1,4 @@
-// Siembra del e2e de «Horas» (P2.4b) en el entorno local de `make dev`. El catálogo (proyecto,
+// Siembra de los e2e (P2.4b, P2.4c) en el entorno local de `make dev`. El catálogo (proyecto,
 // tareas de Redmine, repositorio e issues) va por SQL, porque en local no hay GitHub ni Redmine; los
 // usos entran por la API de ingesta con un dispositivo de la persona, para que la imputación y la
 // valoración corran de verdad en el worker. Antes, borra todo lo de la persona de prueba.
@@ -7,6 +7,8 @@ import pg from "pg";
 
 export const API = process.env.FORGE_E2E_API ?? "http://localhost:3000";
 export const USER = { username: "marta", password: "forge", email: "marta@forge.test" } as const;
+/** Persona sin rol de manager en el realm de desarrollo. */
+export const NON_MANAGER = { username: "ana", password: "forge", email: "ana@forge.test" } as const;
 
 const databaseUrl = (): string => {
   const url = process.env.FORGE_E2E_DATABASE_URL;
@@ -31,7 +33,9 @@ export const CATALOG = {
 /** Usuario de Redmine de la persona de prueba en `project_members` (le asigna «Informes e2e»). */
 const REDMINE_USER = "e2e-marta";
 
-export const token = async (): Promise<string> => {
+export const token = async (
+  user: { username: string; password: string } = USER,
+): Promise<string> => {
   const config = (await (await fetch(`${API}/v1/web/config`)).json()) as { issuer: string };
   const res = await fetch(`${config.issuer}/protocol/openid-connect/token`, {
     method: "POST",
@@ -39,15 +43,18 @@ export const token = async (): Promise<string> => {
     body: new URLSearchParams({
       grant_type: "password",
       client_id: "forge-dev-tests",
-      username: USER.username,
-      password: USER.password,
+      username: user.username,
+      password: user.password,
     }),
   });
   if (!res.ok) throw new Error(`Keycloak: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { access_token: string }).access_token;
 };
 
-const api = async (path: string, init: RequestInit & { token: string }): Promise<unknown> => {
+export const api = async (
+  path: string,
+  init: RequestInit & { token: string },
+): Promise<unknown> => {
   const res = await fetch(`${API}${path}`, {
     ...init,
     headers: { authorization: `Bearer ${init.token}`, "content-type": "application/json" },
@@ -74,6 +81,7 @@ const reset = async (db: pg.Client, personId: string) => {
     "DELETE FROM timesheets.daily_timesheets WHERE person_id = $1",
     "DELETE FROM identity.credentials WHERE person_id = $1",
     "UPDATE identity.devices SET revoked_at = now() WHERE person_id = $1 AND revoked_at IS NULL",
+    "UPDATE identity.persons SET onboarding_intro_at = NULL, onboarding_dismissed_at = NULL WHERE id = $1",
   ]) {
     await db.query(statement, [personId]);
   }
@@ -132,7 +140,7 @@ const seedCatalog = async (db: pg.Client, personId: string) => {
 };
 
 /** Un uso de Claude Code con el contrato `forge.usage.v1` (contracts/examples). */
-const event = (deviceId: string, at: Date, branch: string) => ({
+export const event = (deviceId: string, at: Date, branch: string) => ({
   schema: "forge.usage.v1",
   eventId: `sha256:${createHash("sha256").update(randomUUID()).digest("hex")}`,
   occurredAt: at.toISOString(),
@@ -177,14 +185,18 @@ export interface Seeded {
   readonly today: string;
 }
 
-const madridDay = (instant: Date): string =>
+export const madridDay = (instant: Date): string =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(instant);
 
 /**
  * Ayer: un uso en la rama de la issue con tarea, uno en la de la issue con tarea cerrada y dos en
  * `main` (lo más reciente del día). Hoy: un uso en `main`.
  */
-export const seed = async (): Promise<Seeded> => {
+/**
+ * Deja a la persona de prueba como recién llegada: sin usos, horas, clave ni dispositivos, con
+ * Primeros pasos sin empezar y el catálogo de prueba sembrado. Devuelve su token.
+ */
+export const prepare = async (): Promise<string> => {
   const accessToken = await token();
   const me = (await api("/v1/me", { token: accessToken })) as { id: string };
   const db = new pg.Client({ connectionString: databaseUrl() });
@@ -195,17 +207,71 @@ export const seed = async (): Promise<Seeded> => {
   } finally {
     await db.end();
   }
+  return accessToken;
+};
+
+/** Da de alta un dispositivo de la persona, como `forge login`. */
+export const registerDevice = async (
+  accessToken: string,
+  label = "Equipo e2e",
+): Promise<string> => {
   const device = (await api("/v1/devices", {
     token: accessToken,
     method: "POST",
     body: JSON.stringify({
-      label: "Equipo e2e",
+      label,
       os: "linux",
       arch: "x64",
       machineHash: createHash("sha256").update(`e2e-${randomUUID()}`).digest("hex"),
     }),
   })) as { id: string };
+  return device.id;
+};
+
+/** Un heartbeat del daemon (08 § Daemon) con Claude Code detectado y la recuperación del mes. */
+export const heartbeat = async (
+  accessToken: string,
+  deviceId: string,
+  backfill: { since: string; doneAt: string | null },
+  cliVersion = "0.9.0",
+): Promise<void> => {
+  await api("/v1/devices/heartbeat", {
+    token: accessToken,
+    method: "POST",
+    body: JSON.stringify({
+      deviceId,
+      cliVersion,
+      collectors: [
+        {
+          toolKind: "claude_code",
+          detected: true,
+          harnessVersion: "2.1.341",
+          testedRange: null,
+          state: "ok",
+          reason: null,
+          since: null,
+          malformed: {},
+          lastEventAt: null,
+        },
+      ],
+      discardedChannels: [],
+      doctor: null,
+      backfill,
+    }),
+  });
+};
+
+export const monthStart = (day: string): string => `${day.slice(0, 8)}01`;
+
+export const seed = async (): Promise<Seeded> => {
+  const accessToken = await prepare();
+  const device = { id: await registerDevice(accessToken) };
   const now = new Date();
+  // El dispositivo ya está instalado y con su mes recuperado: Tu trabajo no abre Primeros pasos.
+  await heartbeat(accessToken, device.id, {
+    since: monthStart(madridDay(now)),
+    doneAt: now.toISOString(),
+  });
   const today = madridDay(now);
   const yesterday = madridDay(new Date(now.getTime() - 86_400_000));
   const events = [

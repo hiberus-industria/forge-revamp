@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/control"
+	claudecfg "github.com/hiberus-industria/forge/cli/internal/harnesscfg/claudecode"
+	opencodecfg "github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
 	"github.com/hiberus-industria/forge/cli/internal/installreg"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -113,10 +115,9 @@ func waitStopped(ctx context.Context, e service.Env, timeout time.Duration) bool
 	}
 }
 
-// removeHarnessConfig quita lo que Forge puso en los harnesses. Hoy, VS Code
-// (settings de usuario y, en WSL, server-env-setup); la statusline de Claude
-// Code y el plugin de opencode se añadirán aquí cuando forge setup los
-// instale (P1.7, P2.5).
+// removeHarnessConfig quita lo que Forge puso en los harnesses: VS Code
+// (settings de usuario y, en WSL, server-env-setup), la statusline de Claude
+// Code (deja la de la persona si había) y el plugin de opencode.
 func removeHarnessConfig(e service.Env, goos string) ([]string, error) {
 	var changed []string
 	var errs []error
@@ -132,6 +133,26 @@ func removeHarnessConfig(e service.Env, goos string) ([]string, error) {
 		} else if ok {
 			changed = append(changed, p)
 		}
+	}
+	claudeDir := e.Getenv("CLAUDE_CONFIG_DIR")
+	if claudeDir == "" {
+		claudeDir = filepath.Join(e.UserHome, ".claude")
+	}
+	claude := claudecfg.SettingsPath(claudeDir)
+	if ok, err := claudecfg.Remove(claude, claudecfg.PreviousPath(e.Forge.Root())); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		changed = append(changed, claude)
+	}
+	xdg := e.Getenv("XDG_CONFIG_HOME")
+	if xdg == "" {
+		xdg = filepath.Join(e.UserHome, ".config")
+	}
+	plugin := opencodecfg.PluginDir(xdg)
+	if ok, err := opencodecfg.Remove(plugin); err != nil {
+		errs = append(errs, err)
+	} else if ok {
+		changed = append(changed, plugin)
 	}
 	return changed, errors.Join(errs...)
 }

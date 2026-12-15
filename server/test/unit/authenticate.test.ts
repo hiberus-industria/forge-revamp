@@ -19,7 +19,12 @@ const memoryPersons = (): PersonRepository & { all: Person[] } => {
       return all.some((p) => p.id === id);
     },
     async upsert(p: NewPerson) {
-      const person: Person = { ...p, deactivatedAt: null };
+      const person: Person = {
+        ...p,
+        deactivatedAt: null,
+        onboardingIntroAt: null,
+        onboardingDismissedAt: null,
+      };
       all.push(person);
       return person;
     },
@@ -28,6 +33,9 @@ const memoryPersons = (): PersonRepository & { all: Person[] } => {
       const updated = { ...(all[i] as Person), ...profile };
       all[i] = updated;
       return updated;
+    },
+    async markOnboarding(id: PersonId) {
+      return all.find((p) => p.id === id) as Person;
     },
   };
 };

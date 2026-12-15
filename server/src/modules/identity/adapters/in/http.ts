@@ -1,8 +1,11 @@
 import { Hono, type MiddlewareHandler } from "hono";
+import { z } from "zod";
+import { parseJsonBody } from "../../../../shared/http/body.ts";
 import { problem } from "../../../../shared/http/problem.ts";
 import type { RequestVariables } from "../../../../shared/http/request-context.ts";
 import type { Authenticate, CurrentPerson } from "../../application/authenticate.ts";
 import type { MenuCountersOf } from "../../application/menu.ts";
+import type { OnboardingProgress } from "../../application/onboarding.ts";
 import type { Role } from "../../domain/person.ts";
 
 export interface AuthenticatedVariables extends RequestVariables {
@@ -51,15 +54,35 @@ const apiRole: Record<Role, "forge-user" | "forge-manager"> = {
   manager: "forge-manager",
 };
 
-/** `GET /v1/me`: la persona del token (se crea en su primer acceso) y los contadores del menú. */
-export const meRoutes = (counters: MenuCountersOf): Hono<AuthenticatedEnv> =>
-  new Hono<AuthenticatedEnv>().get("/", async (c) => {
-    const { person, roles } = c.var.current;
-    return c.json({
-      id: person.id,
-      email: person.email,
-      name: person.name,
-      roles: roles.map((r) => apiRole[r]),
-      counters: await counters(c.var.current),
+// Solo se marcan: lo hecho no se deshace (D169).
+const onboardingMarks = z
+  .object({ intro: z.literal(true).optional(), dismissed: z.literal(true).optional() })
+  .strict();
+
+/**
+ * `GET /v1/me`: la persona del token (se crea en su primer acceso), los contadores del menú y
+ * Primeros pasos; `PATCH /v1/me/onboarding` marca «Antes de empezar» o «Terminar más tarde».
+ */
+export const meRoutes = (
+  counters: MenuCountersOf,
+  onboarding: OnboardingProgress,
+): Hono<AuthenticatedEnv> =>
+  new Hono<AuthenticatedEnv>()
+    .get("/", async (c) => {
+      const { person, roles } = c.var.current;
+      const [menu, steps] = await Promise.all([counters(c.var.current), onboarding.of(person)]);
+      return c.json({
+        id: person.id,
+        email: person.email,
+        name: person.name,
+        roles: roles.map((r) => apiRole[r]),
+        counters: menu,
+        onboarding: steps,
+      });
+    })
+    .patch("/onboarding", async (c) => {
+      const body = await parseJsonBody(c, onboardingMarks);
+      if (!body.ok) return problem(c, 400, "Petición no válida", body.error.issues.join("; "));
+      const marks = { intro: body.value.intro ?? false, dismissed: body.value.dismissed ?? false };
+      return c.json(await onboarding.mark(c.var.current.person, marks));
     });
-  });

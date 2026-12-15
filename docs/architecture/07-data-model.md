@@ -7,7 +7,7 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 ## shared
 
 ```sql
-sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|catalog.syncRedmine|catalog.syncGithub|reporting.refresh*/,
+sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|pricing.snapshot|catalog.syncRedmine|catalog.syncGithub|timesheets.exportPending|reporting.refresh; D171*/,
         last_started_at, last_finished_at NULL, last_succeeded_at NULL, processed int, error text NULL,
         config_hash text NULL /*valuation.value: huella de pricing y de channel_mappings aplicada (D117, D143)*/)
         -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con sweeps.record (shared, como audit_log); los pendientes se cuentan al consultar
@@ -19,6 +19,7 @@ audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb
 ```sql
 persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D63)
         redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave (identity.setRedmineUser, D116)
+        onboarding_intro_at NULL, onboarding_dismissed_at NULL, -- Primeros pasos: lo que no se deduce (D169)
         created_at, deactivated_at)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
         machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at)
@@ -28,13 +29,16 @@ device_status(device_id PRIMARY KEY → devices, at, cli_version,
         collectors jsonb          /*por recolector: detectado, versión del harness, rango probado, estado ok|untested|paused,
                                     motivo y desde cuándo, registros malformados por motivo, último evento (D104)*/,
         discarded_channels jsonb  /*D58: contador por herramienta + proveedor*/,
-        doctor jsonb)             -- último heartbeat; alimenta /admin/health y Ajustes › Dispositivos
+        doctor jsonb,
+        backfill jsonb NULL       /*D168: recuperación del mes {since, doneAt}; nulo con un CLI anterior*/)
+                                  -- último heartbeat; alimenta /admin/health, Ajustes › Dispositivos y Primeros pasos
 resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since date,
         min_cli_version, reason, requested_by → persons, requested_at)   -- D104: relectura pedida por un manager
 resync_request_devices(request_id → resync_requests, device_id → devices,
         delivered_at NULL, done_at NULL, PRIMARY KEY(request_id, device_id))
         -- se crea una fila por dispositivo que tenga ese harness (y versión) en su último heartbeat;
-        -- la respuesta del heartbeat lleva las pendientes y el siguiente heartbeat las confirma
+        -- la respuesta del heartbeat lleva las pendientes y el siguiente heartbeat las confirma;
+        -- el estado (hecha, Forge antiguo, fuera tras 14 días sin heartbeat o revocado, pendiente) se deduce al leer (D170)
 credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, external_login /*login de Redmine, para mostrarlo*/,
         last4, invalid_at NULL /*401 de Redmine: no se usa hasta guardar otra*/, updated_at,
         PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con clave de entorno
@@ -225,6 +229,6 @@ Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
 
 ## Retención
 
-- `usage_events`: indefinida (son metadatos y base de auditoría).
+- `usage_events`: indefinida (son metadatos y base de auditoría). Provisional (D174, pendiente del DPO): el detalle por persona se conserva 24 meses y después se anonimiza (`person_id` fuera); los agregados por cliente y proyecto se quedan. El barrido de anonimización está en el backlog.
 - `attributions`/`valuations`: solo versión vigente (el histórico queda en `period_snapshots`).
 - `audit_log`: indefinida.

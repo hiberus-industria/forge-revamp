@@ -9,6 +9,7 @@ import {
   myDeviceRoutes,
   requireManager,
   requirePerson,
+  resyncRoutes,
   trackerKeyRoutes,
 } from "../modules/identity/index.ts";
 import type { PricingModule } from "../modules/pricing/index.ts";
@@ -88,8 +89,9 @@ export const buildApp = ({
   v1.route("/me/timesheets", timesheets.routes.timesheets);
   v1.route("/me/assign-targets", timesheets.routes.assignTargets);
   v1.route("/me/active-context", timesheets.routes.activeContext);
+  v1.route("/me/context", reporting.routes.context);
   v1.route("/work-calendar", timesheets.routes.workCalendar);
-  v1.route("/me", meRoutes(identity.menuCounters));
+  v1.route("/me", meRoutes(identity.menuCounters, identity.onboarding));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);
   // Dashboards (09 § Dashboards): todos; `personId` de otra persona, solo manager (D92).
@@ -114,6 +116,10 @@ export const buildApp = ({
   v1.route("/projects", catalog.routes.projects);
   v1.route("/redmine/candidates", catalog.routes.candidates);
   v1.route("/catalog/redmine-sync", catalog.routes.sync);
+  // Salud (manager, D105): el informe y las peticiones de relectura (D104, D170).
+  v1.use("/admin/*", requireManager);
+  v1.route("/admin/health", reporting.routes.health);
+  v1.route("/admin/resync-requests", resyncRoutes(identity.team));
   app.route("/v1", v1);
   // La SPA, la última: lo que no es de la API ni de la distribución es una ruta suya.
   if (spa) app.route("/", spaRoutes(spa));

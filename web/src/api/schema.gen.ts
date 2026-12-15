@@ -224,6 +224,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/me/onboarding": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Marca «Antes de empezar» o «Terminar más tarde» en Primeros pasos
+     * @description Lo único de Primeros pasos que no se deduce (D169). Devuelve el estado
+     *     de los cuatro pasos, como `GET /v1/me`.
+     */
+    patch: operations["markOnboarding"];
+    trace?: never;
+  };
   "/v1/ingest/events": {
     parameters: {
       query?: never;
@@ -638,6 +659,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/admin/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Salud de Forge (manager)
+     * @description ¿Estamos perdiendo datos? (D105). Versiones de cada harness en uso con
+     *     los recolectores en pausa y los días que quedan antes de perder datos,
+     *     relecturas y su avance (D170), dispositivos con problemas (D172),
+     *     issues con un campo «Redmine» que no vale y servidor: última pasada de
+     *     cada job periódico, trabajos fallidos, pendientes de valoración por
+     *     motivo y avisos de integraciones (D171).
+     */
+    get: operations["getHealth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/resync-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Pide una relectura (manager)
+     * @description Crea una petición para cada dispositivo vivo con esa herramienta (y
+     *     versión) en su último heartbeat (D104); el heartbeat la entrega y
+     *     registra cuándo se hizo. 422 si la herramienta no se puede releer
+     *     (Copilot en VS Code) o si ningún dispositivo la tiene (D170).
+     */
+    post: operations["createResyncRequest"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/me/timesheets": {
     parameters: {
       query?: never;
@@ -810,6 +879,29 @@ export interface paths {
     post: operations["setActiveContext"];
     /** Quitar el contexto activo (`forge use --clear`) */
     delete: operations["clearActiveContext"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/context": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Contexto para la statusline, el toast y `forge status` (05, D33, D50, D100)
+     * @description Dónde se imputaría ahora un uso en ese repo y rama (contexto activo, issue de la rama y su
+     *     tarea; sin asignación manual), el gasto de hoy, el del mes por suscripción, los días
+     *     pasados sin confirmar y la cuenta atrás al cierre. El daemon lo guarda por repo y rama
+     *     para que el CLI responda sin red. Sin `repo` ni `branch` solo cuenta el contexto activo.
+     */
+    get: operations["getMeContext"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1153,6 +1245,33 @@ export interface components {
       name: string;
       roles: components["schemas"]["Role"][];
       counters: components["schemas"]["MenuCounters"];
+      onboarding: components["schemas"]["Onboarding"];
+    };
+    /**
+     * @description Primeros pasos (D168, D169). Los pasos se deducen: «Antes de empezar»
+     *     está hecho si se marcó o ya hay un dispositivo con heartbeat; «Instala
+     *     Forge», con un heartbeat de algún dispositivo vivo; «Conecta Redmine»,
+     *     con una clave válida (venga de `forge setup` o de la SPA); «Tu mes»,
+     *     cuando algún dispositivo terminó la recuperación del mes.
+     */
+    Onboarding: {
+      steps: {
+        intro: boolean;
+        install: boolean;
+        redmine: boolean;
+        month: boolean;
+      };
+      /** @description Pasos sin hacer (el recordatorio de Tu trabajo). */
+      pending: number;
+      /** @description Pulsó «Terminar más tarde»; la SPA no la vuelve a abrir sola. */
+      dismissed: boolean;
+    };
+    /** @description Lo hecho no se deshace; repetir conserva la primera fecha. */
+    OnboardingMarks: {
+      /** @constant */
+      intro?: true;
+      /** @constant */
+      dismissed?: true;
     };
     /**
      * @description Lo pendiente que se cuenta en el menú (D95, 09 § Navegación). `catalog`
@@ -1166,9 +1285,10 @@ export interface components {
        */
       timesheet: number;
       /**
-       * @description Dispositivos de la persona sin conexión (sin heartbeat > 48 h) o con
-       *     algún recolector en pausa (D104), más uno si falta la clave de Redmine
-       *     o es inválida (D162).
+       * @description Dispositivos de la persona sin conexión (dos días laborables sin
+       *     heartbeat y ningún otro suyo conectado, D172) o con algún recolector
+       *     en pausa (D104), más uno si falta la clave de Redmine o es inválida
+       *     (D162).
        */
       settings: number;
       /**
@@ -1177,9 +1297,9 @@ export interface components {
        */
       catalog?: number;
       /**
-       * @description Lo que falla en Salud (D105): dispositivos del equipo sin heartbeat
-       *     > 48 h o con algún recolector en pausa; trabajos fallidos y barridos
-       *     atrasados cuando existan (P2.4d).
+       * @description Lo que falla en Salud (D105): dispositivos del equipo sin conexión
+       *     (D172) o con algún recolector en pausa, trabajos fallidos y jobs
+       *     periódicos atrasados (D171).
        */
       health?: number;
     };
@@ -1274,6 +1394,19 @@ export interface components {
       doctor: components["schemas"]["DoctorReport"] | null;
       /** @description Relecturas ya hechas por el dispositivo. */
       resyncDone?: string[];
+      /** @description Recuperación del mes (D168). Opcional: los CLI anteriores no lo mandan. */
+      backfill?: components["schemas"]["Backfill"] | null;
+    };
+    /**
+     * @description Recuperación del mes en la primera pasada del daemon (D168): lee desde
+     *     el día 1 del mes en que se instaló y termina con una pasada completa y
+     *     la cola vacía (el mismo criterio que sigue `forge setup`).
+     */
+    Backfill: {
+      /** Format: date */
+      since: string;
+      /** Format: date-time */
+      doneAt: string | null;
     };
     ResyncRequest: {
       /** Format: uuid */
@@ -1305,7 +1438,246 @@ export interface components {
         cliVersion: string;
         collectors: components["schemas"]["CollectorStatus"][];
         discardedChannels: components["schemas"]["DiscardedChannel"][];
+        /** @description Nulo con un CLI anterior a D168. */
+        backfill: components["schemas"]["Backfill"] | null;
       } | null;
+      connection: components["schemas"]["Connection"];
+    };
+    /**
+     * @description Calculada en el servidor (D172): `offline` tras dos días laborables
+     *     enteros sin heartbeat (o desde el alta); `covered` si no se conecta
+     *     pero otro dispositivo vivo de la misma persona sí (no es un problema).
+     * @enum {string}
+     */
+    Connection: "online" | "offline" | "covered";
+    ResyncRequestInput: {
+      toolKind: string;
+      /** @description Nula o ausente = todas las versiones. */
+      toolVersion?: string | null;
+      /** Format: date */
+      since: string;
+      minCliVersion: string;
+      /** @description Qué se arregla. */
+      reason: string;
+    };
+    ResyncRequestProgress: {
+      /** Format: uuid */
+      id: string;
+      toolKind: string;
+      toolVersion: string | null;
+      /** Format: date */
+      since: string;
+      minCliVersion: string;
+      reason: string;
+      /** @description Nombre de quien la pidió. */
+      requestedBy: string;
+      /** Format: date-time */
+      requestedAt: string;
+      done: number;
+      /**
+       * @description Dispositivos que cuentan (D170): no los revocados ni los que llevan
+       *     14 días sin heartbeat.
+       */
+      total: number;
+      missing: {
+        /** Format: uuid */
+        deviceId: string;
+        deviceLabel: string;
+        personName: string;
+        /**
+         * @description `old_cli`: su Forge es anterior a `minCliVersion` y no la ejecuta.
+         * @enum {string}
+         */
+        state: "pending" | "old_cli";
+        /** Format: date-time */
+        deliveredAt: string | null;
+      }[];
+    };
+    HealthReport: {
+      /** Format: date-time */
+      generatedAt: string;
+      /** @description Lo mismo que `counters.health` de `GET /me`. */
+      counter: number;
+      /**
+       * @description Cada versión de cada harness en uso (recolector que lo detecta), de la
+       *     peor a la mejor: en pausa, sin probar, al día.
+       */
+      versions: {
+        toolKind: string;
+        harnessVersion: string | null;
+        devices: number;
+        /** @enum {string} */
+        state: "ok" | "untested" | "paused";
+        testedMax: string | null;
+        /** @description Registros malformados descartados. */
+        malformed: number;
+        /** @description Días que el harness guarda lo no leído; nulo si no borra. */
+        retentionDays: number | null;
+        paused: {
+          /** Format: uuid */
+          deviceId: string;
+          deviceLabel: string;
+          personName: string;
+          /** Format: date-time */
+          since: string;
+          /** @description Días antes de perder datos; nulo si el harness no borra. */
+          daysLeft: number | null;
+        }[];
+      }[];
+      /** @description Las 20 últimas peticiones, de la más reciente a la más antigua. */
+      resyncs: components["schemas"]["ResyncRequestProgress"][];
+      /** @description Herramientas que se pueden releer (no Copilot en VS Code, D104). */
+      rereadableTools: string[];
+      /** @description `FORGE_MIN_CLI_VERSION`: la que se propone al pedir una relectura. */
+      minCliVersion: string;
+      /** @description Dispositivos con algún problema (11 § 7). */
+      devices: {
+        /** Format: uuid */
+        id: string;
+        label: string;
+        os: components["schemas"]["DeviceOs"];
+        personName: string;
+        /** Format: date-time */
+        lastSeenAt: string | null;
+        problems: components["schemas"]["DeviceProblem"][];
+      }[];
+      /** @description Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). */
+      chargeCodeIssues: {
+        /** Format: uuid */
+        workItemId: string;
+        repository: string;
+        number: number;
+        title: string;
+        /** @enum {string} */
+        error: "not_found" | "closed" | "unknown_project" | "conflict";
+        chargeCodeRef: string | null;
+      }[];
+      server: components["schemas"]["ServerHealth"];
+    };
+    DeviceProblem:
+      | {
+          /** @constant */
+          kind: "offline";
+          /**
+           * Format: date-time
+           * @description Último heartbeat (o el alta).
+           */
+          since: string;
+        }
+      | {
+          /** @constant */
+          kind: "old_cli";
+          cliVersion: string;
+        }
+      | {
+          /** @constant */
+          kind: "doctor";
+          /** @description Comprobaciones de `forge doctor` que fallan. */
+          checks: string[];
+        }
+      | {
+          /** @constant */
+          kind: "discarded";
+          channels: components["schemas"]["DiscardedChannel"][];
+        };
+    ServerHealth: {
+      /**
+       * @description Última pasada de cada job periódico (D171). Solo los que han corrido
+       *     alguna vez, salvo valoración, imputación y precios.
+       */
+      sweeps: {
+        job: string;
+        /** Format: date-time */
+        lastStartedAt: string | null;
+        /** Format: date-time */
+        lastFinishedAt: string | null;
+        /** Format: date-time */
+        lastSucceededAt: string | null;
+        processed: number;
+        error: string | null;
+        /** @description Suma al contador de Salud. */
+        late: boolean;
+        lateAfterMinutes: number;
+      }[];
+      /**
+       * @description Trabajos cuyo último intento falló en los últimos 7 días (D138,
+       *     D171); suman al contador.
+       */
+      failedJobs: {
+        queue: string;
+        /** Format: date-time */
+        failedAt: string;
+        error: string | null;
+      }[];
+      valuation: {
+        /** @description Usos sin valorar por motivo (D144); no suman. */
+        byReason: {
+          [key: string]: number;
+        };
+        undecidedModels: number;
+        /** @description Sin valorar y sin motivo durante más de 1 h. */
+        unknown: number;
+      };
+      attribution: {
+        /** @description Sin imputar durante más de 1 h. */
+        unknown: number;
+      };
+      /** @description Proveedores de respaldo que models.dev ya no publica (D137). */
+      missingPriceProviders: string[];
+      /**
+       * Format: date-time
+       * @description Último webhook de GitHub recibido; no suma.
+       */
+      lastWebhookAt: string | null;
+      /** @description Desde el 1 de noviembre, el año siguiente si no tiene calendario laboral (D108). */
+      missingCalendarYear: number | null;
+    };
+    MeContext: {
+      /** Format: date */
+      today: string;
+      target: {
+        /** @enum {string} */
+        status: "resolved" | "unresolved";
+        /** @enum {string|null} */
+        source: "active_context" | "work_item" | null;
+        chargeCode: null | {
+          /** Format: uuid */
+          id: string;
+          /** @example 4821 */
+          number: string | null;
+          name: string;
+          projectName: string;
+          clientName: string;
+        };
+        workItem: null | {
+          /** Format: uuid */
+          id: string;
+          repository: string;
+          number: number;
+          title: string;
+        };
+        /** @enum {string|null} */
+        workItemSource: "active_context" | "branch" | null;
+      };
+      todayEur: components["schemas"]["Euros"];
+      month: {
+        period: string;
+        totalEur: components["schemas"]["Euros"];
+        subscriptions: {
+          id: string;
+          name: string;
+          costEur: components["schemas"]["Euros"];
+        }[];
+      };
+      /** @description Días pasados con actividad sin confirmar, del más antiguo al más reciente. */
+      unconfirmed: string[];
+      /** @description Cuenta atrás al cierre (D50, D100), como en `HomeDashboard.close`. */
+      close: null | {
+        period: string;
+        /** Format: date */
+        target: string;
+        daysLeft: number;
+      };
     };
     /** @description Minutos, en múltiplos de 15. */
     Minutes: number;
@@ -1937,6 +2309,34 @@ export interface operations {
           "application/json": components["schemas"]["Me"];
         };
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  markOnboarding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnboardingMarks"];
+      };
+    };
+    responses: {
+      /** @description Primeros pasos tras marcar. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Onboarding"];
+        };
+      };
+      400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       default: components["responses"]["Problem"];
@@ -2724,6 +3124,58 @@ export interface operations {
       default: components["responses"]["Problem"];
     };
   };
+  getHealth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description El informe de Salud. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HealthReport"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  createResyncRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ResyncRequestInput"];
+      };
+    };
+    responses: {
+      /** @description Creada. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ResyncRequestProgress"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      422: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
   listTimesheetDays: {
     parameters: {
       query: {
@@ -2991,6 +3443,36 @@ export interface operations {
         };
         content?: never;
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getMeContext: {
+    parameters: {
+      query?: {
+        /** @description Repo canónico del clon (`github.com/org/repo`). */
+        repo?: string;
+        branch?: string;
+        /** @description Dispositivo que pregunta; sin él solo cuentan los contextos de todos los dispositivos. */
+        deviceId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Contexto de la persona autenticada. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeContext"];
+        };
+      };
+      400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       default: components["responses"]["Problem"];

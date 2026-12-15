@@ -57,6 +57,7 @@ beforeAll(async () => {
   const audit = postgresAuditRecorder(db, systemClock);
   const identity = createIdentityModule({
     db,
+    calendar: workCalendar([]),
     audit,
     clock: systemClock,
     minCliVersion: "0.0.0",
@@ -280,21 +281,24 @@ describe("Contadores del menú (D95)", () => {
     expect(await counters(token)).toEqual({ timesheet: 0, settings: 0 });
   });
 
-  it("Ajustes cuenta los dispositivos sin conexión > 48 h o con una herramienta en pausa", async () => {
+  it("Ajustes cuenta los dispositivos sin conexión (sin otro suyo conectado, D172) o en pausa", async () => {
     const token = await as("kc-dani", ["forge-user"]);
     const paused = await register(token, "dani-paused");
     await heartbeat(token, paused, "paused");
     const offline = await register(token, "dani-offline");
     await heartbeat(token, offline, "ok");
-    await heartbeat(token, await register(token, "dani-ok"), "ok");
     await pool.query(
-      "UPDATE identity.device_status SET at = now() - interval '49 hours' WHERE device_id = $1",
+      "UPDATE identity.device_status SET at = now() - interval '10 days' WHERE device_id = $1",
       [offline],
     );
-    expect(await counters(token)).toEqual({ timesheet: 0, settings: 2 });
+    // El otro dispositivo de la persona sí se conecta: el que no, no es un problema.
+    expect(await counters(token)).toEqual({ timesheet: 0, settings: 1 });
+    const res = await call(token, "GET", "/v1/me/devices");
+    const items = (await json<{ items: { id: string; connection: string }[] }>(res)).items;
+    expect(items.find((d) => d.id === offline)?.connection).toBe("covered");
 
-    // Uno revocado ya no cuenta.
-    await call(token, "DELETE", `/v1/me/devices/${offline}`);
+    // Sin el otro, cuenta el que no se conecta.
+    await call(token, "DELETE", `/v1/me/devices/${paused}`);
     expect((await counters(token)).settings).toBe(1);
   });
 
@@ -302,16 +306,125 @@ describe("Contadores del menú (D95)", () => {
     const token = await as("kc-elena", ["forge-user", "forge-manager"]);
     const got = await counters(token);
     expect(got).toMatchObject({ timesheet: 0, settings: 0, catalog: 0 });
-    const { rows } = await pool.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM identity.devices d
-         JOIN identity.persons p ON p.id = d.person_id
-         LEFT JOIN identity.device_status s ON s.device_id = d.id
-        WHERE d.revoked_at IS NULL AND p.deactivated_at IS NULL
-          AND (coalesce(s.at, d.created_at) < now() - interval '48 hours'
-               OR s.collectors @> '[{"state":"paused"}]')`,
-    );
-    expect(got.health).toBe(rows[0]?.n);
+    // El de dani sin conexión (y, sin worker, los barridos que deben correr siempre, D171).
     expect(got.health).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("Primeros pasos (D168, D169)", () => {
+  const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+  const as = (sub: string) =>
+    sign(
+      ana({
+        sub,
+        email: `${sub}@hiberus.com`,
+        resource_access: { [AUDIENCE]: { roles: ["forge-user"] } },
+      }),
+    );
+  const call = async (token: string, method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  type Onboarding = {
+    steps: { intro: boolean; install: boolean; redmine: boolean; month: boolean };
+    pending: number;
+    dismissed: boolean;
+  };
+  const onboarding = async (token: string) =>
+    (await json<MeBody & { onboarding: Onboarding }>(await me(token))).onboarding;
+  const register = async (token: string, machine: string) =>
+    (
+      await json<{ id: string }>(
+        await call(token, "POST", "/v1/devices", {
+          deviceId: null,
+          label: machine,
+          os: "linux",
+          arch: "amd64",
+          machineHash: sha(machine),
+        }),
+      )
+    ).id;
+  const heartbeat = (token: string, deviceId: string, backfill?: unknown) =>
+    call(token, "POST", "/v1/devices/heartbeat", {
+      deviceId,
+      cliVersion: "0.9.0",
+      collectors: [],
+      discardedChannels: [],
+      doctor: null,
+      ...(backfill === undefined ? {} : { backfill }),
+    });
+
+  it("sin dispositivos falta todo menos Redmine (servidor sin gestor) y no está pospuesto", async () => {
+    const token = await as("kc-onb-nuria");
+    expect(await onboarding(token)).toEqual({
+      steps: { intro: false, install: false, redmine: true, month: false },
+      pending: 3,
+      dismissed: false,
+    });
+  });
+
+  it("el primer heartbeat completa la instalación (y «Antes de empezar»); la recuperación, al terminar", async () => {
+    const token = await as("kc-onb-oscar");
+    const device = await register(token, "oscar-1");
+    // Registrado pero sin heartbeat: aún no está instalado.
+    expect((await onboarding(token)).steps.install).toBe(false);
+
+    // Un CLI anterior a D168 no manda backfill: instalado, mes sin terminar.
+    expect((await heartbeat(token, device)).status).toBe(200);
+    expect(await onboarding(token)).toMatchObject({
+      steps: { intro: true, install: true, month: false },
+      pending: 1,
+    });
+
+    expect((await heartbeat(token, device, { since: "2026-12-01", doneAt: null })).status).toBe(
+      200,
+    );
+    expect((await onboarding(token)).steps.month).toBe(false);
+    const devices = await json<{ items: { status: { backfill: unknown } }[] }>(
+      await call(token, "GET", "/v1/me/devices"),
+    );
+    expect(devices.items[0]?.status.backfill).toEqual({ since: "2026-12-01", doneAt: null });
+
+    await heartbeat(token, device, { since: "2026-12-01", doneAt: "2026-12-15T09:30:00Z" });
+    expect(await onboarding(token)).toMatchObject({ steps: { month: true }, pending: 0 });
+  });
+
+  it("un backfill mal formado → 400", async () => {
+    const token = await as("kc-onb-pilar");
+    const device = await register(token, "pilar-1");
+    expect((await heartbeat(token, device, { since: "diciembre", doneAt: null })).status).toBe(400);
+  });
+
+  it("PATCH /v1/me/onboarding marca «Antes de empezar» y «Terminar más tarde» sin deshacerlos", async () => {
+    const token = await as("kc-onb-quique");
+    const intro = await call(token, "PATCH", "/v1/me/onboarding", { intro: true });
+    expect(intro.status).toBe(200);
+    expect(await json<Onboarding>(intro)).toMatchObject({
+      steps: { intro: true },
+      dismissed: false,
+    });
+
+    await call(token, "PATCH", "/v1/me/onboarding", { dismissed: true });
+    const { rows } = await pool.query<{ at: Date }>(
+      "SELECT onboarding_dismissed_at AS at FROM identity.persons WHERE keycloak_sub = 'kc-onb-quique'",
+    );
+    await call(token, "PATCH", "/v1/me/onboarding", { dismissed: true });
+    const again = await pool.query<{ at: Date }>(
+      "SELECT onboarding_dismissed_at AS at FROM identity.persons WHERE keycloak_sub = 'kc-onb-quique'",
+    );
+    expect(again.rows[0]?.at).toEqual(rows[0]?.at);
+    expect(await onboarding(token)).toMatchObject({
+      steps: { intro: true, install: false },
+      pending: 2,
+      dismissed: true,
+    });
+
+    expect((await call(token, "PATCH", "/v1/me/onboarding", { dismissed: false })).status).toBe(
+      400,
+    );
+    expect((await call(token, "PATCH", "/v1/me/onboarding", { other: true })).status).toBe(400);
   });
 });
 

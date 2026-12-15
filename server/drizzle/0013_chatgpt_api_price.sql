@@ -1,5 +1,15 @@
-ALTER TABLE "pricing"."subscriptions" ADD COLUMN "use_api_price" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-ALTER TABLE "pricing"."subscriptions" ADD CONSTRAINT "subscriptions_api_price_check" CHECK (NOT "pricing"."subscriptions"."use_api_price" OR ("pricing"."subscriptions"."unit" = 'usd' AND "pricing"."subscriptions"."fallback_price_provider" IS NULL));
+-- Algunas bases de desarrollo ya aplicaron este cambio como 0012 antes de onboarding.
+ALTER TABLE "pricing"."subscriptions" ADD COLUMN IF NOT EXISTS "use_api_price" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'pricing.subscriptions'::regclass AND conname = 'subscriptions_api_price_check'
+  ) THEN
+    ALTER TABLE "pricing"."subscriptions" ADD CONSTRAINT "subscriptions_api_price_check" CHECK (NOT "pricing"."subscriptions"."use_api_price" OR ("pricing"."subscriptions"."unit" = 'usd' AND "pricing"."subscriptions"."fallback_price_provider" IS NULL));
+  END IF;
+END;
+$$;
 --> statement-breakpoint
 -- También admite las bases de desarrollo que ya vinculaban ChatGPT a créditos.
 -- Los eventos y sus medidas quedan intactos. El barrido reintenta los pendientes.

@@ -28,6 +28,7 @@ import {
   spendCells,
   spendTitle,
 } from "./home-spend.ts";
+import { type Onboarding, reminder } from "./onboarding-model.ts";
 
 /** El nombre de pila para el saludo; el nombre completo va en la navegación. */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
@@ -75,6 +76,7 @@ export function HomeScreen() {
         }
       />
       <Sheets>
+        <OnboardingReminder onboarding={me.onboarding} />
         {home.error ? (
           <Sheet title="Tus issues">
             <LoadFailed what="tu semana" onRetry={() => void home.refetch()} />
@@ -342,6 +344,25 @@ function SpendSheet(props: { spend: MonthSpend; today: string }) {
           </span>
         ))}
       </p>
+    </Sheet>
+  );
+}
+
+/** Primeros pasos sin terminar (EmptyStates, D169): cuántos faltan y cómo seguir. */
+function OnboardingReminder(props: { onboarding: Onboarding }) {
+  const text = reminder(props.onboarding);
+  if (!text) return null;
+  return (
+    <Sheet title="Primeros pasos">
+      <EmptyState
+        message={text.message}
+        why={text.why}
+        action={
+          <Button asChild variant="primary">
+            <Link to="/onboarding">Seguir con los primeros pasos</Link>
+          </Button>
+        }
+      />
     </Sheet>
   );
 }

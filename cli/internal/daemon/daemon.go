@@ -23,6 +23,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
@@ -41,6 +42,12 @@ const (
 	// MinCLIVersionKey es la última versión mínima del CLI que dio el
 	// servidor en el heartbeat (forge doctor la compara sin red).
 	MinCLIVersionKey = "min_cli_version"
+	// BackfillSinceKey es el día (AAAA-MM-DD) desde el que lee la primera
+	// pasada: el 1 del mes en que se instaló (D25, D168).
+	BackfillSinceKey = "backfill_since"
+	// BackfillDoneKey es cuándo (RFC 3339) terminó la recuperación del mes:
+	// la primera pasada completa con la cola vacía (D168).
+	BackfillDoneKey = "backfill_done_at"
 )
 
 // ErrNotRegistered indica que el equipo aún no tiene dispositivo: no se lee nada.
@@ -58,6 +65,10 @@ type API interface {
 	channels.Lister
 	SendHeartbeat(ctx context.Context, hb api.Heartbeat) (api.HeartbeatReply, error)
 }
+
+// QuickContextEvery es cada cuánto mira el daemon, entre pasadas, si la
+// statusline pidió un repo y una rama que aún no tiene en la caché.
+const QuickContextEvery = 5 * time.Second
 
 // Daemon reúne las piezas de una pasada.
 type Daemon struct {
@@ -83,6 +94,10 @@ type Daemon struct {
 	// nunca); lastDoctor limita a una por hora.
 	diagnose   func(ctx context.Context) error
 	lastDoctor time.Time
+	// contexts es la caché de contexto de la statusline y el toast (nil =
+	// sin caché); contextAPI la rellena.
+	contexts   *ctxcache.Cache
+	contextAPI ctxcache.Fetcher
 	log        *slog.Logger
 	tracer     trace.Tracer
 	m          metrics
@@ -113,6 +128,11 @@ type Config struct {
 	// (internal/doctor): al arrancar y cada hora. El heartbeat envía el
 	// último guardado, sea suyo o de un forge doctor. nil = sin comprobación.
 	Doctor func(ctx context.Context) error
+	// Contexts es la caché de contexto de la statusline, el toast y forge
+	// status (05 § Contexto para statusline / toast); ContextAPI la rellena
+	// con GET /v1/me/context. nil = sin caché.
+	Contexts   *ctxcache.Cache
+	ContextAPI ctxcache.Fetcher
 }
 
 // doctorEvery es cada cuánto comprueba el daemon lo mismo que forge doctor.
@@ -129,22 +149,24 @@ func New(c Config) (*Daemon, error) {
 		return nil, err
 	}
 	return &Daemon{
-		db:       c.DB,
-		queue:    q,
-		sender:   queue.NewSender(c.DB, q, c.Ingester),
-		channels: channels.NewStore(c.DB),
-		api:      c.API,
-		runner:   collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
-		registry: c.Collectors,
-		env:      c.Env,
-		version:  c.Version,
-		idleExit: c.IdleExit,
-		update:   c.Update,
-		diagnose: c.Doctor,
-		log:      c.Log,
-		tracer:   otel.Tracer(telemetry.Scope),
-		m:        m,
-		now:      time.Now,
+		db:         c.DB,
+		queue:      q,
+		sender:     queue.NewSender(c.DB, q, c.Ingester),
+		channels:   channels.NewStore(c.DB),
+		api:        c.API,
+		runner:     collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
+		registry:   c.Collectors,
+		env:        c.Env,
+		version:    c.Version,
+		idleExit:   c.IdleExit,
+		update:     c.Update,
+		diagnose:   c.Doctor,
+		contexts:   c.Contexts,
+		contextAPI: c.ContextAPI,
+		log:        c.Log,
+		tracer:     otel.Tracer(telemetry.Scope),
+		m:          m,
+		now:        time.Now,
 		// El arranque cuenta como actividad: lo arrancó un terminal, VS
 		// Code o un comando forge.
 		lastActive: time.Now(),
@@ -156,6 +178,8 @@ func New(c Config) (*Daemon, error) {
 func (d *Daemon) Run(ctx context.Context, interval time.Duration) error {
 	t := time.NewTicker(interval)
 	defer t.Stop()
+	quick := time.NewTicker(QuickContextEvery)
+	defer quick.Stop()
 	for {
 		if err := d.Pass(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			d.log.WarnContext(ctx, "daemon pass failed", "error", err)
@@ -163,11 +187,82 @@ func (d *Daemon) Run(ctx context.Context, interval time.Duration) error {
 		if d.Idle(ctx) {
 			return ErrIdle
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
+	wait:
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-t.C:
+				break wait
+			case <-quick.C:
+				d.QuickContexts(ctx)
+			}
 		}
+	}
+}
+
+// QuickContexts pide el contexto de los repos y ramas que la statusline o
+// forge context pidieron y la caché aún no tiene: la primera vez en una rama
+// la tarea aparece en segundos, no en la siguiente pasada.
+func (d *Daemon) QuickContexts(ctx context.Context) {
+	if d.contexts == nil {
+		return
+	}
+	deviceID, err := statedb.Get(ctx, d.db, DeviceIDKey)
+	if err != nil {
+		return
+	}
+	if b, err := d.sender.Blocked(ctx); err != nil || b != nil {
+		return
+	}
+	d.refreshContexts(ctx, deviceID, true)
+}
+
+// refreshContexts refresca la caché de contexto (05 § Contexto para
+// statusline / toast). Un fallo solo se registra: la caché vieja sigue
+// sirviendo.
+func (d *Daemon) refreshContexts(ctx context.Context, deviceID string, onlyMissing bool) {
+	if d.contexts == nil || d.contextAPI == nil {
+		return
+	}
+	wanted, err := d.contexts.Wanted()
+	if err != nil {
+		d.log.WarnContext(ctx, "cannot list wanted contexts", "error", err)
+		return
+	}
+	ctx, span := d.tracer.Start(ctx, "forge.context.refresh")
+	n, err := d.contexts.Refresh(ctx, d.contextAPI, deviceID, wanted, onlyMissing)
+	span.SetAttributes(attribute.Int("forge.context.fetched", n))
+	endSpan(span, err)
+	if err != nil {
+		d.log.WarnContext(ctx, "context refresh failed", "error", err)
+	}
+}
+
+// writeContextStatus guarda en la caché los recolectores en pausa o sin
+// probar (D104) y el bloqueo del envío: la statusline los enseña sin abrir
+// state.db.
+func (d *Daemon) writeContextStatus(ctx context.Context, blocked *queue.Blocked) {
+	if d.contexts == nil {
+		return
+	}
+	states, err := collect.ListStates(ctx, d.db)
+	if err != nil {
+		d.log.WarnContext(ctx, "cannot read collector states", "error", err)
+		return
+	}
+	var cs []ctxcache.Collector
+	for _, st := range states {
+		if st.Detected && (st.Status == collect.StatusPaused || st.Status == collect.StatusUntested) {
+			cs = append(cs, ctxcache.Collector{Kind: st.Kind, Version: st.HarnessVersion, Status: st.Status})
+		}
+	}
+	reason := ""
+	if blocked != nil {
+		reason = blocked.Reason
+	}
+	if err := d.contexts.SetStatus(ctx, cs, reason); err != nil {
+		d.log.WarnContext(ctx, "cannot write context status", "error", err)
 	}
 }
 
@@ -185,18 +280,31 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 
-	if err := d.collect(ctx, deviceID); err != nil {
+	if err := d.startBackfill(ctx); err != nil {
+		return err
+	}
+	complete, err := d.collect(ctx, deviceID)
+	if err != nil {
 		return err
 	}
 	d.flush(ctx)
+	d.finishBackfill(ctx, complete)
 	d.doctor(ctx)
 	// Con el envío bloqueado (sesión caducada, dispositivo revocado) el
 	// heartbeat también fallaría: se espera al próximo forge login.
-	if b, err := d.sender.Blocked(ctx); err != nil {
+	b, err := d.sender.Blocked(ctx)
+	if err != nil {
 		return err
-	} else if b == nil {
-		d.heartbeat(ctx, deviceID)
 	}
+	if b == nil {
+		d.heartbeat(ctx, deviceID)
+		d.refreshContexts(ctx, deviceID, false)
+	}
+	// El heartbeat puede haber bloqueado el envío (sesión caducada).
+	if b, err = d.sender.Blocked(ctx); err != nil {
+		return err
+	}
+	d.writeContextStatus(ctx, b)
 	if s, err := d.queue.Stats(ctx); err == nil {
 		d.m.queueSize.Record(ctx, s.Pending)
 	}
@@ -283,23 +391,79 @@ func (d *Daemon) SetClock(now func() time.Time) {
 
 // collect lee las fuentes y encola lo que paga Hiberus. Sin lista de canales
 // no lee nada: así nada se descarta por error (08 § Daemon, D58).
-func (d *Daemon) collect(ctx context.Context, deviceID string) error {
+// collect pasa por todos los recolectores. complete dice si todos leyeron:
+// sin lista de canales o con algún recolector fallido, la pasada no cuenta
+// para dar por terminada la recuperación del mes.
+func (d *Daemon) collect(ctx context.Context, deviceID string) (complete bool, err error) {
 	filter, err := d.channels.Refresh(ctx, d.api, channelsMaxAge)
 	if errors.Is(err, channels.ErrNoList) {
 		d.log.InfoContext(ctx, "no channel list yet: collection deferred", "error", err)
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
+	complete = true
 	for _, c := range d.registry {
 		if err := d.collectOne(ctx, c, deviceID, filter); err != nil {
 			// Un fallo pasajero de un recolector no para a los demás; su
 			// cursor no se movió.
 			d.log.WarnContext(ctx, "collector failed", "collector", c.Kind(), "error", err)
+			complete = false
 		}
 	}
-	return nil
+	return complete, nil
+}
+
+// startBackfill anota, en la primera pasada, desde qué día se recupera el mes
+// (D168). Un CLI que se actualiza a esta versión lo anota en su primera pasada.
+func (d *Daemon) startBackfill(ctx context.Context) error {
+	if _, err := statedb.Get(ctx, d.db, BackfillSinceKey); !errors.Is(err, statedb.ErrNotFound) {
+		return err
+	}
+	return statedb.Set(ctx, d.db, BackfillSinceKey, collect.MonthStart(d.now()).Format(time.DateOnly))
+}
+
+// finishBackfill da por terminada la recuperación del mes con la primera
+// pasada completa que deja la cola vacía: el mismo criterio que sigue forge
+// setup (D168). Un fallo solo se registra: se reintenta en la siguiente.
+func (d *Daemon) finishBackfill(ctx context.Context, complete bool) {
+	if !complete {
+		return
+	}
+	if _, err := statedb.Get(ctx, d.db, BackfillDoneKey); !errors.Is(err, statedb.ErrNotFound) {
+		return
+	}
+	s, err := d.queue.Stats(ctx)
+	if err != nil || s.Pending > 0 {
+		return
+	}
+	if err := d.mark(ctx, BackfillDoneKey); err != nil {
+		d.log.WarnContext(ctx, "cannot record backfill end", "error", err)
+		return
+	}
+	d.log.InfoContext(ctx, "month backfill done")
+}
+
+// backfill es el avance de la recuperación del mes para el heartbeat; nil si
+// aún no ha empezado.
+func (d *Daemon) backfill(ctx context.Context) (*api.Backfill, error) {
+	since, err := statedb.Get(ctx, d.db, BackfillSinceKey)
+	if errors.Is(err, statedb.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b := &api.Backfill{Since: since}
+	done, err := statedb.Get(ctx, d.db, BackfillDoneKey)
+	switch {
+	case err == nil:
+		b.DoneAt = &done
+	case !errors.Is(err, statedb.ErrNotFound):
+		return nil, err
+	}
+	return b, nil
 }
 
 func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, deviceID string, filter channels.Filter) (err error) {
@@ -383,7 +547,13 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
+	backfill, err := d.backfill(ctx)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
 	reply, err := d.api.SendHeartbeat(ctx, api.Heartbeat{
+		Backfill:          backfill,
 		DeviceID:          deviceID,
 		CLIVersion:        d.version,
 		Collectors:        statuses,

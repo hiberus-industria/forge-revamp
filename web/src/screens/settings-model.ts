@@ -18,8 +18,8 @@ export type Device = components["schemas"]["Device"];
 export type Collector = components["schemas"]["CollectorStatus"];
 export type WorkCalendarYear = components["schemas"]["WorkCalendarYear"];
 
-/** Sin heartbeat en 48 h: sin conexión (11 § 7). */
-export const OFFLINE_MS = 48 * 3_600_000;
+/** Sin usos en 48 h con heartbeat al día: «Sin uso» (11 § 7), no es un problema. */
+const IDLE_MS = 48 * 3_600_000;
 
 const OS: Record<Device["os"], string> = {
   darwin: "macOS",
@@ -50,6 +50,8 @@ const shortDay = (iso: string): string => {
 export type DeviceState =
   | { readonly kind: "waiting" }
   | { readonly kind: "offline"; readonly since: string }
+  /** Sin conexión, pero otro dispositivo de la persona sí envía (D172): no es un problema. */
+  | { readonly kind: "covered"; readonly since: string }
   | { readonly kind: "paused"; readonly collectors: readonly Collector[] }
   | { readonly kind: "idle"; readonly since: string }
   | { readonly kind: "ok" };
@@ -61,16 +63,18 @@ const lastUse = (d: Device): string | null =>
     .sort()
     .at(-1) ?? null;
 
-/** El estado de un dispositivo sale de su último heartbeat y su último uso (11 § 7). */
+/**
+ * El estado de un dispositivo sale de su último heartbeat y su último uso (11 § 7). La conexión la
+ * calcula el servidor con el calendario laboral (D172).
+ */
 export const deviceState = (d: Device, now: Date): DeviceState => {
   if (!d.status) return { kind: "waiting" };
-  if (now.getTime() - new Date(d.status.at).getTime() > OFFLINE_MS) {
-    return { kind: "offline", since: d.status.at };
-  }
+  if (d.connection === "offline") return { kind: "offline", since: d.status.at };
+  if (d.connection === "covered") return { kind: "covered", since: d.status.at };
   const paused = d.status.collectors.filter((c) => c.state === "paused");
   if (paused.length > 0) return { kind: "paused", collectors: paused };
   const used = lastUse(d);
-  if (used && now.getTime() - new Date(used).getTime() > OFFLINE_MS)
+  if (used && now.getTime() - new Date(used).getTime() > IDLE_MS)
     return { kind: "idle", since: used };
   return { kind: "ok" };
 };
@@ -84,6 +88,7 @@ export const deviceStateText = (s: DeviceState): string => {
     case "waiting":
       return "Esperando su primera señal";
     case "offline":
+    case "covered":
       return `Sin conexión desde el ${shortDay(s.since)}`;
     case "paused":
       return `${s.collectors.map((c) => toolName(c.toolKind)).join(" y ")} en pausa`;
@@ -197,12 +202,8 @@ export const settingsHeadline = (
 };
 
 /** Otro dispositivo que sí envía, para decirlo como un hecho (11 § 7). */
-export const otherSending = (
-  devices: readonly Device[],
-  except: string,
-  now: Date,
-): Device | null =>
-  devices.find((d) => d.id !== except && deviceState(d, now).kind === "ok") ?? null;
+export const otherSending = (devices: readonly Device[], except: string): Device | null =>
+  devices.find((d) => d.id !== except && d.status !== null && d.connection === "online") ?? null;
 
 // ---- Tu ficha: jornada y calendario (D84, D108)
 

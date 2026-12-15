@@ -1,5 +1,5 @@
 {
-  "id": "a0e19dea-5e09-4c23-83e0-de93bcc25083",
+  "id": "ae454e2f-f855-4a37-b5f7-37a42d65aaa1",
   "prevId": "a381c5ac-6d9a-4afc-88de-57ca60939fe7",
   "version": "7",
   "dialect": "postgresql",
@@ -1604,6 +1604,12 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "backfill": {
+          "name": "backfill",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -1756,6 +1762,18 @@
         "redmine_user_id": {
           "name": "redmine_user_id",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onboarding_intro_at": {
+          "name": "onboarding_intro_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "onboarding_dismissed_at": {
+          "name": "onboarding_dismissed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -2463,13 +2481,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "use_api_price": {
-          "name": "use_api_price",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -2487,10 +2498,6 @@
         "subscriptions_unit_check": {
           "name": "subscriptions_unit_check",
           "value": "\"pricing\".\"subscriptions\".\"unit\" IN ('credits', 'usd')"
-        },
-        "subscriptions_api_price_check": {
-          "name": "subscriptions_api_price_check",
-          "value": "NOT \"pricing\".\"subscriptions\".\"use_api_price\" OR (\"pricing\".\"subscriptions\".\"unit\" = 'usd' AND \"pricing\".\"subscriptions\".\"fallback_price_provider\" IS NULL)"
         }
       },
       "isRLSEnabled": false

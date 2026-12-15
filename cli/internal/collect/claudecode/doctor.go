@@ -34,14 +34,14 @@ func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Findi
 		return []collect.Finding{{
 			ID: "claude_code.transcripts", Status: collect.CheckOK, Title: "Claude Code: transcripts",
 			Detail: "Activos: Forge lee el uso de " + projectsDir(env) + ".",
-		}}
+		}, statuslineFinding(env)}
 	}
 	return []collect.Finding{{
 		ID: "claude_code.transcripts", Status: collect.CheckWarn, Code: "skip_prompt_history",
 		Title:  "Claude Code: transcripts desactivados",
 		Detail: SkipPromptHistoryEnv + " está activo en " + where + ": Claude Code no guarda transcripts y su uso no llega a Forge.",
 		Fix:    "Quita " + SkipPromptHistoryEnv + " de tu entorno o de los settings de Claude Code",
-	}}
+	}, statuslineFinding(env)}
 }
 
 // settingsSkip lee solo env.CLAUDE_CODE_SKIP_PROMPT_HISTORY de los settings

@@ -139,10 +139,19 @@ type translator struct {
 	// ficheros (fork de subagente, /btw, resume) sale una vez (el servidor
 	// deduplica igualmente).
 	seen map[string]bool
+	// windows son las ventanas de contexto anotadas por la statusline (D173).
+	windows map[string]Window
 }
 
 func newTranslator(ctx context.Context, env collect.Env, since time.Time) *translator {
-	return &translator{ctx: ctx, env: env, since: since, seen: map[string]bool{}}
+	t := &translator{ctx: ctx, env: env, since: since, seen: map[string]bool{}, windows: map[string]Window{}}
+	if env.ForgeHome != "" {
+		// Sin ventanas (o sin poder leerlas) contextLimit queda nulo, como antes.
+		if ws, err := windows(env.ForgeHome, time.Now()); err == nil {
+			t.windows = ws
+		}
+	}
+	return t
 }
 
 // malformed cuenta un registro candidato descartado.
@@ -214,19 +223,20 @@ func (t *translator) emit(l *line, at time.Time, c call) {
 		version = &v
 	}
 	t.batch.Events = append(t.batch.Events, event.UsageEvent{
-		Schema:     event.SchemaVersion,
-		EventID:    id,
-		OccurredAt: at,
-		Tool:       event.Tool{Kind: Kind, Version: version},
-		ParserRev:  ParserRev,
-		Session:    event.Session{ExternalID: l.SessionID},
-		Provider:   event.Provider{Raw: provider(l.Entrypoint, c.requestID)},
-		Model:      event.Model{Raw: c.model},
-		Tokens:     tokens,
-		Speed:      speed(c.usage),
-		Context:    t.context(l.Cwd, l.GitBranch, at),
-		Initiator:  c.initiator,
-		Effort:     c.effort,
+		Schema:       event.SchemaVersion,
+		EventID:      id,
+		OccurredAt:   at,
+		Tool:         event.Tool{Kind: Kind, Version: version},
+		ParserRev:    ParserRev,
+		Session:      event.Session{ExternalID: l.SessionID},
+		Provider:     event.Provider{Raw: provider(l.Entrypoint, c.requestID)},
+		Model:        event.Model{Raw: c.model},
+		Tokens:       tokens,
+		Speed:        speed(c.usage),
+		Context:      t.context(l.Cwd, l.GitBranch, at),
+		Initiator:    c.initiator,
+		Effort:       c.effort,
+		ContextLimit: contextLimitFor(t.windows, l.SessionID, c.model),
 	})
 }
 

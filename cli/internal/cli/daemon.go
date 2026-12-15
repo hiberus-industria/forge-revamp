@@ -21,6 +21,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/logfile"
@@ -156,10 +157,12 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	// El daemon es el único proceso que refresca el token (08 § Centro Forge).
 	tokens := &credentials.DaemonSource{Store: l.credentials(), Refresh: refresh}
 	client := api.New(l.server, tokens)
+	contexts := ctxcache.New(l.home.State())
 	d, err := daemon.New(daemon.Config{
 		DB: db, API: client, Ingester: client, Version: version, Log: log,
 		Collectors: reg, Env: l.collectEnv(), Policy: l.cfg.Policy(), IdleExit: o.idleExit,
 		Update: selfUpdater(l, version, log), Doctor: daemonDoctor(l, db, version),
+		Contexts: &contexts, ContextAPI: client,
 	})
 	if err != nil {
 		return err

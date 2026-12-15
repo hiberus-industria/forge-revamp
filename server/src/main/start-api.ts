@@ -37,6 +37,7 @@ import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/k
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
+import { harnesses, SWEEP_RULES } from "./health.ts";
 import { createAttributionQueues, requestRecompute, wakeAttribution } from "./jobs/attribution.ts";
 import { createCatalogQueue, enqueueCodeHostSignal, requestCatalogSync } from "./jobs/catalog.ts";
 import { createTimesheetQueues, requestExport, requestPendingExports } from "./jobs/timesheets.ts";
@@ -142,7 +143,11 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     db,
     audit,
     clock,
+    calendar: calendar.value,
     minCliVersion: config.FORGE_MIN_CLI_VERSION,
+    harnesses,
+    // reporting se crea después (necesita identity): se lee al llamar.
+    serverProblems: () => reporting.health.serverProblems(),
     catalogPending: async () =>
       (await pricing.pendingAliases()) + (await catalog.undecidedProjects()),
     // timesheets se crea después (necesita identity): se lee al llamar.
@@ -220,6 +225,9 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     clock,
     personExists: identity.personExists,
     pendingDays: (personId) => timesheets.pendingDays(personId),
+    targetOf: (personId, query) => timesheets.currentTarget(personId, query),
+    team: () => identity.team.report(),
+    sweepRules: SWEEP_RULES,
   });
   const distribution = createDistributionModule({
     source: gitHubCliReleases({ repository: config.FORGE_CLI_RELEASES_REPO }),

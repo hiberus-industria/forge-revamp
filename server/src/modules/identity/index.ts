@@ -63,6 +63,8 @@ export interface TrackerKeyStore {
   /** 401 del gestor: no se vuelve a usar hasta que la persona guarde otra (04 § Redmine). */
   markInvalid(personId: PersonId): Promise<void>;
   personsByTrackerUser(): Promise<Map<number, PersonId>>;
+  /** La clave válida de una persona (para enviar sus horas, P2.4a2); nula si no tiene. */
+  keyOf(personId: PersonId): Promise<string | null>;
 }
 
 export const createTrackerKeyStore = (deps: {
@@ -77,6 +79,8 @@ export const createTrackerKeyStore = (deps: {
     usable: () => repository.usable(),
     markInvalid: (personId) => repository.markInvalid(personId, deps.clock.now()),
     personsByTrackerUser: () => repository.personsByTrackerUser(),
+    keyOf: async (personId) =>
+      (await repository.usable()).find((k) => k.personId === personId)?.secret ?? null,
   };
 };
 
@@ -105,14 +109,23 @@ export const createIdentityModule = (deps: {
   tracker?: {
     ring: KeyRing;
     accounts: TrackerAccounts;
-    /** Sin ella, ninguna persona tiene horas enviadas (hasta P2.4a2). */
+    /** Sin ella, ninguna persona tiene horas enviadas. */
     hasSentEntries?: HasSentEntries;
+    /** Último envío de horas de la persona (timesheets); sin ella, nulo. */
+    lastExportAt?: (personId: PersonId) => Promise<Date | null>;
     onSaved?: (personId: PersonId) => void;
     onUnreadable?: (personId: PersonId, reason: string) => void;
   };
 }): IdentityModule => {
   const deviceRepository = postgresDeviceRepository(deps.db);
   const persons = postgresPersonRepository(deps.db);
+  const trackerKeyRepository = deps.tracker
+    ? postgresTrackerKeyRepository(
+        deps.db,
+        deps.tracker.ring,
+        deps.tracker.onUnreadable ?? (() => {}),
+      )
+    : null;
   return {
     authenticate: authenticate({
       identityProvider: deps.identityProvider,
@@ -130,21 +143,26 @@ export const createIdentityModule = (deps: {
       clock: deps.clock,
       catalogPending: deps.catalogPending ?? (async () => 0),
       unconfirmedDays: deps.unconfirmedDays ?? (async () => 0),
+      // Sin gestor configurado, a nadie le falta la clave.
+      trackerKeyMissing: trackerKeyRepository
+        ? async (personId) => {
+            const key = await trackerKeyRepository.find(personId);
+            return key === null || key.invalidAt !== null;
+          }
+        : async () => false,
     }),
     personExists: (id) => persons.exists(id),
-    trackerKeys: deps.tracker
-      ? trackerKeys({
-          repository: postgresTrackerKeyRepository(
-            deps.db,
-            deps.tracker.ring,
-            deps.tracker.onUnreadable ?? (() => {}),
-          ),
-          accounts: deps.tracker.accounts,
-          hasSentEntries: deps.tracker.hasSentEntries ?? (async () => false),
-          audit: deps.audit,
-          clock: deps.clock,
-          onSaved: deps.tracker.onSaved ?? (() => {}),
-        })
-      : null,
+    trackerKeys:
+      deps.tracker && trackerKeyRepository
+        ? trackerKeys({
+            repository: trackerKeyRepository,
+            accounts: deps.tracker.accounts,
+            hasSentEntries: deps.tracker.hasSentEntries ?? (async () => false),
+            lastExportAt: deps.tracker.lastExportAt ?? (async () => null),
+            audit: deps.audit,
+            clock: deps.clock,
+            onSaved: deps.tracker.onSaved ?? (() => {}),
+          })
+        : null,
   };
 };

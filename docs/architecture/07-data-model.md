@@ -194,9 +194,12 @@ daily_timesheets(person_id, day date, status /*open|confirmed*/, confirmed_at NU
 timesheet_lines(id, person_id, day date, charge_code_id, minutes_suggested, minutes_final NULL /*múltiplo de 15*/,
         uses int, source_windows jsonb /*trozos de ventana y minutos sin redondear*/, updated_at,
         UNIQUE(person_id, day, charge_code_id))   -- lo "sin tarea" no es línea: son attributions sin resolver
-time_entry_exports(id, person_id, day date, charge_code_id, hours numeric(6,2),
-        external_id NULL /*id Redmine*/, status /*pending|sent|failed|deleted*/, error NULL, updated_at,
-        UNIQUE(person_id, day, charge_code_id))   -- una entrada por tarea-día; reconciliación D70
+time_entry_exports(id, person_id, day date, charge_code_id → catalog.charge_codes,
+        hours numeric(6,2) /*lo que Redmine debe tener; 0: que no haya entrada de Forge*/,
+        external_id NULL /*id Redmine, creada o adoptada*/, comments NULL /*último comentario enviado*/,
+        status /*pending|sent|failed|deleted*/, error_kind NULL /*transient|rejected; solo con failed*/,
+        error NULL /*motivo de Redmine*/, attempted_at NULL, sent_at NULL, updated_at,
+        UNIQUE(person_id, day, charge_code_id))   -- una entrada por tarea-día; confirmar las deja pending (D160); reconciliación D70
 ```
 
 ## reporting

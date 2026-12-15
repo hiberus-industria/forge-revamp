@@ -8,6 +8,7 @@ import type {
   StoredLine,
   TimesheetRepository,
 } from "../../application/ports.ts";
+import { markExportsPending } from "./postgres-export-repository.ts";
 import { dailyTimesheets, timesheetLines } from "./schema.ts";
 
 /** Clave del bloqueo de las líneas de un día (cada pasada las rehace de una en una). */
@@ -165,6 +166,8 @@ export const postgresTimesheetRepository = (db: Database): TimesheetRepository =
         target: [dailyTimesheets.personId, dailyTimesheets.day],
         set: { status: "confirmed", confirmedAt: at },
       });
+    // Las horas del día quedan por enviar al gestor (D160).
+    await markExportsPending(tx, personId, day, at);
   },
 
   async markOpen(tx, personId, day, at) {

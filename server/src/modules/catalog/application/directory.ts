@@ -45,6 +45,9 @@ export interface CatalogDirectory {
   ): Promise<{ chargeCodes: ChargeCodeLabel[]; workItems: WorkItemLabel[] }>;
   /** Tareas abiertas asignadas a la persona en el gestor, en sus proyectos. */
   assignedChargeCodes(personId: string, limit: number): Promise<ChargeCodeLabel[]>;
-  /** Horas de la persona en el gestor ese día, de todos sus proyectos del catálogo (D52). */
-  trackerHours(personId: string, day: Day): Promise<number>;
+  /**
+   * Horas de la persona en el gestor ese día, de todos sus proyectos del catálogo (D52), sin las
+   * entradas `exclude` (las de Forge, que ya son las líneas de «Horas», F039).
+   */
+  trackerHours(personId: string, day: Day, exclude?: readonly string[]): Promise<number>;
 }

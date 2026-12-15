@@ -2,8 +2,10 @@ import { sql } from "drizzle-orm";
 import {
   check,
   date,
+  index,
   integer,
   jsonb,
+  numeric,
   primaryKey,
   text,
   timestamp,
@@ -66,5 +68,46 @@ export const timesheetLines = timesheetsSchema.table(
       "timesheet_lines_minutes_check",
       sql`${t.minutesSuggested} >= 0 AND (${t.minutesFinal} IS NULL OR (${t.minutesFinal} BETWEEN 0 AND 1440 AND ${t.minutesFinal} % 15 = 0))`,
     ),
+  ],
+);
+
+/**
+ * Envío de cada tarea-día confirmada a Redmine (D70, D87, D160): una fila por persona, día y tarea.
+ * `hours` es lo que Redmine debe tener (0: que no haya entrada de Forge); `external_id`, la entrada
+ * que Forge creó o adoptó al reconciliar; `comments`, lo último que envió. Confirmar deja las filas
+ * del día en `pending`; `timesheets.export` las lleva a `sent`, `failed` o `deleted`.
+ */
+export const timeEntryExports = timesheetsSchema.table(
+  "time_entry_exports",
+  {
+    id: uuid("id").primaryKey(),
+    personId: uuid("person_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    chargeCodeId: uuid("charge_code_id").notNull(),
+    hours: numeric("hours", { precision: 6, scale: 2 }).notNull(),
+    externalId: text("external_id"),
+    comments: text("comments"),
+    status: text("status").notNull(),
+    /** `transient` (red, 5xx: lo reintenta el cron) o `rejected` (Redmine lo rechaza: 403, 422). */
+    errorKind: text("error_kind"),
+    error: text("error"),
+    attemptedAt: timestamp("attempted_at", tz),
+    sentAt: timestamp("sent_at", tz),
+    updatedAt: timestamp("updated_at", tz).notNull(),
+  },
+  (t) => [
+    unique("time_entry_exports_person_day_charge_code_key").on(t.personId, t.day, t.chargeCodeId),
+    check(
+      "time_entry_exports_status_check",
+      sql`${t.status} IN ('pending', 'sent', 'failed', 'deleted')`,
+    ),
+    check(
+      "time_entry_exports_error_check",
+      sql`(${t.status} = 'failed') = (${t.errorKind} IS NOT NULL) AND (${t.errorKind} IS NULL OR ${t.errorKind} IN ('transient', 'rejected'))`,
+    ),
+    check("time_entry_exports_hours_check", sql`${t.hours} >= 0 AND ${t.hours} <= 24`),
+    index("time_entry_exports_status_idx")
+      .on(t.status)
+      .where(sql`${t.status} IN ('pending', 'failed')`),
   ],
 );

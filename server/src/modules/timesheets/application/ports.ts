@@ -1,6 +1,7 @@
 import type { Transaction } from "../../../shared/db/client.ts";
-import type { Day, Id } from "../../../shared/kernel/index.ts";
+import type { AsyncResult, Day, Id } from "../../../shared/kernel/index.ts";
 import type { WindowShare } from "../domain/suggested-hours.ts";
+import type { TrackerEntry } from "../domain/time-entry-export.ts";
 
 export type PersonId = Id<"Person">;
 export type LineId = Id<"TimesheetLine">;
@@ -62,4 +63,91 @@ export interface TimesheetRepository {
   markConfirmed(tx: Transaction, personId: PersonId, day: Day, at: Date): Promise<void>;
   /** Dentro de la transacción que reabre el día (attribution.reopenDay). */
   markOpen(tx: Transaction, personId: PersonId, day: Day, at: Date): Promise<void>;
+}
+
+// ── Envío al gestor de tareas (P2.4a2, D160) ─────────────────────────────────────────────────
+
+export type ExportStatus = "pending" | "sent" | "failed" | "deleted";
+/** `transient`: red, 5xx o 429 (lo reintenta el cron); `rejected`: el gestor no la admite. */
+export type ExportErrorKind = "transient" | "rejected";
+
+export interface StoredExport {
+  readonly id: Id<"TimeEntryExport">;
+  readonly chargeCodeId: string;
+  readonly hours: number;
+  readonly externalId: string | null;
+  readonly comments: string | null;
+  readonly status: ExportStatus;
+  readonly errorKind: ExportErrorKind | null;
+  readonly error: string | null;
+  readonly sentAt: Date | null;
+}
+
+export type ExportResult =
+  | {
+      readonly status: "sent" | "deleted";
+      readonly externalId: string | null;
+      readonly comments: string | null;
+      /** Si hubo llamada al gestor (fija `sent_at`). */
+      readonly called: boolean;
+    }
+  | { readonly status: "failed"; readonly errorKind: ExportErrorKind; readonly error: string };
+
+export interface PersonDayRef {
+  readonly personId: PersonId;
+  readonly day: Day;
+}
+
+export interface ExportRepository {
+  rows(personId: PersonId, day: Day): Promise<StoredExport[]>;
+  /** Resultado del envío de una fila; `attempted_at` siempre. */
+  record(id: StoredExport["id"], result: ExportResult, at: Date): Promise<void>;
+  /**
+   * Días confirmados con algo por enviar: filas `pending` y `failed` transitorias; con
+   * `includeRejected`, también las rechazadas (al guardar una clave, D160).
+   */
+  pendingDays(filter: {
+    readonly personId?: PersonId;
+    readonly includeRejected: boolean;
+  }): Promise<PersonDayRef[]>;
+  /** Ids en el gestor de las entradas de Forge de la persona y día (aviso de jornada, F039). */
+  forgeEntryIds(personId: PersonId, day: Day): Promise<string[]>;
+  /** Si la persona tiene entradas de Forge vivas en el gestor (D120). */
+  hasSentEntries(personId: PersonId): Promise<boolean>;
+  lastSentAt(personId: PersonId): Promise<Date | null>;
+}
+
+export type SinkError =
+  | { readonly kind: "unauthorized" }
+  | { readonly kind: "rejected"; readonly reason: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
+export interface NewTrackerEntry {
+  readonly taskExternalId: string;
+  readonly day: Day;
+  readonly hours: number;
+  readonly comments: string;
+}
+
+/** Entradas de horas en el gestor con la clave de una persona (D18): lo que Forge escribe. */
+export interface TimeEntrySinkSession {
+  /** Entradas de la persona ese día (sin comentarios: solo si llevan la marca de Forge). */
+  entriesOn(day: Day): AsyncResult<TrackerEntry[], SinkError>;
+  create(entry: NewTrackerEntry): AsyncResult<string, SinkError>;
+  /** Sin actividad: no pisa la que la persona eligiera en el gestor (D87). */
+  update(
+    externalId: string,
+    change: { readonly hours: number; readonly comments: string },
+  ): AsyncResult<"updated" | "gone", SinkError>;
+  remove(externalId: string): AsyncResult<"deleted" | "gone", SinkError>;
+}
+
+export interface TimeEntrySink {
+  session(secret: string): TimeEntrySinkSession;
+}
+
+/** Clave personal del gestor (identity): la válida de la persona y el aviso de un 401. */
+export interface ExportKeys {
+  keyOf(personId: PersonId): Promise<string | null>;
+  markInvalid(personId: PersonId): Promise<void>;
 }

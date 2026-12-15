@@ -123,10 +123,11 @@ export const postgresCatalogDirectory = (db: Database): CatalogDirectory => ({
     return rows.map(toChargeCode);
   },
 
-  async trackerHours(personId, day) {
+  async trackerHours(personId, day, exclude = []) {
     const { rows } = await db.execute<{ hours: string | null }>(sql`
       SELECT sum(hours)::text AS hours FROM catalog.project_time_entries
-      WHERE person_id = ${personId} AND day = ${day}::date AND deleted_at IS NULL`);
+      WHERE person_id = ${personId} AND day = ${day}::date AND deleted_at IS NULL
+        AND NOT (external_id = ANY(${`{${exclude.map((id) => `"${id}"`).join(",")}}`}::text[]))`);
     return Number(rows[0]?.hours ?? 0);
   },
 });

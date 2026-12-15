@@ -8,6 +8,7 @@ import type {
   UpstreamTask,
 } from "../../modules/catalog/index.ts";
 import type { TrackerAccount } from "../../modules/identity/index.ts";
+import type { TrackerEntry } from "../../modules/timesheets/index.ts";
 import { type Day, err, ok, parseDay, type Result } from "../../shared/kernel/index.ts";
 
 export type TranslateError = { readonly kind: "invalid_format"; readonly reason: string };
@@ -194,4 +195,42 @@ export const translateTimeEntries = (
     });
   }
   return ok({ items, totalCount: parsed.data.total_count ?? rows.length, received: rows.length });
+};
+
+// ── Escritura de horas (P2.4a2, D160) ─────────────────────────────────────────────────────────
+// Del comentario solo se mira si empieza por la marca de Forge: nunca se guarda ni se devuelve.
+const ownEntry = timeEntry.extend({ comments: z.string().nullable().optional() });
+
+export const translateOwnEntries = (
+  body: unknown,
+  marker: string,
+): Result<Page<TrackerEntry>, TranslateError> => {
+  const parsed = z.object({ time_entries: z.array(ownEntry), ...paging }).safeParse(body);
+  if (!parsed.success) return fail("time_entries", parsed.error);
+  const rows = parsed.data.time_entries;
+  return ok({
+    items: rows.map((e) => ({
+      externalId: String(e.id),
+      taskExternalId: e.issue ? String(e.issue.id) : null,
+      hours: e.hours,
+      forge: (e.comments ?? "").startsWith(marker),
+    })),
+    totalCount: parsed.data.total_count ?? rows.length,
+    received: rows.length,
+  });
+};
+
+/** Respuesta de `POST /time_entries.json` (201): el id de la entrada creada. */
+export const translateCreatedEntry = (body: unknown): Result<string, TranslateError> => {
+  const parsed = z
+    .object({ time_entry: z.object({ id: z.number().int().positive() }) })
+    .safeParse(body);
+  if (!parsed.success) return fail("time_entry", parsed.error);
+  return ok(String(parsed.data.time_entry.id));
+};
+
+/** Motivo de un 422 (`{"errors": ["Issue is invalid"]}`): mensajes de validación de Redmine. */
+export const validationReason = (body: unknown): string | null => {
+  const parsed = z.object({ errors: z.array(z.string()).min(1) }).safeParse(body);
+  return parsed.success ? parsed.data.errors.join("; ") : null;
 };

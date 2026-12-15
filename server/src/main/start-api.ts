@@ -39,6 +39,7 @@ import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
 import { createAttributionQueues, requestRecompute, wakeAttribution } from "./jobs/attribution.ts";
 import { createCatalogQueue, enqueueCodeHostSignal, requestCatalogSync } from "./jobs/catalog.ts";
+import { createTimesheetQueues, requestExport, requestPendingExports } from "./jobs/timesheets.ts";
 import { createValuationQueue, wakeValuation } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 import { trackerConfig } from "./tracker.ts";
@@ -112,6 +113,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   await createValuationQueue(boss);
   await createCatalogQueue(boss);
   await createAttributionQueues(boss);
+  await createTimesheetQueues(boss);
   const sweeps = postgresSweepRecorder(db, clock);
   const syncCatalog = requestCatalogSync(boss, logger);
   const recomputeAttribution = requestRecompute(boss, logger);
@@ -150,8 +152,15 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
           tracker: {
             ring: tracker.value.ring,
             accounts: redmineAccounts({ baseUrl: tracker.value.baseUrl }),
-            // Una clave nueva puede ver proyectos que nadie veía: se sincroniza ya.
-            onSaved: () => void syncCatalog(),
+            // Una clave nueva puede ver proyectos que nadie veía: se sincroniza ya. Y se envían
+            // las horas que esperaban una clave válida (D160).
+            onSaved: (personId) => {
+              void syncCatalog();
+              requestPendingExports(boss, logger)(personId);
+            },
+            // timesheets se crea después: se lee al llamar.
+            hasSentEntries: (personId) => timesheets.hasSentEntries(personId),
+            lastExportAt: (personId) => timesheets.lastSentAt(personId),
             onUnreadable: (personId, reason) =>
               logger.error({ personId, reason }, "redmine key cannot be decrypted"),
           },
@@ -192,6 +201,8 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     clock,
     deviceOwned: async (personId, deviceId) =>
       (await identity.devices.activeIdsOf(personId, [deviceId as never])).has(deviceId as never),
+    // Confirmar encola el envío; lo hace el worker (D160).
+    exportRequested: requestExport(boss, logger),
   });
   const attribution = createAttributionModule({
     db,

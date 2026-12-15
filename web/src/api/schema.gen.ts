@@ -848,7 +848,7 @@ export interface components {
       updatedAt: string;
       /**
        * Format: date-time
-       * @description Último envío de horas (P2.4a2); nulo hasta entonces.
+       * @description Último envío de horas a Redmine (P2.4a2); nulo si nunca se envió nada.
        */
       lastExportAt: string | null;
     };
@@ -1349,6 +1349,16 @@ export interface components {
           costEur: components["schemas"]["Euros"];
           manualUsageEventIds: string[];
         }[];
+        /** @description Envío de la línea a Redmine (D160); nulo si el día nunca se confirmó con esta tarea. `failed` con `errorKind` `transient` lo reintenta Forge cada hora; `rejected` (Redmine no la admite: tarea cerrada, sin permiso…) espera a reconfirmar o a guardar otra clave. */
+        export: null | {
+          /** @enum {string} */
+          status: "pending" | "sent" | "failed" | "deleted";
+          /** @enum {string|null} */
+          errorKind: "transient" | "rejected" | null;
+          error: string | null;
+          /** Format: date-time */
+          sentAt: string | null;
+        };
       }[];
       /** @description «Sin tarea», agrupado solo dentro del día. */
       unassigned: {
@@ -1371,6 +1381,11 @@ export interface components {
           workItems: components["schemas"]["WorkItemLabel"][];
         }[];
       };
+      /**
+       * @description Envío del día a Redmine (D160): `failed` si alguna línea falló, `pending` si queda alguna por enviar (sin clave, clave inválida o en cola), `sent` si todo está enviado y `none` si el día nunca se confirmó.
+       * @enum {string}
+       */
+      export: "none" | "pending" | "sent" | "failed";
       /** @description Usos llegados después de confirmar; no cambian las horas (05). */
       newSinceConfirm: {
         uses: number;

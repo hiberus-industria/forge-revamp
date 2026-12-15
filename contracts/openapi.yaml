@@ -1582,7 +1582,7 @@ components:
         lastExportAt:
           type: [string, "null"]
           format: date-time
-          description: Último envío de horas (P2.4a2); nulo hasta entonces.
+          description: Último envío de horas a Redmine (P2.4a2); nulo si nunca se envió nada.
     RedmineKeyInput:
       type: object
       additionalProperties: false
@@ -2408,7 +2408,7 @@ components:
     TimesheetDay:
       type: object
       required:
-        [day, status, confirmedAt, periodClosed, version, uses, lines, unassigned, newSinceConfirm, workday]
+        [day, status, confirmedAt, periodClosed, version, uses, lines, unassigned, export, newSinceConfirm, workday]
       properties:
         day:
           type: string
@@ -2431,7 +2431,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, chargeCode, minutesSuggested, minutesFinal, minutes, uses, costEur, origins]
+            required: [id, chargeCode, minutesSuggested, minutesFinal, minutes, uses, costEur, origins, export]
             properties:
               id:
                 type: string
@@ -2480,6 +2480,27 @@ components:
                       items:
                         type: string
                         format: uuid
+              export:
+                description: >-
+                  Envío de la línea a Redmine (D160); nulo si el día nunca se confirmó con esta tarea.
+                  `failed` con `errorKind` `transient` lo reintenta Forge cada hora; `rejected` (Redmine
+                  no la admite: tarea cerrada, sin permiso…) espera a reconfirmar o a guardar otra clave.
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    required: [status, errorKind, error, sentAt]
+                    properties:
+                      status:
+                        type: string
+                        enum: [pending, sent, failed, deleted]
+                      errorKind:
+                        type: [string, "null"]
+                        enum: [transient, rejected, null]
+                      error:
+                        type: [string, "null"]
+                      sentAt:
+                        type: [string, "null"]
+                        format: date-time
         unassigned:
           description: «Sin tarea», agrupado solo dentro del día.
           type: object
@@ -2528,6 +2549,13 @@ components:
                     type: array
                     items:
                       $ref: "#/components/schemas/WorkItemLabel"
+        export:
+          description: >-
+            Envío del día a Redmine (D160): `failed` si alguna línea falló, `pending` si queda alguna
+            por enviar (sin clave, clave inválida o en cola), `sent` si todo está enviado y `none` si
+            el día nunca se confirmó.
+          type: string
+          enum: [none, pending, sent, failed]
         newSinceConfirm:
           description: Usos llegados después de confirmar; no cambian las horas (05).
           type: object

@@ -6,13 +6,12 @@ import type { StoredTrackerKey } from "../../application/ports.ts";
 import type { TrackerKeys } from "../../application/tracker-key.ts";
 import type { AuthenticatedEnv } from "./http.ts";
 
-const view = (key: StoredTrackerKey) => ({
+const view = (key: StoredTrackerKey, lastExportAt: Date | null) => ({
   login: key.login,
   last4: key.last4,
   invalid: key.invalidAt !== null,
   updatedAt: key.updatedAt.toISOString(),
-  // El último envío de horas llega con P2.4a2.
-  lastExportAt: null,
+  lastExportAt: lastExportAt?.toISOString() ?? null,
 });
 
 const body = z.object({ apiKey: z.string().trim().min(8).max(128).regex(/^\S+$/, "sin espacios") });
@@ -36,14 +35,17 @@ export const trackerKeyRoutes = (keys: TrackerKeys | null): Hono<AuthenticatedEn
     })
     .get("/", async (c) => {
       const key = await keys?.get(c.var.current.person.id);
-      return key ? c.json(view(key)) : problem(c, 404, "Sin clave de Redmine");
+      if (!key || !keys) return problem(c, 404, "Sin clave de Redmine");
+      return c.json(view(key, await keys.lastExportAt(key.personId)));
     })
     .put("/", async (c) => {
       if (!keys) return problem(c, 503, "Redmine no está configurado");
       const parsed = await parseJsonBody(c, body);
       if (!parsed.ok) return problem(c, 400, "Cuerpo no válido", parsed.error.issues.join("; "));
       const result = await keys.save(c.var.current.person, parsed.value.apiKey);
-      if (result.ok) return c.json(view(result.value));
+      if (result.ok) {
+        return c.json(view(result.value, await keys.lastExportAt(result.value.personId)));
+      }
       switch (result.error.kind) {
         case "invalid_key":
           return problem(c, 422, "Clave no válida", "Redmine no acepta esta clave de acceso.");

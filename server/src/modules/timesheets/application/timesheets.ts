@@ -31,9 +31,13 @@ import {
 import { GAP_MS, suggestDay, type TimedUse } from "../domain/suggested-hours.ts";
 import type {
   DaySnapshot,
+  ExportErrorKind,
+  ExportRepository,
+  ExportStatus,
   LineId,
   PersonId,
   StoredDay,
+  StoredExport,
   StoredLine,
   TimesheetRepository,
 } from "./ports.ts";
@@ -66,6 +70,10 @@ export interface TimesheetDeps {
   readonly clock: Clock;
   /** Ejecuta `fn` con el bloqueo exclusivo de `key` (una orden de «Horas» por persona-día, F034). */
   readonly lock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
+  /** Envíos al gestor del día (D160). */
+  readonly exports: Pick<ExportRepository, "rows">;
+  /** Tras confirmar: encola el envío del día (`timesheets.export`). Reabrir no envía nada (F036). */
+  readonly confirmed: (personId: PersonId, day: Day) => void;
 }
 
 export type TimesheetError =
@@ -88,6 +96,14 @@ export interface OriginView extends Omit<LineOrigin, "workItemId"> {
   readonly workItem: WorkItemLabel | null;
 }
 
+/** Cómo va el envío al gestor de una línea (D160). */
+export interface LineExport {
+  readonly status: ExportStatus;
+  readonly errorKind: ExportErrorKind | null;
+  readonly error: string | null;
+  readonly sentAt: Date | null;
+}
+
 export interface LineView {
   readonly id: LineId;
   readonly chargeCode: ChargeCodeLabel | null;
@@ -98,6 +114,8 @@ export interface LineView {
   readonly uses: number;
   readonly costEur: Decimal | null;
   readonly origins: readonly OriginView[];
+  /** Nulo si el día nunca se confirmó con esta tarea. */
+  readonly export: LineExport | null;
 }
 
 export interface GroupView extends Omit<GroupUses, "workItemIds"> {
@@ -114,13 +132,18 @@ export interface DayView {
   readonly uses: number;
   readonly lines: readonly LineView[];
   readonly unassigned: { readonly uses: number; readonly groups: readonly GroupView[] };
+  /**
+   * Envío del día al gestor: `failed` si alguna línea falló, `pending` si queda alguna, `sent` si
+   * todo está enviado y `none` si nunca se confirmó (D160).
+   */
+  readonly export: "none" | "pending" | "sent" | "failed";
   /** Usos que llegaron después de confirmar: no cambian las horas confirmadas (05). */
   readonly newSinceConfirm: { readonly uses: number; readonly unresolved: number };
   /** Aviso de jornada (05 § Horas sugeridas, D84, D108). */
   readonly workday: {
     readonly kind: WorkDayKind;
     readonly hours: number;
-    /** Horas de la persona en el gestor ese día (sin las de Forge, P2.4a2). */
+    /** Horas de la persona en el gestor ese día, sin las entradas de Forge (F039). */
     readonly trackerHours: number;
     readonly linesMinutes: number;
     /** Jornada − (líneas + gestor); negativo: se pasa. */
@@ -173,6 +196,9 @@ const linesFingerprint = (lines: readonly StoredLine[]): string => {
 };
 
 const periodOfDay = (day: Day): Period => day.slice(0, 7) as Period;
+
+const lineExport = (e: StoredExport | undefined): LineExport | null =>
+  e ? { status: e.status, errorKind: e.errorKind, error: e.error, sentAt: e.sentAt } : null;
 
 export const timesheets = (deps: TimesheetDeps) => {
   const { repository, attribution, catalog, calendar, clock } = deps;
@@ -316,6 +342,8 @@ export const timesheets = (deps: TimesheetDeps) => {
     const itemLabel = (id: string | null) => (id ? (itemLabels.get(id as never) ?? null) : null);
 
     const usesByCode = new Map(split.lines.map((l) => [l.chargeCodeId, l]));
+    const exports = await deps.exports.rows(personId, day);
+    const exportByCode = new Map(exports.map((e) => [e.chargeCodeId, e]));
     const lines: LineView[] = stored.lines
       .map((l) => {
         const live = usesByCode.get(l.chargeCodeId);
@@ -331,6 +359,7 @@ export const timesheets = (deps: TimesheetDeps) => {
             ...o,
             workItem: itemLabel(workItemId),
           })),
+          export: lineExport(exportByCode.get(l.chargeCodeId)),
         };
       })
       .sort((a, b) => b.minutes - a.minutes || b.uses - a.uses);
@@ -343,7 +372,13 @@ export const timesheets = (deps: TimesheetDeps) => {
     }));
     const linesMinutes = lines.reduce((sum, l) => sum + l.minutes, 0);
     const hours = calendar.hoursOn(day);
-    const trackerHours = await catalog.trackerHours(personId, day);
+    // Las entradas de Forge ya son las líneas: no cuentan dos veces (F039).
+    const trackerHours = await catalog.trackerHours(
+      personId,
+      day,
+      exports.flatMap((e) => (e.externalId ? [e.externalId] : [])),
+    );
+    const live = exports.filter((e) => e.status !== "deleted");
     const closed = await deps.periods.closedPeriods();
     return {
       day,
@@ -354,6 +389,13 @@ export const timesheets = (deps: TimesheetDeps) => {
       uses: loaded.uses.length,
       lines,
       unassigned: { uses: groups.reduce((sum, g) => sum + g.uses, 0), groups },
+      export: live.some((e) => e.status === "failed")
+        ? "failed"
+        : live.some((e) => e.status === "pending")
+          ? "pending"
+          : live.length > 0
+            ? "sent"
+            : "none",
       newSinceConfirm: {
         uses: late.length,
         unresolved: late.filter((u) => !isResolved(u)).length,
@@ -483,6 +525,7 @@ export const timesheets = (deps: TimesheetDeps) => {
           within: (tx, at) => repository.markConfirmed(tx, personId, day, at),
         });
         if (!r.ok) return err(r.error);
+        deps.confirmed(personId, day);
         return ok(await view(personId, day));
       }),
 

@@ -70,6 +70,14 @@ const dayView = (v: DayView) => ({
       costEur: eur(o.costEur),
       manualUsageEventIds: o.manualUsageEventIds,
     })),
+    export: l.export
+      ? {
+          status: l.export.status,
+          errorKind: l.export.errorKind,
+          error: l.export.error,
+          sentAt: l.export.sentAt?.toISOString() ?? null,
+        }
+      : null,
   })),
   unassigned: {
     uses: v.unassigned.uses,
@@ -86,6 +94,7 @@ const dayView = (v: DayView) => ({
       workItems: g.workItems,
     })),
   },
+  export: v.export,
   newSinceConfirm: v.newSinceConfirm,
   workday: v.workday,
 });

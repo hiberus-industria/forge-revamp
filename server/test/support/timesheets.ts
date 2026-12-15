@@ -7,6 +7,9 @@ import { createCatalogDirectory, createCatalogLookups } from "../../src/modules/
 import { createPeriodsModule } from "../../src/modules/periods/index.ts";
 import {
   createTimesheetsModule,
+  type ExportKeys,
+  type PersonDayRef,
+  type TimeEntrySink,
   type TimesheetsModule,
 } from "../../src/modules/timesheets/index.ts";
 import { createUsageHistory } from "../../src/modules/usage/index.ts";
@@ -22,6 +25,10 @@ export const testTimesheetsModule = (deps: {
   audit: AuditRecorder;
   clock?: Clock;
   deviceOwned?: (personId: string, deviceId: string) => Promise<boolean>;
+  /** Días cuyo envío pidió confirmar (en producción, la cola `timesheets.export`). */
+  exportRequested?: (ref: PersonDayRef) => void;
+  sink?: TimeEntrySink;
+  keys?: ExportKeys;
 }): { timesheets: TimesheetsModule; attribution: AttributionModule } => {
   const clock = deps.clock ?? systemClock;
   const calendar = loadWorkCalendar();
@@ -38,6 +45,9 @@ export const testTimesheetsModule = (deps: {
     calendar: calendar.value,
     clock,
     deviceOwned: deps.deviceOwned ?? (async () => true),
+    exportRequested: deps.exportRequested ?? (() => {}),
+    ...(deps.sink ? { sink: deps.sink } : {}),
+    ...(deps.keys ? { keys: deps.keys } : {}),
   });
   const attribution: AttributionModule = createAttributionModule({
     db: deps.db,

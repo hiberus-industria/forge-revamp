@@ -3,7 +3,7 @@ import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { githubCodeHost } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
-import { redmineTracker } from "../integrations/redmine/client.ts";
+import { redmineTimeEntrySink, redmineTracker } from "../integrations/redmine/client.ts";
 import { createAttributionModule } from "../modules/attribution/index.ts";
 import {
   createCatalogDirectory,
@@ -32,6 +32,7 @@ import { githubConfig } from "./github.ts";
 import { registerAttributionJobs, requestRecompute } from "./jobs/attribution.ts";
 import { registerCatalogJobs } from "./jobs/catalog.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
+import { registerTimesheetJobs, requestExport } from "./jobs/timesheets.ts";
 import { registerValuationJobs } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 import { trackerConfig } from "./tracker.ts";
@@ -132,6 +133,18 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     clock,
     // El worker no sirve `forge use`: nadie pregunta por dispositivos aquí.
     deviceOwned: async () => false,
+    // El worker no confirma días; si lo hiciera, el envío iría a la cola igual.
+    exportRequested: requestExport(boss, logger),
+    // Envío de horas a Redmine con la clave de cada persona (P2.4a2, D160).
+    ...(tracker.value && keyStore
+      ? {
+          sink: redmineTimeEntrySink({ baseUrl: tracker.value.baseUrl }),
+          keys: {
+            keyOf: (personId) => keyStore.keyOf(personId),
+            markInvalid: (personId) => keyStore.markInvalid(personId),
+          },
+        }
+      : {}),
   });
   const attribution = createAttributionModule({
     db,
@@ -154,6 +167,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   await registerValuationJobs(boss, valuation, sweeps, logger);
   await registerCatalogJobs(boss, catalog, logger);
   await registerAttributionJobs(boss, attribution, sweeps, logger);
+  await registerTimesheetJobs(boss, timesheets, logger);
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

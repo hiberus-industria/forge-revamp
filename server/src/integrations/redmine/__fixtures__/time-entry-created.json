@@ -1,0 +1,14 @@
+{
+  "time_entry": {
+    "id": 88104,
+    "project": { "id": 412, "name": "VW · Picking" },
+    "issue": { "id": 4521 },
+    "user": { "id": 57, "name": "Ana García" },
+    "activity": { "id": 9, "name": "Desarrollo" },
+    "hours": 1.75,
+    "comments": "[Forge] #56 Pantalla de login",
+    "spent_on": "2026-12-10",
+    "created_on": "2026-12-14T10:00:00Z",
+    "updated_on": "2026-12-14T10:00:00Z"
+  }
+}

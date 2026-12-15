@@ -167,7 +167,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   await registerValuationJobs(boss, valuation, sweeps, logger);
   await registerCatalogJobs(boss, catalog, logger);
   await registerAttributionJobs(boss, attribution, sweeps, logger);
-  await registerTimesheetJobs(boss, timesheets, logger);
+  await registerTimesheetJobs(boss, timesheets, sweeps, logger);
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

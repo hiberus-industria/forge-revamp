@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import type { Id } from "../../../../shared/kernel/index.ts";
 import type { DeviceRepository, NewDevice } from "../../application/ports.ts";
@@ -114,7 +114,7 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
 
   async listAllActive() {
     const rows = await db
-      .select({ devices, device_status: deviceStatus })
+      .select({ devices, device_status: deviceStatus, personName: persons.name })
       .from(devices)
       .innerJoin(persons, eq(persons.id, devices.personId))
       .leftJoin(deviceStatus, eq(deviceStatus.deviceId, devices.id))
@@ -123,6 +123,7 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
     return rows.map((r) => ({
       device: toDevice(r.devices),
       status: r.device_status ? toStatus(r.device_status) : null,
+      personName: r.personName,
     }));
   },
 
@@ -185,5 +186,62 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
       }
       return pending.map((p) => ({ ...p, id: p.id as Id<"ResyncRequest"> }));
     });
+  },
+
+  async createResync(request, deviceIds) {
+    await db.transaction(async (tx) => {
+      await tx.insert(resyncRequests).values({
+        id: request.id,
+        toolKind: request.toolKind,
+        toolVersion: request.toolVersion,
+        since: request.since,
+        minCliVersion: request.minCliVersion,
+        reason: request.reason,
+        requestedBy: request.requestedBy,
+        requestedAt: request.requestedAt,
+      });
+      await tx
+        .insert(resyncRequestDevices)
+        .values(deviceIds.map((deviceId) => ({ requestId: request.id, deviceId })));
+    });
+  },
+
+  async recentResyncs(limit) {
+    const requests = await db
+      .select({ r: resyncRequests, requestedByName: persons.name })
+      .from(resyncRequests)
+      .innerJoin(persons, eq(persons.id, resyncRequests.requestedBy))
+      .orderBy(desc(resyncRequests.requestedAt))
+      .limit(limit);
+    if (requests.length === 0) return [];
+    const rows = await db
+      .select()
+      .from(resyncRequestDevices)
+      .where(
+        inArray(
+          resyncRequestDevices.requestId,
+          requests.map((x) => x.r.id),
+        ),
+      );
+    return requests.map(({ r, requestedByName }) => ({
+      request: {
+        id: r.id as Id<"ResyncRequest">,
+        toolKind: r.toolKind,
+        toolVersion: r.toolVersion,
+        since: r.since,
+        minCliVersion: r.minCliVersion,
+        reason: r.reason,
+        requestedBy: r.requestedBy as PersonId,
+        requestedAt: r.requestedAt,
+      },
+      requestedByName,
+      devices: rows
+        .filter((d) => d.requestId === r.id)
+        .map((d) => ({
+          deviceId: d.deviceId as DeviceId,
+          deliveredAt: d.deliveredAt,
+          doneAt: d.doneAt,
+        })),
+    }));
   },
 });

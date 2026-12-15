@@ -9,7 +9,7 @@ export FORGE_E2E_DATABASE_URL="$(web/e2e/database-url.sh)"
 pnpm --filter @forge/web e2e
 ```
 
-- `timesheet.spec.ts` (P2.4b): Horas y Tu trabajo. `onboarding.spec.ts` (P2.4c): Primeros pasos; el CLI se simula con la API (alta del dispositivo, heartbeat con `backfill` e ingesta).
+- `timesheet.spec.ts` (P2.4b): Horas y Tu trabajo. `onboarding.spec.ts` (P2.4c): Primeros pasos; el CLI se simula con la API (alta del dispositivo, heartbeat con `backfill` e ingesta). `health.spec.ts` (P2.4d): Salud y la relectura como `marta` (manager) y el menú sin Salud como `ana` (sin rol de manager).
 - El catálogo (proyecto, tareas de Redmine, repositorio e issues) va por SQL, porque en local no hay GitHub ni Redmine. Los usos entran por la API de ingesta con un dispositivo de la persona, así la imputación y la valoración corren en el worker.
 - `database-url.sh` saca la URL de la BD `forge` del contenedor de Postgres que levanta Aspire.
 - Variables: `FORGE_E2E_WEB` y `FORGE_E2E_API` si la SPA o la API no están en sus puertos de siempre.

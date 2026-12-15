@@ -375,7 +375,8 @@ function DeviceItem(props: {
     },
   });
   const collectors = (device.status?.collectors ?? []).filter((c) => c.detected);
-  const other = state.kind === "offline" ? otherSending(props.devices, device.id, now) : null;
+  const offline = state.kind === "offline" || state.kind === "covered";
+  const other = offline ? otherSending(props.devices, device.id) : null;
   const panelId = `device-${device.id}`;
   return (
     <li className={cn(!props.last && "border-b border-rule")}>
@@ -439,7 +440,7 @@ function DeviceItem(props: {
           {device.status ? (
             <p className="type-caption mt-3 text-graphite">{discardedNote(device)}</p>
           ) : null}
-          {state.kind === "offline" ? (
+          {offline ? (
             <Note>
               Si está encendido, ejecuta <code className="mono">forge doctor</code> en una terminal
               {device.os === "windows" ? " de Windows" : ""}.

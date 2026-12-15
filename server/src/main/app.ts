@@ -9,6 +9,7 @@ import {
   myDeviceRoutes,
   requireManager,
   requirePerson,
+  resyncRoutes,
   trackerKeyRoutes,
 } from "../modules/identity/index.ts";
 import type { PricingModule } from "../modules/pricing/index.ts";
@@ -114,6 +115,10 @@ export const buildApp = ({
   v1.route("/projects", catalog.routes.projects);
   v1.route("/redmine/candidates", catalog.routes.candidates);
   v1.route("/catalog/redmine-sync", catalog.routes.sync);
+  // Salud (manager, D105): el informe y las peticiones de relectura (D104, D170).
+  v1.use("/admin/*", requireManager);
+  v1.route("/admin/health", reporting.routes.health);
+  v1.route("/admin/resync-requests", resyncRoutes(identity.team));
   app.route("/v1", v1);
   // La SPA, la última: lo que no es de la API ni de la distribución es una ruta suya.
   if (spa) app.route("/", spaRoutes(spa));

@@ -1,9 +1,18 @@
 import type { AuditRecorder } from "../../../shared/audit/index.ts";
-import { type Clock, err, newId, ok, type Result } from "../../../shared/kernel/index.ts";
+import {
+  type Clock,
+  err,
+  newId,
+  ok,
+  type Result,
+  type WorkCalendar,
+} from "../../../shared/kernel/index.ts";
 import {
   type Backfill,
   belongsTo,
   type CollectorStatus,
+  type Connection,
+  connectionOf,
   type Device,
   type DeviceId,
   type DeviceOs,
@@ -40,6 +49,11 @@ export interface HeartbeatReply {
   readonly resyncRequests: readonly ResyncRequest[];
 }
 
+/** Un dispositivo de la persona con su conexión (D172): la calcula el servidor, no la SPA. */
+export interface DeviceView extends DeviceWithStatus {
+  readonly connection: Connection;
+}
+
 /** El dispositivo no existe, es de otra persona o está revocado. */
 export type DeviceForbidden = "device_forbidden";
 
@@ -52,7 +66,7 @@ export interface Devices {
     personId: PersonId,
     heartbeat: Heartbeat,
   ): Promise<Result<HeartbeatReply, DeviceForbidden>>;
-  list(personId: PersonId): Promise<DeviceWithStatus[]>;
+  list(personId: PersonId): Promise<DeviceView[]>;
   revoke(personId: PersonId, deviceId: DeviceId): Promise<Result<void, "not_found">>;
   /** De `ids`, los que son de la persona y no están revocados (lo usa la ingesta). */
   activeIdsOf(personId: PersonId, ids: readonly DeviceId[]): Promise<ReadonlySet<DeviceId>>;
@@ -62,6 +76,7 @@ export const devices = (deps: {
   repository: DeviceRepository;
   audit: AuditRecorder;
   clock: Clock;
+  calendar: WorkCalendar;
   minCliVersion: string;
 }): Devices => {
   const { repository, audit, clock } = deps;
@@ -99,7 +114,14 @@ export const devices = (deps: {
       return ok({ minCliVersion: deps.minCliVersion, resyncRequests });
     },
 
-    list: (personId) => repository.listActive(personId),
+    async list(personId) {
+      const list = await repository.listActive(personId);
+      const now = clock.now();
+      return list.map((entry) => ({
+        ...entry,
+        connection: connectionOf(entry, list, now, deps.calendar),
+      }));
+    },
 
     async revoke(personId, deviceId) {
       const device = await repository.findById(deviceId);

@@ -7,6 +7,8 @@ import pg from "pg";
 
 export const API = process.env.FORGE_E2E_API ?? "http://localhost:3000";
 export const USER = { username: "marta", password: "forge", email: "marta@forge.test" } as const;
+/** Persona sin rol de manager en el realm de desarrollo. */
+export const NON_MANAGER = { username: "ana", password: "forge", email: "ana@forge.test" } as const;
 
 const databaseUrl = (): string => {
   const url = process.env.FORGE_E2E_DATABASE_URL;
@@ -31,7 +33,9 @@ export const CATALOG = {
 /** Usuario de Redmine de la persona de prueba en `project_members` (le asigna «Informes e2e»). */
 const REDMINE_USER = "e2e-marta";
 
-export const token = async (): Promise<string> => {
+export const token = async (
+  user: { username: string; password: string } = USER,
+): Promise<string> => {
   const config = (await (await fetch(`${API}/v1/web/config`)).json()) as { issuer: string };
   const res = await fetch(`${config.issuer}/protocol/openid-connect/token`, {
     method: "POST",
@@ -39,8 +43,8 @@ export const token = async (): Promise<string> => {
     body: new URLSearchParams({
       grant_type: "password",
       client_id: "forge-dev-tests",
-      username: USER.username,
-      password: USER.password,
+      username: user.username,
+      password: user.password,
     }),
   });
   if (!res.ok) throw new Error(`Keycloak: ${res.status} ${await res.text()}`);
@@ -229,13 +233,14 @@ export const heartbeat = async (
   accessToken: string,
   deviceId: string,
   backfill: { since: string; doneAt: string | null },
+  cliVersion = "0.9.0",
 ): Promise<void> => {
   await api("/v1/devices/heartbeat", {
     token: accessToken,
     method: "POST",
     body: JSON.stringify({
       deviceId,
-      cliVersion: "0.9.0",
+      cliVersion,
       collectors: [
         {
           toolKind: "claude_code",

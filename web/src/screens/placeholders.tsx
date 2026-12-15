@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useCurrentMe } from "../app-context.tsx";
 import { EmptyState, PageHeader, Sheet } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { formatMonth, madridDate, monthName } from "../locale.ts";
@@ -119,32 +118,6 @@ export function ReportsScreen() {
               </Link>
             </Button>
           }
-        />
-      </Sheet>
-    </>
-  );
-}
-
-const devices = (n: number) => (n === 1 ? "1 dispositivo" : `${n} dispositivos`);
-
-export function HealthScreen() {
-  const me = useCurrentMe();
-  const failing = me.counters.health ?? 0;
-  return (
-    <>
-      <PageHeader
-        context="Salud"
-        title={failing > 0 ? `${devices(failing)} del equipo no envían bien.` : "Todo llega."}
-        lead={
-          failing > 0
-            ? "Sin conexión desde hace más de 48 horas o con una herramienta en pausa."
-            : "Ningún dispositivo lleva más de 48 horas sin conexión ni tiene herramientas en pausa."
-        }
-      />
-      <Sheet title="Dispositivos">
-        <EmptyState
-          message="El detalle de cada dispositivo llega con la pantalla de Salud."
-          why="Por ahora, cada persona ve los suyos con «forge status» y «forge doctor»."
         />
       </Sheet>
     </>

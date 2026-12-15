@@ -7,7 +7,7 @@ Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** p
 ## shared
 
 ```sql
-sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|catalog.syncRedmine|catalog.syncGithub|reporting.refresh*/,
+sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|pricing.snapshot|catalog.syncRedmine|catalog.syncGithub|timesheets.exportPending|reporting.refresh; D171*/,
         last_started_at, last_finished_at NULL, last_succeeded_at NULL, processed int, error text NULL,
         config_hash text NULL /*valuation.value: huella de pricing y de channel_mappings aplicada (D117, D143)*/)
         -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con sweeps.record (shared, como audit_log); los pendientes se cuentan al consultar
@@ -37,7 +37,8 @@ resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since dat
 resync_request_devices(request_id → resync_requests, device_id → devices,
         delivered_at NULL, done_at NULL, PRIMARY KEY(request_id, device_id))
         -- se crea una fila por dispositivo que tenga ese harness (y versión) en su último heartbeat;
-        -- la respuesta del heartbeat lleva las pendientes y el siguiente heartbeat las confirma
+        -- la respuesta del heartbeat lleva las pendientes y el siguiente heartbeat las confirma;
+        -- el estado (hecha, Forge antiguo, fuera tras 14 días sin heartbeat o revocado, pendiente) se deduce al leer (D170)
 credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, external_login /*login de Redmine, para mostrarlo*/,
         last4, invalid_at NULL /*401 de Redmine: no se usa hasta guardar otra*/, updated_at,
         PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con clave de entorno

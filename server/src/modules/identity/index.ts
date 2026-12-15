@@ -2,7 +2,7 @@
 import type { AuditRecorder } from "../../shared/audit/index.ts";
 import type { KeyRing } from "../../shared/crypto/key-ring.ts";
 import type { Database } from "../../shared/db/client.ts";
-import type { Clock } from "../../shared/kernel/index.ts";
+import type { Clock, WorkCalendar } from "../../shared/kernel/index.ts";
 import { postgresDeviceRepository } from "./adapters/out/postgres-device-repository.ts";
 import { postgresPersonRepository } from "./adapters/out/postgres-person-repository.ts";
 import { postgresTrackerKeyRepository } from "./adapters/out/postgres-tracker-key-repository.ts";
@@ -21,6 +21,7 @@ import type {
   TrackerAccounts,
   UsableTrackerKey,
 } from "./application/ports.ts";
+import { type TeamHealthService, teamHealth } from "./application/team-health.ts";
 import { type TrackerKeys, trackerKeys } from "./application/tracker-key.ts";
 import type { PersonId } from "./domain/person.ts";
 
@@ -31,6 +32,7 @@ export {
   requireManager,
   requirePerson,
 } from "./adapters/in/http.ts";
+export { resyncRoutes, resyncView } from "./adapters/in/resync-http.ts";
 export { trackerKeyRoutes } from "./adapters/in/tracker-key-http.ts";
 export type {
   Authenticate,
@@ -50,6 +52,13 @@ export type {
   TrackerVerifyError,
   UsableTrackerKey,
 } from "./application/ports.ts";
+export type {
+  DeviceProblem,
+  HarnessVersion,
+  ResyncProgress,
+  TeamHealth,
+  TeamHealthService,
+} from "./application/team-health.ts";
 export type { TrackerKeys } from "./application/tracker-key.ts";
 export type { DeviceId } from "./domain/device.ts";
 export type { Person, PersonId, Role, VerifiedIdentity } from "./domain/person.ts";
@@ -89,6 +98,8 @@ export interface IdentityModule {
   readonly authenticate: Authenticate;
   readonly devices: Devices;
   readonly menuCounters: MenuCountersOf;
+  /** Versiones, dispositivos y relecturas del equipo (Salud, D105). */
+  readonly team: TeamHealthService;
   /** Primeros pasos (D168, D169). */
   readonly onboarding: OnboardingProgress;
   /** Clave personal de Redmine; nula si el servidor no tiene gestor o anillo de claves. */
@@ -102,8 +113,18 @@ export const createIdentityModule = (deps: {
   identityProvider: IdentityProvider;
   audit: AuditRecorder;
   clock: Clock;
+  /** Calendario laboral: «Sin conexión» cuenta días laborables (D172). */
+  calendar: WorkCalendar;
   /** Versión mínima del CLI que publica el heartbeat (`FORGE_MIN_CLI_VERSION`). */
   minCliVersion: string;
+  /** Salud: retención y herramientas que se pueden releer (configuración del servidor). */
+  harnesses?: {
+    retentionDays: (toolKind: string) => number | null;
+    notRereadable: ReadonlySet<string>;
+    known: readonly string[];
+  };
+  /** Trabajos fallidos y barridos atrasados (reporting, D171); sin ella, 0. */
+  serverProblems?: () => Promise<number>;
   /** Cosas por decidir en Catálogo (las cuenta pricing); sin ella, 0. */
   catalogPending?: CatalogPending;
   /** Días sin confirmar en «Horas» (los cuenta timesheets); sin ella, 0. */
@@ -145,11 +166,24 @@ export const createIdentityModule = (deps: {
       repository: deviceRepository,
       audit: deps.audit,
       clock: deps.clock,
+      calendar: deps.calendar,
       minCliVersion: deps.minCliVersion,
+    }),
+    team: teamHealth({
+      repository: deviceRepository,
+      audit: deps.audit,
+      clock: deps.clock,
+      calendar: deps.calendar,
+      minCliVersion: deps.minCliVersion,
+      retentionDays: deps.harnesses?.retentionDays ?? (() => null),
+      notRereadable: deps.harnesses?.notRereadable ?? new Set(),
+      knownTools: deps.harnesses?.known ?? [],
     }),
     menuCounters: menuCounters({
       repository: deviceRepository,
       clock: deps.clock,
+      calendar: deps.calendar,
+      serverProblems: deps.serverProblems ?? (async () => 0),
       catalogPending: deps.catalogPending ?? (async () => 0),
       unconfirmedDays: deps.unconfirmedDays ?? (async () => 0),
       trackerKeyMissing: async (personId) => !(await trackerKeyValid(personId)),

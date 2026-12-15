@@ -23,7 +23,7 @@ Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 945
 | Coste PR | `GET /change-requests/cost?repo=…&number=…` (el repo canónico lleva `/`) | todos |
 | Webhooks | `POST /webhooks/github` (firma HMAC) | GitHub |
 | Distribución | `GET /install.sh`, `GET /install.ps1`, `GET /downloads/*`, `GET /cli/versions` (`{latest, min}`; forma de `/downloads` en 08 § Actualización, D131), `GET /cli/config` (`{issuer, clientId}` de Keycloak para el device flow del CLI; el issuer es el mismo con el que la API valida, P1.3b2), `GET /web/config` (`{issuer, clientId}` del cliente `forge-web` para el login de la SPA, P2.1a) | público |
-| Salud | `GET /healthz`, `GET /admin/health` (D105: recolección por harness y versión con su número de dispositivos, si están probadas, recolectores en pausa con los días que quedan antes de perder datos y registros malformados; peticiones de relectura y su avance; dispositivos sin heartbeat > 48 h, con CLI por debajo de `minCliVersion`, fallos de `doctor` y canales descartados; avisos del campo «Redmine» y alias pendientes; jobs fallidos, último barrido de valoración e imputación y, desde el 1 de noviembre, si falta el calendario laboral del año siguiente (D108) con sus pendientes por motivo; D58, D67, D102, D104), `POST /admin/resync-requests` `{toolKind, toolVersion?, since, minCliVersion, reason}` (pide a los dispositivos afectados que relean, D104; no aplica a Copilot en VS Code, cuyo fichero se trunca tras leerlo) | público / manager |
+| Salud | `GET /healthz`, `GET /admin/health` (D105: recolección por harness y versión con su número de dispositivos, si están probadas, recolectores en pausa con los días que quedan antes de perder datos y registros malformados; peticiones de relectura y su avance; dispositivos sin conexión (D172), con CLI por debajo de `minCliVersion`, fallos de `doctor` y canales descartados; avisos del campo «Redmine» y alias pendientes; jobs fallidos, última pasada de cada job periódico con los atrasados (D171), webhooks de GitHub, proveedores de respaldo que models.dev ya no publica y, desde el 1 de noviembre, si falta el calendario laboral del año siguiente (D108) con sus pendientes por motivo; D58, D67, D102, D104), `POST /admin/resync-requests` `{toolKind, toolVersion?, since, minCliVersion, reason}` (pide a los dispositivos afectados que relean, D104; no aplica a Copilot en VS Code, cuyo fichero se trunca tras leerlo; 422 sin dispositivos; el avance cuenta hechas, pendientes y con Forge antiguo, sin los revocados ni los que llevan 14 días sin heartbeat, D170) | público / manager |
 
 **Autorización** (D10, D63): solo roles de Keycloak (`forge-user`, `forge-manager`); middleware que aplica a cada consulta el ámbito de la persona: detalle propio siempre; agregados por cliente/proyecto para todos; detalle por persona solo `forge-manager`. Implementado en `application` (no en SQL ad hoc en controladores).
 
@@ -44,7 +44,7 @@ Gestión
 Ajustes  1                          ← contador: dispositivos sin conexión, recolectores en pausa o falta de clave Redmine
 ```
 
-Sin rol de manager, Gestión solo muestra Proyectos. El contador de Salud suma recolectores en pausa, dispositivos sin heartbeat > 48 h, trabajos fallidos y barridos atrasados (D105). Las pantallas de detalle marcan su sección: la ficha de la issue marca Issues y el informe de cliente marca Cierre de mes. Los contadores salen de `GET /me` y son el aviso de lo pendiente: no hay banners.
+Sin rol de manager, Gestión solo muestra Proyectos. El contador de Salud suma recolectores en pausa, dispositivos sin conexión (D172), trabajos fallidos y jobs periódicos atrasados (D105, D171). Las pantallas de detalle marcan su sección: la ficha de la issue marca Issues y el informe de cliente marca Cierre de mes. Los contadores salen de `GET /me` y son el aviso de lo pendiente: no hay banners.
 
 ### Pantallas
 
@@ -96,7 +96,7 @@ Sin notas en la semana, la hoja de issues lo dice («Nada que anotar al margen.�
 - **Titulares y entradillas** de cada pantalla: plantillas fijas en `11-insights.md` § 5.
 - **Equipo**: el titular es el hallazgo de mayor efecto de un catálogo fijo de cuatro (contexto lleno, esfuerzo, evolución, compactaciones), cada grupo con al menos 10 issues entregadas; los dos siguientes ocupan sus hojas. Los trazos típicos son la issue entregada más cerca de la mediana de coste de su grupo (`11-insights.md` § 5.2–5.3).
 - **Proyectos**: nota de variación (IA por hora ±25 % frente al periodo anterior) y de concentración (una tarea con ≥ 50 % del gasto) (`11-insights.md` § 6).
-- **Dispositivos** (Ajustes y Salud): sin conexión (sin heartbeat > 48 h, rojo), sin uso (con heartbeat, grafito, no es un problema), herramienta en pausa, versión no probada, Forge antiguo, VS Code sin configurar y usos descartados (`11-insights.md` § 7).
+- **Dispositivos** (Ajustes y Salud): sin conexión (dos días laborables sin heartbeat, rojo; en grafito y sin contar si otro dispositivo de la persona sí se conecta, D172; lo calcula el servidor, `connection` en `GET /me/devices`), sin uso (con heartbeat, grafito, no es un problema), herramienta en pausa, versión no probada, Forge antiguo, VS Code sin configurar y usos descartados (`11-insights.md` § 7).
 - La API devuelve cada regla con sus cifras (`{rule, facts}`); la SPA compone el texto.
 
 ### Principios de UX

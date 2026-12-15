@@ -1172,6 +1172,64 @@ paths:
           $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/admin/health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Salud de Forge (manager)
+      description: |
+        ¿Estamos perdiendo datos? (D105). Versiones de cada harness en uso con
+        los recolectores en pausa y los días que quedan antes de perder datos,
+        relecturas y su avance (D170), dispositivos con problemas (D172),
+        issues con un campo «Redmine» que no vale y servidor: última pasada de
+        cada job periódico, trabajos fallidos, pendientes de valoración por
+        motivo y avisos de integraciones (D171).
+      responses:
+        "200":
+          description: El informe de Salud.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/admin/resync-requests:
+    post:
+      operationId: createResyncRequest
+      tags: [health]
+      summary: Pide una relectura (manager)
+      description: |
+        Crea una petición para cada dispositivo vivo con esa herramienta (y
+        versión) en su último heartbeat (D104); el heartbeat la entrega y
+        registra cuándo se hizo. 422 si la herramienta no se puede releer
+        (Copilot en VS Code) o si ningún dispositivo la tiene (D170).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResyncRequestInput"
+      responses:
+        "201":
+          description: Creada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResyncRequestProgress"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/me/timesheets:
     get:
       operationId: listTimesheetDays
@@ -2164,9 +2222,10 @@ components:
           type: integer
           minimum: 0
           description: |
-            Dispositivos de la persona sin conexión (sin heartbeat > 48 h) o con
-            algún recolector en pausa (D104), más uno si falta la clave de Redmine
-            o es inválida (D162).
+            Dispositivos de la persona sin conexión (dos días laborables sin
+            heartbeat y ningún otro suyo conectado, D172) o con algún recolector
+            en pausa (D104), más uno si falta la clave de Redmine o es inválida
+            (D162).
         catalog:
           type: integer
           minimum: 0
@@ -2177,9 +2236,9 @@ components:
           type: integer
           minimum: 0
           description: |
-            Lo que falla en Salud (D105): dispositivos del equipo sin heartbeat
-            > 48 h o con algún recolector en pausa; trabajos fallidos y barridos
-            atrasados cuando existan (P2.4d).
+            Lo que falla en Salud (D105): dispositivos del equipo sin conexión
+            (D172) o con algún recolector en pausa, trabajos fallidos y jobs
+            periódicos atrasados (D171).
     UsageEvent:
       $ref: "./usage-event.v1.schema.json"
     IngestRequest:
@@ -2447,7 +2506,7 @@ components:
             $ref: "#/components/schemas/ResyncRequest"
     Device:
       type: object
-      required: [id, label, os, arch, createdAt, status]
+      required: [id, label, os, arch, createdAt, status, connection]
       properties:
         id:
           type: string
@@ -2486,6 +2545,369 @@ components:
               anyOf:
                 - $ref: "#/components/schemas/Backfill"
                 - type: "null"
+        connection:
+          $ref: "#/components/schemas/Connection"
+    Connection:
+      type: string
+      enum: [online, offline, covered]
+      description: |
+        Calculada en el servidor (D172): `offline` tras dos días laborables
+        enteros sin heartbeat (o desde el alta); `covered` si no se conecta
+        pero otro dispositivo vivo de la misma persona sí (no es un problema).
+    ResyncRequestInput:
+      type: object
+      required: [toolKind, since, minCliVersion, reason]
+      properties:
+        toolKind:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+        toolVersion:
+          description: Nula o ausente = todas las versiones.
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        since:
+          type: string
+          format: date
+        minCliVersion:
+          type: string
+          pattern: "^\\d+\\.\\d+\\.\\d+$"
+        reason:
+          description: Qué se arregla.
+          type: string
+          minLength: 1
+          maxLength: 500
+    ResyncRequestProgress:
+      type: object
+      required:
+        [id, toolKind, toolVersion, since, minCliVersion, reason, requestedBy, requestedAt, done, total, missing]
+      properties:
+        id:
+          type: string
+          format: uuid
+        toolKind:
+          type: string
+        toolVersion:
+          type:
+            - string
+            - "null"
+        since:
+          type: string
+          format: date
+        minCliVersion:
+          type: string
+        reason:
+          type: string
+        requestedBy:
+          description: Nombre de quien la pidió.
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        done:
+          type: integer
+          minimum: 0
+        total:
+          description: |
+            Dispositivos que cuentan (D170): no los revocados ni los que llevan
+            14 días sin heartbeat.
+          type: integer
+          minimum: 0
+        missing:
+          type: array
+          items:
+            type: object
+            required: [deviceId, deviceLabel, personName, state, deliveredAt]
+            properties:
+              deviceId:
+                type: string
+                format: uuid
+              deviceLabel:
+                type: string
+              personName:
+                type: string
+              state:
+                description: "`old_cli`: su Forge es anterior a `minCliVersion` y no la ejecuta."
+                type: string
+                enum: [pending, old_cli]
+              deliveredAt:
+                type:
+                  - string
+                  - "null"
+                format: date-time
+    HealthReport:
+      type: object
+      required:
+        [generatedAt, counter, versions, resyncs, rereadableTools, minCliVersion, devices, chargeCodeIssues, server]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        counter:
+          description: Lo mismo que `counters.health` de `GET /me`.
+          type: integer
+          minimum: 0
+        versions:
+          description: |
+            Cada versión de cada harness en uso (recolector que lo detecta), de la
+            peor a la mejor: en pausa, sin probar, al día.
+          type: array
+          items:
+            type: object
+            required:
+              [toolKind, harnessVersion, devices, state, testedMax, malformed, retentionDays, paused]
+            properties:
+              toolKind:
+                type: string
+              harnessVersion:
+                type:
+                  - string
+                  - "null"
+              devices:
+                type: integer
+                minimum: 0
+              state:
+                type: string
+                enum: [ok, untested, paused]
+              testedMax:
+                type:
+                  - string
+                  - "null"
+              malformed:
+                description: Registros malformados descartados.
+                type: integer
+                minimum: 0
+              retentionDays:
+                description: Días que el harness guarda lo no leído; nulo si no borra.
+                type:
+                  - integer
+                  - "null"
+              paused:
+                type: array
+                items:
+                  type: object
+                  required: [deviceId, deviceLabel, personName, since, daysLeft]
+                  properties:
+                    deviceId:
+                      type: string
+                      format: uuid
+                    deviceLabel:
+                      type: string
+                    personName:
+                      type: string
+                    since:
+                      type: string
+                      format: date-time
+                    daysLeft:
+                      description: Días antes de perder datos; nulo si el harness no borra.
+                      type:
+                        - integer
+                        - "null"
+        resyncs:
+          description: Las 20 últimas peticiones, de la más reciente a la más antigua.
+          type: array
+          items:
+            $ref: "#/components/schemas/ResyncRequestProgress"
+        rereadableTools:
+          description: Herramientas que se pueden releer (no Copilot en VS Code, D104).
+          type: array
+          items:
+            type: string
+        minCliVersion:
+          description: "`FORGE_MIN_CLI_VERSION`: la que se propone al pedir una relectura."
+          type: string
+        devices:
+          description: Dispositivos con algún problema (11 § 7).
+          type: array
+          items:
+            type: object
+            required: [id, label, os, personName, lastSeenAt, problems]
+            properties:
+              id:
+                type: string
+                format: uuid
+              label:
+                type: string
+              os:
+                $ref: "#/components/schemas/DeviceOs"
+              personName:
+                type: string
+              lastSeenAt:
+                type:
+                  - string
+                  - "null"
+                format: date-time
+              problems:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceProblem"
+        chargeCodeIssues:
+          description: Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153).
+          type: array
+          items:
+            type: object
+            required: [workItemId, repository, number, title, error, chargeCodeRef]
+            properties:
+              workItemId:
+                type: string
+                format: uuid
+              repository:
+                type: string
+              number:
+                type: integer
+              title:
+                type: string
+              error:
+                type: string
+                enum: [not_found, closed, unknown_project, conflict]
+              chargeCodeRef:
+                type:
+                  - string
+                  - "null"
+        server:
+          $ref: "#/components/schemas/ServerHealth"
+    DeviceProblem:
+      oneOf:
+        - type: object
+          required: [kind, since]
+          properties:
+            kind:
+              const: offline
+            since:
+              description: Último heartbeat (o el alta).
+              type: string
+              format: date-time
+        - type: object
+          required: [kind, cliVersion]
+          properties:
+            kind:
+              const: old_cli
+            cliVersion:
+              type: string
+        - type: object
+          required: [kind, checks]
+          properties:
+            kind:
+              const: doctor
+            checks:
+              description: Comprobaciones de `forge doctor` que fallan.
+              type: array
+              items:
+                type: string
+        - type: object
+          required: [kind, channels]
+          properties:
+            kind:
+              const: discarded
+            channels:
+              type: array
+              items:
+                $ref: "#/components/schemas/DiscardedChannel"
+    ServerHealth:
+      type: object
+      required:
+        [sweeps, failedJobs, valuation, attribution, missingPriceProviders, lastWebhookAt, missingCalendarYear]
+      properties:
+        sweeps:
+          description: |
+            Última pasada de cada job periódico (D171). Solo los que han corrido
+            alguna vez, salvo valoración, imputación y precios.
+          type: array
+          items:
+            type: object
+            required:
+              [job, lastStartedAt, lastFinishedAt, lastSucceededAt, processed, error, late, lateAfterMinutes]
+            properties:
+              job:
+                type: string
+              lastStartedAt:
+                type:
+                  - string
+                  - "null"
+                format: date-time
+              lastFinishedAt:
+                type:
+                  - string
+                  - "null"
+                format: date-time
+              lastSucceededAt:
+                type:
+                  - string
+                  - "null"
+                format: date-time
+              processed:
+                type: integer
+                minimum: 0
+              error:
+                type:
+                  - string
+                  - "null"
+              late:
+                description: Suma al contador de Salud.
+                type: boolean
+              lateAfterMinutes:
+                type: integer
+                minimum: 1
+        failedJobs:
+          description: |
+            Trabajos cuyo último intento falló en los últimos 7 días (D138,
+            D171); suman al contador.
+          type: array
+          items:
+            type: object
+            required: [queue, failedAt, error]
+            properties:
+              queue:
+                type: string
+              failedAt:
+                type: string
+                format: date-time
+              error:
+                type:
+                  - string
+                  - "null"
+        valuation:
+          type: object
+          required: [byReason, undecidedModels, unknown]
+          properties:
+            byReason:
+              description: Usos sin valorar por motivo (D144); no suman.
+              type: object
+              additionalProperties:
+                type: integer
+                minimum: 0
+            undecidedModels:
+              type: integer
+              minimum: 0
+            unknown:
+              description: Sin valorar y sin motivo durante más de 1 h.
+              type: integer
+              minimum: 0
+        attribution:
+          type: object
+          required: [unknown]
+          properties:
+            unknown:
+              description: Sin imputar durante más de 1 h.
+              type: integer
+              minimum: 0
+        missingPriceProviders:
+          description: Proveedores de respaldo que models.dev ya no publica (D137).
+          type: array
+          items:
+            type: string
+        lastWebhookAt:
+          description: Último webhook de GitHub recibido; no suma.
+          type:
+            - string
+            - "null"
+          format: date-time
+        missingCalendarYear:
+          description: Desde el 1 de noviembre, el año siguiente si no tiene calendario laboral (D108).
+          type:
+            - integer
+            - "null"
     Minutes:
       description: Minutos, en múltiplos de 15.
       type: integer

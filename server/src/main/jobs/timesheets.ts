@@ -17,6 +17,7 @@ import {
 } from "../../modules/timesheets/index.ts";
 import { BUSINESS_TIME_ZONE, type Day, type Id } from "../../shared/kernel/index.ts";
 import type { Logger } from "../../shared/logging/logger.ts";
+import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import { JOB_RETRY_POLICY } from "./pricing.ts";
 
 const QUEUE = { ...JOB_RETRY_POLICY, policy: "stately", expireInSeconds: 10 * 60 } as const;
@@ -65,6 +66,7 @@ export const requestPendingExports =
 export const registerTimesheetJobs = async (
   boss: PgBoss,
   timesheets: TimesheetsModule,
+  sweeps: SweepRecorder,
   logger: Logger,
 ): Promise<void> => {
   await createTimesheetQueues(boss);
@@ -95,12 +97,20 @@ export const registerTimesheetJobs = async (
       return;
     }
     const personId = data.data.personId as Id<"Person"> | undefined;
-    const days = await timesheets.pendingExports({
-      ...(personId ? { personId } : {}),
-      // Una clave nueva reintenta también lo que Redmine rechazó (D160).
-      includeRejected: personId !== undefined,
-    });
+    // Solo la pasada de todos (la del cron) es la que vigila Salud (D171).
+    if (!personId) await sweeps.started(EXPORT_PENDING_JOB);
+    const days = await timesheets
+      .pendingExports({
+        ...(personId ? { personId } : {}),
+        // Una clave nueva reintenta también lo que Redmine rechazó (D160).
+        includeRejected: personId !== undefined,
+      })
+      .catch(async (error: unknown) => {
+        if (!personId) await sweeps.failed(EXPORT_PENDING_JOB, String(error));
+        throw error;
+      });
     for (const d of days) enqueue(d);
+    if (!personId) await sweeps.succeeded(EXPORT_PENDING_JOB, { processed: days.length });
     logger.info({ days: days.length, person: personId !== undefined }, "timesheet pending exports");
   });
   // A los 15 de cada hora: lejos de la sincronización de Redmine en punto.

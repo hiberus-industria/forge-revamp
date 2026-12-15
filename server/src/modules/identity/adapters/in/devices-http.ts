@@ -3,7 +3,7 @@ import { z } from "zod";
 import { parseJsonBody } from "../../../../shared/http/body.ts";
 import { problem } from "../../../../shared/http/problem.ts";
 import { parseId } from "../../../../shared/kernel/index.ts";
-import type { Devices } from "../../application/devices.ts";
+import type { Devices, DeviceView } from "../../application/devices.ts";
 import type { DeviceWithStatus } from "../../application/ports.ts";
 import type { DeviceId } from "../../domain/device.ts";
 import type { AuthenticatedEnv } from "./http.ts";
@@ -57,7 +57,7 @@ const heartbeat = z.object({
     .transform((v) => v ?? null),
 });
 
-const deviceView = ({ device, status }: DeviceWithStatus) => ({
+const deviceView = ({ device, status, connection }: DeviceWithStatus & Partial<DeviceView>) => ({
   id: device.id,
   label: device.label,
   os: device.os,
@@ -70,6 +70,8 @@ const deviceView = ({ device, status }: DeviceWithStatus) => ({
     discardedChannels: status.discardedChannels,
     backfill: status.backfill,
   },
+  // Un dispositivo recién registrado aún no tiene señal: cuenta desde su alta (D172).
+  connection: connection ?? "online",
 });
 
 const invalid = (c: Parameters<typeof problem>[0], issues: readonly string[]) =>

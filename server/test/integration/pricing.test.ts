@@ -78,6 +78,7 @@ beforeAll(async () => {
   tokens = { manager: await sign("marta", "forge-manager"), user: await sign("ana", "forge-user") };
   const identity = createIdentityModule({
     db,
+    calendar: workCalendar([]),
     audit,
     clock,
     minCliVersion: "0.0.0",

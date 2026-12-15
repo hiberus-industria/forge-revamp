@@ -114,7 +114,7 @@ Ajustes  1
 ```
 
 - Cuatro grupos por propósito: lo que se aprende (Tu trabajo, Issues, Equipo), la tarea diaria (Horas), la gestión del área y los ajustes. La etiqueta «Gestión» en grafito, sin mayúsculas. Sin rol de manager, Gestión solo tiene Proyectos (Salud incluida, D105).
-- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, lo que falla en Salud (recolectores en pausa, dispositivos sin señal > 48 h, trabajos fallidos y barridos atrasados; D105), dispositivos sin conexión, herramientas en pausa o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
+- **Contadores en lápiz rojo**, sin fondo: días sin confirmar en Horas, cosas por decidir en Catálogo, lo que falla en Salud (recolectores en pausa, dispositivos sin conexión (D172), trabajos fallidos y barridos atrasados; D105), dispositivos sin conexión, herramientas en pausa o falta de clave en Ajustes. Son el aviso de lo pendiente: no hay banners ni notas bajo el menú.
 - La pantalla activa lleva el subrayador en su etiqueta (no en el contador). Las de detalle marcan su sección: la ficha marca Issues y el informe de cliente marca Cierre de mes, como su miga.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes. Se abre desde «Meses cerrados» en Cierre de mes y desde cada cliente en Proyectos.
 - No hay pantalla Personas (D84).
@@ -241,10 +241,10 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - `h1` con lo más urgente y la entradilla con el plazo: «Forge no lee Claude Code 2.2 en el portátil de Javier.» / «Hay 28 días para arreglarlo antes de que Claude Code borre esos datos.». Sin problemas: «Todo llega.».
 - **«3 versiones por revisar»** («2 en pausa» en rojo a la derecha): en pausa en rojo, con el plazo al margen («Se pierde en 28 días.» en rojo, «opencode no borra nada.» en grafito); «Sin probar» en grafito. Debajo, una línea con las versiones al día.
-- **Relecturas**: «Pedir relectura» en la cabecera de la hoja abre el formulario en una línea (herramienta, versión, desde, Forge mínimo, qué se arregla). Cada petición: «5 de 6» y quién falta al margen. Copilot en VS Code no se puede elegir.
-- **«4 dispositivos con problemas»**: sin conexión (sin heartbeat > 48 h, rojo), Forge antiguo, VS Code sin configurar, usos descartados (estados de `architecture/11-insights.md` § 7). Un dispositivo conectado sin uso no es un problema.
+- **Relecturas**: «Pedir relectura» en la cabecera de la hoja abre el formulario en una línea (herramienta, versión, desde, Forge mínimo, qué se arregla). Cada petición: «5 de 6» y quién falta al margen, con «Forge antiguo» si su CLI no la ejecuta (D170). Copilot en VS Code no se puede elegir.
+- **«4 dispositivos con problemas»**: sin conexión (dos días laborables sin heartbeat, rojo; no sale si otro dispositivo de la persona se conecta, D172), Forge antiguo, VS Code sin configurar, usos descartados (estados de `architecture/11-insights.md` § 7). Un dispositivo conectado sin uso no es un problema.
 - **«2 issues con una tarea de Redmine que no vale»**: solo si las hay; la issue abre su ficha.
-- **Servidor**: valoración e imputación con su última pasada y lo pendiente («50 usos pendientes», «Faltan 2 modelos en Catálogo.» como enlace) y los trabajos fallidos en rojo («Redmine no responde (503)»).
+- **Servidor**: valoración e imputación con su última pasada y lo pendiente («50 usos pendientes», «Faltan 2 modelos en Catálogo.» como enlace) y los trabajos fallidos en rojo («Redmine no responde (503)»), cada job periódico con su última pasada (atrasado en rojo, D171), el último webhook de GitHub y, desde noviembre, el calendario laboral del año siguiente que falte.
 - Sin gráficas ni «Reintentar».
 
 ## Ajustes (`/settings`, todos)
@@ -256,7 +256,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
   - «Tu ficha»: jornada y calendario laboral del año (festivos y días de jornada reducida, D84, D108) y acceso (de Keycloak), solo lectura.
 - **Dispositivos** («Tus dispositivos», con «Añadir un dispositivo», que muestra el comando de instalación):
   - Una fila por dispositivo con su estado; se despliega para ver sus herramientas, qué lee de cada una y su estado, y cuántos usos se descartaron por ser de canales que no paga Hiberus.
-  - El dispositivo sin conexión (sin heartbeat > 48 h) sale en rojo y desplegado, con la última señal y qué hacer («Si está encendido, ejecuta `forge doctor` en una terminal de Windows.»). Si otro dispositivo de la persona sí envía, se dice como un hecho («Tu Ubuntu en WSL sí envía.»), sin deducir qué falla (D106). Con heartbeat y sin uso: «Sin uso desde el …», en grafito, sin contar como problema.
+  - El dispositivo sin conexión (dos días laborables sin heartbeat; en grafito con «Tu {otro} sí envía.» si otro suyo se conecta, D172) sale en rojo y desplegado, con la última señal y qué hacer («Si está encendido, ejecuta `forge doctor` en una terminal de Windows.»). Si otro dispositivo de la persona sí envía, se dice como un hecho («Tu Ubuntu en WSL sí envía.»), sin deducir qué falla (D106). Con heartbeat y sin uso: «Sin uso desde el …», en grafito, sin contar como problema.
   - Cada herramienta lleva su versión y su estado: «Leyendo» en grafito; «Versión no probada» en grafito, sin rojo (se lee con normalidad); **«En pausa desde el 14»** en rojo, que pone el dispositivo en rojo y suma al contador. Debajo, qué pasa con los datos y qué hacer (D104): «Forge aún no entiende opencode 2.5. Lo que uses se queda guardado en opencode y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.» Si la persona puede ayudar, la línea siguiente propone `forge debug schema --tool opencode` («solo guarda nombres de campos, ningún dato»). Un dispositivo con una herramienta en pausa sigue enviando el resto: su estado dice «opencode en pausa», no «sin conexión».
   - «Quitar dispositivo» pide confirmar en línea y dice qué consecuencias tiene.
 - **Privacidad** (D59):

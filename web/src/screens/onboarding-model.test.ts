@@ -32,6 +32,7 @@ const device = (
   os: "linux",
   arch: "amd64",
   createdAt: "2026-12-15T08:00:00Z",
+  connection: "online",
   status:
     backfill === undefined
       ? null

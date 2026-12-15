@@ -168,7 +168,7 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 
 | Estado | Se cumple si… | Color | Texto (Ajustes, para la persona / Salud, al margen) |
 |---|---|---|---|
-| **Sin conexión** | Sin heartbeat > 48 h | rojo | «Tu {dispositivo} no se conecta desde el {día}.» / «Lo que uses en él llegará cuando vuelva. Si está encendido, ejecuta `forge doctor` en él.» Si otro dispositivo de la persona sí se conecta, se añade el hecho: «{Otro dispositivo} sí envía.» |
+| **Sin conexión** | Dos días laborables enteros sin heartbeat (calendario laboral, D172); si otro dispositivo de la persona se conecta, en grafito y sin contar | rojo | «Tu {dispositivo} no se conecta desde el {día}.» / «Lo que uses en él llegará cuando vuelva. Si está encendido, ejecuta `forge doctor` en él.» Si otro dispositivo de la persona sí se conecta, se añade el hecho: «{Otro dispositivo} sí envía.» |
 | **Sin uso** | Heartbeat al día, sin usos > 48 h y ningún recolector en pausa | grafito | «Sin uso desde el {día}.» (no cuenta como problema) |
 | **Herramienta en pausa** | Algún recolector `paused` (D104) | rojo | «{herramienta} en pausa desde el {día}.» + qué pasa con los datos + plazo de retención |
 | **Versión no probada** | Algún recolector `untested` | grafito | «Se lee. Falta su fixture.» |
@@ -177,7 +177,7 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
 | **Envío a Redmine fallido** (de la persona, no del dispositivo) | Sin clave o clave inválida (401) | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes. Un envío **rechazado** se ve en su día de Horas y cuenta en el contador de Horas (D167) |
 
-Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (barrido atrasado: sin terminar bien en 15 min, o con pendientes sin motivo conocido > 1 h; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
+Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (job periódico atrasado: sin terminar bien en dos periodos (15 min los barridos de usos), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 
 `h1` de Salud: el problema con el plazo más corto. `h1` de Ajustes: el primer problema de la persona.
 
@@ -214,7 +214,7 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 | Equipo: reaperturas / CI en rojo | ≥ 10 % | rojo |
 | Persona: coste mediano | > 1,25× el del equipo | rojo |
 | Persona: sesiones con contexto alto | ≥ 5 en el periodo | rojo |
-| Dispositivo sin conexión | 48 h sin heartbeat | Salud, Ajustes |
+| Dispositivo sin conexión | Dos días laborables sin heartbeat (D172) | Salud, Ajustes |
 | Barrido atrasado | 15 min / 1 h | Salud |
 | Calendario del año siguiente sin cargar | desde el 1 de noviembre | Salud (D108) |
 | Formato no reconocido (CLI) | 20 % de ≥ 20 registros; 24 h sin eventos con actividad | D104 |

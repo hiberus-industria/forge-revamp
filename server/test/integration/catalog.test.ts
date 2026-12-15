@@ -99,6 +99,7 @@ beforeAll(async () => {
   };
   const identity = createIdentityModule({
     db,
+    calendar: workCalendar([]),
     audit,
     clock,
     minCliVersion: "0.0.0",

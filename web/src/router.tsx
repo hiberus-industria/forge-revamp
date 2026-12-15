@@ -80,7 +80,13 @@ const appRoutes = app.addChildren([
       lazyRouteComponent(() => import("./screens/catalog.tsx"), "CatalogScreen"),
     ),
   ),
-  route("/health", managerOnly("Salud", lazy("HealthScreen"))),
+  route(
+    "/health",
+    managerOnly(
+      "Salud",
+      lazyRouteComponent(() => import("./screens/health.tsx"), "HealthScreen"),
+    ),
+  ),
   createRoute({
     getParentRoute: () => app,
     path: "/settings",

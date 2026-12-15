@@ -1,4 +1,4 @@
-import type { Id } from "../../../shared/kernel/index.ts";
+import { addDays, dayOf, type Id, type WorkCalendar } from "../../../shared/kernel/index.ts";
 import type { PersonId } from "./person.ts";
 
 export type DeviceId = Id<"Device">;
@@ -90,19 +90,91 @@ export interface ResyncRequest {
   readonly minCliVersion: string;
 }
 
-/** Sin heartbeat durante más de 48 h, el dispositivo está «Sin conexión» (11 § 7, D105). */
-export const OFFLINE_AFTER_MS = 48 * 60 * 60 * 1000;
+/**
+ * «Sin conexión» (D172): dos días laborables enteros (calendario laboral, D108) sin heartbeat desde
+ * el día del último. Visto el viernes, sale sin conexión el miércoles.
+ */
+export const OFFLINE_AFTER_WORKING_DAYS = 2;
 
 /** Un dispositivo que nunca ha enviado heartbeat cuenta desde su alta. */
-export const isOffline = (device: Device, status: DeviceStatus | null, now: Date): boolean =>
-  now.getTime() - (status?.at ?? device.createdAt).getTime() > OFFLINE_AFTER_MS;
+export const isOffline = (
+  device: Device,
+  status: DeviceStatus | null,
+  now: Date,
+  calendar: WorkCalendar,
+): boolean => {
+  const today = dayOf(now);
+  let missed = 0;
+  for (
+    let day = addDays(dayOf(status?.at ?? device.createdAt), 1);
+    day < today;
+    day = addDays(day, 1)
+  ) {
+    if (calendar.isWorkingDay(day) && ++missed >= OFFLINE_AFTER_WORKING_DAYS) return true;
+  }
+  return false;
+};
+
+/**
+ * Conexión de un dispositivo (D172): `covered` si no se conecta pero otro dispositivo vivo de la
+ * misma persona sí (WSL apagado mientras se trabaja en Windows): no es un problema.
+ */
+export type Connection = "online" | "offline" | "covered";
+
+export interface DeviceEntry {
+  readonly device: Device;
+  readonly status: DeviceStatus | null;
+}
+
+/** `entries`: los dispositivos vivos de la persona (puede incluir el propio). */
+export const connectionOf = (
+  entry: DeviceEntry,
+  entries: readonly DeviceEntry[],
+  now: Date,
+  calendar: WorkCalendar,
+): Connection => {
+  if (!isOffline(entry.device, entry.status, now, calendar)) return "online";
+  const other = entries.some(
+    (e) =>
+      e.device.id !== entry.device.id &&
+      e.device.personId === entry.device.personId &&
+      isActive(e.device) &&
+      e.status !== null &&
+      !isOffline(e.device, e.status, now, calendar),
+  );
+  return other ? "covered" : "offline";
+};
 
 export const hasPausedCollector = (status: DeviceStatus | null): boolean =>
   status?.collectors.some((c) => c.state === "paused") ?? false;
 
 /**
  * Lo que cuenta en el menú (Ajustes para la persona, Salud para un manager; D95, D105): sin
- * conexión o con alguna herramienta en pausa. Un dispositivo con los dos problemas cuenta una vez.
+ * conexión (y sin otro dispositivo de la persona que sí se conecte, D172) o con alguna herramienta
+ * en pausa. Un dispositivo con los dos problemas cuenta una vez.
  */
-export const needsAttention = (device: Device, status: DeviceStatus | null, now: Date): boolean =>
-  isOffline(device, status, now) || hasPausedCollector(status);
+export const needsAttention = (
+  entry: DeviceEntry,
+  entries: readonly DeviceEntry[],
+  now: Date,
+  calendar: WorkCalendar,
+): boolean =>
+  connectionOf(entry, entries, now, calendar) === "offline" || hasPausedCollector(entry.status);
+
+/** Versión `X.Y.Z` (con sufijos ignorados); nula si no se entiende (p. ej. `dev`). */
+const versionParts = (raw: string): [number, number, number] | null => {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(raw);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+
+/** Si `version` es anterior a `min`. Una versión que no se entiende no es antigua. */
+export const isOlderVersion = (version: string, min: string): boolean => {
+  const a = versionParts(version);
+  const b = versionParts(min);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d < 0;
+  }
+  return false;
+};

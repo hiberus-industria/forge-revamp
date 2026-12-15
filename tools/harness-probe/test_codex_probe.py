@@ -172,6 +172,30 @@ class CodexProbeTest(unittest.TestCase):
             self.assertIn("cambios_esfuerzo=1", report)
             self.assertNotIn("private-id", report)
 
+    def test_copilot_latest_only_reports_usage_of_last_call(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"COPILOT_HOME": tmp}), \
+                redirect_stdout(io.StringIO()) as output:
+            path = Path(tmp) / "session-store.db"
+            self.assertEqual(probe.main(["copilot", "latest"]), 1)
+            self.assertFalse(path.exists())
+            db = sqlite3.connect(path)
+            try:
+                db.executescript("""
+                    CREATE TABLE assistant_usage_events (id INTEGER PRIMARY KEY, model, reasoning_effort,
+                        input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, reasoning_tokens,
+                        total_nano_aiu, session_id);
+                    INSERT INTO assistant_usage_events VALUES (1,'previous','low',1,0,0,1,0,0,'private');
+                    INSERT INTO assistant_usage_events VALUES (2,'hawk-redtail','medium',20886,8704,0,17,10,131374000,'private');
+                """)
+                self.assertEqual(probe.main(["copilot", "latest"]), 0)
+            finally:
+                db.close()
+            report = output.getvalue()
+            for value in ("model=hawk-redtail", "reasoning_effort=medium", "total_nano_aiu=131374000"):
+                self.assertIn(value, report)
+            for value in ("previous", "private", tmp):
+                self.assertNotIn(value, report)
+
     def test_copilot_window_isolates_new_agent_host_usage(self):
         source = (FIXTURES / "sessions/rollout-agent-host.jsonl").read_text()
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {

@@ -8,6 +8,7 @@
 python3 tools/harness-probe/probe.py --list          # escenarios
 python3 tools/harness-probe/probe.py all             # escenarios activos, con consumo
 python3 tools/harness-probe/probe.py copilot turns   # uno
+python3 -B tools/harness-probe/probe.py copilot latest  # última llamada de la BD local, sin peticiones
 python3 -B tools/harness-probe/probe.py opencode openai  # BD v2 existente, sin peticiones
 python3 -B tools/harness-probe/probe.py codex local  # historiales existentes, sin peticiones
 python3 -B tools/harness-probe/probe.py codex semantics  # medidas y relaciones existentes
@@ -142,6 +143,14 @@ Para repetir la parte automatizada con las muestras versionadas, ejecutar `go te
 **Cambios en el mismo hilo.** La sonda encontró cuatro cambios de esfuerzo entre turnos con consumo en 12 historiales de la extensión y uno de Agent Host. En una prueba separada con `codex app-server` 0.177.4, una raíz temporal y respuestas simuladas en localhost, iniciar un hilo y reanudarlo dos veces conservó la secuencia `low → medium → low`. La CLI rechazó cambiar de proveedor al reanudar. Las pruebas de Go simulan la transición entre proveedores, el cambio de modelo, los ajustes heredados de un antecesor y una lectura intermedia con consumo pendiente.
 
 El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/src/vs/platform/agentHost/common/codexModelSelection.ts#L10-L25) utiliza `openai` para ChatGPT y `vscode-proxy` para Copilot. Su [lector de rollouts](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf595a956a93846b9cd257d466af/src/vs/platform/agentHost/node/codex/codexRolloutMetadata.ts#L103-L129) combina la cabecera con `thread_settings_applied` y el contexto de cada turno. En los historiales examinados, los 1.106 ajustes tenían identificador de hilo y 8 pertenecían a antecesores. Forge ignora estos últimos.
+
+#### Control con destino Copilot y Fusion
+
+**15-12-2026 · Windows, VS Code 1.150.0, Chat nativo → Copilot → Copilot Fusion → Standard.** Con el resto de consultas detenidas, se anotaron el tamaño y la huella del final del archivo de Copilot Chat, el número de historiales de Codex y la ausencia inicial de `~/.copilot/session-store.db`. Tras una única petición mínima se ejecutó `probe.py copilot latest`. Esta sonda lee la última fila por ID en modo de solo lectura. Por sí sola no identifica desde dónde se hizo la petición.
+
+- La interfaz mostró `Copilot Fusion (hawk-redtail)` y 0,1 créditos. La nueva base de datos (esquema 11) contenía una sola llamada con `model = hawk-redtail`, `reasoning_effort = medium`, `initiator = user` y 131.374.000 nano-AIU. El fichero de Copilot Chat mantuvo el tamaño y la huella del final. No hubo historiales nuevos de Codex.
+- El recolector Go de la rama produjo un evento válido `copilot_cli + github-copilot` con la rama correcta y 0,131374 créditos. De 20.886 tokens de entrada, 8.704 eran de caché. De 17 de salida, 10 eran de razonamiento. El contrato separó 12.182 de entrada, 8.704 de caché, 7 de salida y 10 de razonamiento. Se obtuvieron cero eventos nuevos con el cursor y el mismo evento desde cero.
+- Esta prueba solo cubre la ruta de Fusion observada con esfuerzo Standard. Para probar `codex + vscode-proxy` hay que elegir **Codex** como destino y **Copilot** como proveedor en el selector de modelos.
 
 #### Prueba pendiente con licencia de Copilot
 

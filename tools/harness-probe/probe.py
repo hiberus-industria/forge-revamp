@@ -8,6 +8,7 @@ contadores de tokens, ids). Nunca imprime texto de prompts, respuestas ni códig
 Uso:
   python3 tools/harness-probe/probe.py all            # todos los escenarios
   python3 tools/harness-probe/probe.py copilot turns  # uno concreto
+  python3 tools/harness-probe/probe.py copilot latest  # última llamada local, sin peticiones
   python3 tools/harness-probe/probe.py opencode openai  # consumos v2 existentes, sin peticiones
   python3 tools/harness-probe/probe.py codex local    # solo metadatos, sin peticiones
   python3 tools/harness-probe/probe.py codex semantics  # contadores, compactación, hijos
@@ -270,6 +271,7 @@ SCENARIOS = {
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
     ("copilot", "turns"): copilot_turns,
+    ("copilot", "latest"): copilot_probe.latest,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
     ("codex", "turns"): lambda: codex_probe.turns(check),
@@ -291,7 +293,9 @@ def main(argv):
     failed = False
     for h, s in sel:
         # La lectura de historiales existentes se pide expresamente y no requiere la CLI.
-        local = (h == "codex" and s in ("local", "semantics", "lifecycle", "vscode", "copilot")) or (h, s) == ("opencode", "openai")
+        local = (h == "codex" and s in ("local", "semantics", "lifecycle", "vscode", "copilot")) or (
+            (h, s) in (("opencode", "openai"), ("copilot", "latest"))
+        )
         if local and argv != [h, s]:
             continue
         try:

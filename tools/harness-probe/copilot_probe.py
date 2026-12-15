@@ -1,4 +1,4 @@
-"""Prueba manual aislada de Codex en Agent Host. El informe solo contiene agregados."""
+"""Sondas locales de Copilot y Codex en Agent Host. Solo metadatos de consumo."""
 import argparse
 from collections import Counter
 from contextlib import closing, redirect_stdout
@@ -30,9 +30,39 @@ def boundary(path, offset=None):
         return info.st_ino, end, hashlib.sha256(tail).digest()
 
 
-def cli_totals():
+def cli_database():
     root = Path(os.environ.get("COPILOT_HOME") or Path.home() / ".copilot")
-    db = root / "session-store.db"
+    return root / "session-store.db"
+
+
+def latest():
+    """Tras una consulta aislada, contrastar la última fila con el modelo mostrado en VS Code."""
+    db = cli_database()
+    if not db.is_file():
+        print("Copilot CLI: sin base de datos.")
+        return False
+    with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("""
+            SELECT model, reasoning_effort, input_tokens, cache_read_tokens, cache_write_tokens,
+                   output_tokens, reasoning_tokens, total_nano_aiu
+            FROM assistant_usage_events ORDER BY id DESC LIMIT 1
+        """).fetchone()
+    if row is None:
+        print("Copilot CLI: sin llamadas.")
+        return False
+    print("Última llamada de Copilot CLI. El origen se contrasta en la interfaz.")
+    for key in row.keys():
+        value = row[key]
+        if key in ("model", "reasoning_effort") and re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", value or ""):
+            print(f"{key}={value}")
+        elif isinstance(value, int):
+            print(f"{key}={value}")
+    return True
+
+
+def cli_totals():
+    db = cli_database()
     if not db.is_file():
         return None
     try:

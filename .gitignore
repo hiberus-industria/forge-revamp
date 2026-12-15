@@ -34,3 +34,7 @@ cli/cmd/*/rsrc_windows_*.syso
 
 # Aspire: SDK generado por `aspire restore` y caché de integraciones (D129)
 .aspire/
+
+# Playwright (web/e2e)
+web/test-results/
+web/playwright-report/

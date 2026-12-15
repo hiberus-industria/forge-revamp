@@ -103,6 +103,7 @@ const toSubscription = (r: typeof subscriptions.$inferSelect): Subscription => (
   name: r.name,
   unit: r.unit as Subscription["unit"],
   fallbackPriceProvider: r.fallbackPriceProvider,
+  useApiPrice: r.useApiPrice,
 });
 
 const toUnitPrice = (r: typeof subscriptionUnitPrices.$inferSelect): UnitPrice => ({
@@ -429,7 +430,7 @@ export const postgresPricingRepository = (db: Database): PricingRepository => ({
         (SELECT string_agg(concat_ws(',', raw, tool_kind, model_id, status), ';'
            ORDER BY raw, tool_kind NULLS FIRST)
            FROM pricing.model_aliases WHERE status IN ('confirmed', 'unpriced')),
-        (SELECT string_agg(concat_ws(',', code, unit, fallback_price_provider), ';'
+        (SELECT string_agg(concat_ws(',', code, unit, fallback_price_provider, use_api_price), ';'
            ORDER BY code) FROM pricing.subscriptions),
         (SELECT string_agg(concat_ws(',', subscription_id, unit_price_usd, valid_from), ';'
            ORDER BY subscription_id, valid_from) FROM pricing.subscription_unit_prices),

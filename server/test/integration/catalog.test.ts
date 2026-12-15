@@ -28,6 +28,7 @@ import {
 } from "../support/fake-redmine.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { testPricingModule } from "../support/pricing.ts";
+import { testTimesheetsModule } from "../support/timesheets.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -128,7 +129,9 @@ beforeAll(async () => {
       calendar: workCalendar([]),
       clock,
       personExists: identity.personExists,
+      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
     }),
+    timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
 }, 180_000);
@@ -211,9 +214,20 @@ describe("clave de Redmine (D120)", () => {
   });
 
   it("la propia: se guarda cifrada, fija el usuario de Redmine y pide sincronizar", async () => {
+    const settings = async () =>
+      (await json<{ counters: { settings: number } }>(await call("/v1/me", "ana"))).counters
+        .settings;
+    // Sin clave, Ajustes cuenta uno (09 § Yo).
+    expect(await settings()).toBe(1);
     const res = await send("/v1/me/credentials/redmine", "ana", "PUT", { apiKey: ANA_KEY });
     expect(res.status).toBe(200);
-    expect(await json(res)).toMatchObject({ login: "ana.garcia", last4: "4567", invalid: false });
+    expect(await json(res)).toMatchObject({
+      login: "ana.garcia",
+      last4: "4567",
+      invalid: false,
+      lastExportAt: null,
+    });
+    expect(await settings()).toBe(0);
     const [row] = await one<{ secret: Buffer; user: number }>(
       `SELECT c.secret_ciphertext AS secret, p.redmine_user_id AS user
        FROM identity.credentials c JOIN identity.persons p ON p.id = c.person_id`,

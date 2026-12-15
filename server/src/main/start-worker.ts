@@ -3,16 +3,22 @@ import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { githubCodeHost } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
-import { redmineTracker } from "../integrations/redmine/client.ts";
+import { redmineTimeEntrySink, redmineTracker } from "../integrations/redmine/client.ts";
 import { createAttributionModule } from "../modules/attribution/index.ts";
-import { createCatalogLookups, createCatalogModule } from "../modules/catalog/index.ts";
+import {
+  createCatalogDirectory,
+  createCatalogLookups,
+  createCatalogModule,
+} from "../modules/catalog/index.ts";
 import { createTrackerKeyStore } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
+import { createTimesheetsModule } from "../modules/timesheets/index.ts";
 import { createUsageHistory } from "../modules/usage/index.ts";
-import { createValuationModule } from "../modules/valuation/index.ts";
+import { createEventCosts, createValuationModule } from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
+import { loadWorkCalendar } from "../shared/config/work-calendar.ts";
 import {
   checkServerVersion,
   createDatabase,
@@ -26,6 +32,7 @@ import { githubConfig } from "./github.ts";
 import { registerAttributionJobs, requestRecompute } from "./jobs/attribution.ts";
 import { registerCatalogJobs } from "./jobs/catalog.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
+import { registerTimesheetJobs, requestExport } from "./jobs/timesheets.ts";
 import { registerValuationJobs } from "./jobs/valuation.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 import { trackerConfig } from "./tracker.ts";
@@ -39,6 +46,8 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   if (!tracker.ok) return tracker;
   const github = githubConfig(config);
   if (!github.ok) return github;
+  const calendar = loadWorkCalendar();
+  if (!calendar.ok) return calendar;
   const codeHost = github.value ? githubCodeHost(github.value) : null;
   const pool = createPool(config.DATABASE_URL);
   const ready = await checkServerVersion(pool).then(async (version) =>
@@ -112,6 +121,31 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
       : {}),
   });
 
+  // Los barridos y recálculos rehacen las líneas de «Horas» de los días que cambian (P2.4a1).
+  const timesheets = createTimesheetsModule({
+    db,
+    usage,
+    attribution: () => attribution,
+    catalog: createCatalogDirectory(db),
+    costs: createEventCosts(db),
+    periods,
+    calendar: calendar.value,
+    clock,
+    // El worker no sirve `forge use`: nadie pregunta por dispositivos aquí.
+    deviceOwned: async () => false,
+    // El worker no confirma días; si lo hiciera, el envío iría a la cola igual.
+    exportRequested: requestExport(boss, logger),
+    // Envío de horas a Redmine con la clave de cada persona (P2.4a2, D160).
+    ...(tracker.value && keyStore
+      ? {
+          sink: redmineTimeEntrySink({ baseUrl: tracker.value.baseUrl }),
+          keys: {
+            keyOf: (personId) => keyStore.keyOf(personId),
+            markInvalid: (personId) => keyStore.markInvalid(personId),
+          },
+        }
+      : {}),
+  });
   const attribution = createAttributionModule({
     db,
     usage,
@@ -120,6 +154,12 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     audit: postgresAuditRecorder(db, clock),
     sweeps,
     clock,
+    daysChanged: async (days) => {
+      // Un fallo al rehacer líneas no deshace la imputación: «Horas» lo rehace al leer el día.
+      await timesheets.refreshDays(days).catch((error: unknown) => {
+        logger.warn({ err: error, days: days.length }, "timesheet refresh failed");
+      });
+    },
   });
 
   await boss.start();
@@ -127,6 +167,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   await registerValuationJobs(boss, valuation, sweeps, logger);
   await registerCatalogJobs(boss, catalog, logger);
   await registerAttributionJobs(boss, attribution, sweeps, logger);
+  await registerTimesheetJobs(boss, timesheets, logger);
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

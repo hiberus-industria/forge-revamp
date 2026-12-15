@@ -67,24 +67,6 @@ export function TeamScreen() {
   );
 }
 
-export function TimesheetScreen() {
-  return (
-    <>
-      <PageHeader
-        context={thisMonth()}
-        title="No hay días por confirmar."
-        lead="Cuando lleguen tus usos de IA, aquí repartirás cada día entre tus tareas de Redmine y lo confirmarás."
-      />
-      <Sheet title="Hoy">
-        <EmptyState
-          message="No hay uso de IA que repartir."
-          why="Lo que hagas hoy aparecerá aquí para confirmarlo al acabar el día."
-        />
-      </Sheet>
-    </>
-  );
-}
-
 export function ProjectsScreen() {
   return (
     <>
@@ -163,34 +145,6 @@ export function HealthScreen() {
         <EmptyState
           message="El detalle de cada dispositivo llega con la pantalla de Salud."
           why="Por ahora, cada persona ve los suyos con «forge status» y «forge doctor»."
-        />
-      </Sheet>
-    </>
-  );
-}
-
-export function SettingsScreen() {
-  const me = useCurrentMe();
-  const failing = me.counters.settings;
-  return (
-    <>
-      <PageHeader
-        context="Ajustes"
-        title={
-          failing > 0
-            ? `${devices(failing)} ${failing === 1 ? "tuyo no envía" : "tuyos no envían"} bien.`
-            : "Todo al día."
-        }
-        lead={
-          failing > 0
-            ? "Sin conexión desde hace más de 48 horas o con una herramienta en pausa. Ejecuta «forge doctor» en él."
-            : "Tus dispositivos se conectan y leen todas sus herramientas."
-        }
-      />
-      <Sheet title="Cuenta">
-        <EmptyState
-          message={me.name}
-          why={`${me.email}. Tu acceso a Forge lo gestiona Keycloak.`}
         />
       </Sheet>
     </>

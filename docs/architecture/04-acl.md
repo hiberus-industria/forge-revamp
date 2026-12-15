@@ -272,7 +272,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
-**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0011_opencode_openai` vincula exclusivamente `opencode + openai` a la suscripción ChatGPT de `0010`. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. El cero en la fuente no determina el gasto de Hiberus. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
+**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0012_chatgpt_api_price` vincula `opencode + openai` a la suscripción ChatGPT. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. La valoración usa los tokens a tarifa API incluso si la fuente reporta un coste positivo. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
 
 **Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`; revisado de nuevo en `v2.4.6`, 2026-12-08) y en una BD local v2.3.0 (solo esquema y números). Ningún lector de terceros (ccusage, opencode-usage, toktrail) lee las tablas v2.
 
@@ -346,7 +346,7 @@ ORDER BY m.time_created, m.id;
 
 ### Codex · diseño del recolector (issue #1, paquete 2)
 
-**Canal de ingesta (paquete 4).** La migración `0010_codex_openai` publica únicamente la pareja `codex` + `openai` para ChatGPT. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
+**Canal de ingesta (paquete 4).** Para Codex, la migración `0012_chatgpt_api_price` publica únicamente la pareja `codex` + `openai` para ChatGPT. La [valoración](06-valuation.md) usa la tarifa API del modelo. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
 
 Desplegar primero el servidor y comprobar `GET /v1/ingest/channels` antes de activar la versión del CLI con Codex. El daemon refresca la lista cada 15 minutos y conserva la anterior si falla la petición. Si ya descartó llamadas con la lista antigua, esperar a que reciba la nueva y ejecutar `forge resync --tool codex --since AAAA-MM-DD` desde el primer día afectado. Los identificadores se mantienen en la relectura.
 
@@ -405,7 +405,8 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | `GET /issues.json?project_id=…&set_filter=1&f[]=subproject_id&op[subproject_id]=!*&f[]=status_id&op[status_id]=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado, asignado y **horas estimadas** (`estimated_hours`, D90) | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46). La que deja de aparecer se consulta con `GET /issues/{id}.json`: 404 → borrada; en otro proyecto del catálogo → movida; en uno fuera → `unknown_project`. Borrada o cerrada → fuera del selector y sus work items con `charge_code_error` (D119) |
 | `GET /time_entries.json?<fechas>&f[]=user_id&op[user_id]==&v[user_id][]=me` | horas ya imputadas (aviso de jornada); en cada pasada, los últimos 60 días de cada clave → `external_projects.last_hours_on` (candidatos con horas recientes, D148) | Solo lectura |
 | `GET /time_entries.json?project_id=…&<fechas>&f[]=subproject_id&op[subproject_id]=!*` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
-| `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Sin `activity_id`: Redmine pone la actividad predeterminada de la instancia (D87). El `PUT` no envía actividad, para no pisar la que la persona haya cambiado en Redmine |
+| `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Sin `activity_id`: Redmine pone la actividad predeterminada de la instancia (D87). El `PUT` no envía actividad, para no pisar la que la persona haya cambiado en Redmine. 401 → clave inválida; 403, 404 al crear y 422 (`{"errors": [...]}`, cuyo texto se guarda como motivo) → rechazada; 404 en `PUT`/`DELETE` → la entrada ya no existe; el resto, transitorio (D160) |
+| `GET /time_entries.json?<fechas del día>&f[]=user_id&op[user_id]==&v[user_id][]=me` | entradas de la persona ese día, antes de enviar | Reconciliación (D70): del comentario solo se mira si empieza por `[Forge]`; no se guarda ni sale del adaptador |
 
 Filtros de horas: la instancia de Hiberus ignora `from`/`to`, `spent_on=><…` y `user_id` sueltos (devuelve todas las horas visibles) y solo respeta la sintaxis de consultas de Redmine; `<fechas>` es `set_filter=1&f[]=spent_on&op[spent_on]=><&v[spent_on][]=desde&v[spent_on][]=hasta`. `project_id` suelto sí se respeta. Además, el adaptador descarta lo que llegue fuera de la ventana pedida (comprobado con `curl` el 2026-12-11).
 
@@ -413,7 +414,7 @@ Subproyectos y estados (sonda del 2026-12-14, `docs/research/redmine-probes.md`)
 
 `comments` de la entrada: `"[Forge] #56 Cambiar color botón X; #57 …"` (títulos de work items — metadatos de GitHub, no contenido de prompts), recortado a 255 caracteres.
 
-**Reconciliación (D70).** `POST` no es idempotente. Forge guarda el id de cada entrada creada (`time_entry_exports`); si un envío falla sin respuesta, antes de reintentar busca las entradas de esa persona y día con prefijo `[Forge]` y la misma tarea, y adopta la que exista. Al reabrir y reconfirmar un día, Forge actualiza o borra **solo** las entradas que creó; nunca toca las que la persona haya creado a mano en Redmine.
+**Reconciliación (D70).** `POST` no es idempotente. Forge guarda el id de cada entrada creada (`time_entry_exports`); cada envío lee antes las entradas de esa persona y día y, si una fila aún no tiene id (p. ej. un `POST` que falló sin respuesta), adopta la que tenga prefijo `[Forge]` y la misma tarea y no sea ya de otra fila. Transiciones de cada fila en `05` § Envío a Redmine (D160). Al reabrir y reconfirmar un día, Forge actualiza o borra **solo** las entradas que creó; nunca toca las que la persona haya creado a mano en Redmine.
 
 ## ACL de GitHub (servidor)
 

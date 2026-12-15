@@ -21,9 +21,31 @@ type Env = {
 
 const eur = (d: Decimal): string => formatDecimal(d, EUR_SCALE);
 
-const homeView = ({ week, today, spend }: HomeDashboard) => ({
+const homeView = ({ week, today, pending, close, issues, spend }: HomeDashboard) => ({
   week,
   today,
+  pending: {
+    unconfirmed: pending.unconfirmed,
+    minutes: pending.minutes,
+    costEur: eur(pending.costEur),
+    rejected: pending.rejected,
+  },
+  close,
+  issues: {
+    from: issues.window.from,
+    to: issues.window.to,
+    items: issues.items.map((i) => ({
+      id: i.id,
+      repository: i.repository,
+      number: i.number,
+      title: i.title,
+      type: i.type,
+      delivered: i.delivered,
+      closedAt: i.closedAt?.toISOString() ?? null,
+      costEur: eur(i.costEur),
+      sessions: i.sessions.map((s) => ({ day: s.day, costEur: eur(s.costEur) })),
+    })),
+  },
   spend: {
     period: spend.period,
     totalEur: eur(spend.totalEur),

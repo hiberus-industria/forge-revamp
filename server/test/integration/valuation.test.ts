@@ -325,21 +325,33 @@ describe("barrido valuation.value", () => {
     expect(await row(ids.claudeSaturday)).toMatchObject({ cost_usd: "5.000000", version: 2 });
   });
 
-  it.each(["codex", "opencode"])(
-    "ChatGPT en %s sin precio por crédito queda pendiente incluso con tarifa API conocida",
-    async (tool) => {
-      const id = await insertEvent({
-        tool,
-        provider: "openai",
-        model: "gpt-5.3-codex",
-        ...(tool === "opencode" ? { costUsd: "0" } : {}),
-        at: "2026-12-09T12:00:00Z",
-      });
-      await valuation.sweep();
-      expect(await pendingOf(id)).toMatchObject({ reason: "no_unit_price" });
-      expect(await row(id)).toBeUndefined();
-    },
-  );
+  it.each([
+    { tool: "codex" },
+    { tool: "opencode", costUsd: "0" },
+    { tool: "opencode", costUsd: "0.12" },
+  ])("ChatGPT en $tool con coste reportado $costUsd se imputa a tarifa API", async (source) => {
+    const id = await insertEvent({
+      ...source,
+      provider: "openai",
+      model: "gpt-5.3-codex",
+      at: "2026-12-09T12:00:00Z",
+    });
+    await valuation.sweep();
+    expect(await pendingOf(id)).toBeUndefined();
+    // 1 M de entrada × 1,75 $ + 0,1 M de salida × 14 $.
+    const valued = await row(id);
+    expect(valued).toMatchObject({
+      subscription_id: "01938000-0000-7000-8000-000000000004",
+      unit: "usd",
+      units_method: "calculated",
+      unit_price_usd: null,
+      cost_usd: "3.150000",
+      api_cost_usd: "3.150000",
+      version: 1,
+    });
+    expect(valued?.price_version_id).toBe(valued?.api_price_version_id);
+    expect((await valuation.sweep()).written).toBe(0);
+  });
 
   it("un uso de hoy antes de que publique el BCE usa el último publicado, no el arrastrado (D141)", async () => {
     // Un snapshot de antes de las 16:00 deja hoy arrastrado; luego lo sustituirá el publicado.

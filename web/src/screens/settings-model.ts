@@ -1,0 +1,286 @@
+// Ajustes (visual-direction § Ajustes, 11-insights § 7): estados de dispositivo, titular y jornada,
+// sin React.
+import type { components } from "../api/schema.gen.ts";
+import {
+  addIsoDays,
+  formatHours,
+  formatLongDay,
+  type IsoDay,
+  isoDay,
+  madridDate,
+  monthName,
+  parseIsoDay,
+  weekdayIndex,
+} from "../locale.ts";
+import { type KeyState, toolName } from "./timesheet-model.ts";
+
+export type Device = components["schemas"]["Device"];
+export type Collector = components["schemas"]["CollectorStatus"];
+export type WorkCalendarYear = components["schemas"]["WorkCalendarYear"];
+
+/** Sin heartbeat en 48 h: sin conexión (11 § 7). */
+export const OFFLINE_MS = 48 * 3_600_000;
+
+const OS: Record<Device["os"], string> = {
+  darwin: "macOS",
+  linux: "Linux",
+  windows: "Windows",
+  wsl: "WSL",
+};
+
+export const osName = (os: Device["os"]): string => OS[os];
+
+const SOURCES: Record<string, string> = {
+  claude_code: "Ficheros de sesión",
+  copilot_cli: "Ficheros de sesión",
+  copilot_vscode: "Telemetría a fichero",
+  opencode: "Base de datos local",
+};
+
+export const collectorSource = (kind: string): string => SOURCES[kind] ?? "Datos locales";
+
+const dayOf = (iso: string): IsoDay => isoDay(madridDate(new Date(iso)));
+
+/** «martes 15». */
+const shortDay = (iso: string): string => {
+  const day = dayOf(iso);
+  return formatLongDay(day).split(" ").slice(0, 2).join(" ");
+};
+
+export type DeviceState =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "offline"; readonly since: string }
+  | { readonly kind: "paused"; readonly collectors: readonly Collector[] }
+  | { readonly kind: "idle"; readonly since: string }
+  | { readonly kind: "ok" };
+
+const lastUse = (d: Device): string | null =>
+  (d.status?.collectors ?? [])
+    .map((c) => c.lastEventAt)
+    .filter((at): at is string => at !== null)
+    .sort()
+    .at(-1) ?? null;
+
+/** El estado de un dispositivo sale de su último heartbeat y su último uso (11 § 7). */
+export const deviceState = (d: Device, now: Date): DeviceState => {
+  if (!d.status) return { kind: "waiting" };
+  if (now.getTime() - new Date(d.status.at).getTime() > OFFLINE_MS) {
+    return { kind: "offline", since: d.status.at };
+  }
+  const paused = d.status.collectors.filter((c) => c.state === "paused");
+  if (paused.length > 0) return { kind: "paused", collectors: paused };
+  const used = lastUse(d);
+  if (used && now.getTime() - new Date(used).getTime() > OFFLINE_MS)
+    return { kind: "idle", since: used };
+  return { kind: "ok" };
+};
+
+/** Cuenta como problema (contador de Ajustes, D104): sin conexión o con una herramienta en pausa. */
+export const isProblem = (s: DeviceState): boolean => s.kind === "offline" || s.kind === "paused";
+
+/** Lo que dice la fila del dispositivo, a la derecha. */
+export const deviceStateText = (s: DeviceState): string => {
+  switch (s.kind) {
+    case "waiting":
+      return "Esperando su primera señal";
+    case "offline":
+      return `Sin conexión desde el ${shortDay(s.since)}`;
+    case "paused":
+      return `${s.collectors.map((c) => toolName(c.toolKind)).join(" y ")} en pausa`;
+    case "idle":
+      return `Sin uso desde el ${shortDay(s.since)}`;
+    case "ok":
+      return "Al día";
+  }
+};
+
+/** Debajo del nombre: «Windows. Forge 0.4.1. Última señal hace 3 min.» */
+export const deviceMeta = (d: Device, now: Date): string => {
+  const parts = [osName(d.os)];
+  if (d.status) {
+    parts.push(`Forge ${d.status.cliVersion}`);
+    parts.push(`Última señal ${ago(d.status.at, now)}`);
+  }
+  return `${parts.join(". ")}.`;
+};
+
+export const ago = (iso: string, now: Date): string => {
+  const minutes = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return "hace un momento";
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `hace ${hours} h`;
+  return `el ${shortDay(iso)}`;
+};
+
+/** Estado de una herramienta: «Leyendo», «Versión no probada» o «En pausa desde el 14». */
+export const collectorState = (c: Collector): { text: string; problem: boolean } => {
+  switch (c.state) {
+    case "ok":
+      return { text: "Leyendo", problem: false };
+    case "untested":
+      return { text: "Versión no probada", problem: false };
+    case "paused":
+      return {
+        text: c.since ? `En pausa desde el ${parseIsoDay(dayOf(c.since)).day}` : "En pausa",
+        problem: true,
+      };
+  }
+};
+
+export const collectorName = (c: Collector): string =>
+  c.harnessVersion ? `${toolName(c.toolKind)} ${c.harnessVersion}` : toolName(c.toolKind);
+
+/** D104: qué pasa con los datos de una herramienta en pausa. */
+export const pausedNote = (c: Collector): string => {
+  const tool = toolName(c.toolKind);
+  const version = c.harnessVersion ? ` ${c.harnessVersion}` : "";
+  return `Forge aún no entiende ${tool}${version}. Lo que uses se queda guardado en ${tool} y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.`;
+};
+
+/** Usos descartados por canales que no paga Hiberus (D58). */
+export const discardedNote = (d: Device): string => {
+  const list = (d.status?.discardedChannels ?? []).filter((c) => c.count > 0);
+  if (list.length === 0) return "No ha descartado nada.";
+  const parts = list.map(
+    (c) =>
+      `${c.count} ${c.count === 1 ? "uso" : "usos"} de ${toolName(c.toolKind)} con ${c.providerRaw}`,
+  );
+  return `Ha descartado ${parts.join(" y ")}: no los paga Hiberus y no han salido del dispositivo.`;
+};
+
+/** El titular de Ajustes: el primer problema de la persona o «Todo al día.» (11 § 5). */
+export const settingsHeadline = (
+  key: KeyState,
+  devices: readonly Device[],
+  now: Date,
+): { title: string; lead: string; tab: "account" | "devices" | null } => {
+  if (key === "missing" || key === "invalid") {
+    return {
+      title: "Forge no puede enviar tus horas a Redmine.",
+      lead:
+        key === "invalid"
+          ? "Redmine ya no acepta tu clave. Cambia la clave en Cuenta: las horas pendientes se enviarán solas."
+          : "Falta tu clave de Redmine. Los días se confirman igual, pero las horas quedan pendientes de envío hasta que la pongas.",
+      tab: "account",
+    };
+  }
+  const states = devices.map((d) => ({ d, s: deviceState(d, now) }));
+  const offline = states.find((x) => x.s.kind === "offline");
+  if (offline && offline.s.kind === "offline") {
+    return {
+      title: `Tu ${offline.d.label} no se conecta desde el ${shortDay(offline.s.since)}.`,
+      lead: "Lo que uses en él llegará cuando vuelva.",
+      tab: "devices",
+    };
+  }
+  const paused = states.find((x) => x.s.kind === "paused");
+  if (paused && paused.s.kind === "paused") {
+    const c = paused.s.collectors[0];
+    const tool = c ? toolName(c.toolKind) : "una herramienta";
+    return {
+      title: `Forge no lee ${tool} en tu ${paused.d.label}${c?.since ? ` desde el ${shortDay(c.since)}` : ""}.`,
+      lead: `Lo que uses se queda guardado en ${tool} y llegará cuando actualices Forge.`,
+      tab: "devices",
+    };
+  }
+  return {
+    title: "Todo al día.",
+    lead:
+      devices.length === 0
+        ? "Aún no tienes dispositivos: añade uno para que Forge recoja tu uso de IA."
+        : key === "unavailable"
+          ? "Tus dispositivos envían."
+          : "Tus dispositivos envían y Redmine recibe tus horas.",
+    tab: null,
+  };
+};
+
+/** Otro dispositivo que sí envía, para decirlo como un hecho (11 § 7). */
+export const otherSending = (
+  devices: readonly Device[],
+  except: string,
+  now: Date,
+): Device | null =>
+  devices.find((d) => d.id !== except && deviceState(d, now).kind === "ok") ?? null;
+
+// ---- Tu ficha: jornada y calendario (D84, D108)
+
+const WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+/**
+ * La regla general del año en una frase: «8 h 30 de lunes a jueves, 7 h los viernes». Sale de los
+ * días de jornada normal de cada día de la semana.
+ */
+export const workdayRule = (year: WorkCalendarYear): string => {
+  const byWeekday = new Map<number, number>();
+  for (const d of year.days) {
+    if (d.kind !== "regular") continue;
+    const w = (new Date(`${d.day}T00:00:00Z`).getUTCDay() + 6) % 7;
+    if (!byWeekday.has(w)) byWeekday.set(w, d.hours);
+  }
+  const runs: { from: number; to: number; hours: number }[] = [];
+  for (let w = 0; w < 7; w++) {
+    const hours = byWeekday.get(w);
+    if (hours === undefined) continue;
+    const last = runs.at(-1);
+    if (last && last.hours === hours && last.to === w - 1) last.to = w;
+    else runs.push({ from: w, to: w, hours });
+  }
+  const text = (h: number) => (Number.isInteger(h) ? `${h} h` : formatHours(h));
+  return runs
+    .map((r) =>
+      r.from === r.to
+        ? `${text(r.hours)} los ${WEEKDAYS[r.from]}${WEEKDAYS[r.from]?.endsWith("s") ? "" : "s"}`
+        : `${text(r.hours)} de ${WEEKDAYS[r.from]} a ${WEEKDAYS[r.to]}`,
+    )
+    .join(", ");
+};
+
+/** Días consecutivos agrupados: «1 de enero», «del 1 de julio al 31 de agosto». */
+export const dayRanges = (days: readonly IsoDay[]): string[] => {
+  const ranges: { from: IsoDay; to: IsoDay }[] = [];
+  for (const day of [...days].sort()) {
+    const last = ranges.at(-1);
+    if (last && addIsoDays(last.to, 1) === day) last.to = day;
+    else ranges.push({ from: day, to: day });
+  }
+  const label = (iso: IsoDay) => {
+    const d = parseIsoDay(iso);
+    return `${d.day} de ${monthName(d.month)}`;
+  };
+  return ranges.map((r) =>
+    r.from === r.to ? label(r.from) : `del ${label(r.from)} al ${label(r.to)}`,
+  );
+};
+
+/**
+ * Tramos de jornada reducida: un fin de semana entre dos laborables reducidos no rompe el tramo
+ * («del 1 de julio al 31 de agosto»).
+ */
+export const reducedRanges = (year: WorkCalendarYear): string[] => {
+  const kinds = new Map(year.days.map((d) => [d.day, d.kind]));
+  const reduced = (day: IsoDay) => kinds.get(day) === "reduced";
+  const weekday = (day: IsoDay, delta: number): IsoDay => {
+    let d = addIsoDays(day, delta);
+    while (weekdayIndex(d) >= 5) d = addIsoDays(d, delta);
+    return d;
+  };
+  return dayRanges(
+    year.days
+      .map((d) => d.day)
+      .filter(
+        (day) =>
+          reduced(day) ||
+          (weekdayIndex(day) >= 5 && reduced(weekday(day, -1)) && reduced(weekday(day, 1))),
+      ),
+  );
+};
+
+export const holidays = (year: WorkCalendarYear): string[] =>
+  year.days
+    .filter((d) => d.kind === "holiday")
+    .map((d) => {
+      const c = parseIsoDay(d.day);
+      return `${c.day} de ${monthName(c.month)}`;
+    });

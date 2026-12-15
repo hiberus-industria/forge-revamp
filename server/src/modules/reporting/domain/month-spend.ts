@@ -95,6 +95,8 @@ export const monthSpend = (input: {
   today: Day;
   costs: readonly DailyCost[];
   calendar: WorkCalendar;
+  /** Días confirmados en «Horas» (P2.4a1). */
+  confirmed?: ReadonlySet<Day>;
 }): MonthSpend => {
   const { period, today, costs, calendar } = input;
   const byDay = new Map<Day, Decimal>();
@@ -117,7 +119,7 @@ export const monthSpend = (input: {
       day,
       costEur: byDay.get(day) ?? DECIMAL_ZERO,
       workingDay: calendar.isWorkingDay(day),
-      confirmed: false,
+      confirmed: input.confirmed?.has(day) ?? false,
     })),
     subscriptions: [...bySubscription.values()].sort(
       (a, b) => compareDecimal(b.costEur, a.costEur) || a.name.localeCompare(b.name, "es"),

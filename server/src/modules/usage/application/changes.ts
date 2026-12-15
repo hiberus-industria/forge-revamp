@@ -35,6 +35,8 @@ export interface UsageRecord {
   /** Repositorio canónico (`github.com/org/repo`) y rama del momento; nulos fuera de un repo. */
   readonly ctxRepo: string | null;
   readonly ctxBranch: string | null;
+  /** Carpeta de trabajo relativa al home: agrupa lo «Sin tarea» fuera de un repo (05). */
+  readonly ctxPath: string | null;
 }
 
 /** Un consumo hecho en un repositorio, con su rama (recálculo por rama, 05). */
@@ -70,4 +72,12 @@ export interface UsageReads {
   ): Promise<UsageOnBranch[]>;
   /** Consumos de una persona en un día de Madrid. */
   idsOnDay(personId: PersonId, day: Day): Promise<Id<"UsageEvent">[]>;
+  /** Consumos de una persona en `[from, to)`, por instante. */
+  between(personId: PersonId, from: Date, to: Date): Promise<UsageRecord[]>;
+  /** Días de Madrid entre `from` y `to` (incluidos) con algún consumo de la persona, y cuántos. */
+  activeDays(
+    personId: PersonId,
+    from: Day,
+    to: Day,
+  ): Promise<{ readonly day: Day; readonly uses: number }[]>;
 }

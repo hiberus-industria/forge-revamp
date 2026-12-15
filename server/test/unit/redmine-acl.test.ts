@@ -1,13 +1,19 @@
 // ACL de Redmine (04 § ACL de Redmine) con fixtures anonimizados: traducción con lista blanca de
 // campos (D4), paginación completa, estados cerrados, errores por código HTTP y `Retry-After`.
 import { describe, expect, it } from "vitest";
-import { redmineAccounts, redmineTracker } from "../../src/integrations/redmine/client.ts";
 import {
+  redmineAccounts,
+  redmineTimeEntrySink,
+  redmineTracker,
+} from "../../src/integrations/redmine/client.ts";
+import {
+  translateCreatedEntry,
   translateCurrentUser,
   translateIssues,
   translateProjects,
   translateStatuses,
   translateTimeEntries,
+  validationReason,
 } from "../../src/integrations/redmine/translator.ts";
 import type { Day } from "../../src/shared/kernel/index.ts";
 import { ANA_KEY, fakeRedmineFetch, fakeRedmineState } from "../support/fake-redmine.ts";
@@ -250,5 +256,115 @@ describe("cliente", () => {
     expect(await accounts.whoAmI("nope")).toEqual({ ok: false, error: { kind: "invalid_key" } });
     const ana = await accounts.whoAmI(ANA_KEY);
     expect(ana.ok && ana.value.userId).toBe(57);
+  });
+});
+
+describe("escritura de horas (TimeEntrySink, sonda W1–W4)", () => {
+  const sink = (state = fakeRedmineState(), key = ANA_KEY) => ({
+    state,
+    session: redmineTimeEntrySink({
+      baseUrl: BASE,
+      fetch: fakeRedmineFetch(state),
+      sleep: noSleep,
+    }).session(key),
+  });
+  const DAY = "2026-12-10" as Day;
+
+  it("POST sin actividad (D87): issue, día, horas y comentario; devuelve el id", async () => {
+    const { state, session } = sink();
+    const id = await session.create({
+      taskExternalId: "4521",
+      day: DAY,
+      hours: 1.75,
+      comments: "[Forge] #56 Login",
+    });
+    expect(id).toEqual({ ok: true, value: "90001" });
+    expect(state.writes).toEqual([
+      {
+        method: "POST",
+        path: "/time_entries.json",
+        body: {
+          time_entry: {
+            issue_id: 4521,
+            spent_on: DAY,
+            hours: 1.75,
+            comments: "[Forge] #56 Login",
+          },
+        },
+      },
+    ]);
+  });
+
+  it("las entradas del día: solo si llevan la marca, sin el comentario (D4)", async () => {
+    const { session } = sink();
+    const list = await session.entriesOn("2026-12-09" as Day);
+    expect(list).toEqual({
+      ok: true,
+      value: [{ externalId: "88001", taskExternalId: "4521", hours: 7.5, forge: true }],
+    });
+  });
+
+  it("PUT sin actividad; 404 → gone; DELETE; 404 → gone", async () => {
+    const { state, session } = sink();
+    expect(await session.update("88001", { hours: 3, comments: "[Forge] #56" })).toEqual({
+      ok: true,
+      value: "updated",
+    });
+    expect(state.writes.at(-1)?.body).toEqual({
+      time_entry: { hours: 3, comments: "[Forge] #56" },
+    });
+    expect(await session.update("1", { hours: 3, comments: "[Forge]" })).toEqual({
+      ok: true,
+      value: "gone",
+    });
+    expect(await session.remove("88001")).toEqual({ ok: true, value: "deleted" });
+    expect(await session.remove("88001")).toEqual({ ok: true, value: "gone" });
+  });
+
+  it("422 → rechazada con el motivo de Redmine; 401 → unauthorized; 500 → transitorio", async () => {
+    const { state, session } = sink();
+    state.rejectIssues.add(4521);
+    expect(
+      await session.create({ taskExternalId: "4521", day: DAY, hours: 1, comments: "[Forge]" }),
+    ).toEqual({
+      ok: false,
+      error: { kind: "rejected", reason: "Issue is invalid; Cannot log time on a closed issue" },
+    });
+    expect(await sink(state, "bad").session.remove("88001")).toEqual({
+      ok: false,
+      error: { kind: "unauthorized" },
+    });
+    state.failures.set("/time_entries/88001.json", { status: 500, times: 1 });
+    expect(await session.remove("88001")).toEqual({
+      ok: false,
+      error: { kind: "unavailable", reason: "HTTP 500" },
+    });
+  });
+
+  it("respuesta perdida tras aplicar el POST: error transitorio (la reconciliación la adopta)", async () => {
+    const { state, session } = sink();
+    state.lostResponses.set("POST /time_entries.json", 1);
+    const r = await session.create({
+      taskExternalId: "4521",
+      day: DAY,
+      hours: 1,
+      comments: "[Forge]",
+    });
+    expect(r.ok || r.error.kind).toBe("unavailable");
+    const list = await session.entriesOn(DAY);
+    expect(list.ok && list.value).toEqual([
+      { externalId: "90001", taskExternalId: "4521", hours: 1, forge: true },
+    ]);
+  });
+
+  it("traductor: id de la entrada creada y motivo de un 422", () => {
+    expect(translateCreatedEntry(fixture("time-entry-created.json"))).toEqual({
+      ok: true,
+      value: "88104",
+    });
+    expect(validationReason(fixture("time-entry-invalid.json"))).toBe(
+      "Issue is invalid; Cannot log time on a closed issue",
+    );
+    expect(validationReason({})).toBeNull();
   });
 });

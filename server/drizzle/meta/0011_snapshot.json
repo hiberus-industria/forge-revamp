@@ -1,6 +1,6 @@
 {
-  "id": "2e662479-fd8f-46f9-885d-f431db7d84ea",
-  "prevId": "170bf785-6be8-4d0c-b1fa-90f0e7d56fc8",
+  "id": "a381c5ac-6d9a-4afc-88de-57ca60939fe7",
+  "prevId": "664df048-438c-4a16-b749-e57eea930308",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -76,9 +76,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "audit_log_at_idx": {
           "name": "audit_log_at_idx",
@@ -91,9 +91,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -224,9 +224,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -313,9 +313,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "attributions_work_item_idx": {
           "name": "attributions_work_item_idx",
@@ -328,9 +328,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "attributions_unresolved_idx": {
           "name": "attributions_unresolved_idx",
@@ -343,10 +343,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"attribution\".\"attributions\".\"status\" = 'unresolved' AND \"attribution\".\"attributions\".\"frozen_at\" IS NULL",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -405,10 +405,7 @@
       "compositePrimaryKeys": {
         "confirmed_days_person_id_day_pk": {
           "name": "confirmed_days_person_id_day_pk",
-          "columns": [
-            "person_id",
-            "day"
-          ]
+          "columns": ["person_id", "day"]
         }
       },
       "uniqueConstraints": {},
@@ -529,25 +526,18 @@
         "branches_repository_id_repositories_id_fk": {
           "name": "branches_repository_id_repositories_id_fk",
           "tableFrom": "branches",
-          "columnsFrom": [
-            "repository_id"
-          ],
           "tableTo": "repositories",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["repository_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "branches_repository_id_name_pk": {
           "name": "branches_repository_id_name_pk",
-          "columns": [
-            "repository_id",
-            "name"
-          ]
+          "columns": ["repository_id", "name"]
         }
       },
       "uniqueConstraints": {},
@@ -620,25 +610,21 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "charge_codes_project_id_projects_id_fk": {
           "name": "charge_codes_project_id_projects_id_fk",
           "tableFrom": "charge_codes",
-          "columnsFrom": [
-            "project_id"
-          ],
           "tableTo": "projects",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -695,15 +681,15 @@
           "columns": [
             {
               "expression": "lower(\"name\")",
-              "isExpression": true,
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -779,10 +765,7 @@
       "compositePrimaryKeys": {
         "external_projects_system_external_id_pk": {
           "name": "external_projects_system_external_id_pk",
-          "columns": [
-            "system",
-            "external_id"
-          ]
+          "columns": ["system", "external_id"]
         }
       },
       "uniqueConstraints": {},
@@ -855,9 +838,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -865,12 +848,8 @@
       "uniqueConstraints": {
         "external_refs_system_kind_external_id_key": {
           "name": "external_refs_system_kind_external_id_key",
-          "columns": [
-            "system",
-            "kind",
-            "external_id"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["system", "kind", "external_id"]
         }
       },
       "policies": {},
@@ -911,25 +890,18 @@
         "project_members_project_id_projects_id_fk": {
           "name": "project_members_project_id_projects_id_fk",
           "tableFrom": "project_members",
-          "columnsFrom": [
-            "project_id"
-          ],
           "tableTo": "projects",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "project_members_project_id_external_user_pk": {
           "name": "project_members_project_id_external_user_pk",
-          "columns": [
-            "project_id",
-            "external_user"
-          ]
+          "columns": ["project_id", "external_user"]
         }
       },
       "uniqueConstraints": {},
@@ -1014,39 +986,31 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "project_time_entries_project_id_projects_id_fk": {
           "name": "project_time_entries_project_id_projects_id_fk",
           "tableFrom": "project_time_entries",
-          "columnsFrom": [
-            "project_id"
-          ],
           "tableTo": "projects",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "project_time_entries_charge_code_id_charge_codes_id_fk": {
           "name": "project_time_entries_charge_code_id_charge_codes_id_fk",
           "tableFrom": "project_time_entries",
-          "columnsFrom": [
-            "charge_code_id"
-          ],
           "tableTo": "charge_codes",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["charge_code_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1103,25 +1067,21 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "projects_client_id_clients_id_fk": {
           "name": "projects_client_id_clients_id_fk",
           "tableFrom": "projects",
-          "columnsFrom": [
-            "client_id"
-          ],
           "tableTo": "clients",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["client_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1178,17 +1138,13 @@
       "uniqueConstraints": {
         "repositories_github_id_unique": {
           "name": "repositories_github_id_unique",
-          "columns": [
-            "github_id"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["github_id"]
         },
         "repositories_canonical_unique": {
           "name": "repositories_canonical_unique",
-          "columns": [
-            "canonical"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["canonical"]
         }
       },
       "policies": {},
@@ -1230,9 +1186,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1283,49 +1239,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "work_item_branches_work_item_id_work_items_id_fk": {
           "name": "work_item_branches_work_item_id_work_items_id_fk",
           "tableFrom": "work_item_branches",
-          "columnsFrom": [
-            "work_item_id"
-          ],
           "tableTo": "work_items",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["work_item_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "work_item_branches_repository_id_repositories_id_fk": {
           "name": "work_item_branches_repository_id_repositories_id_fk",
           "tableFrom": "work_item_branches",
-          "columnsFrom": [
-            "repository_id"
-          ],
           "tableTo": "repositories",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["repository_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "work_item_branches_work_item_id_repository_id_branch_pk": {
           "name": "work_item_branches_work_item_id_repository_id_branch_pk",
-          "columns": [
-            "work_item_id",
-            "repository_id",
-            "branch"
-          ]
+          "columns": ["work_item_id", "repository_id", "branch"]
         }
       },
       "uniqueConstraints": {},
@@ -1367,25 +1311,18 @@
         "work_item_events_work_item_id_work_items_id_fk": {
           "name": "work_item_events_work_item_id_work_items_id_fk",
           "tableFrom": "work_item_events",
-          "columnsFrom": [
-            "work_item_id"
-          ],
           "tableTo": "work_items",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["work_item_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "work_item_events_work_item_id_external_id_pk": {
           "name": "work_item_events_work_item_id_external_id_pk",
-          "columns": [
-            "work_item_id",
-            "external_id"
-          ]
+          "columns": ["work_item_id", "external_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1500,50 +1437,39 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "work_items_repository_id_repositories_id_fk": {
           "name": "work_items_repository_id_repositories_id_fk",
           "tableFrom": "work_items",
-          "columnsFrom": [
-            "repository_id"
-          ],
           "tableTo": "repositories",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["repository_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "work_items_charge_code_id_charge_codes_id_fk": {
           "name": "work_items_charge_code_id_charge_codes_id_fk",
           "tableFrom": "work_items",
-          "columnsFrom": [
-            "charge_code_id"
-          ],
           "tableTo": "charge_codes",
           "schemaTo": "catalog",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["charge_code_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "work_items_repository_number_key": {
           "name": "work_items_repository_number_key",
-          "columns": [
-            "repository_id",
-            "number"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["repository_id", "number"]
         }
       },
       "policies": {},
@@ -1613,25 +1539,18 @@
         "credentials_person_id_persons_id_fk": {
           "name": "credentials_person_id_persons_id_fk",
           "tableFrom": "credentials",
-          "columnsFrom": [
-            "person_id"
-          ],
           "tableTo": "persons",
           "schemaTo": "identity",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "credentials_person_id_system_pk": {
           "name": "credentials_person_id_system_pk",
-          "columns": [
-            "person_id",
-            "system"
-          ]
+          "columns": ["person_id", "system"]
         }
       },
       "uniqueConstraints": {},
@@ -1692,16 +1611,12 @@
         "device_status_device_id_devices_id_fk": {
           "name": "device_status_device_id_devices_id_fk",
           "tableFrom": "device_status",
-          "columnsFrom": [
-            "device_id"
-          ],
           "tableTo": "devices",
           "schemaTo": "identity",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1781,26 +1696,22 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"identity\".\"devices\".\"revoked_at\" IS NULL",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "devices_person_id_persons_id_fk": {
           "name": "devices_person_id_persons_id_fk",
           "tableFrom": "devices",
-          "columnsFrom": [
-            "person_id"
-          ],
           "tableTo": "persons",
           "schemaTo": "identity",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1867,17 +1778,13 @@
       "uniqueConstraints": {
         "persons_keycloak_sub_unique": {
           "name": "persons_keycloak_sub_unique",
-          "columns": [
-            "keycloak_sub"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["keycloak_sub"]
         },
         "persons_redmine_user_id_unique": {
           "name": "persons_redmine_user_id_unique",
-          "columns": [
-            "redmine_user_id"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["redmine_user_id"]
         }
       },
       "policies": {},
@@ -1918,39 +1825,28 @@
         "resync_request_devices_request_id_resync_requests_id_fk": {
           "name": "resync_request_devices_request_id_resync_requests_id_fk",
           "tableFrom": "resync_request_devices",
-          "columnsFrom": [
-            "request_id"
-          ],
           "tableTo": "resync_requests",
           "schemaTo": "identity",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "resync_request_devices_device_id_devices_id_fk": {
           "name": "resync_request_devices_device_id_devices_id_fk",
           "tableFrom": "resync_request_devices",
-          "columnsFrom": [
-            "device_id"
-          ],
           "tableTo": "devices",
           "schemaTo": "identity",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "resync_request_devices_request_id_device_id_pk": {
           "name": "resync_request_devices_request_id_device_id_pk",
-          "columns": [
-            "request_id",
-            "device_id"
-          ]
+          "columns": ["request_id", "device_id"]
         }
       },
       "uniqueConstraints": {},
@@ -2016,16 +1912,12 @@
         "resync_requests_requested_by_persons_id_fk": {
           "name": "resync_requests_requested_by_persons_id_fk",
           "tableFrom": "resync_requests",
-          "columnsFrom": [
-            "requested_by"
-          ],
           "tableTo": "persons",
           "schemaTo": "identity",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2184,9 +2076,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "catalog_models_model_id_idx": {
           "name": "catalog_models_model_id_idx",
@@ -2199,19 +2091,16 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "catalog_models_provider_model_key_pk": {
           "name": "catalog_models_provider_model_key_pk",
-          "columns": [
-            "provider",
-            "model_key"
-          ]
+          "columns": ["provider", "model_key"]
         }
       },
       "uniqueConstraints": {},
@@ -2309,36 +2198,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "model_aliases_model_id_models_id_fk": {
           "name": "model_aliases_model_id_models_id_fk",
           "tableFrom": "model_aliases",
-          "columnsFrom": [
-            "model_id"
-          ],
           "tableTo": "models",
           "schemaTo": "pricing",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["model_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "model_aliases_raw_tool_unique": {
           "name": "model_aliases_raw_tool_unique",
-          "columns": [
-            "raw",
-            "tool_kind"
-          ],
-          "nullsNotDistinct": true
+          "nullsNotDistinct": true,
+          "columns": ["raw", "tool_kind"]
         }
       },
       "policies": {},
@@ -2493,12 +2375,8 @@
       "uniqueConstraints": {
         "price_versions_unique": {
           "name": "price_versions_unique",
-          "columns": [
-            "provider",
-            "model_key",
-            "valid_from"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["provider", "model_key", "valid_from"]
         }
       },
       "policies": {},
@@ -2533,25 +2411,18 @@
         "subscription_unit_prices_subscription_id_subscriptions_id_fk": {
           "name": "subscription_unit_prices_subscription_id_subscriptions_id_fk",
           "tableFrom": "subscription_unit_prices",
-          "columnsFrom": [
-            "subscription_id"
-          ],
           "tableTo": "subscriptions",
           "schemaTo": "pricing",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["subscription_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "subscription_unit_prices_subscription_id_valid_from_pk": {
           "name": "subscription_unit_prices_subscription_id_valid_from_pk",
-          "columns": [
-            "subscription_id",
-            "valid_from"
-          ]
+          "columns": ["subscription_id", "valid_from"]
         }
       },
       "uniqueConstraints": {},
@@ -2600,10 +2471,8 @@
       "uniqueConstraints": {
         "subscriptions_code_unique": {
           "name": "subscriptions_code_unique",
-          "columns": [
-            "code"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["code"]
         }
       },
       "policies": {},
@@ -2611,6 +2480,283 @@
         "subscriptions_unit_check": {
           "name": "subscriptions_unit_check",
           "value": "\"pricing\".\"subscriptions\".\"unit\" IN ('credits', 'usd')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "timesheets.daily_timesheets": {
+      "name": "daily_timesheets",
+      "schema": "timesheets",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "unresolved": {
+          "name": "unresolved",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "refreshed_at": {
+          "name": "refreshed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "daily_timesheets_person_id_day_pk": {
+          "name": "daily_timesheets_person_id_day_pk",
+          "columns": ["person_id", "day"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_timesheets_status_check": {
+          "name": "daily_timesheets_status_check",
+          "value": "\"timesheets\".\"daily_timesheets\".\"status\" IN ('open', 'confirmed')"
+        },
+        "daily_timesheets_confirmed_check": {
+          "name": "daily_timesheets_confirmed_check",
+          "value": "(\"timesheets\".\"daily_timesheets\".\"status\" = 'confirmed') = (\"timesheets\".\"daily_timesheets\".\"confirmed_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "timesheets.time_entry_exports": {
+      "name": "time_entry_exports",
+      "schema": "timesheets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hours": {
+          "name": "hours",
+          "type": "numeric(6, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "comments": {
+          "name": "comments",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "error_kind": {
+          "name": "error_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempted_at": {
+          "name": "attempted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "time_entry_exports_status_idx": {
+          "name": "time_entry_exports_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"timesheets\".\"time_entry_exports\".\"status\" IN ('pending', 'failed')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "time_entry_exports_person_day_charge_code_key": {
+          "name": "time_entry_exports_person_day_charge_code_key",
+          "nullsNotDistinct": false,
+          "columns": ["person_id", "day", "charge_code_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "time_entry_exports_status_check": {
+          "name": "time_entry_exports_status_check",
+          "value": "\"timesheets\".\"time_entry_exports\".\"status\" IN ('pending', 'sent', 'failed', 'deleted')"
+        },
+        "time_entry_exports_error_check": {
+          "name": "time_entry_exports_error_check",
+          "value": "(\"timesheets\".\"time_entry_exports\".\"status\" = 'failed') = (\"timesheets\".\"time_entry_exports\".\"error_kind\" IS NOT NULL) AND (\"timesheets\".\"time_entry_exports\".\"error_kind\" IS NULL OR \"timesheets\".\"time_entry_exports\".\"error_kind\" IN ('transient', 'rejected'))"
+        },
+        "time_entry_exports_hours_check": {
+          "name": "time_entry_exports_hours_check",
+          "value": "\"timesheets\".\"time_entry_exports\".\"hours\" >= 0 AND \"timesheets\".\"time_entry_exports\".\"hours\" <= 24"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "timesheets.timesheet_lines": {
+      "name": "timesheet_lines",
+      "schema": "timesheets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes_suggested": {
+          "name": "minutes_suggested",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes_final": {
+          "name": "minutes_final",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_windows": {
+          "name": "source_windows",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "timesheet_lines_person_day_charge_code_key": {
+          "name": "timesheet_lines_person_day_charge_code_key",
+          "nullsNotDistinct": false,
+          "columns": ["person_id", "day", "charge_code_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "timesheet_lines_minutes_check": {
+          "name": "timesheet_lines_minutes_check",
+          "value": "\"timesheets\".\"timesheet_lines\".\"minutes_suggested\" >= 0 AND (\"timesheets\".\"timesheet_lines\".\"minutes_final\" IS NULL OR (\"timesheets\".\"timesheet_lines\".\"minutes_final\" BETWEEN 0 AND 1440 AND \"timesheets\".\"timesheet_lines\".\"minutes_final\" % 15 = 0))"
         }
       },
       "isRLSEnabled": false
@@ -2643,10 +2789,7 @@
       "compositePrimaryKeys": {
         "channel_mappings_tool_kind_provider_raw_pk": {
           "name": "channel_mappings_tool_kind_provider_raw_pk",
-          "columns": [
-            "tool_kind",
-            "provider_raw"
-          ]
+          "columns": ["tool_kind", "provider_raw"]
         }
       },
       "uniqueConstraints": {},
@@ -2707,12 +2850,8 @@
       "uniqueConstraints": {
         "sessions_device_tool_external_key": {
           "name": "sessions_device_tool_external_key",
-          "columns": [
-            "device_id",
-            "tool_kind",
-            "external_id"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["device_id", "tool_kind", "external_id"]
         }
       },
       "policies": {},
@@ -2942,9 +3081,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "usage_events_period_idx": {
           "name": "usage_events_period_idx",
@@ -2957,9 +3096,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "usage_events_repo_branch_idx": {
           "name": "usage_events_repo_branch_idx",
@@ -2978,9 +3117,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "usage_events_session_idx": {
           "name": "usage_events_session_idx",
@@ -2993,9 +3132,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "usage_events_change_idx": {
           "name": "usage_events_change_idx",
@@ -3014,35 +3153,29 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "usage_events_session_id_sessions_id_fk": {
           "name": "usage_events_session_id_sessions_id_fk",
           "tableFrom": "usage_events",
-          "columnsFrom": [
-            "session_id"
-          ],
           "tableTo": "sessions",
           "schemaTo": "usage",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "usage_events_event_id_unique": {
           "name": "usage_events_event_id_unique",
-          "columns": [
-            "event_id"
-          ],
-          "nullsNotDistinct": false
+          "nullsNotDistinct": false,
+          "columns": ["event_id"]
         }
       },
       "policies": {},
@@ -3113,9 +3246,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -3283,13 +3416,14 @@
     "periods": "periods",
     "pricing": "pricing",
     "shared": "shared",
+    "timesheets": "timesheets",
     "usage": "usage",
     "valuation": "valuation"
   },
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

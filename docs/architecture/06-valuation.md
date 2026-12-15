@@ -17,7 +17,7 @@ Forge mide el **gasto en uso de modelos**. Licencias, asientos, cuotas incluidas
 Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo importa su **unidad**:
 
 - `credits`: el uso se mide en créditos y cada crédito tiene un **precio fechado** (`subscription_unit_prices`). Copilot: 1 crédito = 0,01 $.
-- `usd`: el uso se mide directamente en USD (tokens × tarifa API, o el coste que reporte el harness). Claude Enterprise y LiteLLM → TensorX.
+- `usd`: el uso se mide directamente en USD (tokens × tarifa API, o el coste que reporte el harness). ChatGPT, Claude Enterprise y LiteLLM → TensorX.
 
 ## Datos de referencia (módulo `pricing`)
 
@@ -27,7 +27,7 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | `catalog_models(provider, model_key, match_key, model_id, …, last_seen_on)` | models.dev (job `pricing.snapshot`) | diaria; un modelo que desaparece se conserva (D137) |
 | `fx_rates(date, usd_eur, source)` | BCE | diaria; `carried` los días sin publicación (D137) |
 | `models(id, vendor, api_price_provider)` + `model_aliases(raw, tool?, model_id, status)` | coincidencia automática con `catalog_models` (D139) + decisión del manager en Catálogo (D140) | al aparecer alias nuevo, al valorar |
-| `subscriptions(id, code, name, unit, fallback_price_provider?)` | seed | rara vez |
+| `subscriptions(id, code, name, unit, fallback_price_provider?, use_api_price)` | seed | rara vez |
 | `subscription_unit_prices(subscription, unit_price_usd, valid_from)` | seed + SPA (manager), solo suscripciones `credits` | rara vez |
 
 `api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye). Se fija al crear el modelo con la regla de D139.
@@ -39,12 +39,12 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | Subscription | Unidad | Precio por unidad |
 |---|---|---|
 | Copilot | `credits` | 0,01 $/crédito |
-| ChatGPT (migración `0010`) | `credits` | Pendiente, sin precio configurado |
+| ChatGPT (migración `0012`) | `usd` | Tarifa API del modelo |
 | Claude Enterprise | `usd` | — (tarifa API) |
 | LiteLLM → TensorX | `usd` | — (tarifa TensorX) |
 | Kiro (fase posterior) | `credits` | a fijar al incorporarlo |
 
-**ChatGPT.** Codex aporta tokens sin coste ni créditos reportados. La unidad `credits` permite registrar el canal y conservar el consumo pendiente de valoración. Si el modelo ya está resuelto, falta el precio por crédito (`no_unit_price`). Si falta decidir el alias, prevalece `model_pending`. Ninguno de los dos casos imputa dinero al proyecto. Antes de configurar un precio hay que acordar la conversión, ya que el cálculo genérico de créditos podría usar la tarifa API como referencia.
+**ChatGPT.** Por decisión del manager (15-12-2026, issue #1), se imputa a los proyectos el coste equivalente de los tokens a tarifa API del día para `codex + openai` y `opencode + openai`. Este importe puede superar la cuota pagada. La suscripción usa `use_api_price = true`, solo válido en USD y sin proveedor de respaldo. Se conserva cualquier importe reportado por la herramienta en el evento original. La valoración sigue las reglas comunes de alias, tarifas y cambio de divisa.
 
 ## Valoración por consumo
 
@@ -57,6 +57,7 @@ Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`
 |---|---|---|
 | Copilot (`credits`) | `reported.credits` (exacto: el recolector lo deriva del nano AIU) · si no hay: `tokensCost(model, fallback_price_provider) / unit_price` (marcar `calculated`); si models.dev no tiene precio > 0 para ese proveedor y modelo → `api_price_provider` (comprobado en P2.2a, 2026-12-11: models.dev publica precio > 0 para los 33 modelos de `github-copilot`; el salto a `api_price_provider` queda para los que falten) | unidades × `unit_price_usd` de la fecha → **créditos × 0,01 $** |
 | Kiro (`credits`, fase posterior) | `reported.credits` | unidades × `unit_price_usd` |
+| ChatGPT (`usd`) | `tokensCost(model, api_price_provider)`, incluso con `reported.costUsd` positivo | = unidades |
 | Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, api_price_provider)` | = unidades |
 | LiteLLM (`usd`) | `reported.costUsd` si > 0 (con la configuración global de opencode, tokens × su precio, D101); si no `tokensCost(model, fallback_price_provider)` (D29) | = unidades |
 

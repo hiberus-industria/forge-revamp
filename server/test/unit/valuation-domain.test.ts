@@ -106,7 +106,12 @@ const usage = (over: Partial<UsageToValue> = {}): UsageToValue => ({
 const FX = { day: DAY, usdEur: "0.919118" };
 
 const copilot = (over: Partial<ValuationContext> = {}): ValuationContext => ({
-  subscription: { id: COPILOT, unit: "credits", fallbackPriceProvider: "github-copilot" },
+  subscription: {
+    id: COPILOT,
+    unit: "credits",
+    fallbackPriceProvider: "github-copilot",
+    useApiPrice: false,
+  },
   model: SONNET,
   prices: new Map([
     ["github-copilot", SONNET_COPILOT],
@@ -118,7 +123,7 @@ const copilot = (over: Partial<ValuationContext> = {}): ValuationContext => ({
 });
 
 const claudeEnt = (over: Partial<ValuationContext> = {}): ValuationContext => ({
-  subscription: { id: CLAUDE_ENT, unit: "usd", fallbackPriceProvider: null },
+  subscription: { id: CLAUDE_ENT, unit: "usd", fallbackPriceProvider: null, useApiPrice: false },
   model: SONNET,
   prices: new Map([["anthropic", SONNET_ANTHROPIC]]),
   unitPriceUsd: null,
@@ -127,7 +132,7 @@ const claudeEnt = (over: Partial<ValuationContext> = {}): ValuationContext => ({
 });
 
 const litellm = (over: Partial<ValuationContext> = {}): ValuationContext => ({
-  subscription: { id: LITELLM, unit: "usd", fallbackPriceProvider: "tensorx" },
+  subscription: { id: LITELLM, unit: "usd", fallbackPriceProvider: "tensorx", useApiPrice: false },
   model: GLM,
   prices: new Map([["tensorx", GLM_TENSORX]]),
   unitPriceUsd: null,

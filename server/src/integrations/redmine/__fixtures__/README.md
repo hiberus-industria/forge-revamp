@@ -17,3 +17,5 @@ traductor los descarta (D4).
 | `issue-moved.json` | `GET /issues/4523.json` (tarea movida a otro proyecto) |
 | `issue_statuses.json` | `GET /issue_statuses.json` (`is_closed` solo en los cerrados, como la instancia) |
 | `time_entries.json` | `GET /time_entries.json?project_id=412&from&to` |
+| `time-entry-created.json` | `POST /time_entries.json` sin `activity_id` (201; la actividad la pone Redmine, sonda W1) |
+| `time-entry-invalid.json` | `POST /time_entries.json` rechazado (422, `errors`) |

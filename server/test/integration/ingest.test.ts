@@ -19,6 +19,7 @@ import { createLogger } from "../../src/shared/logging/logger.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { testPricingModule } from "../support/pricing.ts";
+import { testTimesheetsModule } from "../support/timesheets.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -84,8 +85,10 @@ beforeAll(async () => {
       calendar: workCalendar([]),
       clock: systemClock,
       personExists: identity.personExists,
+      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
     }),
     catalog: testCatalogModule({ db, audit }),
+    timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
 }, 180_000);

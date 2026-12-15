@@ -1,10 +1,12 @@
 import { and, asc, count, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import type { Database } from "../../../../shared/db/client.ts";
+import type { Database, Transaction } from "../../../../shared/db/client.ts";
+import { lockKeys } from "../../../../shared/db/locks.ts";
 import { type Day, type Id, newId } from "../../../../shared/kernel/index.ts";
 import type { ChangeCursor } from "../../../usage/index.ts";
 import {
   type AttributionRepository,
   dayKey,
+  dayLockKey,
   type PersonId,
   type StoredAttribution,
   type UsageEventId,
@@ -50,9 +52,7 @@ const toContext = (r: typeof activeContexts.$inferSelect): ActiveContext => ({
   endsAt: r.endsAt,
 });
 
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-
-const saveCursor = async (tx: Tx, cursor: ChangeCursor): Promise<void> => {
+const saveCursor = async (tx: Transaction, cursor: ChangeCursor): Promise<void> => {
   await tx
     .insert(resolveCursor)
     .values({ id: 1, changeXid: cursor.xid, usageEventId: cursor.id })
@@ -89,17 +89,36 @@ export const postgresAttributionRepository = (db: Database): AttributionReposito
   async apply({ resolved, cursor }, at) {
     await db.transaction(async (tx) => {
       if (resolved.length) {
+        // Bloqueo compartido de cada persona-día: confirmar o reabrir (exclusivo) espera a este lote
+        // y este lote a ellos, así el día confirmado se lee ya resuelto (F010).
+        const pairs = new Map(resolved.map((r) => [dayKey(r.personId, r.day), r]));
+        await lockKeys(
+          tx,
+          [...pairs.values()].map((r) => dayLockKey(r.personId, r.day)),
+          "shared",
+        );
+        const rows = await tx
+          .select({ personId: confirmedDays.personId, day: confirmedDays.day })
+          .from(confirmedDays)
+          .where(
+            and(
+              inArray(confirmedDays.personId, [...new Set(resolved.map((r) => r.personId))]),
+              inArray(confirmedDays.day, [...new Set(resolved.map((r) => r.day))]),
+            ),
+          );
+        const confirmed = new Set(rows.map((r) => dayKey(r.personId, r.day as Day)));
         await tx
           .insert(attributions)
           .values(
-            resolved.map(({ id, resolution: r, frozen }) => ({
+            resolved.map(({ id, resolution: r, personId, day }) => ({
               usageEventId: id,
               status: r.status,
               source: r.source,
               chargeCodeId: r.chargeCodeId,
               workItemId: r.workItemId,
               workItemSource: r.workItemSource,
-              frozenAt: frozen ? at : null,
+              // Un uso que llega a un día ya confirmado nace congelado (D70, D150).
+              frozenAt: confirmed.has(dayKey(personId, day)) ? at : null,
               version: 1,
               resolvedAt: at,
             })),
@@ -116,7 +135,7 @@ export const postgresAttributionRepository = (db: Database): AttributionReposito
               version: sql`${attributions.version} + 1`,
               resolvedAt: sql`excluded.resolved_at`,
             },
-            // Nunca se pisa una imputación congelada (D70), aunque la congelen a la vez.
+            // Nunca se pisa una imputación congelada (D70).
             setWhere: isNull(attributions.frozenAt),
           });
       }
@@ -165,6 +184,15 @@ export const postgresAttributionRepository = (db: Database): AttributionReposito
       });
   },
 
+  async deleteManual(ids) {
+    if (ids.length === 0) return 0;
+    const rows = await db
+      .delete(manualAssignments)
+      .where(inArray(manualAssignments.usageEventId, [...ids]))
+      .returning({ id: manualAssignments.usageEventId });
+    return rows.length;
+  },
+
   async activeContexts(personIds, from, to) {
     if (personIds.length === 0) return new Map();
     const rows = await db
@@ -211,47 +239,32 @@ export const postgresAttributionRepository = (db: Database): AttributionReposito
     });
   },
 
-  async confirmedDays(pairs) {
-    if (pairs.length === 0) return new Set();
-    const rows = await db
-      .select({ personId: confirmedDays.personId, day: confirmedDays.day })
-      .from(confirmedDays)
-      .where(
-        and(
-          inArray(confirmedDays.personId, [...new Set(pairs.map((p) => p.personId))]),
-          inArray(confirmedDays.day, [...new Set(pairs.map((p) => p.day))]),
-        ),
-      );
-    return new Set(rows.map((r) => dayKey(r.personId, r.day as Day)));
+  withDayLock: (personId, day, fn) =>
+    db.transaction(async (tx) => {
+      await lockKeys(tx, [dayLockKey(personId, day)], "exclusive");
+      return fn(tx);
+    }),
+
+  async confirmDay(tx, personId, day, ids, at) {
+    await tx.insert(confirmedDays).values({ personId, day, confirmedAt: at }).onConflictDoNothing();
+    if (ids.length) {
+      await tx
+        .update(attributions)
+        .set({ frozenAt: at })
+        .where(and(inArray(attributions.usageEventId, [...ids]), isNull(attributions.frozenAt)));
+    }
   },
 
-  async confirmDay(personId, day, ids, at) {
-    await db.transaction(async (tx) => {
+  async reopenDay(tx, personId, day, ids) {
+    await tx
+      .delete(confirmedDays)
+      .where(and(eq(confirmedDays.personId, personId), eq(confirmedDays.day, day)));
+    if (ids.length) {
       await tx
-        .insert(confirmedDays)
-        .values({ personId, day, confirmedAt: at })
-        .onConflictDoNothing();
-      if (ids.length) {
-        await tx
-          .update(attributions)
-          .set({ frozenAt: at })
-          .where(and(inArray(attributions.usageEventId, [...ids]), isNull(attributions.frozenAt)));
-      }
-    });
-  },
-
-  async reopenDay(personId, day, ids) {
-    await db.transaction(async (tx) => {
-      await tx
-        .delete(confirmedDays)
-        .where(and(eq(confirmedDays.personId, personId), eq(confirmedDays.day, day)));
-      if (ids.length) {
-        await tx
-          .update(attributions)
-          .set({ frozenAt: null })
-          .where(inArray(attributions.usageEventId, [...ids]));
-      }
-    });
+        .update(attributions)
+        .set({ frozenAt: null })
+        .where(inArray(attributions.usageEventId, [...ids]));
+    }
   },
 
   async unresolvedIds(afterId, limit) {

@@ -24,5 +24,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Los `e2e/*.spec.ts` son de Playwright (`pnpm e2e`), no de Vitest.
+    include: ["src/**/*.test.ts"],
   },
 });

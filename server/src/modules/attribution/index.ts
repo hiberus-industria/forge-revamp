@@ -8,6 +8,7 @@ import type { UsageReads } from "../usage/index.ts";
 import { postgresAttributionRepository } from "./adapters/out/postgres-attribution-repository.ts";
 import { type AttributionCommands, attributionCommands } from "./application/commands.ts";
 import {
+  type PersonDay,
   type ProcessResult,
   type RecomputeScope,
   type ResolveRunResult,
@@ -19,15 +20,19 @@ export type {
   ActiveContextError,
   AssignError,
   AttributionCommands,
+  ConfirmError,
   DayError,
+  WithinDay,
 } from "./application/commands.ts";
 export {
+  type PersonDay,
   type ProcessResult,
   RECOMPUTE_JOB,
   RESOLVE_JOB,
   type RecomputeScope,
   type ResolveRunResult,
 } from "./application/engine.ts";
+export { attributionFingerprint } from "./application/fingerprint.ts";
 export type { StoredAttribution } from "./application/ports.ts";
 export type {
   ChargeCodeSource,
@@ -52,6 +57,8 @@ export const createAttributionModule = (deps: {
   audit: AuditRecorder;
   sweeps: SweepRecorder;
   clock: Clock;
+  /** Días cuya imputación cambió: «Horas» rehace sus líneas (P2.4a1). */
+  daysChanged?: (days: readonly PersonDay[]) => Promise<void>;
 }): AttributionModule => {
   const engine = { ...deps, repository: postgresAttributionRepository(deps.db) };
   return {

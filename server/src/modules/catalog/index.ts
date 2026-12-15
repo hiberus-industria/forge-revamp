@@ -4,10 +4,12 @@ import type { Database } from "../../shared/db/client.ts";
 import { type AsyncResult, type Clock, dayOf } from "../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import { clientRoutes, projectRoutes, redmineRoutes } from "./adapters/in/http.ts";
+import { postgresCatalogDirectory } from "./adapters/out/postgres-catalog-directory.ts";
 import { postgresCatalogLookups } from "./adapters/out/postgres-catalog-lookups.ts";
 import { postgresCatalogRepository } from "./adapters/out/postgres-catalog-repository.ts";
 import { postgresCodeRepository } from "./adapters/out/postgres-code-repository.ts";
 import { clients } from "./application/clients.ts";
+import type { CatalogDirectory } from "./application/directory.ts";
 import type { CatalogLookups } from "./application/lookups.ts";
 import type {
   CodeHost,
@@ -26,6 +28,11 @@ import {
 import { SYNC_TRACKER_JOB, type SyncTracker, syncTracker } from "./application/sync-tracker.ts";
 import type { ChargeCodeId } from "./domain/charge-code.ts";
 
+export type {
+  CatalogDirectory,
+  ChargeCodeLabel,
+  WorkItemLabel,
+} from "./application/directory.ts";
 export {
   type BranchKey,
   type CatalogLookups,
@@ -76,6 +83,10 @@ export type {
 
 /** Lecturas del catálogo para la imputación (attribution → catalog, 03). */
 export const createCatalogLookups = (db: Database): CatalogLookups => postgresCatalogLookups(db);
+
+/** Lecturas del catálogo para «Horas» (timesheets → catalog, 03). */
+export const createCatalogDirectory = (db: Database): CatalogDirectory =>
+  postgresCatalogDirectory(db);
 
 export interface CatalogModule {
   /** Proyectos de Redmine por decidir: sin alta, sin descartar y con horas recientes (D95, D148). */

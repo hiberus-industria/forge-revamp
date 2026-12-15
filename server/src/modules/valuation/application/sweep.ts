@@ -154,6 +154,7 @@ const contextLoader = (deps: ValuationDeps) => {
           id: sid,
           unit: subscription.unit,
           fallbackPriceProvider: subscription.fallbackPriceProvider,
+          useApiPrice: subscription.useApiPrice,
         },
         model,
         prices,

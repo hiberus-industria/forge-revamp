@@ -31,6 +31,16 @@ export interface FakeRedmineState {
   children: Map<number, number[]>;
   /** Ignora también los filtros `f[]` (para probar la red de seguridad del cliente). */
   ignoreFilters?: boolean;
+  /** Escrituras recibidas (`POST`/`PUT`/`DELETE`) con su cuerpo. */
+  writes: { method: string; path: string; body: Json | null }[];
+  /** Tareas en las que Redmine no deja imputar (422, como una tarea cerrada). */
+  rejectIssues: Set<number>;
+  /**
+   * Escrituras que Redmine aplica pero cuya respuesta se pierde (`"POST /time_entries.json"` →
+   * veces): el cliente ve un error de red.
+   */
+  lostResponses: Map<string, number>;
+  nextEntryId: number;
 }
 
 export const ANA_KEY = "0123456789abcdef0123456789abcdef01234567";
@@ -53,7 +63,52 @@ export const fakeRedmineState = (): FakeRedmineState => {
     failures: new Map(),
     requests: [],
     children: new Map(),
+    writes: [],
+    rejectIssues: new Set(),
+    lostResponses: new Map(),
+    nextEntryId: 90001,
   };
+};
+
+/** Escritura de horas como la instancia (sonda W1–W4): sin actividad, la pone Redmine. */
+const writeEntry = (
+  state: FakeRedmineState,
+  key: string,
+  method: string,
+  path: string,
+  body: Json | null,
+): Response => {
+  const me = state.users.get(key);
+  const one = /^\/time_entries\/(\d+)\.json$/.exec(path);
+  if (method === "POST" && path === "/time_entries.json") {
+    const input = (body?.time_entry ?? {}) as Json;
+    const issue = state.issues.get(Number(input.issue_id));
+    if (!issue || state.rejectIssues.has(issue.id)) {
+      return json(fixture("time-entry-invalid.json"), 422);
+    }
+    const entry: Entry = {
+      id: state.nextEntryId++,
+      project: { id: issue.project.id },
+      issue: { id: issue.id },
+      user: { id: me?.id },
+      activity: { id: 9, name: "Desarrollo" },
+      hours: input.hours,
+      comments: input.comments ?? "",
+      spent_on: input.spent_on,
+    };
+    state.entries.push(entry);
+    return json({ time_entry: entry }, 201);
+  }
+  if (one && (method === "PUT" || method === "DELETE")) {
+    const index = state.entries.findIndex((e) => e.id === Number(one[1]));
+    if (index < 0) return new Response("", { status: 404 });
+    const entry = state.entries[index] as Entry;
+    if ((entry.user as { id: number }).id !== me?.id) return new Response("", { status: 403 });
+    if (method === "DELETE") state.entries.splice(index, 1);
+    else Object.assign(entry, (body?.time_entry ?? {}) as Json);
+    return new Response(null, { status: 204 });
+  }
+  return new Response("", { status: 404 });
 };
 
 const json = (body: unknown, status = 200) =>
@@ -83,6 +138,19 @@ export const fakeRedmineFetch =
       });
     }
     if (!state.users.has(key)) return new Response("", { status: 401 });
+    const method = init?.method ?? "GET";
+    if (method !== "GET") {
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Json) : null;
+      state.writes.push({ method, path: url.pathname, body });
+      const response = writeEntry(state, key, method, url.pathname, body);
+      const lost = `${method} ${url.pathname}`;
+      const times = state.lostResponses.get(lost) ?? 0;
+      if (times > 0) {
+        state.lostResponses.set(lost, times - 1);
+        throw new TypeError("fetch failed: socket hang up");
+      }
+      return response;
+    }
     const q = url.searchParams;
     if (opts.pageSize) q.set("limit", String(Math.min(opts.pageSize, Number(q.get("limit")))));
     const path = url.pathname;

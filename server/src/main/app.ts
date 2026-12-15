@@ -13,6 +13,7 @@ import {
 } from "../modules/identity/index.ts";
 import type { PricingModule } from "../modules/pricing/index.ts";
 import type { ReportingModule } from "../modules/reporting/index.ts";
+import type { TimesheetsModule } from "../modules/timesheets/index.ts";
 import type { UsageModule } from "../modules/usage/index.ts";
 import { problem } from "../shared/http/problem.ts";
 import { type RequestVariables, requestContext } from "../shared/http/request-context.ts";
@@ -40,6 +41,7 @@ export interface AppDeps {
   readonly pricing: PricingModule;
   readonly catalog: CatalogModule;
   readonly reporting: ReportingModule;
+  readonly timesheets: TimesheetsModule;
   readonly distribution: DistributionModule;
 }
 
@@ -55,6 +57,7 @@ export const buildApp = ({
   pricing,
   catalog,
   reporting,
+  timesheets,
   distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
   const app = new Hono<{ Variables: RequestVariables }>();
@@ -81,6 +84,11 @@ export const buildApp = ({
   v1.use(requirePerson(identity.authenticate));
   v1.route("/me/devices", myDeviceRoutes(identity.devices));
   v1.route("/me/credentials/redmine", trackerKeyRoutes(identity.trackerKeys));
+  // «Horas», su selector y el contexto activo (P2.4a1): de la persona autenticada.
+  v1.route("/me/timesheets", timesheets.routes.timesheets);
+  v1.route("/me/assign-targets", timesheets.routes.assignTargets);
+  v1.route("/me/active-context", timesheets.routes.activeContext);
+  v1.route("/work-calendar", timesheets.routes.workCalendar);
   v1.route("/me", meRoutes(identity.menuCounters));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);

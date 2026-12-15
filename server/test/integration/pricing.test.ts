@@ -19,6 +19,7 @@ import { createLogger } from "../../src/shared/logging/logger.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { fixtureFx, readFixture, testPricingModule } from "../support/pricing.ts";
+import { testTimesheetsModule } from "../support/timesheets.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -100,8 +101,10 @@ beforeAll(async () => {
       calendar: workCalendar([]),
       clock: clock,
       personExists: identity.personExists,
+      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
     }),
     catalog: testCatalogModule({ db, audit }),
+    timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
 }, 180_000);
@@ -308,7 +311,8 @@ describe("API de Catálogo", () => {
     const list = await json<Items<{ code: string }>>(await call("/v1/subscriptions", "manager"));
     expect(list.items.find((s) => s.code === "chatgpt")).toMatchObject({
       name: "ChatGPT",
-      unit: "credits",
+      unit: "usd",
+      fallbackPriceProvider: null,
       currentUnitPriceUsd: null,
       unitPrices: [],
     });

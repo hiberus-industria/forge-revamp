@@ -16,9 +16,13 @@ export interface WorkCalendarYear {
   readonly reduced: ReadonlySet<Day>;
 }
 
+/** Qué jornada toca un día: festivo, jornada reducida, la regla general o día sin jornada (fin de semana). */
+export type WorkDayKind = "holiday" | "reduced" | "regular" | "off";
+
 /** Jornada de cada día (03 § shared/kernel). Prioridad: festivo > jornada reducida > regla general. */
 export interface WorkCalendar {
   hoursOn(day: Day): number;
+  kindOf(day: Day): WorkDayKind;
   isWorkingDay(day: Day): boolean;
   /** El `n`-ésimo día laborable del mes (1 = el primero); `null` si el mes no tiene tantos. */
   nthWorkingDay(period: Period, n: number): Day | null;
@@ -35,16 +39,20 @@ const weekdayOf = (day: Day): Weekday =>
 export const workCalendar = (years: readonly WorkCalendarYear[]): WorkCalendar => {
   const byYear = new Map(years.map((y) => [y.year, y]));
   const latest = [...years].sort((a, b) => b.year - a.year)[0];
-  const hoursOn = (day: Day): number => {
+  const classify = (day: Day): { kind: WorkDayKind; hours: number } => {
     const weekday = weekdayOf(day);
     const year = byYear.get(Number(day.slice(0, 4)));
-    if (!year) return (latest?.defaultHours ?? D84_HOURS)[weekday];
-    if (year.holidays.has(day)) return 0;
-    if (weekday < 5 && year.reduced.has(day)) return year.reducedHours;
-    return year.defaultHours[weekday];
+    const general = (year?.defaultHours ?? latest?.defaultHours ?? D84_HOURS)[weekday];
+    if (year?.holidays.has(day)) return { kind: "holiday", hours: 0 };
+    if (year && weekday < 5 && year.reduced.has(day)) {
+      return { kind: "reduced", hours: year.reducedHours };
+    }
+    return { kind: general > 0 ? "regular" : "off", hours: general };
   };
+  const hoursOn = (day: Day): number => classify(day).hours;
   return {
     hoursOn,
+    kindOf: (day) => classify(day).kind,
     isWorkingDay: (day) => hoursOn(day) > 0,
     nthWorkingDay(period, n) {
       let seen = 0;
@@ -55,4 +63,41 @@ export const workCalendar = (years: readonly WorkCalendarYear[]): WorkCalendar =
     },
     covers: (year) => byYear.has(year),
   };
+};
+
+/** La cuenta atrás al cierre de un mes (D100, D164). */
+export interface CloseCountdown {
+  readonly period: Period;
+  /** Fecha objetivo de cierre: 2.º día laborable del mes siguiente (D100). */
+  readonly target: Day;
+  /** Días naturales hasta la fecha objetivo (0 = hoy). */
+  readonly daysLeft: number;
+}
+
+const DAY_MS = 86_400_000;
+const daysFrom = (from: Day, to: Day): number =>
+  Math.round(
+    (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / DAY_MS,
+  );
+
+/**
+ * D164: desde el día 25 del mes de hoy, o del 1 a la fecha objetivo del mes anterior, los días
+ * naturales que faltan hasta la fecha objetivo de cierre. Fuera de esa ventana, `null` («cierre
+ * pendiente» llega con el cierre de mes, P3.3).
+ */
+export const closeCountdown = (calendar: WorkCalendar, today: Day): CloseCountdown | null => {
+  const period = today.slice(0, 7) as Period;
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const shift = (delta: number): Period => {
+    const index = year * 12 + (month - 1) + delta;
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}` as Period;
+  };
+  const targetOf = (p: Period, next: Period): CloseCountdown | null => {
+    const target = calendar.nthWorkingDay(next, 2);
+    return target ? { period: p, target, daysLeft: daysFrom(today, target) } : null;
+  };
+  if (Number(today.slice(8, 10)) >= 25) return targetOf(period, shift(1));
+  const previous = targetOf(shift(-1), period);
+  return previous && previous.daysLeft >= 0 ? previous : null;
 };

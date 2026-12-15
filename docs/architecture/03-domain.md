@@ -142,5 +142,6 @@ Notas:
 | `catalog.syncRedmine` / `catalog.syncGithub` | Redmine: cron horario, al arrancar el worker, «Sincronizar» y clave guardada (Redmine no tiene webhooks, D146) · GitHub: cada 15 min, al arrancar, «Sincronizar» y webhooks (D121, D151) | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
 | `reporting.prComment` | attribution/valuation (cambio en PR) | reporting | Upsert comentario de coste en PR (debounce 15 min) |
 | `valuation.closePeriod` | manager | valuation | Congelar periodo |
-| `timesheets.export` | timesheets (confirmar/reabrir día) / identity (clave Redmine guardada) + cron horario (entradas `pending`/`failed` de cada persona) | timesheets | Crear, corregir o borrar entradas `[Forge]` en Redmine, con reintentos y reconciliación (D70) |
+| `timesheets.export` `{personId, day}` | timesheets (confirmar día; reabrir no envía, D161) / `timesheets.exportPending` | timesheets | Crear, corregir o borrar entradas `[Forge]` en Redmine de un día confirmado, con reconciliación (D70, D160); uno a la vez por persona-día (cola `stately`, D161) |
+| `timesheets.exportPending` `{personId?}` | cron horario (a los 15) / identity (clave Redmine guardada) | timesheets | Encolar los días con filas `pending` o `failed` transitorias; con `personId` (clave nueva), también las rechazadas (D162) |
 | `reporting.refresh` | cron 5 min + cierre | reporting | Refrescar vistas materializadas |

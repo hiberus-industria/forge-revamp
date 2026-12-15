@@ -11,7 +11,7 @@ import { versionAt } from "./dated.ts";
 export type SubscriptionId = Id<"Subscription">;
 export type SubscriptionUnit = "credits" | "usd";
 
-/** Forma en que Hiberus paga el uso de modelos (D81). Solo importa su unidad. */
+/** Unidad y criterio de valoración del consumo de modelos (D81). */
 export interface Subscription {
   readonly id: SubscriptionId;
   readonly code: string;
@@ -19,6 +19,7 @@ export interface Subscription {
   readonly unit: SubscriptionUnit;
   /** Proveedor de precios con el que se valora si no hay coste reportado (06 § Datos de referencia). */
   readonly fallbackPriceProvider: string | null;
+  readonly useApiPrice: boolean;
 }
 
 /** Precio por crédito de una suscripción `credits`, desde un día (D81). */

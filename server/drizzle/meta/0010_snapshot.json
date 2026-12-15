@@ -1,5 +1,5 @@
 {
-  "id": "170bf785-6be8-4d0c-b1fa-90f0e7d56fc8",
+  "id": "664df048-438c-4a16-b749-e57eea930308",
   "prevId": "8a1edcd3-c55e-4a82-9c51-0d264e7a458d",
   "version": "7",
   "dialect": "postgresql",
@@ -2484,6 +2484,156 @@
       },
       "isRLSEnabled": false
     },
+    "timesheets.daily_timesheets": {
+      "name": "daily_timesheets",
+      "schema": "timesheets",
+      "columns": {
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "unresolved": {
+          "name": "unresolved",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "refreshed_at": {
+          "name": "refreshed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "daily_timesheets_person_id_day_pk": {
+          "name": "daily_timesheets_person_id_day_pk",
+          "columns": ["person_id", "day"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "daily_timesheets_status_check": {
+          "name": "daily_timesheets_status_check",
+          "value": "\"timesheets\".\"daily_timesheets\".\"status\" IN ('open', 'confirmed')"
+        },
+        "daily_timesheets_confirmed_check": {
+          "name": "daily_timesheets_confirmed_check",
+          "value": "(\"timesheets\".\"daily_timesheets\".\"status\" = 'confirmed') = (\"timesheets\".\"daily_timesheets\".\"confirmed_at\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "timesheets.timesheet_lines": {
+      "name": "timesheet_lines",
+      "schema": "timesheets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes_suggested": {
+          "name": "minutes_suggested",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes_final": {
+          "name": "minutes_final",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uses": {
+          "name": "uses",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_windows": {
+          "name": "source_windows",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "timesheet_lines_person_day_charge_code_key": {
+          "name": "timesheet_lines_person_day_charge_code_key",
+          "nullsNotDistinct": false,
+          "columns": ["person_id", "day", "charge_code_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "timesheet_lines_minutes_check": {
+          "name": "timesheet_lines_minutes_check",
+          "value": "\"timesheets\".\"timesheet_lines\".\"minutes_suggested\" >= 0 AND (\"timesheets\".\"timesheet_lines\".\"minutes_final\" IS NULL OR (\"timesheets\".\"timesheet_lines\".\"minutes_final\" BETWEEN 0 AND 1440 AND \"timesheets\".\"timesheet_lines\".\"minutes_final\" % 15 = 0))"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "usage.channel_mappings": {
       "name": "channel_mappings",
       "schema": "usage",
@@ -3139,6 +3289,7 @@
     "periods": "periods",
     "pricing": "pricing",
     "shared": "shared",
+    "timesheets": "timesheets",
     "usage": "usage",
     "valuation": "valuation"
   },

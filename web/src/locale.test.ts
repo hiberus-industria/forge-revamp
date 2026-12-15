@@ -38,3 +38,18 @@ describe("fechas en Madrid", () => {
     expect(formatMonth({ year: 2026, month: 12, day: 11 })).toBe("Diciembre de 2026");
   });
 });
+
+describe("días ISO y horas", () => {
+  it("días de la semana, títulos y minutos", async () => {
+    const m = await import("./locale.ts");
+    expect(m.mondayOf("2026-12-17")).toBe("2026-12-14");
+    expect(m.mondayOf("2026-12-20")).toBe("2026-12-14");
+    expect(m.addIsoDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(m.formatDayTitle("2026-12-17")).toBe("Jueves, 17 de diciembre");
+    expect(m.formatWeekdayDay("2026-12-14")).toBe("lunes 14");
+    expect(m.formatMinutes(450)).toBe("7\u00a0h\u00a030");
+    expect(m.formatMinutes(15)).toBe("0\u00a0h\u00a015");
+    expect(m.formatMinutes(-60)).toBe("−1\u00a0h\u00a000");
+    expect(m.formatHours(8.5)).toBe("8\u00a0h\u00a030");
+  });
+});

@@ -13,6 +13,8 @@ interface Deps {
   readonly repository: TrackerKeyRepository;
   readonly accounts: TrackerAccounts;
   readonly hasSentEntries: HasSentEntries;
+  /** Último envío de horas de la persona (`GET /me/credentials/redmine`). */
+  readonly lastExportAt: (personId: PersonId) => Promise<Date | null>;
   readonly audit: AuditRecorder;
   readonly clock: Clock;
   /** Tras guardar una clave (se encola la sincronización del catálogo, que ve otros proyectos). */
@@ -26,6 +28,7 @@ export type SaveTrackerKeyError =
 
 export interface TrackerKeys {
   get(personId: PersonId): Promise<StoredTrackerKey | null>;
+  lastExportAt(personId: PersonId): Promise<Date | null>;
   /** `PUT /v1/me/credentials/redmine` (D18, D116, D120). */
   save(person: Person, secret: string): AsyncResult<StoredTrackerKey, SaveTrackerKeyError>;
   /** `DELETE /v1/me/credentials/redmine`: `false` si no había clave. */
@@ -36,6 +39,7 @@ const AUDIT_ENTITY = "tracker_key";
 
 export const trackerKeys = (deps: Deps): TrackerKeys => ({
   get: (personId) => deps.repository.find(personId),
+  lastExportAt: (personId) => deps.lastExportAt(personId),
   async save(person, secret) {
     const account = await deps.accounts.whoAmI(secret);
     if (!account.ok) return account;

@@ -117,7 +117,8 @@ usage_events(
 
 ```sql
 subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
-        fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/)
+        fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/,
+        use_api_price boolean DEFAULT false)  -- solo para USD sin proveedor de respaldo
         -- la crea P1.3a (seed, la necesita channel_mappings); P2.1b añade el resto del módulo
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
@@ -185,14 +186,21 @@ period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de aj
 El calendario laboral (D108) **no tiene tabla**: son ficheros YAML por año en `server/config/work-calendar/` que el servidor lee al arrancar.
 
 ```sql
--- «Horas» (D62): una confirmación por persona-día; una línea por tarea (D71)
+-- «Horas» (D62): una confirmación por persona-día; una línea por tarea (D71). Materializadas (D159): se rehacen con
+-- cada cambio de imputación del día abierto; confirmar/reabrir escribe el estado en la misma transacción que
+-- attribution.confirmed_days (D154)
 daily_timesheets(person_id, day date, status /*open|confirmed*/, confirmed_at NULL,
+        uses int, unresolved int /*de la última pasada*/, refreshed_at,
         PRIMARY KEY(person_id, day))
-timesheet_lines(id, person_id, day date, charge_code_id, minutes_suggested, minutes_final NULL, source_windows jsonb,
+timesheet_lines(id, person_id, day date, charge_code_id, minutes_suggested, minutes_final NULL /*múltiplo de 15*/,
+        uses int, source_windows jsonb /*trozos de ventana y minutos sin redondear*/, updated_at,
         UNIQUE(person_id, day, charge_code_id))   -- lo "sin tarea" no es línea: son attributions sin resolver
-time_entry_exports(id, person_id, day date, charge_code_id, hours numeric(6,2),
-        external_id NULL /*id Redmine*/, status /*pending|sent|failed|deleted*/, error NULL, updated_at,
-        UNIQUE(person_id, day, charge_code_id))   -- una entrada por tarea-día; reconciliación D70
+time_entry_exports(id, person_id, day date, charge_code_id → catalog.charge_codes,
+        hours numeric(6,2) /*lo que Redmine debe tener; 0: que no haya entrada de Forge*/,
+        external_id NULL /*id Redmine, creada o adoptada*/, comments NULL /*último comentario enviado*/,
+        status /*pending|sent|failed|deleted*/, error_kind NULL /*transient|rejected; solo con failed*/,
+        error NULL /*motivo de Redmine*/, attempted_at NULL, sent_at NULL, updated_at,
+        UNIQUE(person_id, day, charge_code_id))   -- una entrada por tarea-día; confirmar las deja pending (D160); reconciliación D70
 ```
 
 ## reporting

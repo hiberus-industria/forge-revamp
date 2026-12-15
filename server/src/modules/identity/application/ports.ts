@@ -22,6 +22,11 @@ export interface PersonRepository {
   /** Alta idempotente por `subject`: si ya existe (dos primeras peticiones a la vez), actualiza el perfil. */
   upsert(person: NewPerson): Promise<Person>;
   updateProfile(id: PersonId, profile: { email: string; name: string }): Promise<Person>;
+  /** Marca los pasos guardados de Primeros pasos (D169); la primera fecha se conserva. */
+  markOnboarding(
+    id: PersonId,
+    marks: { intro: boolean; dismissed: boolean; at: Date },
+  ): Promise<Person>;
 }
 
 export interface NewDevice {

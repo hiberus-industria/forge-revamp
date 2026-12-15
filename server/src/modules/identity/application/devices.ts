@@ -1,6 +1,7 @@
 import type { AuditRecorder } from "../../../shared/audit/index.ts";
 import { type Clock, err, newId, ok, type Result } from "../../../shared/kernel/index.ts";
 import {
+  type Backfill,
   belongsTo,
   type CollectorStatus,
   type Device,
@@ -30,6 +31,8 @@ export interface Heartbeat {
   readonly doctor: Readonly<Record<string, unknown>> | null;
   /** Relecturas que el dispositivo ya ha hecho (D104). */
   readonly resyncDone: readonly string[];
+  /** Nulo con un CLI anterior a D168. */
+  readonly backfill: Backfill | null;
 }
 
 export interface HeartbeatReply {
@@ -90,6 +93,7 @@ export const devices = (deps: {
         collectors: h.collectors,
         discardedChannels: h.discardedChannels,
         doctor: h.doctor,
+        backfill: h.backfill,
       });
       const resyncRequests = await repository.syncResyncs(device.id, h.resyncDone, at);
       return ok({ minCliVersion: deps.minCliVersion, resyncRequests });

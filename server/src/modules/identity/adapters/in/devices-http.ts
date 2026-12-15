@@ -50,6 +50,11 @@ const heartbeat = z.object({
     .max(200),
   doctor: z.record(z.string(), z.unknown()).nullable(),
   resyncDone: z.array(z.uuid()).max(100).default([]),
+  // Opcional: los CLI anteriores a D168 no lo mandan.
+  backfill: z
+    .object({ since: z.iso.date(), doneAt: timestamp.nullable() })
+    .nullish()
+    .transform((v) => v ?? null),
 });
 
 const deviceView = ({ device, status }: DeviceWithStatus) => ({
@@ -63,6 +68,7 @@ const deviceView = ({ device, status }: DeviceWithStatus) => ({
     cliVersion: status.cliVersion,
     collectors: status.collectors,
     discardedChannels: status.discardedChannels,
+    backfill: status.backfill,
   },
 });
 

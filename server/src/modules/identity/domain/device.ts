@@ -59,6 +59,16 @@ export interface DiscardedChannel {
   readonly count: number;
 }
 
+/**
+ * Recuperación del mes en la primera pasada del daemon (D168): desde qué día lee y cuándo terminó
+ * (una pasada completa con la cola vacía). Nulo con un CLI anterior a D168.
+ */
+export interface Backfill {
+  /** `AAAA-MM-DD`. */
+  readonly since: string;
+  readonly doneAt: string | null;
+}
+
 /** Último heartbeat de un dispositivo. */
 export interface DeviceStatus {
   readonly deviceId: DeviceId;
@@ -67,6 +77,7 @@ export interface DeviceStatus {
   readonly collectors: readonly CollectorStatus[];
   readonly discardedChannels: readonly DiscardedChannel[];
   readonly doctor: Readonly<Record<string, unknown>> | null;
+  readonly backfill: Backfill | null;
 }
 
 /** Relectura pendiente para un dispositivo (D104). */

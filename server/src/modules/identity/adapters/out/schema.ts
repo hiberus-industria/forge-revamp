@@ -22,6 +22,9 @@ export const persons = identitySchema.table("persons", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   redmineUserId: integer("redmine_user_id").unique(),
+  /** Primeros pasos (D169): leyó «Antes de empezar» y pulsó «Terminar más tarde». */
+  onboardingIntroAt: timestamp("onboarding_intro_at", tz),
+  onboardingDismissedAt: timestamp("onboarding_dismissed_at", tz),
   createdAt: timestamp("created_at", tz).notNull(),
   deactivatedAt: timestamp("deactivated_at", tz),
 });
@@ -61,6 +64,8 @@ export const deviceStatus = identitySchema.table("device_status", {
   collectors: jsonb("collectors").notNull().default([]),
   discardedChannels: jsonb("discarded_channels").notNull().default([]),
   doctor: jsonb("doctor"),
+  /** Recuperación del mes `{since, doneAt}` (D168); nulo con un CLI anterior. */
+  backfill: jsonb("backfill"),
 });
 
 /** Relectura pedida por un manager (D104). */

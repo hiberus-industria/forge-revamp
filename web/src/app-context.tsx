@@ -21,13 +21,16 @@ export const useApp = (): AppContextValue => {
   return value;
 };
 
-/** `GET /v1/me`: la persona, sus roles y los contadores del menú. Se refresca cada minuto. */
-export const useMe = () => {
+/**
+ * `GET /v1/me`: la persona, sus roles, los contadores del menú y Primeros pasos. Se refresca cada
+ * minuto, o cada `refetchInterval` ms mientras una pantalla espera algo (Primeros pasos).
+ */
+export const useMe = (refetchInterval = 60_000) => {
   const { api } = useApp();
   return useQuery<Me>({
     queryKey: ["me"],
     queryFn: async () => unwrap(await api.GET("/v1/me")),
-    refetchInterval: 60_000,
+    refetchInterval,
   });
 };
 

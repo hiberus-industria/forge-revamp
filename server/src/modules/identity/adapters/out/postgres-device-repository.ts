@@ -3,6 +3,7 @@ import type { Database } from "../../../../shared/db/client.ts";
 import type { Id } from "../../../../shared/kernel/index.ts";
 import type { DeviceRepository, NewDevice } from "../../application/ports.ts";
 import type {
+  Backfill,
   CollectorStatus,
   Device,
   DeviceId,
@@ -35,6 +36,7 @@ const toStatus = (row: StatusRow): DeviceStatus => ({
   collectors: row.collectors as CollectorStatus[],
   discardedChannels: row.discardedChannels as DiscardedChannel[],
   doctor: row.doctor as Record<string, unknown> | null,
+  backfill: row.backfill as Backfill | null,
 });
 
 const one = (rows: DeviceRow[]): Device => {
@@ -131,6 +133,7 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
       collectors: status.collectors,
       discardedChannels: status.discardedChannels,
       doctor: status.doctor,
+      backfill: status.backfill,
     };
     await db
       .insert(deviceStatus)

@@ -315,6 +315,123 @@ describe("Contadores del menú (D95)", () => {
   });
 });
 
+describe("Primeros pasos (D168, D169)", () => {
+  const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+  const as = (sub: string) =>
+    sign(
+      ana({
+        sub,
+        email: `${sub}@hiberus.com`,
+        resource_access: { [AUDIENCE]: { roles: ["forge-user"] } },
+      }),
+    );
+  const call = async (token: string, method: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  type Onboarding = {
+    steps: { intro: boolean; install: boolean; redmine: boolean; month: boolean };
+    pending: number;
+    dismissed: boolean;
+  };
+  const onboarding = async (token: string) =>
+    (await json<MeBody & { onboarding: Onboarding }>(await me(token))).onboarding;
+  const register = async (token: string, machine: string) =>
+    (
+      await json<{ id: string }>(
+        await call(token, "POST", "/v1/devices", {
+          deviceId: null,
+          label: machine,
+          os: "linux",
+          arch: "amd64",
+          machineHash: sha(machine),
+        }),
+      )
+    ).id;
+  const heartbeat = (token: string, deviceId: string, backfill?: unknown) =>
+    call(token, "POST", "/v1/devices/heartbeat", {
+      deviceId,
+      cliVersion: "0.9.0",
+      collectors: [],
+      discardedChannels: [],
+      doctor: null,
+      ...(backfill === undefined ? {} : { backfill }),
+    });
+
+  it("sin dispositivos falta todo menos Redmine (servidor sin gestor) y no está pospuesto", async () => {
+    const token = await as("kc-onb-nuria");
+    expect(await onboarding(token)).toEqual({
+      steps: { intro: false, install: false, redmine: true, month: false },
+      pending: 3,
+      dismissed: false,
+    });
+  });
+
+  it("el primer heartbeat completa la instalación (y «Antes de empezar»); la recuperación, al terminar", async () => {
+    const token = await as("kc-onb-oscar");
+    const device = await register(token, "oscar-1");
+    // Registrado pero sin heartbeat: aún no está instalado.
+    expect((await onboarding(token)).steps.install).toBe(false);
+
+    // Un CLI anterior a D168 no manda backfill: instalado, mes sin terminar.
+    expect((await heartbeat(token, device)).status).toBe(200);
+    expect(await onboarding(token)).toMatchObject({
+      steps: { intro: true, install: true, month: false },
+      pending: 1,
+    });
+
+    expect((await heartbeat(token, device, { since: "2026-12-01", doneAt: null })).status).toBe(
+      200,
+    );
+    expect((await onboarding(token)).steps.month).toBe(false);
+    const devices = await json<{ items: { status: { backfill: unknown } }[] }>(
+      await call(token, "GET", "/v1/me/devices"),
+    );
+    expect(devices.items[0]?.status.backfill).toEqual({ since: "2026-12-01", doneAt: null });
+
+    await heartbeat(token, device, { since: "2026-12-01", doneAt: "2026-12-15T09:30:00Z" });
+    expect(await onboarding(token)).toMatchObject({ steps: { month: true }, pending: 0 });
+  });
+
+  it("un backfill mal formado → 400", async () => {
+    const token = await as("kc-onb-pilar");
+    const device = await register(token, "pilar-1");
+    expect((await heartbeat(token, device, { since: "diciembre", doneAt: null })).status).toBe(400);
+  });
+
+  it("PATCH /v1/me/onboarding marca «Antes de empezar» y «Terminar más tarde» sin deshacerlos", async () => {
+    const token = await as("kc-onb-quique");
+    const intro = await call(token, "PATCH", "/v1/me/onboarding", { intro: true });
+    expect(intro.status).toBe(200);
+    expect(await json<Onboarding>(intro)).toMatchObject({
+      steps: { intro: true },
+      dismissed: false,
+    });
+
+    await call(token, "PATCH", "/v1/me/onboarding", { dismissed: true });
+    const { rows } = await pool.query<{ at: Date }>(
+      "SELECT onboarding_dismissed_at AS at FROM identity.persons WHERE keycloak_sub = 'kc-onb-quique'",
+    );
+    await call(token, "PATCH", "/v1/me/onboarding", { dismissed: true });
+    const again = await pool.query<{ at: Date }>(
+      "SELECT onboarding_dismissed_at AS at FROM identity.persons WHERE keycloak_sub = 'kc-onb-quique'",
+    );
+    expect(again.rows[0]?.at).toEqual(rows[0]?.at);
+    expect(await onboarding(token)).toMatchObject({
+      steps: { intro: true, install: false },
+      pending: 2,
+      dismissed: true,
+    });
+
+    expect((await call(token, "PATCH", "/v1/me/onboarding", { dismissed: false })).status).toBe(
+      400,
+    );
+    expect((await call(token, "PATCH", "/v1/me/onboarding", { other: true })).status).toBe(400);
+  });
+});
+
 describe("SPA servida por la API (P2.1a)", () => {
   it("una ruta de la SPA responde con index.html sin caché y con la CSP", async () => {
     for (const path of ["/", "/timesheet", "/work-items/42"]) {

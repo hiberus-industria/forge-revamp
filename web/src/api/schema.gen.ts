@@ -224,6 +224,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/me/onboarding": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Marca «Antes de empezar» o «Terminar más tarde» en Primeros pasos
+     * @description Lo único de Primeros pasos que no se deduce (D169). Devuelve el estado
+     *     de los cuatro pasos, como `GET /v1/me`.
+     */
+    patch: operations["markOnboarding"];
+    trace?: never;
+  };
   "/v1/ingest/events": {
     parameters: {
       query?: never;
@@ -1153,6 +1174,33 @@ export interface components {
       name: string;
       roles: components["schemas"]["Role"][];
       counters: components["schemas"]["MenuCounters"];
+      onboarding: components["schemas"]["Onboarding"];
+    };
+    /**
+     * @description Primeros pasos (D168, D169). Los pasos se deducen: «Antes de empezar»
+     *     está hecho si se marcó o ya hay un dispositivo con heartbeat; «Instala
+     *     Forge», con un heartbeat de algún dispositivo vivo; «Conecta Redmine»,
+     *     con una clave válida (venga de `forge setup` o de la SPA); «Tu mes»,
+     *     cuando algún dispositivo terminó la recuperación del mes.
+     */
+    Onboarding: {
+      steps: {
+        intro: boolean;
+        install: boolean;
+        redmine: boolean;
+        month: boolean;
+      };
+      /** @description Pasos sin hacer (el recordatorio de Tu trabajo). */
+      pending: number;
+      /** @description Pulsó «Terminar más tarde»; la SPA no la vuelve a abrir sola. */
+      dismissed: boolean;
+    };
+    /** @description Lo hecho no se deshace; repetir conserva la primera fecha. */
+    OnboardingMarks: {
+      /** @constant */
+      intro?: true;
+      /** @constant */
+      dismissed?: true;
     };
     /**
      * @description Lo pendiente que se cuenta en el menú (D95, 09 § Navegación). `catalog`
@@ -1274,6 +1322,19 @@ export interface components {
       doctor: components["schemas"]["DoctorReport"] | null;
       /** @description Relecturas ya hechas por el dispositivo. */
       resyncDone?: string[];
+      /** @description Recuperación del mes (D168). Opcional: los CLI anteriores no lo mandan. */
+      backfill?: components["schemas"]["Backfill"] | null;
+    };
+    /**
+     * @description Recuperación del mes en la primera pasada del daemon (D168): lee desde
+     *     el día 1 del mes en que se instaló y termina con una pasada completa y
+     *     la cola vacía (el mismo criterio que sigue `forge setup`).
+     */
+    Backfill: {
+      /** Format: date */
+      since: string;
+      /** Format: date-time */
+      doneAt: string | null;
     };
     ResyncRequest: {
       /** Format: uuid */
@@ -1305,6 +1366,8 @@ export interface components {
         cliVersion: string;
         collectors: components["schemas"]["CollectorStatus"][];
         discardedChannels: components["schemas"]["DiscardedChannel"][];
+        /** @description Nulo con un CLI anterior a D168. */
+        backfill: components["schemas"]["Backfill"] | null;
       } | null;
     };
     /** @description Minutos, en múltiplos de 15. */
@@ -1937,6 +2000,34 @@ export interface operations {
           "application/json": components["schemas"]["Me"];
         };
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  markOnboarding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnboardingMarks"];
+      };
+    };
+    responses: {
+      /** @description Primeros pasos tras marcar. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Onboarding"];
+        };
+      };
+      400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       default: components["responses"]["Problem"];

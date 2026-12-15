@@ -41,6 +41,12 @@ const (
 	// MinCLIVersionKey es la última versión mínima del CLI que dio el
 	// servidor en el heartbeat (forge doctor la compara sin red).
 	MinCLIVersionKey = "min_cli_version"
+	// BackfillSinceKey es el día (AAAA-MM-DD) desde el que lee la primera
+	// pasada: el 1 del mes en que se instaló (D25, D168).
+	BackfillSinceKey = "backfill_since"
+	// BackfillDoneKey es cuándo (RFC 3339) terminó la recuperación del mes:
+	// la primera pasada completa con la cola vacía (D168).
+	BackfillDoneKey = "backfill_done_at"
 )
 
 // ErrNotRegistered indica que el equipo aún no tiene dispositivo: no se lee nada.
@@ -185,10 +191,15 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 
-	if err := d.collect(ctx, deviceID); err != nil {
+	if err := d.startBackfill(ctx); err != nil {
+		return err
+	}
+	complete, err := d.collect(ctx, deviceID)
+	if err != nil {
 		return err
 	}
 	d.flush(ctx)
+	d.finishBackfill(ctx, complete)
 	d.doctor(ctx)
 	// Con el envío bloqueado (sesión caducada, dispositivo revocado) el
 	// heartbeat también fallaría: se espera al próximo forge login.
@@ -283,23 +294,79 @@ func (d *Daemon) SetClock(now func() time.Time) {
 
 // collect lee las fuentes y encola lo que paga Hiberus. Sin lista de canales
 // no lee nada: así nada se descarta por error (08 § Daemon, D58).
-func (d *Daemon) collect(ctx context.Context, deviceID string) error {
+// collect pasa por todos los recolectores. complete dice si todos leyeron:
+// sin lista de canales o con algún recolector fallido, la pasada no cuenta
+// para dar por terminada la recuperación del mes.
+func (d *Daemon) collect(ctx context.Context, deviceID string) (complete bool, err error) {
 	filter, err := d.channels.Refresh(ctx, d.api, channelsMaxAge)
 	if errors.Is(err, channels.ErrNoList) {
 		d.log.InfoContext(ctx, "no channel list yet: collection deferred", "error", err)
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
+	complete = true
 	for _, c := range d.registry {
 		if err := d.collectOne(ctx, c, deviceID, filter); err != nil {
 			// Un fallo pasajero de un recolector no para a los demás; su
 			// cursor no se movió.
 			d.log.WarnContext(ctx, "collector failed", "collector", c.Kind(), "error", err)
+			complete = false
 		}
 	}
-	return nil
+	return complete, nil
+}
+
+// startBackfill anota, en la primera pasada, desde qué día se recupera el mes
+// (D168). Un CLI que se actualiza a esta versión lo anota en su primera pasada.
+func (d *Daemon) startBackfill(ctx context.Context) error {
+	if _, err := statedb.Get(ctx, d.db, BackfillSinceKey); !errors.Is(err, statedb.ErrNotFound) {
+		return err
+	}
+	return statedb.Set(ctx, d.db, BackfillSinceKey, collect.MonthStart(d.now()).Format(time.DateOnly))
+}
+
+// finishBackfill da por terminada la recuperación del mes con la primera
+// pasada completa que deja la cola vacía: el mismo criterio que sigue forge
+// setup (D168). Un fallo solo se registra: se reintenta en la siguiente.
+func (d *Daemon) finishBackfill(ctx context.Context, complete bool) {
+	if !complete {
+		return
+	}
+	if _, err := statedb.Get(ctx, d.db, BackfillDoneKey); !errors.Is(err, statedb.ErrNotFound) {
+		return
+	}
+	s, err := d.queue.Stats(ctx)
+	if err != nil || s.Pending > 0 {
+		return
+	}
+	if err := d.mark(ctx, BackfillDoneKey); err != nil {
+		d.log.WarnContext(ctx, "cannot record backfill end", "error", err)
+		return
+	}
+	d.log.InfoContext(ctx, "month backfill done")
+}
+
+// backfill es el avance de la recuperación del mes para el heartbeat; nil si
+// aún no ha empezado.
+func (d *Daemon) backfill(ctx context.Context) (*api.Backfill, error) {
+	since, err := statedb.Get(ctx, d.db, BackfillSinceKey)
+	if errors.Is(err, statedb.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b := &api.Backfill{Since: since}
+	done, err := statedb.Get(ctx, d.db, BackfillDoneKey)
+	switch {
+	case err == nil:
+		b.DoneAt = &done
+	case !errors.Is(err, statedb.ErrNotFound):
+		return nil, err
+	}
+	return b, nil
 }
 
 func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, deviceID string, filter channels.Filter) (err error) {
@@ -383,7 +450,13 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
+	backfill, err := d.backfill(ctx)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
 	reply, err := d.api.SendHeartbeat(ctx, api.Heartbeat{
+		Backfill:          backfill,
 		DeviceID:          deviceID,
 		CLIVersion:        d.version,
 		Collectors:        statuses,

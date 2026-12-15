@@ -217,8 +217,13 @@ describe("clave de Redmine (D120)", () => {
     const settings = async () =>
       (await json<{ counters: { settings: number } }>(await call("/v1/me", "ana"))).counters
         .settings;
-    // Sin clave, Ajustes cuenta uno (09 § Yo).
+    const redmineStep = async () =>
+      (await json<{ onboarding: { steps: { redmine: boolean } } }>(await call("/v1/me", "ana")))
+        .onboarding.steps.redmine;
+    // Sin clave, Ajustes cuenta uno (09 § Yo) y Primeros pasos tiene «Conecta Redmine» pendiente.
     expect(await settings()).toBe(1);
+    expect(await redmineStep()).toBe(false);
+    // `forge setup` la guarda con este mismo PUT: el paso sale hecho venga de donde venga (D169).
     const res = await send("/v1/me/credentials/redmine", "ana", "PUT", { apiKey: ANA_KEY });
     expect(res.status).toBe(200);
     expect(await json(res)).toMatchObject({
@@ -228,6 +233,7 @@ describe("clave de Redmine (D120)", () => {
       lastExportAt: null,
     });
     expect(await settings()).toBe(0);
+    expect(await redmineStep()).toBe(true);
     const [row] = await one<{ secret: Buffer; user: number }>(
       `SELECT c.secret_ciphertext AS secret, p.redmine_user_id AS user
        FROM identity.credentials c JOIN identity.persons p ON p.id = c.person_id`,
@@ -522,6 +528,11 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
     expect(result.ok && result.value).toMatchObject({ invalidKeys: 1, unreadableProjects: 2 });
     const key = await json<{ invalid: boolean }>(await call("/v1/me/credentials/redmine", "ana"));
     expect(key.invalid).toBe(true);
+    // Una clave inválida no cuenta como «Conecta Redmine» hecho.
+    const me = await json<{ onboarding: { steps: { redmine: boolean } } }>(
+      await call("/v1/me", "ana"),
+    );
+    expect(me.onboarding.steps.redmine).toBe(false);
     // Sin claves que lean, los candidatos y los miembros siguen como estaban.
     expect(
       (await json<Items<Candidate>>(await call("/v1/redmine/candidates", "manager"))).items,

@@ -1,6 +1,6 @@
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { ApiError } from "../api/client.ts";
-import { useApp, useMe } from "../app-context.tsx";
+import { useApp, useCurrentMe, useMe } from "../app-context.tsx";
 import { EmptyState, PageHeader, Sheet } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { isActive, type NavGroup, navigation } from "./navigation.ts";
@@ -58,13 +58,13 @@ function Nav(props: { groups: readonly NavGroup[]; name: string; onSignOut: () =
   );
 }
 
-function Frame(props: { children: React.ReactNode }) {
+export function Frame(props: { children: React.ReactNode }) {
   return (
     <div className="@container flex min-h-screen flex-wrap content-start">{props.children}</div>
   );
 }
 
-function Main(props: { children: React.ReactNode }) {
+export function Main(props: { children: React.ReactNode }) {
   return (
     <main className="min-w-0 max-w-[1200px] flex-[1_1_560px] px-14 pt-10 pb-16 @max-[760px]:px-4 @max-[760px]:pt-6 @max-[760px]:pb-12">
       {props.children}
@@ -102,7 +102,11 @@ function MeFailed(props: { error: Error; onRetry: () => void; onSignOut: () => v
   );
 }
 
-export function AppShell() {
+/**
+ * Raíz: sin `/v1/me` no se pinta ninguna pantalla. Debajo, la app con su menú (`AppShell`) o
+ * Primeros pasos, que tiene ruta propia y lista sus pasos en la columna (D95).
+ */
+export function RootShell() {
   const { session } = useApp();
   const me = useMe();
   const signOut = () => void session.signOut();
@@ -110,12 +114,24 @@ export function AppShell() {
     return <MeFailed error={me.error} onRetry={() => void me.refetch()} onSignOut={signOut} />;
   // Mientras llega /v1/me no se pinta nada: nada se anima al cargar (DESIGN.md › Motion).
   if (!me.data) return <Frame>{null}</Frame>;
+  return <Outlet />;
+}
+
+/**
+ * La app con su menú. Primeros pasos se abre sola en el primer acceso de una persona sin
+ * dispositivos conectados que no la pospuso (visual-direction § Primeros pasos, D169).
+ */
+export function AppShell(props: { children?: React.ReactNode }) {
+  const { session } = useApp();
+  const me = useCurrentMe();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { steps, dismissed } = me.onboarding;
+  if (pathname === "/" && !steps.install && !dismissed)
+    return <Navigate to="/onboarding" replace />;
   return (
     <Frame>
-      <Nav groups={navigation(me.data)} name={me.data.name} onSignOut={signOut} />
-      <Main>
-        <Outlet />
-      </Main>
+      <Nav groups={navigation(me)} name={me.name} onSignOut={() => void session.signOut()} />
+      <Main>{props.children ?? <Outlet />}</Main>
     </Frame>
   );
 }

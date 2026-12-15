@@ -40,6 +40,7 @@ const status = (at: Date, ...collectors: CollectorStatus[]): DeviceStatus => ({
   collectors,
   discardedChannels: [],
   doctor: null,
+  backfill: null,
 });
 
 describe("Dispositivos que cuentan en el menú (11 § 7)", () => {

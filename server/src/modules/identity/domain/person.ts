@@ -13,6 +13,10 @@ export interface Person {
   readonly name: string;
   readonly createdAt: Date;
   readonly deactivatedAt: Date | null;
+  /** Primeros pasos (D169): leyó «Antes de empezar». */
+  readonly onboardingIntroAt: Date | null;
+  /** Primeros pasos (D169): pulsó «Terminar más tarde». */
+  readonly onboardingDismissedAt: Date | null;
 }
 
 /** Lo que el proveedor de identidad garantiza de quien llama, ya verificado. */

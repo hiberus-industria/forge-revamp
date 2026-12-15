@@ -19,6 +19,7 @@ audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb
 ```sql
 persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D63)
         redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave (identity.setRedmineUser, D116)
+        onboarding_intro_at NULL, onboarding_dismissed_at NULL, -- Primeros pasos: lo que no se deduce (D169)
         created_at, deactivated_at)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
         machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at)
@@ -28,7 +29,9 @@ device_status(device_id PRIMARY KEY → devices, at, cli_version,
         collectors jsonb          /*por recolector: detectado, versión del harness, rango probado, estado ok|untested|paused,
                                     motivo y desde cuándo, registros malformados por motivo, último evento (D104)*/,
         discarded_channels jsonb  /*D58: contador por herramienta + proveedor*/,
-        doctor jsonb)             -- último heartbeat; alimenta /admin/health y Ajustes › Dispositivos
+        doctor jsonb,
+        backfill jsonb NULL       /*D168: recuperación del mes {since, doneAt}; nulo con un CLI anterior*/)
+                                  -- último heartbeat; alimenta /admin/health, Ajustes › Dispositivos y Primeros pasos
 resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since date,
         min_cli_version, reason, requested_by → persons, requested_at)   -- D104: relectura pedida por un manager
 resync_request_devices(request_id → resync_requests, device_id → devices,

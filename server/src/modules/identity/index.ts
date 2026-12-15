@@ -14,6 +14,7 @@ import {
   menuCounters,
   type UnconfirmedDays,
 } from "./application/menu.ts";
+import { type OnboardingProgress, onboardingProgress } from "./application/onboarding.ts";
 import type {
   HasSentEntries,
   IdentityProvider,
@@ -88,6 +89,8 @@ export interface IdentityModule {
   readonly authenticate: Authenticate;
   readonly devices: Devices;
   readonly menuCounters: MenuCountersOf;
+  /** Primeros pasos (D168, D169). */
+  readonly onboarding: OnboardingProgress;
   /** Clave personal de Redmine; nula si el servidor no tiene gestor o anillo de claves. */
   readonly trackerKeys: TrackerKeys | null;
   /** Si existe una persona (para el `personId` de los dashboards de un manager, D92). */
@@ -126,6 +129,12 @@ export const createIdentityModule = (deps: {
         deps.tracker.onUnreadable ?? (() => {}),
       )
     : null;
+  // Sin gestor configurado, a nadie le falta la clave.
+  const trackerKeyValid = async (personId: PersonId): Promise<boolean> => {
+    if (!trackerKeyRepository) return true;
+    const key = await trackerKeyRepository.find(personId);
+    return key !== null && key.invalidAt === null;
+  };
   return {
     authenticate: authenticate({
       identityProvider: deps.identityProvider,
@@ -143,13 +152,13 @@ export const createIdentityModule = (deps: {
       clock: deps.clock,
       catalogPending: deps.catalogPending ?? (async () => 0),
       unconfirmedDays: deps.unconfirmedDays ?? (async () => 0),
-      // Sin gestor configurado, a nadie le falta la clave.
-      trackerKeyMissing: trackerKeyRepository
-        ? async (personId) => {
-            const key = await trackerKeyRepository.find(personId);
-            return key === null || key.invalidAt !== null;
-          }
-        : async () => false,
+      trackerKeyMissing: async (personId) => !(await trackerKeyValid(personId)),
+    }),
+    onboarding: onboardingProgress({
+      devices: deviceRepository,
+      persons,
+      trackerKeyValid,
+      clock: deps.clock,
     }),
     personExists: (id) => persons.exists(id),
     trackerKeys:

@@ -330,6 +330,35 @@ paths:
           $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/me/onboarding:
+    patch:
+      operationId: markOnboarding
+      tags: [me]
+      summary: Marca «Antes de empezar» o «Terminar más tarde» en Primeros pasos
+      description: |
+        Lo único de Primeros pasos que no se deduce (D169). Devuelve el estado
+        de los cuatro pasos, como `GET /v1/me`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingMarks"
+      responses:
+        "200":
+          description: Primeros pasos tras marcar.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/ingest/events:
     post:
       operationId: ingestEvents
@@ -2060,7 +2089,7 @@ components:
                 $ref: "#/components/schemas/Euros"
     Me:
       type: object
-      required: [id, email, name, roles, counters]
+      required: [id, email, name, roles, counters, onboarding]
       properties:
         id:
           type: string
@@ -2076,6 +2105,47 @@ components:
             $ref: "#/components/schemas/Role"
         counters:
           $ref: "#/components/schemas/MenuCounters"
+        onboarding:
+          $ref: "#/components/schemas/Onboarding"
+    Onboarding:
+      type: object
+      description: |
+        Primeros pasos (D168, D169). Los pasos se deducen: «Antes de empezar»
+        está hecho si se marcó o ya hay un dispositivo con heartbeat; «Instala
+        Forge», con un heartbeat de algún dispositivo vivo; «Conecta Redmine»,
+        con una clave válida (venga de `forge setup` o de la SPA); «Tu mes»,
+        cuando algún dispositivo terminó la recuperación del mes.
+      required: [steps, pending, dismissed]
+      properties:
+        steps:
+          type: object
+          required: [intro, install, redmine, month]
+          properties:
+            intro:
+              type: boolean
+            install:
+              type: boolean
+            redmine:
+              type: boolean
+            month:
+              type: boolean
+        pending:
+          description: Pasos sin hacer (el recordatorio de Tu trabajo).
+          type: integer
+          minimum: 0
+          maximum: 4
+        dismissed:
+          description: Pulsó «Terminar más tarde»; la SPA no la vuelve a abrir sola.
+          type: boolean
+    OnboardingMarks:
+      type: object
+      additionalProperties: false
+      description: Lo hecho no se deshace; repetir conserva la primera fecha.
+      properties:
+        intro:
+          const: true
+        dismissed:
+          const: true
     MenuCounters:
       type: object
       description: |
@@ -2322,6 +2392,29 @@ components:
           items:
             type: string
             format: uuid
+        backfill:
+          description: >-
+            Recuperación del mes (D168). Opcional: los CLI anteriores no lo
+            mandan.
+          anyOf:
+            - $ref: "#/components/schemas/Backfill"
+            - type: "null"
+    Backfill:
+      type: object
+      description: |
+        Recuperación del mes en la primera pasada del daemon (D168): lee desde
+        el día 1 del mes en que se instaló y termina con una pasada completa y
+        la cola vacía (el mismo criterio que sigue `forge setup`).
+      required: [since, doneAt]
+      properties:
+        since:
+          type: string
+          format: date
+        doneAt:
+          type:
+            - string
+            - "null"
+          format: date-time
     ResyncRequest:
       type: object
       required: [id, toolKind, toolVersion, since, minCliVersion]
@@ -2373,7 +2466,7 @@ components:
           type:
             - object
             - "null"
-          required: [at, cliVersion, collectors, discardedChannels]
+          required: [at, cliVersion, collectors, discardedChannels, backfill]
           properties:
             at:
               type: string
@@ -2388,6 +2481,11 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/DiscardedChannel"
+            backfill:
+              description: Nulo con un CLI anterior a D168.
+              anyOf:
+                - $ref: "#/components/schemas/Backfill"
+                - type: "null"
     Minutes:
       description: Minutos, en múltiplos de 15.
       type: integer

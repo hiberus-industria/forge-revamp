@@ -6,7 +6,7 @@ import {
   type RouteComponent,
 } from "@tanstack/react-router";
 import { useCurrentMe } from "./app-context.tsx";
-import { AppShell } from "./layout/app-shell.tsx";
+import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
 
 /**
@@ -26,22 +26,42 @@ const managerOnly = (screen: string, Screen: RouteComponent): RouteComponent =>
     return isManager(me) ? <Screen /> : <ManagerOnly screen={screen} />;
   };
 
-const root = createRootRoute({ component: AppShell, notFoundComponent: NotFound });
+// Una ruta que no existe se explica dentro de la app, con su menú.
+const root = createRootRoute({
+  component: RootShell,
+  notFoundComponent: () => (
+    <AppShell>
+      <NotFound />
+    </AppShell>
+  ),
+});
+
+/** Las pantallas de la app, con su menú; Primeros pasos va aparte, con su columna de pasos. */
+const app = createRoute({
+  getParentRoute: () => root,
+  id: "app",
+  component: () => <AppShell />,
+});
+
+const onboarding = createRoute({
+  getParentRoute: () => root,
+  path: "/onboarding",
+  component: lazyRouteComponent(() => import("./screens/onboarding.tsx"), "OnboardingScreen"),
+});
 
 const route = <TPath extends string>(path: TPath, component: RouteComponent) =>
-  createRoute({ getParentRoute: () => root, path, component });
+  createRoute({ getParentRoute: () => app, path, component });
 
-const routeTree = root.addChildren([
+const appRoutes = app.addChildren([
   route(
     "/",
     lazyRouteComponent(() => import("./screens/home.tsx"), "HomeScreen"),
   ),
-  route("/onboarding", lazy("OnboardingScreen")),
   route("/work-items", lazy("IssuesScreen")),
   route("/work-items/$id", lazy("WorkItemScreen")),
   route("/team", lazy("TeamScreen")),
   createRoute({
-    getParentRoute: () => root,
+    getParentRoute: () => app,
     path: "/timesheet",
     // `?day=AAAA-MM-DD`: el día que se abre (Tu trabajo enlaza al día pendiente).
     validateSearch: (search: Record<string, unknown>): { day?: string } =>
@@ -62,7 +82,7 @@ const routeTree = root.addChildren([
   ),
   route("/health", managerOnly("Salud", lazy("HealthScreen"))),
   createRoute({
-    getParentRoute: () => root,
+    getParentRoute: () => app,
     path: "/settings",
     validateSearch: (
       search: Record<string, unknown>,
@@ -73,6 +93,8 @@ const routeTree = root.addChildren([
     component: lazyRouteComponent(() => import("./screens/settings.tsx"), "SettingsScreen"),
   }),
 ]);
+
+const routeTree = root.addChildren([appRoutes, onboarding]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

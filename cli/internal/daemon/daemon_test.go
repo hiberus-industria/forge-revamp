@@ -466,3 +466,58 @@ func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
 		t.Fatalf("after an hour runs=%d doctor=%v", runs, srv.heartbeats[2].Doctor)
 	}
 }
+
+// failingIngest no acepta lotes: la cola no se vacía.
+type failingIngest struct{ *fakeServer }
+
+func (failingIngest) Ingest(context.Context, []json.RawMessage) (api.IngestResult, error) {
+	return api.IngestResult{}, errors.New("connection refused")
+}
+
+func TestBackfillIsDoneAfterACompletePassThatEmptiesTheQueue(t *testing.T) {
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
+	d, _ := setup(t, srv, fake.NewGenerator("hiberus", 3))
+	now := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	d.SetClock(func() time.Time { return now })
+	must(t, d.Pass(context.Background()))
+	b := srv.heartbeats[0].Backfill
+	if b == nil || b.Since != "2026-12-01" || b.DoneAt == nil || *b.DoneAt != "2026-12-15T09:30:00Z" {
+		t.Fatalf("backfill = %+v, want since 2026-12-01 and done at the pass", b)
+	}
+	// Ya terminada, no se vuelve a anotar.
+	now = now.Add(time.Hour)
+	must(t, d.Pass(context.Background()))
+	if b := srv.heartbeats[1].Backfill; b == nil || *b.DoneAt != "2026-12-15T09:30:00Z" {
+		t.Fatalf("second pass backfill = %+v, want the first end", b)
+	}
+}
+
+func TestBackfillIsNotDoneWithoutChannelListOrWithQueuedEvents(t *testing.T) {
+	srv := &fakeServer{channelsErr: errors.New("connection refused")}
+	ingest := failingIngest{srv}
+	ctx := context.Background()
+	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	must(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+	now := func() time.Time { return time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC) } // 1 de diciembre en Madrid
+	gen := fake.NewGenerator("hiberus", 2)
+	gen.Now = now
+	d, err := New(Config{DB: db, API: srv, Ingester: ingest, Collectors: []collect.Collector{gen},
+		Policy: collect.DefaultPolicy(), Version: "test", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	must(t, err)
+	d.SetClock(now)
+
+	// Sin lista de canales no se lee nada: la pasada no cuenta.
+	must(t, d.Pass(ctx))
+	if b := srv.heartbeats[0].Backfill; b == nil || b.Since != "2026-12-01" || b.DoneAt != nil {
+		t.Fatalf("without channels backfill = %+v, want started and not done", b)
+	}
+	// Con lista, pero el envío falla: la cola sigue con usos.
+	srv.channelsErr = nil
+	srv.channels = []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}
+	must(t, d.Pass(ctx))
+	if b := srv.heartbeats[1].Backfill; b == nil || b.DoneAt != nil {
+		t.Fatalf("with queued events backfill = %+v, want not done", b)
+	}
+}

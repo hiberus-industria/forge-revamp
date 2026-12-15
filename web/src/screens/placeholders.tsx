@@ -151,24 +151,6 @@ export function HealthScreen() {
   );
 }
 
-export function OnboardingScreen() {
-  return (
-    <>
-      <PageHeader
-        context="Primeros pasos"
-        title="Instala Forge en tu equipo."
-        lead="Forge lee los metadatos de uso de tus herramientas de IA: nunca tus prompts, respuestas ni código."
-      />
-      <Sheet title="Instalar">
-        <EmptyState
-          message="Los primeros pasos guiados llegan pronto."
-          why="Mientras tanto, pide el comando de instalación a quien gestiona Forge."
-        />
-      </Sheet>
-    </>
-  );
-}
-
 /** Ruta de manager abierta sin el rol: se dice por qué, sin enseñar nada. */
 export function ManagerOnly(props: { screen: string }) {
   return (

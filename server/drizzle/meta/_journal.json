@@ -85,6 +85,13 @@
       "when": 1797319029082,
       "tag": "0011_time_entry_exports",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797328365098,
+      "tag": "0012_onboarding",
+      "breakpoints": true
     }
   ]
 }

@@ -89,7 +89,7 @@ export const buildApp = ({
   v1.route("/me/assign-targets", timesheets.routes.assignTargets);
   v1.route("/me/active-context", timesheets.routes.activeContext);
   v1.route("/work-calendar", timesheets.routes.workCalendar);
-  v1.route("/me", meRoutes(identity.menuCounters));
+  v1.route("/me", meRoutes(identity.menuCounters, identity.onboarding));
   v1.route("/devices", deviceRoutes(identity.devices));
   v1.route("/ingest", usage.routes);
   // Dashboards (09 § Dashboards): todos; `personId` de otra persona, solo manager (D92).

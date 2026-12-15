@@ -40,6 +40,8 @@ tags:
     description: Lecturas de las pantallas (09 § Dashboards)
   - name: webhooks
     description: Avisos de la GitHub App (P2.3c, D121)
+  - name: timesheets
+    description: «Horas», su selector, el contexto activo y el calendario laboral (P2.4a1, D62)
 paths:
   /v1/dashboards/home:
     get:
@@ -1140,6 +1142,371 @@ paths:
           $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/me/timesheets:
+    get:
+      operationId: listTimesheetDays
+      tags: [timesheets]
+      summary: Estado de cada día de un rango («Horas», D62)
+      description: Todos los días de `from` a `to` (como mucho 92), con o sin uso.
+      parameters:
+        - $ref: "#/components/parameters/FromDay"
+        - $ref: "#/components/parameters/ToDay"
+      responses:
+        "200":
+          description: Los días, en orden.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days]
+                properties:
+                  days:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TimesheetDaySummary"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/timesheets/{date}:
+    get:
+      operationId: getTimesheetDay
+      tags: [timesheets]
+      summary: El día de la persona (05 § Revisión diaria)
+      description: |
+        Una línea por tarea Redmine con su procedencia (D71), los grupos «Sin tarea»
+        del día (repo y rama, carpeta o «sin carpeta»), el aviso de jornada (D84, D108)
+        y la `version` que exigen confirmar y editar minutos (F034).
+      parameters:
+        - $ref: "#/components/parameters/TimesheetDate"
+      responses:
+        "200":
+          $ref: "#/components/responses/TimesheetDay"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/timesheets/{date}/lines/{lineId}:
+    patch:
+      operationId: setTimesheetLineMinutes
+      tags: [timesheets]
+      summary: Minutos de una línea (D71)
+      description: |
+        Múltiplos de 15; `null` vuelve a los sugeridos. Se conservan mientras la tarea
+        siga teniendo usos ese día, también al reabrir (F037). 409 si el día está
+        confirmado, el mes cerrado o la `version` no es la actual.
+      parameters:
+        - $ref: "#/components/parameters/TimesheetDate"
+        - name: lineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, minutes]
+              properties:
+                version:
+                  type: string
+                minutes:
+                  type: [integer, "null"]
+                  minimum: 0
+                  maximum: 1440
+                  multipleOf: 15
+      responses:
+        "200":
+          $ref: "#/components/responses/TimesheetDay"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/timesheets/{date}/assign:
+    post:
+      operationId: assignTimesheetUses
+      tags: [timesheets]
+      summary: Asignar usos del día a una tarea o issue (D70, D85, D98)
+      description: |
+        Usos concretos o un grupo «Sin tarea» entero (`groupKey` de la vista del día). Solo
+        para ese día: no se recuerda para otros (D85). Asignar a una issue sin campo
+        «Redmine» no la resuelve: el uso sigue «Sin tarea» con su issue (D67).
+      parameters:
+        - $ref: "#/components/parameters/TimesheetDate"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - oneOf:
+                    - $ref: "#/components/schemas/UsageEventIds"
+                    - $ref: "#/components/schemas/GroupKey"
+                - $ref: "#/components/schemas/AssignTarget"
+      responses:
+        "200":
+          $ref: "#/components/responses/TimesheetDay"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: unassignTimesheetUses
+      tags: [timesheets]
+      summary: Deshacer una asignación manual (F072)
+      description: |
+        Los usos vuelven a lo que diga su rama o a «Sin tarea». Usos concretos, un grupo o
+        los asignados a mano de una línea (`lineId`). Solo con el día sin confirmar.
+      parameters:
+        - $ref: "#/components/parameters/TimesheetDate"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/UsageEventIds"
+                - $ref: "#/components/schemas/GroupKey"
+                - type: object
+                  required: [lineId]
+                  properties:
+                    lineId:
+                      type: string
+                      format: uuid
+      responses:
+        "200":
+          $ref: "#/components/responses/TimesheetDay"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/timesheets/{date}/confirm:
+    post:
+      operationId: confirmTimesheetDay
+      tags: [timesheets]
+      summary: Confirmar el día (D70)
+      description: |
+        Exige la `version` que vio la persona (409 si el día cambió, F034) y que no quede
+        nada «Sin tarea» (409). Fija las horas y congela la imputación del día. Confirmar un
+        día ya confirmado no hace nada. El envío a Redmine llega con P2.4a2.
+      parameters:
+        - $ref: "#/components/parameters/TimesheetDate"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version:
+                  type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/TimesheetDay"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/timesheets/{date}/reopen:
+    post:
+      operationId: reopenTimesheetDay
+      tags: [timesheets]
+      summary: Reabrir el día (mes abierto)
+      description: Descongela y recalcula; los minutos editados de las tareas que siguen se conservan.
+      parameters:
+        - $ref: "#/components/parameters/TimesheetDate"
+      responses:
+        "200":
+          $ref: "#/components/responses/TimesheetDay"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/assign-targets:
+    get:
+      operationId: listAssignTargets
+      tags: [timesheets]
+      summary: Selector de «Asignar»
+      description: |
+        Con `q`: tareas Redmine de mis proyectos que admiten horas e issues de GitHub, por
+        número (`4902`, `#56`) o texto (`results`). Sin `q`: lo usado en los últimos 14 días,
+        lo más reciente primero (`recent`), y mis tareas abiertas asignadas (`assigned`).
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: Tareas e issues.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recent, assigned, results]
+                properties:
+                  recent:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AssignTargetItem"
+                  assigned:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AssignTargetItem"
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AssignTargetItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/active-context:
+    post:
+      operationId: setActiveContext
+      tags: [timesheets]
+      summary: Contexto activo (`forge use`, D5, F070)
+      description: |
+        «Ahora estoy con X»: cierra el anterior. Sin `until`, dura hasta el final del día
+        en Madrid. Con `deviceId` (lo pone el CLI) solo vale en ese dispositivo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AssignTarget"
+                - type: object
+                  properties:
+                    until:
+                      type: string
+                      format: date-time
+                    deviceId:
+                      type: string
+                      format: uuid
+      responses:
+        "201":
+          description: Fijado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [until]
+                properties:
+                  until:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: clearActiveContext
+      tags: [timesheets]
+      summary: Quitar el contexto activo (`forge use --clear`)
+      responses:
+        "204":
+          description: Quitado (o no había).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/work-calendar:
+    get:
+      operationId: getWorkCalendar
+      tags: [timesheets]
+      summary: Calendario laboral de un año (D84, D108)
+      description: |
+        Jornada de cada día (festivo, jornada reducida, regla general o sin jornada) y el
+        total de cada mes. Un año sin fichero (`covered: false`) usa la regla general.
+      parameters:
+        - name: year
+          in: query
+          required: false
+          description: Por defecto, el año en curso.
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+      responses:
+        "200":
+          description: El año.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkCalendarYear"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -1147,7 +1514,36 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Access token de Keycloak (audiencia `forge-api`).
+  parameters:
+    TimesheetDate:
+      name: date
+      in: path
+      required: true
+      description: Día en Madrid, AAAA-MM-DD.
+      schema:
+        type: string
+        format: date
+    FromDay:
+      name: from
+      in: query
+      required: true
+      schema:
+        type: string
+        format: date
+    ToDay:
+      name: to
+      in: query
+      required: true
+      schema:
+        type: string
+        format: date
   responses:
+    TimesheetDay:
+      description: El día.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/TimesheetDay"
     Unauthorized:
       description: Sin token o token no válido.
       content:
@@ -1586,7 +1982,9 @@ components:
         timesheet:
           type: integer
           minimum: 0
-          description: Días con uso sin confirmar (Horas). 0 hasta P2.4a1.
+          description: |
+            Días pasados con uso sin confirmar en «Horas», desde el día 1 del mes
+            anterior y sin los meses cerrados (P2.4a1).
         settings:
           type: integer
           minimum: 0
@@ -1885,3 +2283,311 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/DiscardedChannel"
+    Minutes:
+      description: Minutos, en múltiplos de 15.
+      type: integer
+      minimum: 0
+    ChargeCodeLabel:
+      description: Una tarea Redmine.
+      type: object
+      required: [id, number, name, projectName, clientName, usable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          description: Número de la tarea en Redmine.
+          type: [string, "null"]
+          examples: ["4902"]
+        name:
+          type: string
+        projectName:
+          type: string
+        clientName:
+          type: string
+        usable:
+          description: Admite horas (abierta, no borrada, proyecto sin archivar).
+          type: boolean
+    WorkItemLabel:
+      description: Una issue de GitHub y su tarea (campo «Redmine», D67).
+      type: object
+      required: [id, repository, number, title, state, chargeCodeId, chargeCodeError]
+      properties:
+        id:
+          type: string
+          format: uuid
+        repository:
+          type: string
+          examples: [github.com/hiberus/picking]
+        number:
+          type: integer
+        title:
+          type: string
+        state:
+          type: string
+        chargeCodeId:
+          type: [string, "null"]
+          format: uuid
+        chargeCodeError:
+          description: Por qué el campo «Redmine» no da tarea (D153).
+          type: [string, "null"]
+          enum: [not_found, closed, unknown_project, conflict, null]
+    AssignTarget:
+      type: object
+      oneOf:
+        - type: object
+          required: [chargeCodeId]
+          properties:
+            chargeCodeId:
+              type: string
+              format: uuid
+        - type: object
+          required: [workItemId]
+          properties:
+            workItemId:
+              type: string
+              format: uuid
+    AssignTargetItem:
+      oneOf:
+        - allOf:
+            - type: object
+              required: [kind]
+              properties:
+                kind:
+                  const: charge_code
+            - $ref: "#/components/schemas/ChargeCodeLabel"
+        - allOf:
+            - type: object
+              required: [kind, chargeCode]
+              properties:
+                kind:
+                  const: work_item
+                chargeCode:
+                  oneOf:
+                    - $ref: "#/components/schemas/ChargeCodeLabel"
+                    - type: "null"
+            - $ref: "#/components/schemas/WorkItemLabel"
+    UsageEventIds:
+      type: object
+      required: [usageEventIds]
+      properties:
+        usageEventIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+    GroupKey:
+      type: object
+      required: [groupKey]
+      properties:
+        groupKey:
+          description: La `key` de un grupo «Sin tarea» de la vista del día.
+          type: string
+    TimesheetDaySummary:
+      type: object
+      required: [day, status, uses, unresolved, minutes, workHours]
+      properties:
+        day:
+          type: string
+          format: date
+        status:
+          description: "`empty`: sin usos ese día."
+          type: string
+          enum: [open, confirmed, empty]
+        uses:
+          type: integer
+        unresolved:
+          description: Usos «Sin tarea» del día abierto.
+          type: integer
+        minutes:
+          $ref: "#/components/schemas/Minutes"
+        workHours:
+          description: Jornada del día según el calendario laboral (D108).
+          type: number
+    TimesheetDay:
+      type: object
+      required:
+        [day, status, confirmedAt, periodClosed, version, uses, lines, unassigned, newSinceConfirm, workday]
+      properties:
+        day:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [open, confirmed]
+        confirmedAt:
+          type: [string, "null"]
+          format: date-time
+        periodClosed:
+          type: boolean
+        version:
+          description: Versión del día; la exigen confirmar y editar minutos (F034).
+          type: string
+        uses:
+          type: integer
+        lines:
+          description: Una por tarea Redmine (D71), de más a menos minutos.
+          type: array
+          items:
+            type: object
+            required: [id, chargeCode, minutesSuggested, minutesFinal, minutes, uses, costEur, origins]
+            properties:
+              id:
+                type: string
+                format: uuid
+              chargeCode:
+                oneOf:
+                  - $ref: "#/components/schemas/ChargeCodeLabel"
+                  - type: "null"
+              minutesSuggested:
+                $ref: "#/components/schemas/Minutes"
+              minutesFinal:
+                oneOf:
+                  - $ref: "#/components/schemas/Minutes"
+                  - type: "null"
+              minutes:
+                $ref: "#/components/schemas/Minutes"
+              uses:
+                type: integer
+              costEur:
+                oneOf:
+                  - $ref: "#/components/schemas/Euros"
+                  - type: "null"
+              origins:
+                description: De dónde viene la línea (la issue, `forge use` o a mano).
+                type: array
+                items:
+                  type: object
+                  required: [source, workItem, workItemSource, uses, costEur, manualUsageEventIds]
+                  properties:
+                    source:
+                      type: string
+                      enum: [manual, active_context, work_item]
+                    workItem:
+                      oneOf:
+                        - $ref: "#/components/schemas/WorkItemLabel"
+                        - type: "null"
+                    workItemSource:
+                      type: [string, "null"]
+                      enum: [manual, active_context, branch, null]
+                    uses:
+                      type: integer
+                    costEur:
+                      $ref: "#/components/schemas/Euros"
+                    manualUsageEventIds:
+                      type: array
+                      items:
+                        type: string
+                        format: uuid
+        unassigned:
+          description: «Sin tarea», agrupado solo dentro del día.
+          type: object
+          required: [uses, groups]
+          properties:
+            uses:
+              type: integer
+            groups:
+              type: array
+              items:
+                type: object
+                required: [key, kind, repository, branch, path, uses, costEur, tools, usageEventIds, workItems]
+                properties:
+                  key:
+                    type: string
+                  kind:
+                    type: string
+                    enum: [branch, folder, none]
+                  repository:
+                    type: [string, "null"]
+                  branch:
+                    type: [string, "null"]
+                  path:
+                    type: [string, "null"]
+                  uses:
+                    type: integer
+                  costEur:
+                    $ref: "#/components/schemas/Euros"
+                  tools:
+                    type: array
+                    items:
+                      type: object
+                      required: [toolKind, uses]
+                      properties:
+                        toolKind:
+                          type: string
+                        uses:
+                          type: integer
+                  usageEventIds:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                  workItems:
+                    description: Issues del grupo sin tarea válida («la issue #56 no tiene tarea Redmine»).
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkItemLabel"
+        newSinceConfirm:
+          description: Usos llegados después de confirmar; no cambian las horas (05).
+          type: object
+          required: [uses, unresolved]
+          properties:
+            uses:
+              type: integer
+            unresolved:
+              type: integer
+        workday:
+          description: Aviso de jornada (05 § Horas sugeridas).
+          type: object
+          required: [kind, hours, trackerHours, linesMinutes, remainingMinutes]
+          properties:
+            kind:
+              type: string
+              enum: [holiday, reduced, regular, "off"]
+            hours:
+              type: number
+            trackerHours:
+              description: Horas de la persona en Redmine ese día, sin las de Forge.
+              type: number
+            linesMinutes:
+              type: integer
+            remainingMinutes:
+              description: Jornada − (líneas + Redmine); negativo si se pasa.
+              type: integer
+    WorkCalendarYear:
+      type: object
+      required: [year, covered, hours, months, days]
+      properties:
+        year:
+          type: integer
+        covered:
+          description: Hay fichero para ese año.
+          type: boolean
+        hours:
+          type: number
+          examples: [1976]
+        months:
+          type: array
+          items:
+            type: object
+            required: [period, hours]
+            properties:
+              period:
+                type: string
+              hours:
+                type: number
+        days:
+          type: array
+          items:
+            type: object
+            required: [day, hours, kind]
+            properties:
+              day:
+                type: string
+                format: date
+              hours:
+                type: number
+              kind:
+                type: string
+                enum: [holiday, reduced, regular, "off"]

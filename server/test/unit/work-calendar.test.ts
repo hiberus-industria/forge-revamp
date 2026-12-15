@@ -2,7 +2,7 @@
 // de cada día sigue la prioridad festivo > jornada reducida > regla general.
 import { describe, expect, it } from "vitest";
 import { loadWorkCalendar, parseWorkCalendarYear } from "../../src/shared/config/work-calendar.ts";
-import { type Day, type Period, workCalendar } from "../../src/shared/kernel/index.ts";
+import { type Day, daysBetween, type Period, workCalendar } from "../../src/shared/kernel/index.ts";
 
 const loaded = loadWorkCalendar();
 if (!loaded.ok) throw new Error(loaded.error.issues.join("\n"));
@@ -24,6 +24,23 @@ describe("WorkCalendar", () => {
     expect(calendar.hoursOn(day("2026-08-15"))).toBe(0); // festivo en sábado
     expect(calendar.hoursOn(day("2026-07-04"))).toBe(0); // sábado de la intensiva
     expect(calendar.isWorkingDay(day("2026-12-25"))).toBe(false);
+  });
+
+  it("aceptación de P2.4a1: el año de RRHH, sábados festivos o de intensiva y el Pilar", () => {
+    const year = daysBetween(day("2026-01-01"), day("2026-12-31"));
+    expect(year.reduce((sum, d) => sum + calendar.hoursOn(d), 0)).toBe(1976);
+    expect(calendar.hoursOn(day("2026-08-15"))).toBe(0); // sábado festivo
+    expect(calendar.hoursOn(day("2026-07-04"))).toBe(0); // sábado en intensiva
+    expect(calendar.hoursOn(day("2026-10-13"))).toBe(7); // semana del Pilar
+    expect(calendar.nthWorkingDay("2026-01" as Period, 2)).toBe("2026-01-05");
+  });
+
+  it("qué jornada toca cada día", () => {
+    expect(calendar.kindOf(day("2026-12-08"))).toBe("holiday");
+    expect(calendar.kindOf(day("2026-12-24"))).toBe("reduced");
+    expect(calendar.kindOf(day("2026-12-09"))).toBe("regular");
+    expect(calendar.kindOf(day("2026-12-12"))).toBe("off");
+    expect(calendar.kindOf(day("2026-08-15"))).toBe("holiday");
   });
 
   it("n-ésimo día laborable del mes", () => {

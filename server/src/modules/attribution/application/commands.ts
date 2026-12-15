@@ -1,7 +1,18 @@
 import type { AuditRecorder } from "../../../shared/audit/index.ts";
-import { type AsyncResult, type Day, err, ok, type Period } from "../../../shared/kernel/index.ts";
+import type { Transaction } from "../../../shared/db/client.ts";
+import {
+  type AsyncResult,
+  addDays,
+  type Day,
+  dayOf,
+  err,
+  ok,
+  type Period,
+  startOfDay,
+} from "../../../shared/kernel/index.ts";
 import { assignTo, type Target } from "../domain/attribution.ts";
 import { type EngineDeps, recomputeEvents } from "./engine.ts";
+import { attributionFingerprint } from "./fingerprint.ts";
 import type { PersonId, StoredAttribution, UsageEventId } from "./ports.ts";
 
 export type AssignError =
@@ -15,6 +26,19 @@ export type AssignError =
   | { readonly kind: "unknown_target" };
 
 export type DayError = { readonly kind: "period_closed" };
+
+export type ConfirmError =
+  | DayError
+  /** La imputación del día cambió desde que la persona la vio (huella distinta, F034). */
+  | { readonly kind: "stale" }
+  /** Quedan usos «Sin tarea» (o aún sin imputar): no se puede confirmar (05). */
+  | { readonly kind: "unresolved"; readonly count: number };
+
+/**
+ * Lo que se hace en la misma transacción que confirma o reabre (el estado del día en «Horas»), con
+ * el instante con el que se congelan los usos.
+ */
+export type WithinDay = (tx: Transaction, at: Date) => Promise<void>;
 
 export type ActiveContextError =
   | { readonly kind: "unknown_target" }
@@ -31,16 +55,36 @@ export interface AttributionCommands {
     ids: readonly UsageEventId[],
     target: Target,
   ): AsyncResult<{ readonly assigned: number }, AssignError>;
-  /** Congela la imputación de los usos del día (D70); antes imputa lo que aún no lo esté. */
-  confirmDay(personId: PersonId, day: Day): AsyncResult<{ readonly frozen: number }, DayError>;
-  /** Descongela el día y lo recalcula (con el mes abierto). */
-  reopenDay(personId: PersonId, day: Day): AsyncResult<{ readonly recomputed: number }, DayError>;
-  /** `forge use` (D5): el nuevo cierra el anterior. */
+  /** Quita la asignación manual de estos usos y los recalcula (F072): vuelven a la rama o a «Sin tarea». */
+  unassign(
+    personId: PersonId,
+    ids: readonly UsageEventId[],
+  ): AsyncResult<{ readonly unassigned: number }, Exclude<AssignError, { kind: "unknown_target" }>>;
+  /**
+   * Congela la imputación de los usos del día (D70); antes imputa lo que aún no lo esté. Con el día
+   * bloqueado: si se pasa `expected`, la huella del día debe coincidir (F034); no puede quedar nada
+   * sin resolver; `within` se ejecuta en la misma transacción.
+   */
+  confirmDay(
+    personId: PersonId,
+    day: Day,
+    options?: { readonly expected?: string; readonly within?: WithinDay },
+  ): AsyncResult<{ readonly frozen: number }, ConfirmError>;
+  /** Descongela el día y lo recalcula (con el mes abierto); `within`, en la misma transacción. */
+  reopenDay(
+    personId: PersonId,
+    day: Day,
+    options?: { readonly within?: WithinDay },
+  ): AsyncResult<{ readonly recomputed: number }, DayError>;
+  /**
+   * `forge use` (D5): el nuevo cierra el anterior. Sin `until`, dura hasta el final del día en
+   * Madrid (F070): un contexto olvidado no se arrastra a otros días.
+   */
   setActiveContext(
     personId: PersonId,
     target: Target,
     options?: { readonly deviceId?: string; readonly until?: Date },
-  ): AsyncResult<void, ActiveContextError>;
+  ): AsyncResult<{ readonly until: Date }, ActiveContextError>;
   clearActiveContext(personId: PersonId): Promise<void>;
   attributionsFor(ids: readonly UsageEventId[]): Promise<Map<UsageEventId, StoredAttribution>>;
 }
@@ -57,17 +101,27 @@ export const attributionCommands = (
       ? (await catalog.workItemChargeCodes([target.id])).has(target.id)
       : (await catalog.usableChargeCodes([target.id])).has(target.id);
 
+  /** Los usos son de la persona, de meses abiertos y de días sin confirmar. */
+  const editable = async (
+    personId: PersonId,
+    wanted: readonly UsageEventId[],
+  ): AsyncResult<void, Exclude<AssignError, { kind: "unknown_target" }>> => {
+    const records = await usage.byIds(wanted);
+    if (records.length !== wanted.length || records.some((r) => r.personId !== personId)) {
+      return err({ kind: "not_found" });
+    }
+    const closed = await periods.closedPeriods();
+    if (records.some((r) => closed.has(r.period))) return err({ kind: "period_closed" });
+    const current = await repository.current(wanted);
+    if (wanted.some((id) => current.get(id)?.frozenAt)) return err({ kind: "day_confirmed" });
+    return ok(undefined);
+  };
+
   return {
     async assign(personId, ids, target) {
       const wanted = [...new Set(ids)];
-      const records = await usage.byIds(wanted);
-      if (records.length !== wanted.length || records.some((r) => r.personId !== personId)) {
-        return err({ kind: "not_found" });
-      }
-      const closed = await periods.closedPeriods();
-      if (records.some((r) => closed.has(r.period))) return err({ kind: "period_closed" });
-      const current = await repository.current(wanted);
-      if (wanted.some((id) => current.get(id)?.frozenAt)) return err({ kind: "day_confirmed" });
+      const allowed = await editable(personId, wanted);
+      if (!allowed.ok) return allowed;
       if (!(await targetExists(target))) return err({ kind: "unknown_target" });
 
       const manual = await repository.manualFor(wanted);
@@ -88,30 +142,78 @@ export const attributionCommands = (
       return ok({ assigned: wanted.length });
     },
 
-    async confirmDay(personId, day) {
+    async unassign(personId, ids) {
+      const wanted = [...new Set(ids)];
+      const allowed = await editable(personId, wanted);
+      if (!allowed.ok) return allowed;
+      const removed = await repository.deleteManual(wanted);
+      if (removed > 0) {
+        await audit.record({
+          actorPersonId: personId,
+          action: "attribution.unassign",
+          entityType: "usage_events",
+          entityId: personId,
+          payload: { usageEvents: removed },
+        });
+        await recomputeEvents(deps, wanted);
+      }
+      return ok({ unassigned: removed });
+    },
+
+    async confirmDay(personId, day, options = {}) {
       if ((await periods.closedPeriods()).has(periodOfDay(day))) {
         return err({ kind: "period_closed" });
       }
-      const ids = await usage.idsOnDay(personId, day);
       // Lo que el barrido aún no imputó se imputa ya, para congelarlo con su destino.
-      await recomputeEvents(deps, ids);
-      await repository.confirmDay(personId, day, ids, clock.now());
+      await recomputeEvents(deps, await usage.idsOnDay(personId, day));
+      const result = await repository.withDayLock(
+        personId,
+        day,
+        async (tx): AsyncResult<number, ConfirmError> => {
+          // Con el día bloqueado ningún lote de imputación de este día se guarda: lo leído es lo
+          // que se congela (F010). Se vuelve a mirar el mes por si se cerró mientras tanto.
+          if ((await periods.closedPeriods()).has(periodOfDay(day))) {
+            return err({ kind: "period_closed" });
+          }
+          const ids = await usage.idsOnDay(personId, day);
+          const current = await repository.current(ids);
+          if (
+            options.expected !== undefined &&
+            attributionFingerprint(ids, current) !== options.expected
+          ) {
+            return err({ kind: "stale" });
+          }
+          const unresolved = ids.filter(
+            (id) => current.get(id)?.resolution.status !== "resolved",
+          ).length;
+          if (unresolved > 0) return err({ kind: "unresolved", count: unresolved });
+          const at = clock.now();
+          await repository.confirmDay(tx, personId, day, ids, at);
+          await options.within?.(tx, at);
+          return ok(ids.length);
+        },
+      );
+      if (!result.ok) return result;
       await audit.record({
         actorPersonId: personId,
         action: "attribution.confirm_day",
         entityType: "day",
         entityId: day,
-        payload: { usageEvents: ids.length },
+        payload: { usageEvents: result.value },
       });
-      return ok({ frozen: ids.length });
+      return ok({ frozen: result.value });
     },
 
-    async reopenDay(personId, day) {
+    async reopenDay(personId, day, options = {}) {
       if ((await periods.closedPeriods()).has(periodOfDay(day))) {
         return err({ kind: "period_closed" });
       }
-      const ids = await usage.idsOnDay(personId, day);
-      await repository.reopenDay(personId, day, ids);
+      const ids = await repository.withDayLock(personId, day, async (tx) => {
+        const ids = await usage.idsOnDay(personId, day);
+        await repository.reopenDay(tx, personId, day, ids);
+        await options.within?.(tx, clock.now());
+        return ids;
+      });
       await audit.record({
         actorPersonId: personId,
         action: "attribution.reopen_day",
@@ -120,6 +222,8 @@ export const attributionCommands = (
         payload: { usageEvents: ids.length },
       });
       const r = await recomputeEvents(deps, ids);
+      // Aunque nada cambie de destino, «Horas» rehace las líneas del día ya abierto.
+      if (r.written === 0) await deps.daysChanged?.([{ personId, day }]);
       return ok({ recomputed: r.written });
     },
 
@@ -127,9 +231,10 @@ export const attributionCommands = (
       const at = clock.now();
       if (options.until && options.until <= at) return err({ kind: "invalid_window" });
       if (!(await targetExists(target))) return err({ kind: "unknown_target" });
+      const until = options.until ?? startOfDay(addDays(dayOf(at), 1));
       await repository.replaceActiveContext(
         personId,
-        { deviceId: options.deviceId ?? null, target, until: options.until ?? null },
+        { deviceId: options.deviceId ?? null, target, until },
         at,
       );
       await audit.record({
@@ -137,9 +242,9 @@ export const attributionCommands = (
         action: "attribution.set_active_context",
         entityType: target.kind,
         entityId: target.id,
-        payload: options.until ? { until: options.until.toISOString() } : {},
+        payload: { until: until.toISOString() },
       });
-      return ok(undefined);
+      return ok({ until });
     },
 
     async clearActiveContext(personId) {

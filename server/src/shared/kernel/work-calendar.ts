@@ -16,9 +16,13 @@ export interface WorkCalendarYear {
   readonly reduced: ReadonlySet<Day>;
 }
 
+/** Qué jornada toca un día: festivo, jornada reducida, la regla general o día sin jornada (fin de semana). */
+export type WorkDayKind = "holiday" | "reduced" | "regular" | "off";
+
 /** Jornada de cada día (03 § shared/kernel). Prioridad: festivo > jornada reducida > regla general. */
 export interface WorkCalendar {
   hoursOn(day: Day): number;
+  kindOf(day: Day): WorkDayKind;
   isWorkingDay(day: Day): boolean;
   /** El `n`-ésimo día laborable del mes (1 = el primero); `null` si el mes no tiene tantos. */
   nthWorkingDay(period: Period, n: number): Day | null;
@@ -35,16 +39,20 @@ const weekdayOf = (day: Day): Weekday =>
 export const workCalendar = (years: readonly WorkCalendarYear[]): WorkCalendar => {
   const byYear = new Map(years.map((y) => [y.year, y]));
   const latest = [...years].sort((a, b) => b.year - a.year)[0];
-  const hoursOn = (day: Day): number => {
+  const classify = (day: Day): { kind: WorkDayKind; hours: number } => {
     const weekday = weekdayOf(day);
     const year = byYear.get(Number(day.slice(0, 4)));
-    if (!year) return (latest?.defaultHours ?? D84_HOURS)[weekday];
-    if (year.holidays.has(day)) return 0;
-    if (weekday < 5 && year.reduced.has(day)) return year.reducedHours;
-    return year.defaultHours[weekday];
+    const general = (year?.defaultHours ?? latest?.defaultHours ?? D84_HOURS)[weekday];
+    if (year?.holidays.has(day)) return { kind: "holiday", hours: 0 };
+    if (year && weekday < 5 && year.reduced.has(day)) {
+      return { kind: "reduced", hours: year.reducedHours };
+    }
+    return { kind: general > 0 ? "regular" : "off", hours: general };
   };
+  const hoursOn = (day: Day): number => classify(day).hours;
   return {
     hoursOn,
+    kindOf: (day) => classify(day).kind,
     isWorkingDay: (day) => hoursOn(day) > 0,
     nthWorkingDay(period, n) {
       let seen = 0;

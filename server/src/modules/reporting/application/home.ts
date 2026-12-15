@@ -29,9 +29,10 @@ export const getHomeDashboard =
     const monday = week ?? mondayOf(today);
     const period = monthOfWeek(monday, today);
     const costs = await deps.repository.dailyCosts(personId, period);
+    const confirmed = await deps.repository.confirmedDays(personId, period);
     return {
       week: monday,
       today,
-      spend: monthSpend({ period, today, costs, calendar: deps.calendar }),
+      spend: monthSpend({ period, today, costs, calendar: deps.calendar, confirmed }),
     };
   };

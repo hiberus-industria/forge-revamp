@@ -1,3 +1,4 @@
+import type { Transaction } from "../../../shared/db/client.ts";
 import type { Day, Id } from "../../../shared/kernel/index.ts";
 import type { ChangeCursor } from "../../usage/index.ts";
 import type {
@@ -24,8 +25,9 @@ export interface AttributionWrite {
   readonly resolved: readonly {
     readonly id: UsageEventId;
     readonly resolution: Resolution;
-    /** El día ya está confirmado: la imputación nace congelada (D70). */
-    readonly frozen: boolean;
+    /** Persona y día del uso: si el día está confirmado, la imputación nace congelada (D70). */
+    readonly personId: PersonId;
+    readonly day: Day;
   }[];
   /** Nuevo cursor de la lista de cambios, en la misma transacción (D143). */
   readonly cursor?: ChangeCursor;
@@ -34,7 +36,11 @@ export interface AttributionWrite {
 export interface AttributionRepository {
   cursor(): Promise<ChangeCursor | null>;
   current(ids: readonly UsageEventId[]): Promise<Map<UsageEventId, StoredAttribution>>;
-  /** Guarda el lote en una transacción; `version` sube en cada cambio. */
+  /**
+   * Guarda el lote en una transacción; `version` sube en cada cambio. Toma el bloqueo compartido de
+   * cada persona-día del lote y mira ahí dentro si el día está confirmado, así un uso no se escapa
+   * sin congelar mientras se confirma su día (F010).
+   */
   apply(write: AttributionWrite, at: Date): Promise<void>;
   manualFor(ids: readonly UsageEventId[]): Promise<Map<UsageEventId, ManualAssignment>>;
   setManual(
@@ -42,6 +48,8 @@ export interface AttributionRepository {
     by: PersonId,
     at: Date,
   ): Promise<void>;
+  /** Borra las asignaciones manuales de estos usos (deshacer, F072). */
+  deleteManual(ids: readonly UsageEventId[]): Promise<number>;
   /** Contextos de estas personas que se solapan con `[from, to]`. */
   activeContexts(
     personIds: readonly PersonId[],
@@ -58,12 +66,26 @@ export interface AttributionRepository {
     } | null,
     at: Date,
   ): Promise<void>;
-  /** De estos pares persona-día, los confirmados (clave `persona|día`). */
-  confirmedDays(pairs: readonly { personId: PersonId; day: Day }[]): Promise<Set<string>>;
-  /** Registra el día y congela las imputaciones de estos usos (D70). */
-  confirmDay(personId: PersonId, day: Day, ids: readonly UsageEventId[], at: Date): Promise<void>;
-  /** Quita el día confirmado y descongela estos usos. */
-  reopenDay(personId: PersonId, day: Day, ids: readonly UsageEventId[]): Promise<void>;
+  /**
+   * Ejecuta `fn` en una transacción con el bloqueo exclusivo del día: mientras tanto ningún lote de
+   * imputación de ese día se guarda (esperan a que termine, F010).
+   */
+  withDayLock<T>(personId: PersonId, day: Day, fn: (tx: Transaction) => Promise<T>): Promise<T>;
+  /** Registra el día y congela las imputaciones de estos usos (D70). Dentro de `withDayLock`. */
+  confirmDay(
+    tx: Transaction,
+    personId: PersonId,
+    day: Day,
+    ids: readonly UsageEventId[],
+    at: Date,
+  ): Promise<void>;
+  /** Quita el día confirmado y descongela estos usos. Dentro de `withDayLock`. */
+  reopenDay(
+    tx: Transaction,
+    personId: PersonId,
+    day: Day,
+    ids: readonly UsageEventId[],
+  ): Promise<void>;
   /** Sin resolver y sin congelar, por id a partir de `afterId` (exclusivo). */
   unresolvedIds(afterId: UsageEventId | null, limit: number): Promise<UsageEventId[]>;
   /** Sin congelar, cuya imputación apunta a estas issues o estas partidas. */
@@ -76,3 +98,7 @@ export interface AttributionRepository {
 
 /** `persona|día`: clave de los días confirmados. */
 export const dayKey = (personId: string, day: Day): string => `${personId}|${day}`;
+
+/** Clave del bloqueo advisory del día de una persona en la imputación (F010). */
+export const dayLockKey = (personId: string, day: Day): string =>
+  `attribution-day|${personId}|${day}`;

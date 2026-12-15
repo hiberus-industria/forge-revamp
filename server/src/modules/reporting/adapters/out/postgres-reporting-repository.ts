@@ -33,4 +33,12 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
       };
     });
   },
+
+  async confirmedDays(personId, period) {
+    const result = await db.execute<{ day: string }>(sql`
+      SELECT day::text AS day FROM timesheets.daily_timesheets
+      WHERE person_id = ${personId} AND status = 'confirmed'
+        AND day >= ${`${period}-01`}::date AND day < (${`${period}-01`}::date + interval '1 month')`);
+    return new Set(result.rows.map((r) => r.day as Day));
+  },
 });

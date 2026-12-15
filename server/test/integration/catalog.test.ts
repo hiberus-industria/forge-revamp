@@ -28,6 +28,7 @@ import {
 } from "../support/fake-redmine.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
 import { testPricingModule } from "../support/pricing.ts";
+import { testTimesheetsModule } from "../support/timesheets.ts";
 import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
@@ -129,6 +130,7 @@ beforeAll(async () => {
       clock,
       personExists: identity.personExists,
     }),
+    timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
 }, 180_000);

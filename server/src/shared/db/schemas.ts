@@ -9,3 +9,4 @@ export const periodsSchema = pgSchema("periods");
 export const valuationSchema = pgSchema("valuation");
 export const catalogSchema = pgSchema("catalog");
 export const attributionSchema = pgSchema("attribution");
+export const timesheetsSchema = pgSchema("timesheets");

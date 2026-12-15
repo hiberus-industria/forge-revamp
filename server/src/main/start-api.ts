@@ -9,14 +9,20 @@ import { githubWebhookRoutes } from "../integrations/github/webhook.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { redmineAccounts } from "../integrations/redmine/client.ts";
-import { createCatalogModule } from "../modules/catalog/index.ts";
+import { createAttributionModule } from "../modules/attribution/index.ts";
+import {
+  createCatalogDirectory,
+  createCatalogLookups,
+  createCatalogModule,
+} from "../modules/catalog/index.ts";
 import { createDistributionModule, type InstallScripts } from "../modules/distribution/index.ts";
 import { createIdentityModule } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
 import { createReportingModule } from "../modules/reporting/index.ts";
-import { createUsageModule } from "../modules/usage/index.ts";
-import { createValuationReads } from "../modules/valuation/index.ts";
+import { createTimesheetsModule } from "../modules/timesheets/index.ts";
+import { createUsageHistory, createUsageModule } from "../modules/usage/index.ts";
+import { createEventCosts, createValuationReads } from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
 import { loadWorkCalendar } from "../shared/config/work-calendar.ts";
@@ -137,6 +143,8 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     minCliVersion: config.FORGE_MIN_CLI_VERSION,
     catalogPending: async () =>
       (await pricing.pendingAliases()) + (await catalog.undecidedProjects()),
+    // timesheets se crea después (necesita identity): se lee al llamar.
+    unconfirmedDays: (personId) => timesheets.unconfirmedDays(personId),
     ...(tracker.value
       ? {
           tracker: {
@@ -168,6 +176,32 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
         attribution();
       };
     })(),
+  });
+  // «Horas» (P2.4a1): la imputación rehace las líneas de los días que cambia; timesheets confirma,
+  // reabre y asigna con la imputación. Se crean en ese orden y se leen al llamar.
+  const usageHistory = createUsageHistory(db);
+  const periods = createPeriodsModule({ db });
+  const timesheets = createTimesheetsModule({
+    db,
+    usage: usageHistory,
+    attribution: () => attribution,
+    catalog: createCatalogDirectory(db),
+    costs: createEventCosts(db),
+    periods,
+    calendar: calendar.value,
+    clock,
+    deviceOwned: async (personId, deviceId) =>
+      (await identity.devices.activeIdsOf(personId, [deviceId as never])).has(deviceId as never),
+  });
+  const attribution = createAttributionModule({
+    db,
+    usage: usageHistory,
+    catalog: createCatalogLookups(db),
+    periods,
+    audit,
+    sweeps,
+    clock,
+    daysChanged: (days) => timesheets.refreshDays(days),
   });
   const reporting = createReportingModule({
     db,
@@ -207,6 +241,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     pricing,
     catalog,
     reporting,
+    timesheets,
     distribution,
   });
   const server = serve({ fetch: app.fetch, port: config.PORT }, (info) =>

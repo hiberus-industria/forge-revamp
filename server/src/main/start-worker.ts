@@ -5,14 +5,20 @@ import { githubCodeHost } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { redmineTracker } from "../integrations/redmine/client.ts";
 import { createAttributionModule } from "../modules/attribution/index.ts";
-import { createCatalogLookups, createCatalogModule } from "../modules/catalog/index.ts";
+import {
+  createCatalogDirectory,
+  createCatalogLookups,
+  createCatalogModule,
+} from "../modules/catalog/index.ts";
 import { createTrackerKeyStore } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
+import { createTimesheetsModule } from "../modules/timesheets/index.ts";
 import { createUsageHistory } from "../modules/usage/index.ts";
-import { createValuationModule } from "../modules/valuation/index.ts";
+import { createEventCosts, createValuationModule } from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import { loadEnv } from "../shared/config/env.ts";
+import { loadWorkCalendar } from "../shared/config/work-calendar.ts";
 import {
   checkServerVersion,
   createDatabase,
@@ -39,6 +45,8 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   if (!tracker.ok) return tracker;
   const github = githubConfig(config);
   if (!github.ok) return github;
+  const calendar = loadWorkCalendar();
+  if (!calendar.ok) return calendar;
   const codeHost = github.value ? githubCodeHost(github.value) : null;
   const pool = createPool(config.DATABASE_URL);
   const ready = await checkServerVersion(pool).then(async (version) =>
@@ -112,6 +120,19 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
       : {}),
   });
 
+  // Los barridos y recálculos rehacen las líneas de «Horas» de los días que cambian (P2.4a1).
+  const timesheets = createTimesheetsModule({
+    db,
+    usage,
+    attribution: () => attribution,
+    catalog: createCatalogDirectory(db),
+    costs: createEventCosts(db),
+    periods,
+    calendar: calendar.value,
+    clock,
+    // El worker no sirve `forge use`: nadie pregunta por dispositivos aquí.
+    deviceOwned: async () => false,
+  });
   const attribution = createAttributionModule({
     db,
     usage,
@@ -120,6 +141,12 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     audit: postgresAuditRecorder(db, clock),
     sweeps,
     clock,
+    daysChanged: async (days) => {
+      // Un fallo al rehacer líneas no deshace la imputación: «Horas» lo rehace al leer el día.
+      await timesheets.refreshDays(days).catch((error: unknown) => {
+        logger.warn({ err: error, days: days.length }, "timesheet refresh failed");
+      });
+    },
   });
 
   await boss.start();

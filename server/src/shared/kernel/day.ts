@@ -28,6 +28,29 @@ const formatter = new Intl.DateTimeFormat("en-CA", {
 /** Día al que pertenece un instante, según la hora de Madrid. */
 export const dayOf = (instant: Date): Day => formatter.format(instant) as Day;
 
+const offsetFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: BUSINESS_TIME_ZONE,
+  timeZoneName: "longOffset",
+});
+
+/** Diferencia en ms entre la hora de Madrid y UTC en un instante (`GMT+01:00` → 3.600.000). */
+const madridOffsetMs = (instant: Date): number => {
+  const name = offsetFormatter.formatToParts(instant).find((p) => p.type === "timeZoneName");
+  const match = /GMT([+-])(\d{2}):(\d{2})/.exec(name?.value ?? "");
+  if (!match) return 0;
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+  return (match[1] === "-" ? -minutes : minutes) * 60_000;
+};
+
+/** Instante en que empieza un día en Madrid (su medianoche), con horario de verano o sin él. */
+export const startOfDay = (day: Day): Date => {
+  const utcMidnight = Date.parse(`${day}T00:00:00Z`);
+  // La medianoche nunca cae en el salto de hora (02:00/03:00): dos pasadas bastan.
+  let at = utcMidnight - madridOffsetMs(new Date(utcMidnight));
+  at = utcMidnight - madridOffsetMs(new Date(at));
+  return new Date(at);
+};
+
 /** Día `n` días después (o antes, con `n` negativo). */
 export const addDays = (day: Day, n: number): Day => {
   const date = new Date(`${day}T00:00:00Z`);

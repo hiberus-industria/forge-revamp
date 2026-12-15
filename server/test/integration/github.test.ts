@@ -328,6 +328,9 @@ afterAll(async () => {
 
 describe("catalog.syncGithub", () => {
   it("con los usos ya ingeridos, la primera pasada los imputa por rama → issue → tarea", async () => {
+    // El 9 está confirmado (sin usos aún): el uso que llega después nace congelado y no se
+    // moverá (D70). No se puede confirmar un día con usos «Sin tarea» (P2.4a1).
+    expect((await attribution.confirmDay(person, "2026-12-09" as Day)).ok).toBe(true);
     E.linked = await addEvent({ at: "2026-12-10T10:00:00Z", branch: "pantalla-login" });
     E.i60 = await addEvent({ at: "2026-12-10T10:05:00Z", branch: "60-exportar" });
     E.i60confirmed = await addEvent({ at: "2026-12-09T10:00:00Z", branch: "60-exportar" });
@@ -339,8 +342,6 @@ describe("catalog.syncGithub", () => {
     // Antes de GitHub, todo «Sin tarea» (como en producción tras server-v0.12.0).
     await attribution.sweep();
     expect(await attributionOf(E.linked as string)).toMatchObject({ status: "unresolved" });
-    // El 9 está confirmado: no se moverá (D70).
-    await attribution.confirmDay(person, "2026-12-09" as Day);
 
     const r = await sync();
     expect(r).toMatchObject({ repositories: 2, issues: 7, created: 7 });

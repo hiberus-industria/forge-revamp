@@ -7,6 +7,8 @@ import pg from "pg";
 import { type AsyncResult, err, ok } from "../kernel/index.ts";
 
 export type Database = NodePgDatabase;
+/** Una transacción abierta: lo que recibe el callback de `db.transaction`. */
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 /** Carpeta de migraciones SQL generadas por Drizzle Kit (`server/drizzle`). */
 export const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../../../drizzle");

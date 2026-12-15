@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, gt, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import {
+  addDays,
   BUSINESS_TIME_ZONE,
+  type Day,
   type Id,
   newId,
   type Period,
   periodOf,
+  startOfDay,
 } from "../../../../shared/kernel/index.ts";
 import type { ChangeCursor, UsageReads, UsageRecord } from "../../application/changes.ts";
 import type { ChannelRepository, UsageRepository, UsageWrite } from "../../application/ports.ts";
@@ -224,6 +227,7 @@ const toRecord = (row: EventRow): UsageRecord => ({
   speed: row.speed as UsageRecord["speed"],
   ctxRepo: row.ctxRepo,
   ctxBranch: row.ctxBranch,
+  ctxPath: row.ctxPath,
 });
 
 export const postgresUsageReads = (db: Database): UsageReads => ({
@@ -293,6 +297,40 @@ export const postgresUsageReads = (db: Database): UsageReads => ({
         ),
       );
     return rows.map((r) => r.id as Id<"UsageEvent">);
+  },
+
+  async between(personId, from, to) {
+    const rows = await db
+      .select()
+      .from(usageEvents)
+      .where(
+        and(
+          eq(usageEvents.personId, personId),
+          gte(usageEvents.occurredAt, from),
+          lt(usageEvents.occurredAt, to),
+        ),
+      )
+      .orderBy(asc(usageEvents.occurredAt), asc(usageEvents.id));
+    return rows.map(toRecord);
+  },
+
+  async activeDays(personId, from, to) {
+    const rows = await db
+      .select({
+        day: sql<string>`(${usageEvents.occurredAt} AT TIME ZONE ${sql.raw(`'${BUSINESS_TIME_ZONE}'`)})::date::text`,
+        uses: count(),
+      })
+      .from(usageEvents)
+      .where(
+        and(
+          eq(usageEvents.personId, personId),
+          gte(usageEvents.occurredAt, startOfDay(from)),
+          lt(usageEvents.occurredAt, startOfDay(addDays(to, 1))),
+        ),
+      )
+      .groupBy(sql`1`)
+      .orderBy(sql`1`);
+    return rows.map((r) => ({ day: r.day as Day, uses: r.uses }));
   },
 });
 

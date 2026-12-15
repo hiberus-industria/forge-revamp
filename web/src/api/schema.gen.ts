@@ -637,6 +637,204 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/me/timesheets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Estado de cada día de un rango («Horas», D62)
+     * @description Todos los días de `from` a `to` (como mucho 92), con o sin uso.
+     */
+    get: operations["listTimesheetDays"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/timesheets/{date}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * El día de la persona (05 § Revisión diaria)
+     * @description Una línea por tarea Redmine con su procedencia (D71), los grupos «Sin tarea»
+     *     del día (repo y rama, carpeta o «sin carpeta»), el aviso de jornada (D84, D108)
+     *     y la `version` que exigen confirmar y editar minutos (F034).
+     */
+    get: operations["getTimesheetDay"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/timesheets/{date}/lines/{lineId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Minutos de una línea (D71)
+     * @description Múltiplos de 15; `null` vuelve a los sugeridos. Se conservan mientras la tarea
+     *     siga teniendo usos ese día, también al reabrir (F037). 409 si el día está
+     *     confirmado, el mes cerrado o la `version` no es la actual.
+     */
+    patch: operations["setTimesheetLineMinutes"];
+    trace?: never;
+  };
+  "/v1/me/timesheets/{date}/assign": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Asignar usos del día a una tarea o issue (D70, D85, D98)
+     * @description Usos concretos o un grupo «Sin tarea» entero (`groupKey` de la vista del día). Solo
+     *     para ese día: no se recuerda para otros (D85). Asignar a una issue sin campo
+     *     «Redmine» no la resuelve: el uso sigue «Sin tarea» con su issue (D67).
+     */
+    post: operations["assignTimesheetUses"];
+    /**
+     * Deshacer una asignación manual (F072)
+     * @description Los usos vuelven a lo que diga su rama o a «Sin tarea». Usos concretos, un grupo o
+     *     los asignados a mano de una línea (`lineId`). Solo con el día sin confirmar.
+     */
+    delete: operations["unassignTimesheetUses"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/timesheets/{date}/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Confirmar el día (D70)
+     * @description Exige la `version` que vio la persona (409 si el día cambió, F034) y que no quede
+     *     nada «Sin tarea» (409). Fija las horas y congela la imputación del día. Confirmar un
+     *     día ya confirmado no hace nada. El envío a Redmine llega con P2.4a2.
+     */
+    post: operations["confirmTimesheetDay"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/timesheets/{date}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reabrir el día (mes abierto)
+     * @description Descongela y recalcula; los minutos editados de las tareas que siguen se conservan.
+     */
+    post: operations["reopenTimesheetDay"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/assign-targets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Selector de «Asignar»
+     * @description Con `q`: tareas Redmine de mis proyectos que admiten horas e issues de GitHub, por
+     *     número (`4902`, `#56`) o texto (`results`). Sin `q`: lo usado en los últimos 14 días,
+     *     lo más reciente primero (`recent`), y mis tareas abiertas asignadas (`assigned`).
+     */
+    get: operations["listAssignTargets"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/me/active-context": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Contexto activo (`forge use`, D5, F070)
+     * @description «Ahora estoy con X»: cierra el anterior. Sin `until`, dura hasta el final del día
+     *     en Madrid. Con `deviceId` (lo pone el CLI) solo vale en ese dispositivo.
+     */
+    post: operations["setActiveContext"];
+    /** Quitar el contexto activo (`forge use --clear`) */
+    delete: operations["clearActiveContext"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/work-calendar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Calendario laboral de un año (D84, D108)
+     * @description Jornada de cada día (festivo, jornada reducida, regla general o sin jornada) y el
+     *     total de cada mes. Un año sin fichero (`covered: false`) usa la regla general.
+     */
+    get: operations["getWorkCalendar"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -897,7 +1095,10 @@ export interface components {
      *     y `health` solo llegan a quien tiene `forge-manager`.
      */
     MenuCounters: {
-      /** @description Días con uso sin confirmar (Horas). 0 hasta P2.4a1. */
+      /**
+       * @description Días pasados con uso sin confirmar en «Horas», desde el día 1 del mes
+       *     anterior y sin los meses cerrados (P2.4a1).
+       */
       timesheet: number;
       /**
        * @description Dispositivos de la persona sin conexión (sin heartbeat > 48 h) o con
@@ -1041,6 +1242,170 @@ export interface components {
         discardedChannels: components["schemas"]["DiscardedChannel"][];
       } | null;
     };
+    /** @description Minutos, en múltiplos de 15. */
+    Minutes: number;
+    /** @description Una tarea Redmine. */
+    ChargeCodeLabel: {
+      /** Format: uuid */
+      id: string;
+      /**
+       * @description Número de la tarea en Redmine.
+       * @example 4902
+       */
+      number: string | null;
+      name: string;
+      projectName: string;
+      clientName: string;
+      /** @description Admite horas (abierta, no borrada, proyecto sin archivar). */
+      usable: boolean;
+    };
+    /** @description Una issue de GitHub y su tarea (campo «Redmine», D67). */
+    WorkItemLabel: {
+      /** Format: uuid */
+      id: string;
+      /** @example github.com/hiberus/picking */
+      repository: string;
+      number: number;
+      title: string;
+      state: string;
+      /** Format: uuid */
+      chargeCodeId: string | null;
+      /**
+       * @description Por qué el campo «Redmine» no da tarea (D153).
+       * @enum {string|null}
+       */
+      chargeCodeError: "not_found" | "closed" | "unknown_project" | "conflict" | null;
+    };
+    AssignTarget:
+      | {
+          /** Format: uuid */
+          chargeCodeId: string;
+        }
+      | {
+          /** Format: uuid */
+          workItemId: string;
+        };
+    AssignTargetItem:
+      | ({
+          /** @constant */
+          kind: "charge_code";
+        } & components["schemas"]["ChargeCodeLabel"])
+      | ({
+          /** @constant */
+          kind: "work_item";
+          chargeCode: components["schemas"]["ChargeCodeLabel"] | null;
+        } & components["schemas"]["WorkItemLabel"]);
+    UsageEventIds: {
+      usageEventIds: string[];
+    };
+    GroupKey: {
+      /** @description La `key` de un grupo «Sin tarea» de la vista del día. */
+      groupKey: string;
+    };
+    TimesheetDaySummary: {
+      /** Format: date */
+      day: string;
+      /**
+       * @description `empty`: sin usos ese día.
+       * @enum {string}
+       */
+      status: "open" | "confirmed" | "empty";
+      uses: number;
+      /** @description Usos «Sin tarea» del día abierto. */
+      unresolved: number;
+      minutes: components["schemas"]["Minutes"];
+      /** @description Jornada del día según el calendario laboral (D108). */
+      workHours: number;
+    };
+    TimesheetDay: {
+      /** Format: date */
+      day: string;
+      /** @enum {string} */
+      status: "open" | "confirmed";
+      /** Format: date-time */
+      confirmedAt: string | null;
+      periodClosed: boolean;
+      /** @description Versión del día; la exigen confirmar y editar minutos (F034). */
+      version: string;
+      uses: number;
+      /** @description Una por tarea Redmine (D71), de más a menos minutos. */
+      lines: {
+        /** Format: uuid */
+        id: string;
+        chargeCode: components["schemas"]["ChargeCodeLabel"] | null;
+        minutesSuggested: components["schemas"]["Minutes"];
+        minutesFinal: components["schemas"]["Minutes"] | null;
+        minutes: components["schemas"]["Minutes"];
+        uses: number;
+        costEur: components["schemas"]["Euros"] | null;
+        /** @description De dónde viene la línea (la issue, `forge use` o a mano). */
+        origins: {
+          /** @enum {string} */
+          source: "manual" | "active_context" | "work_item";
+          workItem: components["schemas"]["WorkItemLabel"] | null;
+          /** @enum {string|null} */
+          workItemSource: "manual" | "active_context" | "branch" | null;
+          uses: number;
+          costEur: components["schemas"]["Euros"];
+          manualUsageEventIds: string[];
+        }[];
+      }[];
+      /** @description «Sin tarea», agrupado solo dentro del día. */
+      unassigned: {
+        uses: number;
+        groups: {
+          key: string;
+          /** @enum {string} */
+          kind: "branch" | "folder" | "none";
+          repository: string | null;
+          branch: string | null;
+          path: string | null;
+          uses: number;
+          costEur: components["schemas"]["Euros"];
+          tools: {
+            toolKind: string;
+            uses: number;
+          }[];
+          usageEventIds: string[];
+          /** @description Issues del grupo sin tarea válida («la issue */
+          workItems: components["schemas"]["WorkItemLabel"][];
+        }[];
+      };
+      /** @description Usos llegados después de confirmar; no cambian las horas (05). */
+      newSinceConfirm: {
+        uses: number;
+        unresolved: number;
+      };
+      /** @description Aviso de jornada (05 § Horas sugeridas). */
+      workday: {
+        /** @enum {string} */
+        kind: "holiday" | "reduced" | "regular" | "off";
+        hours: number;
+        /** @description Horas de la persona en Redmine ese día, sin las de Forge. */
+        trackerHours: number;
+        linesMinutes: number;
+        /** @description Jornada − (líneas + Redmine); negativo si se pasa. */
+        remainingMinutes: number;
+      };
+    };
+    WorkCalendarYear: {
+      year: number;
+      /** @description Hay fichero para ese año. */
+      covered: boolean;
+      /** @example 1976 */
+      hours: number;
+      months: {
+        period: string;
+        hours: number;
+      }[];
+      days: {
+        /** Format: date */
+        day: string;
+        hours: number;
+        /** @enum {string} */
+        kind: "holiday" | "reduced" | "regular" | "off";
+      }[];
+    };
     /**
      * UsageEvent
      * @description Contrato canónico CLI → API (forge.usage.v1). Un consumo: una llamada a un modelo. Solo cambios aditivos; los campos desconocidos se ignoran (D112), por eso no hay additionalProperties: false. Ver docs/architecture/03-domain.md.
@@ -1148,6 +1513,15 @@ export interface components {
     };
   };
   responses: {
+    /** @description El día. */
+    TimesheetDay: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["TimesheetDay"];
+      };
+    };
     /** @description Sin token o token no válido. */
     Unauthorized: {
       headers: {
@@ -1179,7 +1553,12 @@ export interface components {
       };
     };
   };
-  parameters: never;
+  parameters: {
+    /** @description Día en Madrid, AAAA-MM-DD. */
+    TimesheetDate: string;
+    FromDay: string;
+    ToDay: string;
+  };
   requestBodies: never;
   headers: never;
   pathItems: never;
@@ -2255,6 +2634,305 @@ export interface operations {
           };
         };
       };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  listTimesheetDays: {
+    parameters: {
+      query: {
+        from: components["parameters"]["FromDay"];
+        to: components["parameters"]["ToDay"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Los días, en orden. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            days: components["schemas"]["TimesheetDaySummary"][];
+          };
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getTimesheetDay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Día en Madrid, AAAA-MM-DD. */
+        date: components["parameters"]["TimesheetDate"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components["responses"]["TimesheetDay"];
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  setTimesheetLineMinutes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Día en Madrid, AAAA-MM-DD. */
+        date: components["parameters"]["TimesheetDate"];
+        lineId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          version: string;
+          minutes: number | null;
+        };
+      };
+    };
+    responses: {
+      200: components["responses"]["TimesheetDay"];
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  assignTimesheetUses: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Día en Madrid, AAAA-MM-DD. */
+        date: components["parameters"]["TimesheetDate"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": (
+          | components["schemas"]["UsageEventIds"]
+          | components["schemas"]["GroupKey"]
+        ) &
+          components["schemas"]["AssignTarget"];
+      };
+    };
+    responses: {
+      200: components["responses"]["TimesheetDay"];
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  unassignTimesheetUses: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Día en Madrid, AAAA-MM-DD. */
+        date: components["parameters"]["TimesheetDate"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | components["schemas"]["UsageEventIds"]
+          | components["schemas"]["GroupKey"]
+          | {
+              /** Format: uuid */
+              lineId: string;
+            };
+      };
+    };
+    responses: {
+      200: components["responses"]["TimesheetDay"];
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  confirmTimesheetDay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Día en Madrid, AAAA-MM-DD. */
+        date: components["parameters"]["TimesheetDate"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          version: string;
+        };
+      };
+    };
+    responses: {
+      200: components["responses"]["TimesheetDay"];
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      409: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  reopenTimesheetDay: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Día en Madrid, AAAA-MM-DD. */
+        date: components["parameters"]["TimesheetDate"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: components["responses"]["TimesheetDay"];
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      409: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  listAssignTargets: {
+    parameters: {
+      query?: {
+        q?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tareas e issues. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            recent: components["schemas"]["AssignTargetItem"][];
+            assigned: components["schemas"]["AssignTargetItem"][];
+            results: components["schemas"]["AssignTargetItem"][];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  setActiveContext: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AssignTarget"] & {
+          /** Format: date-time */
+          until?: string;
+          /** Format: uuid */
+          deviceId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Fijado. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: date-time */
+            until: string;
+          };
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      422: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  clearActiveContext: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Quitado (o no había). */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getWorkCalendar: {
+    parameters: {
+      query?: {
+        /** @description Por defecto, el año en curso. */
+        year?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description El año. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkCalendarYear"];
+        };
+      };
+      400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       default: components["responses"]["Problem"];

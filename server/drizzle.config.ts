@@ -19,5 +19,6 @@ export default defineConfig({
     "valuation",
     "catalog",
     "attribution",
+    "timesheets",
   ],
 });

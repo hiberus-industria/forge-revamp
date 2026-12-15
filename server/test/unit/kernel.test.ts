@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   add,
+  type Day,
   fromDecimal,
   isUuid,
   money,
@@ -9,6 +10,7 @@ import {
   parsePeriod,
   periodOf,
   previousPeriod,
+  startOfDay,
   subtract,
   toDecimal,
 } from "../../src/shared/kernel/index.ts";
@@ -63,5 +65,19 @@ describe("Ids", () => {
     expect(isUuid(a)).toBe(true);
     expect(a.charAt(14)).toBe("7");
     expect(a < b).toBe(true);
+  });
+});
+
+describe("startOfDay", () => {
+  it("es la medianoche de Madrid, en invierno y en verano", () => {
+    expect(startOfDay("2026-12-15" as Day).toISOString()).toBe("2026-12-14T23:00:00.000Z");
+    expect(startOfDay("2026-07-01" as Day).toISOString()).toBe("2026-06-30T22:00:00.000Z");
+  });
+
+  it("los días del cambio de hora empiezan a su medianoche", () => {
+    expect(startOfDay("2026-03-29" as Day).toISOString()).toBe("2026-03-28T23:00:00.000Z");
+    expect(startOfDay("2026-03-30" as Day).toISOString()).toBe("2026-03-29T22:00:00.000Z");
+    expect(startOfDay("2026-10-25" as Day).toISOString()).toBe("2026-10-24T22:00:00.000Z");
+    expect(startOfDay("2026-10-26" as Day).toISOString()).toBe("2026-10-25T23:00:00.000Z");
   });
 });

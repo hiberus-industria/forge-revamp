@@ -8,7 +8,12 @@ import { postgresPersonRepository } from "./adapters/out/postgres-person-reposit
 import { postgresTrackerKeyRepository } from "./adapters/out/postgres-tracker-key-repository.ts";
 import { type Authenticate, authenticate } from "./application/authenticate.ts";
 import { type Devices, devices } from "./application/devices.ts";
-import { type CatalogPending, type MenuCountersOf, menuCounters } from "./application/menu.ts";
+import {
+  type CatalogPending,
+  type MenuCountersOf,
+  menuCounters,
+  type UnconfirmedDays,
+} from "./application/menu.ts";
 import type {
   HasSentEntries,
   IdentityProvider,
@@ -32,7 +37,12 @@ export type {
   CurrentPerson,
 } from "./application/authenticate.ts";
 export type { Devices } from "./application/devices.ts";
-export type { CatalogPending, MenuCounters, MenuCountersOf } from "./application/menu.ts";
+export type {
+  CatalogPending,
+  MenuCounters,
+  MenuCountersOf,
+  UnconfirmedDays,
+} from "./application/menu.ts";
 export type {
   IdentityProvider,
   TrackerAccounts,
@@ -89,6 +99,8 @@ export const createIdentityModule = (deps: {
   minCliVersion: string;
   /** Cosas por decidir en Catálogo (las cuenta pricing); sin ella, 0. */
   catalogPending?: CatalogPending;
+  /** Días sin confirmar en «Horas» (los cuenta timesheets); sin ella, 0. */
+  unconfirmedDays?: UnconfirmedDays;
   /** Gestor de tareas (Redmine) y anillo de claves; sin ellos no se guardan claves. */
   tracker?: {
     ring: KeyRing;
@@ -117,6 +129,7 @@ export const createIdentityModule = (deps: {
       repository: deviceRepository,
       clock: deps.clock,
       catalogPending: deps.catalogPending ?? (async () => 0),
+      unconfirmedDays: deps.unconfirmedDays ?? (async () => 0),
     }),
     personExists: (id) => persons.exists(id),
     trackerKeys: deps.tracker

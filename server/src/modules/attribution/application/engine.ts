@@ -1,4 +1,4 @@
-import { type Clock, dayOf, type Period } from "../../../shared/kernel/index.ts";
+import { type Clock, type Day, dayOf, type Period } from "../../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../../shared/sweeps/index.ts";
 import {
   type BranchKey,
@@ -37,6 +37,17 @@ export interface EngineDeps {
   readonly catalog: CatalogLookups;
   readonly periods: { closedPeriods(): Promise<ReadonlySet<Period>> };
   readonly clock: Clock;
+  /**
+   * Días cuya imputación cambió (ya guardada): «Horas» rehace sus líneas. Un fallo aquí no deshace
+   * la imputación; quien escucha debe poder rehacerlo más tarde.
+   */
+  readonly daysChanged?: (days: readonly PersonDay[]) => Promise<void>;
+}
+
+/** Un día de una persona. */
+export interface PersonDay {
+  readonly personId: PersonId;
+  readonly day: Day;
 }
 
 /**
@@ -155,7 +166,8 @@ const resolveAll = async (
 
 /**
  * Imputa un lote y guarda lo que cambia. Los usos congelados no se evalúan (paso 0, D70); los de
- * un día ya confirmado nacen congelados (un dispositivo que estaba sin red, D70).
+ * un día ya confirmado nacen congelados (un dispositivo que estaba sin red, D70): lo decide el
+ * repositorio con el día bloqueado (F010).
  */
 export const processBatch = async (
   deps: EngineDeps,
@@ -166,24 +178,22 @@ export const processBatch = async (
   const current = await repository.current(records.map((r) => r.id));
   const live = records.filter((r) => !current.get(r.id)?.frozenAt);
   const resolutions = live.length > 0 ? await resolveAll(deps, live) : new Map();
-  const confirmed = await repository.confirmedDays(
-    live.map((r) => ({ personId: r.personId as PersonId, day: dayOf(r.occurredAt) })),
-  );
   const resolved: AttributionWrite["resolved"][number][] = [];
+  const days = new Map<string, PersonDay>();
   for (const r of live) {
     const resolution = resolutions.get(r.id);
     if (!resolution) continue;
     const before = current.get(r.id);
     if (before && sameResolution(before.resolution, resolution)) continue;
-    resolved.push({
-      id: r.id,
-      resolution,
-      frozen: confirmed.has(dayKey(r.personId, dayOf(r.occurredAt))),
-    });
+    const personId = r.personId as PersonId;
+    const day = dayOf(r.occurredAt);
+    resolved.push({ id: r.id, resolution, personId, day });
+    days.set(dayKey(personId, day), { personId, day });
   }
   if (resolved.length > 0 || cursor) {
     await repository.apply({ resolved, ...(cursor ? { cursor } : {}) }, clock.now());
   }
+  if (days.size > 0 && deps.daysChanged) await deps.daysChanged([...days.values()]);
   return { seen: records.length, written: resolved.length };
 };
 

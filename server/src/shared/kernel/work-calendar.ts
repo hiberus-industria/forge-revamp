@@ -64,3 +64,40 @@ export const workCalendar = (years: readonly WorkCalendarYear[]): WorkCalendar =
     covers: (year) => byYear.has(year),
   };
 };
+
+/** La cuenta atrás al cierre de un mes (D100, D164). */
+export interface CloseCountdown {
+  readonly period: Period;
+  /** Fecha objetivo de cierre: 2.º día laborable del mes siguiente (D100). */
+  readonly target: Day;
+  /** Días naturales hasta la fecha objetivo (0 = hoy). */
+  readonly daysLeft: number;
+}
+
+const DAY_MS = 86_400_000;
+const daysFrom = (from: Day, to: Day): number =>
+  Math.round(
+    (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / DAY_MS,
+  );
+
+/**
+ * D164: desde el día 25 del mes de hoy, o del 1 a la fecha objetivo del mes anterior, los días
+ * naturales que faltan hasta la fecha objetivo de cierre. Fuera de esa ventana, `null` («cierre
+ * pendiente» llega con el cierre de mes, P3.3).
+ */
+export const closeCountdown = (calendar: WorkCalendar, today: Day): CloseCountdown | null => {
+  const period = today.slice(0, 7) as Period;
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const shift = (delta: number): Period => {
+    const index = year * 12 + (month - 1) + delta;
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}` as Period;
+  };
+  const targetOf = (p: Period, next: Period): CloseCountdown | null => {
+    const target = calendar.nthWorkingDay(next, 2);
+    return target ? { period: p, target, daysLeft: daysFrom(today, target) } : null;
+  };
+  if (Number(today.slice(8, 10)) >= 25) return targetOf(period, shift(1));
+  const previous = targetOf(shift(-1), period);
+  return previous && previous.daysLeft >= 0 ? previous : null;
+};

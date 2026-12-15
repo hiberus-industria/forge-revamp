@@ -40,7 +40,16 @@ const routeTree = root.addChildren([
   route("/work-items", lazy("IssuesScreen")),
   route("/work-items/$id", lazy("WorkItemScreen")),
   route("/team", lazy("TeamScreen")),
-  route("/timesheet", lazy("TimesheetScreen")),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/timesheet",
+    // `?day=AAAA-MM-DD`: el día que se abre (Tu trabajo enlaza al día pendiente).
+    validateSearch: (search: Record<string, unknown>): { day?: string } =>
+      typeof search.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.day)
+        ? { day: search.day }
+        : {},
+    component: lazyRouteComponent(() => import("./screens/timesheet.tsx"), "TimesheetScreen"),
+  }),
   route("/projects", lazy("ProjectsScreen")),
   route("/period-close", managerOnly("Cierre de mes", lazy("PeriodCloseScreen"))),
   route("/reports", managerOnly("Informe de cliente", lazy("ReportsScreen"))),
@@ -52,7 +61,17 @@ const routeTree = root.addChildren([
     ),
   ),
   route("/health", managerOnly("Salud", lazy("HealthScreen"))),
-  route("/settings", lazy("SettingsScreen")),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/settings",
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { tab?: "account" | "devices" | "privacy" } =>
+      search.tab === "account" || search.tab === "devices" || search.tab === "privacy"
+        ? { tab: search.tab }
+        : {},
+    component: lazyRouteComponent(() => import("./screens/settings.tsx"), "SettingsScreen"),
+  }),
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });

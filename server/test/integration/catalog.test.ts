@@ -129,6 +129,7 @@ beforeAll(async () => {
       calendar: workCalendar([]),
       clock,
       personExists: identity.personExists,
+      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
     }),
     timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),

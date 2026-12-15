@@ -79,6 +79,7 @@ beforeAll(async () => {
       calendar: workCalendar([]),
       clock: systemClock,
       personExists: identity.personExists,
+      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
     }),
     catalog: testCatalogModule({ db, audit }),
     timesheets: testTimesheetsModule({ db, audit }).timesheets,

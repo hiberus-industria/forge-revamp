@@ -64,6 +64,23 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 
 Endurecimiento recomendado en GitHub: un *ruleset* que proteja los tags `cli-v*` (solo administradores) y releases inmutables, para que nadie pueda sustituir los ficheros de una versión ya publicada.
 
+## Baja de una persona (D166)
+
+Sin pantalla ni endpoint: con siete personas se hace a mano y queda en el log de auditoría de la BD.
+
+1. En Keycloak, quitarle los roles `forge-user` y `forge-manager` (o desactivar la cuenta). Desde ese momento la API la rechaza.
+2. En la BD `forge`, en una transacción:
+
+   ```sql
+   UPDATE identity.persons SET deactivated_at = now() WHERE email = '<email>';
+   UPDATE identity.devices SET revoked_at = now()
+     WHERE person_id = (SELECT id FROM identity.persons WHERE email = '<email>') AND revoked_at IS NULL;
+   DELETE FROM identity.credentials
+     WHERE person_id = (SELECT id FROM identity.persons WHERE email = '<email>');
+   ```
+
+3. Con `deactivated_at`, la API responde 403 aunque el token siga siendo válido; los dispositivos revocados no pueden enviar. Sus usos, horas y envíos a Redmine se conservan.
+
 ## Restaurar una copia (D127)
 
 Solo si la BD se ha perdido o corrompido: volver a una imagen anterior no lo requiere.

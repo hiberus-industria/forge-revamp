@@ -98,3 +98,74 @@ export const roundEuros = (text: string): number => {
 
 /** `"175.943517"` → `175,94 €`. */
 export const formatEuros = (text: string): string => formatEuro(roundEuros(text));
+
+/** Un día de la API (`2026-12-17`). */
+export type IsoDay = string;
+
+export const isoDay = (d: CivilDate): IsoDay =>
+  `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
+
+export const parseIsoDay = (iso: IsoDay): CivilDate => {
+  const [year, month, day] = iso.split("-").map(Number);
+  return { year: year ?? 1970, month: month ?? 1, day: day ?? 1 };
+};
+
+export const addIsoDays = (iso: IsoDay, days: number): IsoDay =>
+  isoDay(addDays(parseIsoDay(iso), days));
+
+/** Lunes = 0 … domingo = 6. */
+export const weekdayIndex = (iso: IsoDay): number => (toUtc(parseIsoDay(iso)).getUTCDay() + 6) % 7;
+
+/** Lunes de la semana del día. */
+export const mondayOf = (iso: IsoDay): IsoDay => addIsoDays(iso, -weekdayIndex(iso));
+
+const WEEKDAY_NAMES = [
+  "lunes",
+  "martes",
+  "miércoles",
+  "jueves",
+  "viernes",
+  "sábado",
+  "domingo",
+] as const;
+
+export const weekdayName = (iso: IsoDay): string => WEEKDAY_NAMES[weekdayIndex(iso)] ?? "";
+
+/** «jueves 17». */
+export const formatWeekdayDay = (iso: IsoDay): string =>
+  `${weekdayName(iso)} ${parseIsoDay(iso).day}`;
+
+/** «Jueves, 17 de diciembre». */
+export const formatDayTitle = (iso: IsoDay): string => {
+  const d = parseIsoDay(iso);
+  const name = weekdayName(iso);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${d.day} de ${monthName(d.month)}`;
+};
+
+/** «jueves 17 de diciembre». */
+export const formatLongDay = (iso: IsoDay): string => {
+  const d = parseIsoDay(iso);
+  return `${weekdayName(iso)} ${d.day} de ${monthName(d.month)}`;
+};
+
+/** Minutos como horas del cuaderno: `450` → «7 h 30»; `15` → «0 h 15» (con espacios duros). */
+export const formatMinutes = (minutes: number): string => {
+  const sign = minutes < 0 ? "−" : "";
+  const abs = Math.abs(minutes);
+  // Espacios duros: «8 h 30» no se parte entre líneas (visual-direction § Reglas de detalle).
+  return `${sign}${Math.floor(abs / 60)}\u00a0h\u00a0${String(abs % 60).padStart(2, "0")}`;
+};
+
+/** «7 h 30» para jornadas en horas decimales (8,5 → «8 h 30»). */
+export const formatHours = (hours: number): string => formatMinutes(Math.round(hours * 60));
+
+/** Hora en Madrid: «18:02». */
+export const formatTime = (instant: Date): string =>
+  new Intl.DateTimeFormat("es-ES", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" }).format(
+    instant,
+  );
+
+const integer = new Intl.NumberFormat("es-ES", { useGrouping: "always", maximumFractionDigits: 2 });
+
+/** `1976` → «1.976». */
+export const formatNumber = (value: number): string => integer.format(value);

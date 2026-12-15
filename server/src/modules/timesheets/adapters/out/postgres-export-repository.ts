@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-
 import type { Database, Transaction } from "../../../../shared/db/client.ts";
 import { type Day, type Id, newId } from "../../../../shared/kernel/index.ts";
 import type {
+  DayExport,
   ExportErrorKind,
   ExportRepository,
   ExportStatus,
@@ -164,5 +165,43 @@ export const postgresExportRepository = (db: Database): ExportRepository => ({
       .orderBy(desc(timeEntryExports.sentAt))
       .limit(1);
     return row?.at ?? null;
+  },
+
+  async dayExports(personId, from, to) {
+    const { rows } = await db.execute<{
+      day: string;
+      failed: boolean;
+      pending: boolean;
+      rejected: boolean;
+    }>(sql`
+      SELECT e.day::text AS day,
+             bool_or(e.status = 'failed') AS failed,
+             bool_or(e.status = 'pending') AS pending,
+             bool_or(e.status = 'failed' AND e.error_kind = 'rejected') AS rejected
+      FROM ${timeEntryExports} e
+      JOIN ${dailyTimesheets} d ON d.person_id = e.person_id AND d.day = e.day
+      WHERE e.person_id = ${personId} AND d.status = 'confirmed' AND e.status <> 'deleted'
+        AND e.day BETWEEN ${from}::date AND ${to}::date
+      GROUP BY e.day`);
+    return new Map(
+      rows.map((r): [Day, DayExport] => [
+        r.day as Day,
+        {
+          status: r.failed ? "failed" : r.pending ? "pending" : "sent",
+          rejected: r.rejected,
+        },
+      ]),
+    );
+  },
+
+  async rejectedDays(personId) {
+    const { rows } = await db.execute<{ day: string }>(sql`
+      SELECT DISTINCT e.day::text AS day
+      FROM ${timeEntryExports} e
+      JOIN ${dailyTimesheets} d ON d.person_id = e.person_id AND d.day = e.day
+      WHERE e.person_id = ${personId} AND d.status = 'confirmed'
+        AND e.status = 'failed' AND e.error_kind = 'rejected'
+      ORDER BY day`);
+    return rows.map((r) => r.day as Day);
   },
 });

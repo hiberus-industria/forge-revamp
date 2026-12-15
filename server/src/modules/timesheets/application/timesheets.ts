@@ -71,7 +71,7 @@ export interface TimesheetDeps {
   /** Ejecuta `fn` con el bloqueo exclusivo de `key` (una orden de «Horas» por persona-día, F034). */
   readonly lock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
   /** Envíos al gestor del día (D160). */
-  readonly exports: Pick<ExportRepository, "rows">;
+  readonly exports: Pick<ExportRepository, "rows" | "dayExports" | "rejectedDays">;
   /** Tras confirmar: encola el envío del día (`timesheets.export`). Reabrir no envía nada (F036). */
   readonly confirmed: (personId: PersonId, day: Day) => void;
 }
@@ -159,6 +159,16 @@ export interface DaySummary {
   readonly unresolved: number;
   readonly minutes: number;
   readonly workHours: number;
+  /** Envío del día confirmado a Redmine (D160); `none` si nunca se confirmó. */
+  readonly export: "none" | "pending" | "sent" | "failed";
+}
+
+/** Lo pendiente de «Horas» de una persona (menú y Tu trabajo, D167). */
+export interface PendingDays {
+  /** Días pasados con actividad sin confirmar, del más antiguo al más reciente, con sus minutos. */
+  readonly unconfirmed: readonly { readonly day: Day; readonly minutes: number }[];
+  /** Días confirmados con algún envío rechazado. */
+  readonly rejected: readonly Day[];
 }
 
 export type AssignTargetView =
@@ -461,6 +471,31 @@ export const timesheets = (deps: TimesheetDeps) => {
     };
   };
 
+  const pending = async (personId: PersonId): Promise<PendingDays> => {
+    const closed = await deps.periods.closedPeriods();
+    const open = (day: Day) => !closed.has(periodOfDay(day));
+    const rejected = (await deps.exports.rejectedDays(personId)).filter(open);
+    const yesterday = addDays(today(), -1);
+    const from = `${periodOfDay(addDays(`${periodOfDay(today())}-01` as Day, -1))}-01` as Day;
+    if (yesterday < from) return { unconfirmed: [], rejected };
+    const active = await deps.usage.activeDays(personId, from, yesterday);
+    let stored = await repository.days(personId, from, yesterday);
+    // Un día sin líneas guardadas (o con usos nuevos) se rehace para tener sus minutos, como en `list`.
+    const stale = active.filter((d) => {
+      const s = stored.get(d.day);
+      return open(d.day) && (!s || (s.status === "open" && s.uses !== d.uses));
+    });
+    if (stale.length > 0) {
+      for (const d of stale) await refreshDay(personId, d.day);
+      stored = await repository.days(personId, from, yesterday);
+    }
+    const unconfirmed = active
+      .filter((d) => stored.get(d.day)?.status !== "confirmed" && open(d.day))
+      .map((d) => ({ day: d.day, minutes: stored.get(d.day)?.minutes ?? 0 }))
+      .sort((a, b) => (a.day < b.day ? -1 : 1));
+    return { unconfirmed, rejected };
+  };
+
   return {
     /** El día de una persona (`GET /me/timesheets/{date}`). */
     view,
@@ -483,10 +518,12 @@ export const timesheets = (deps: TimesheetDeps) => {
         for (const d of missing) await refreshDay(personId, d);
         stored = await repository.days(personId, from, to);
       }
+      const exports = await deps.exports.dayExports(personId, from, to);
       return daysBetween(from, to).map((day) => {
         const s = stored.get(day);
         const uses = active.get(day) ?? 0;
         return {
+          export: s?.status === "confirmed" ? (exports.get(day)?.status ?? "none") : "none",
           day,
           status: s?.status === "confirmed" ? "confirmed" : uses > 0 ? "open" : "empty",
           uses,
@@ -502,16 +539,15 @@ export const timesheets = (deps: TimesheetDeps) => {
      * día 1 del mes anterior hasta ayer, sin los meses cerrados.
      */
     async unconfirmedDays(personId: PersonId): Promise<number> {
-      const yesterday = addDays(today(), -1);
-      const from = `${periodOfDay(addDays(`${periodOfDay(today())}-01` as Day, -1))}-01` as Day;
-      if (yesterday < from) return 0;
-      const active = await deps.usage.activeDays(personId, from, yesterday);
-      const stored = await repository.days(personId, from, yesterday);
-      const closed = await deps.periods.closedPeriods();
-      return active.filter(
-        (d) => stored.get(d.day)?.status !== "confirmed" && !closed.has(periodOfDay(d.day)),
-      ).length;
+      const { unconfirmed, rejected } = await pending(personId);
+      return new Set([...unconfirmed.map((d) => d.day), ...rejected]).size;
     },
+
+    /**
+     * Lo pendiente de «Horas»: días pasados con actividad sin confirmar (desde el día 1 del mes
+     * anterior hasta ayer) y días confirmados con un envío rechazado (D167), sin los meses cerrados.
+     */
+    pending,
 
     /** Confirmar (D70): exige la versión que vio la persona y que no quede nada «Sin tarea». */
     confirm: (personId: PersonId, day: Day, expected: string) =>

@@ -9,7 +9,7 @@ export function PageHeader(props: {
   /** Línea de contexto: fecha, periodo o miga. */
   context: string;
   title: string;
-  lead?: string;
+  lead?: string | undefined;
   /** La acción principal, si la hay: ocupa la columna de 268 px del margen. */
   action?: ReactNode;
 }) {

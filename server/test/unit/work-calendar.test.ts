@@ -2,7 +2,13 @@
 // de cada día sigue la prioridad festivo > jornada reducida > regla general.
 import { describe, expect, it } from "vitest";
 import { loadWorkCalendar, parseWorkCalendarYear } from "../../src/shared/config/work-calendar.ts";
-import { type Day, daysBetween, type Period, workCalendar } from "../../src/shared/kernel/index.ts";
+import {
+  closeCountdown,
+  type Day,
+  daysBetween,
+  type Period,
+  workCalendar,
+} from "../../src/shared/kernel/index.ts";
 
 const loaded = loadWorkCalendar();
 if (!loaded.ok) throw new Error(loaded.error.issues.join("\n"));
@@ -67,5 +73,26 @@ reduced: []
     expect(result.ok).toBe(false);
     if (!result.ok)
       expect(result.error.issues).toEqual(["2026.yaml: 2026-12 suma 181 h y RRHH dice 164 h"]);
+  });
+});
+
+describe("closeCountdown (D164)", () => {
+  const at = (today: string) => closeCountdown(calendar, day(today));
+
+  it("desde el día 25, días naturales hasta el 2.º laborable del mes siguiente", () => {
+    expect(at("2026-11-24")).toBeNull();
+    expect(at("2026-11-25")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: 7 });
+    expect(at("2026-11-30")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: 2 });
+  });
+
+  it("del día 1 a la fecha objetivo cuenta el mes anterior; el mismo día, 0", () => {
+    expect(at("2026-12-01")?.daysLeft).toBe(1);
+    expect(at("2026-12-02")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: 0 });
+    expect(at("2026-12-03")).toBeNull();
+  });
+
+  it("cruza el año: diciembre cierra el 2.º laborable de enero (sin fichero, regla general)", () => {
+    expect(at("2026-12-25")).toEqual({ period: "2026-12", target: "2027-01-04", daysLeft: 10 });
+    expect(at("2027-01-04")?.period).toBe("2026-12");
   });
 });

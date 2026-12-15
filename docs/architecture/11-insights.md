@@ -175,7 +175,7 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | **Forge antiguo** | CLI < `minCliVersion` | rojo | «Forge {versión}: no recibe relecturas.» |
 | **VS Code sin configurar** | Fallo (`fail`) de `doctor` en `vscode.settings`, `vscode.server_env` o `vscode.telemetry_file` (D133) | rojo | «No llega su Copilot de VS Code.» |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
-| **Envío a Redmine fallido** (de la persona, no del dispositivo) | Clave inválida (401) o algún envío `failed` | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes |
+| **Envío a Redmine fallido** (de la persona, no del dispositivo) | Sin clave o clave inválida (401) | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes. Un envío **rechazado** se ve en su día de Horas y cuenta en el contador de Horas (D167) |
 
 Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (barrido atrasado: sin terminar bien en 15 min, o con pendientes sin motivo conocido > 1 h; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 

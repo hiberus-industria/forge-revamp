@@ -115,6 +115,18 @@ export interface ExportRepository {
   /** Si la persona tiene entradas de Forge vivas en el gestor (D120). */
   hasSentEntries(personId: PersonId): Promise<boolean>;
   lastSentAt(personId: PersonId): Promise<Date | null>;
+  /**
+   * Estado del envío de cada día confirmado del rango (D160): `failed` si alguna fila falló,
+   * `pending` si queda alguna por enviar y `sent` si no; `rejected` si alguna fila fue rechazada.
+   */
+  dayExports(personId: PersonId, from: Day, to: Day): Promise<ReadonlyMap<Day, DayExport>>;
+  /** Días confirmados con algún envío rechazado (contador de «Horas», D167). */
+  rejectedDays(personId: PersonId): Promise<Day[]>;
+}
+
+export interface DayExport {
+  readonly status: "pending" | "sent" | "failed";
+  readonly rejected: boolean;
 }
 
 export type SinkError =

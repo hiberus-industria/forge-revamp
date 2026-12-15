@@ -13,10 +13,11 @@ export interface paths {
     };
     /**
      * Tu trabajo de una semana
-     * @description Hoy (P2.2b) solo trae el gasto del mes (D82): el de hoy si la semana es la
-     *     actual y, si no, el de su domingo. Los importes van en euros con 6 decimales,
-     *     sin redondear: se redondean al presentar (D142). El resto de Tu trabajo llega
-     *     con P2.4b y P3.4b. `personId` de otra persona, solo managers (D92).
+     * @description El gasto del mes (D82): el de hoy si la semana es la actual y, si no, el de su
+     *     domingo; lo pendiente de «Horas», la cuenta atrás al cierre y las issues de la
+     *     semana con sus sesiones (D165). Los importes van en euros con 6 decimales, sin
+     *     redondear: se redondean al presentar (D142). Hitos, lo normal y notas llegan con
+     *     P3.4b. `personId` de otra persona, solo managers (D92).
      */
     get: operations["getHomeDashboard"];
     put?: never;
@@ -1049,7 +1050,70 @@ export interface components {
        * @description Hoy en Madrid.
        */
       today: string;
+      /**
+       * @description Lo que queda en «Horas» (D167): días pasados sin confirmar (desde el día 1 del mes
+       *     anterior, sin meses cerrados) con sus minutos y su coste, y días confirmados con
+       *     algún envío a Redmine rechazado. No depende de `week`.
+       */
+      pending: {
+        /** @description Del más antiguo al más reciente. */
+        unconfirmed: string[];
+        minutes: components["schemas"]["Minutes"];
+        costEur: components["schemas"]["Euros"];
+        rejected: string[];
+      };
+      /**
+       * @description Cuenta atrás al cierre (D164): desde el día 25, días naturales hasta la fecha objetivo
+       *     (2.º laborable del mes siguiente). Nula fuera de esa ventana.
+       */
+      close: null | {
+        period: string;
+        /** Format: date */
+        target: string;
+        daysLeft: number;
+      };
+      /**
+       * @description «Tus issues» (D165): entregadas en la semana (cerradas como completadas, D99) y en
+       *     curso con uso de la persona en ella, de más a menos coste. Cada una con su coste
+       *     (de la persona, hasta el final de la semana) y sus sesiones entre `from` y `to`
+       *     (las de subagentes en su sesión raíz). Hitos, lo normal y notas llegan con P3.4b.
+       */
+      issues: {
+        /**
+         * Format: date
+         * @description Primer día del calendario común (el lunes dos semanas antes).
+         */
+        from: string;
+        /**
+         * Format: date
+         * @description Último día (el domingo de la semana o hoy).
+         */
+        to: string;
+        items: components["schemas"]["WeekIssue"][];
+      };
       spend: components["schemas"]["MonthSpend"];
+    };
+    WeekIssue: {
+      /** Format: uuid */
+      id: string;
+      /** @example github.com/hiberus/picking */
+      repository: string;
+      number: number;
+      title: string;
+      /** @description Tipo de issue de GitHub; nulo = «Sin tipo» (D93). */
+      type: string | null;
+      delivered: boolean;
+      /** Format: date-time */
+      closedAt: string | null;
+      costEur: components["schemas"]["Euros"];
+      sessions: {
+        /**
+         * Format: date
+         * @description Día (Madrid) de su primera llamada imputada a la issue.
+         */
+        day: string;
+        costEur: components["schemas"]["Euros"];
+      }[];
     };
     /** @description Tu gasto del mes (D82), de `reporting.v_event_costs`. */
     MonthSpend: {
@@ -1097,13 +1161,14 @@ export interface components {
     MenuCounters: {
       /**
        * @description Días pasados con uso sin confirmar en «Horas», desde el día 1 del mes
-       *     anterior y sin los meses cerrados (P2.4a1).
+       *     anterior, más los días confirmados con algún envío a Redmine rechazado
+       *     (D167); un día cuenta una vez y sin los meses cerrados.
        */
       timesheet: number;
       /**
        * @description Dispositivos de la persona sin conexión (sin heartbeat > 48 h) o con
-       *     algún recolector en pausa (D104), más el envío a Redmine fallido o la
-       *     falta de clave (P2.4a2).
+       *     algún recolector en pausa (D104), más uno si falta la clave de Redmine
+       *     o es inválida (D162).
        */
       settings: number;
       /**
@@ -1316,6 +1381,11 @@ export interface components {
       minutes: components["schemas"]["Minutes"];
       /** @description Jornada del día según el calendario laboral (D108). */
       workHours: number;
+      /**
+       * @description Envío del día confirmado a Redmine (D160); `none` si no está confirmado.
+       * @enum {string}
+       */
+      export: "none" | "pending" | "sent" | "failed";
     };
     TimesheetDay: {
       /** Format: date */

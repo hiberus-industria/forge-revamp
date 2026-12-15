@@ -17,7 +17,7 @@ import { postgresTimesheetRepository } from "./adapters/out/postgres-timesheet-r
 import { activeContexts } from "./application/active-context.ts";
 import { type ExportOutcome, timeEntryExport } from "./application/export.ts";
 import type { ExportKeys, PersonDayRef, PersonId, TimeEntrySink } from "./application/ports.ts";
-import { timesheets } from "./application/timesheets.ts";
+import { type PendingDays, timesheets } from "./application/timesheets.ts";
 
 export type { ExportOutcome } from "./application/export.ts";
 export type {
@@ -31,6 +31,7 @@ export type {
 export type {
   DaySummary,
   DayView,
+  PendingDays,
   TimesheetError,
 } from "./application/timesheets.ts";
 export type { TrackerEntry } from "./domain/time-entry-export.ts";
@@ -44,8 +45,10 @@ export const EXPORT_PENDING_JOB = "timesheets.exportPending";
 export interface TimesheetsModule {
   /** Rehace las líneas de los días cuya imputación cambió (`attribution.daysChanged`). */
   refreshDays(days: readonly PersonDay[]): Promise<void>;
-  /** Días pasados con actividad sin confirmar (contador «Horas» del menú). */
+  /** Días pasados sin confirmar o con un envío rechazado (contador «Horas» del menú, D167). */
   unconfirmedDays(personId: PersonId): Promise<number>;
+  /** Lo pendiente de «Horas», día a día (Tu trabajo, D165). */
+  pendingDays(personId: PersonId): Promise<PendingDays>;
   /** Envía un día confirmado al gestor (job `timesheets.export`). */
   exportDay(personId: PersonId, day: Day): Promise<ExportOutcome>;
   /**
@@ -125,6 +128,7 @@ export const createTimesheetsModule = (deps: {
     lastSentAt: (personId) => exports.lastSentAt(personId),
     refreshDays: (days) => service.refreshDays(days),
     unconfirmedDays: (personId) => service.unconfirmedDays(personId),
+    pendingDays: (personId) => service.pending(personId),
     routes: {
       ...timesheetRoutes({
         timesheets: service,

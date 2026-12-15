@@ -393,6 +393,15 @@ describe("clave de Redmine (F033)", () => {
       errorKind: "rejected",
       error: "Issue is invalid; Cannot log time on a closed issue",
     });
+    // D167: el día rechazado cuenta en «Horas» (una vez) y la lista lo marca como fallido.
+    const pendingNow = await timesheets.pendingDays(person);
+    expect(pendingNow.rejected).toEqual([D.rejected]);
+    expect(pendingNow.unconfirmed.map((d) => d.day)).not.toContain(D.rejected);
+    expect(await timesheets.unconfirmedDays(person)).toBe(pendingNow.unconfirmed.length + 1);
+    const listed = await app.request(`/v1/me/timesheets?from=${D.rejected}&to=${D.rejected}`);
+    expect(((await listed.json()) as { days: { export: string }[] }).days[0]?.export).toBe(
+      "failed",
+    );
     expect(await timesheets.pendingExports({ includeRejected: false })).not.toContainEqual({
       personId: person,
       day: D.rejected,
@@ -403,5 +412,6 @@ describe("clave de Redmine (F033)", () => {
     ).toContainEqual({ personId: person, day: D.rejected });
     expect(await timesheets.exportDay(person, D.rejected)).toMatchObject({ kind: "done", sent: 1 });
     expect(entriesOn(D.rejected)).toHaveLength(2);
+    expect((await timesheets.pendingDays(person)).rejected).toEqual([]);
   });
 });

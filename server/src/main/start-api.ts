@@ -219,6 +219,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     calendar: calendar.value,
     clock,
     personExists: identity.personExists,
+    pendingDays: (personId) => timesheets.pendingDays(personId),
   });
   const distribution = createDistributionModule({
     source: gitHubCliReleases({ repository: config.FORGE_CLI_RELEASES_REPO }),

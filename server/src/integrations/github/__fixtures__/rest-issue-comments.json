@@ -1,0 +1,26 @@
+[
+  {
+    "id": 2001,
+    "body": "¡Buen trabajo!",
+    "user": {
+      "login": "revisora",
+      "type": "User"
+    }
+  },
+  {
+    "id": 2002,
+    "body": "<!-- otro-bot -->\nCobertura 80 %",
+    "user": {
+      "login": "codecov[bot]",
+      "type": "Bot"
+    }
+  },
+  {
+    "id": 2003,
+    "body": "<!-- forge:pr-cost -->\n**Coste de IA de esta PR: 1,00 €**",
+    "user": {
+      "login": "forge-hiberus[bot]",
+      "type": "Bot"
+    }
+  }
+]

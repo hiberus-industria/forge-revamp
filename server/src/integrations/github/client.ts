@@ -9,9 +9,12 @@ import type {
   CodeHost,
   CodeHostError,
   IssueFilter,
+  UpstreamChangeRequest,
+  UpstreamCheck,
   UpstreamIssue,
   UpstreamRepository,
 } from "../../modules/catalog/index.ts";
+import type { PullRequestComments } from "../../modules/reporting/index.ts";
 import {
   type AsyncResult,
   err,
@@ -21,18 +24,30 @@ import {
 } from "../../shared/kernel/index.ts";
 import { EXTERNAL_CALL_TIMEOUT_MS } from "../http/fetch-text.ts";
 import {
+  findMarkedComment,
   ISSUE_FIELDS,
   ownerAndName,
+  PULL_REQUEST_FIELDS,
+  translateChangeRequest,
+  translateChangeRequestPage,
+  translateCheckSuites,
+  translateCreatedComment,
   translateInstallationRepositories,
   translateIssue,
   translateIssuePage,
   translateRepository,
+  translateWorkflowRunAttempt,
+  translateWorkflowRuns,
 } from "./translator.ts";
 
 const API = "https://api.github.com";
 /** Issues por página: cada una trae listas anidadas (ramas, etiquetas, Projects, reaperturas). */
 const ISSUES_PAGE = 50;
 const REPOS_PAGE = 100;
+/** PRs por página: cada una trae sus revisiones e issues de cierre. */
+const PULLS_PAGE = 25;
+/** CI y comentarios por página (REST). */
+const REST_PAGE = 100;
 /** Tope de páginas por listado: 50 000 issues. */
 const MAX_PAGES = 1000;
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
@@ -70,7 +85,10 @@ export const parsePrivateKey = (value: string): KeyObject | null => {
 };
 
 const tokenResponse = z.object({ token: z.string().min(1), expires_at: z.iso.datetime() });
-const installationResponse = z.object({ id: z.number().int().positive() });
+const installationResponse = z.object({
+  id: z.number().int().positive(),
+  created_at: z.iso.datetime({ offset: true }),
+});
 const graphqlResponse = z.object({
   data: z.unknown().optional(),
   errors: z.array(z.object({ type: z.string().optional(), message: z.string() })).optional(),
@@ -80,16 +98,25 @@ type Http =
   | { readonly kind: "ok"; readonly body: unknown }
   | { readonly kind: "status"; readonly status: number };
 
-export const githubCodeHost = (opts: GithubOptions): CodeHost | null => {
+/** La App de la organización: lectura (catalog) y el comentario de coste de las PRs (reporting). */
+export interface GithubApp {
+  readonly codeHost: CodeHost;
+  readonly comments: PullRequestComments;
+}
+
+export const githubCodeHost = (opts: GithubOptions): CodeHost | null =>
+  githubApp(opts)?.codeHost ?? null;
+
+export const githubApp = (opts: GithubOptions): GithubApp | null => {
   const key = parsePrivateKey(opts.privateKey);
   if (!key) return null;
   const doFetch = opts.fetch ?? fetch;
   const now = opts.now ?? (() => new Date());
   let cached: { token: string; expiresAt: number } | null = null;
-  let installationId: number | null = null;
+  let installation: { id: number; createdAt: Date } | null = null;
 
   const request = async (
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PATCH",
     path: string,
     auth: string,
     body?: unknown,
@@ -136,20 +163,28 @@ export const githubCodeHost = (opts: GithubOptions): CodeHost | null => {
       .sign(key);
   };
 
+  const installationOf = async (
+    jwt?: string,
+  ): AsyncResult<{ id: number; createdAt: Date }, CodeHostError> => {
+    if (installation) return ok(installation);
+    const auth = jwt ?? `Bearer ${await appJwt()}`;
+    const found = await request("GET", `/orgs/${encodeURIComponent(opts.org)}/installation`, auth);
+    if (!found.ok) return found;
+    if (found.value.kind !== "ok") {
+      return err(unavailable(`instalación de la App en ${opts.org}: HTTP ${found.value.status}`));
+    }
+    const parsed = installationResponse.safeParse(found.value.body);
+    if (!parsed.success) return err(unavailable("instalación de la App: respuesta inesperada"));
+    installation = { id: parsed.data.id, createdAt: new Date(parsed.data.created_at) };
+    return ok(installation);
+  };
+
   const token = async (): AsyncResult<string, CodeHostError> => {
     if (cached && cached.expiresAt - TOKEN_MARGIN_MS > now().getTime()) return ok(cached.token);
     const jwt = `Bearer ${await appJwt()}`;
-    if (installationId === null) {
-      const found = await request("GET", `/orgs/${encodeURIComponent(opts.org)}/installation`, jwt);
-      if (!found.ok) return found;
-      if (found.value.kind !== "ok") {
-        return err(unavailable(`instalación de la App en ${opts.org}: HTTP ${found.value.status}`));
-      }
-      const parsed = installationResponse.safeParse(found.value.body);
-      if (!parsed.success) return err(unavailable("instalación de la App: respuesta inesperada"));
-      installationId = parsed.data.id;
-    }
-    const issued = await request("POST", `/app/installations/${installationId}/access_tokens`, jwt);
+    const found = await installationOf(jwt);
+    if (!found.ok) return found;
+    const issued = await request("POST", `/app/installations/${found.value.id}/access_tokens`, jwt);
     if (!issued.ok) return issued;
     if (issued.value.kind !== "ok") {
       return err(unavailable(`token de la instalación: HTTP ${issued.value.status}`));
@@ -160,10 +195,14 @@ export const githubCodeHost = (opts: GithubOptions): CodeHost | null => {
     return ok(cached.token);
   };
 
-  const rest = async (path: string): AsyncResult<Http, CodeHostError> => {
+  const rest = async (
+    path: string,
+    method: "GET" | "POST" | "PATCH" = "GET",
+    body?: unknown,
+  ): AsyncResult<Http, CodeHostError> => {
     const t = await token();
     if (!t.ok) return t;
-    return request("GET", path, `token ${t.value}`);
+    return request(method, path, `token ${t.value}`, body);
   };
 
   /**
@@ -197,7 +236,53 @@ export const githubCodeHost = (opts: GithubOptions): CodeHost | null => {
       : err(unavailable(`repositorio sin forma github.com/org/repo: ${canonical}`));
   };
 
-  return {
+  const pullsQuery = `${PULL_REQUEST_FIELDS}
+query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: ${PULLS_PAGE}, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { ...PullRequestFields }
+    }
+  }
+}`;
+
+  /** `/repos/org/repo` del canónico. */
+  const repoPath = (canonical: string) => {
+    const repo = repoOf(canonical);
+    return repo.ok
+      ? ok(`/repos/${encodeURIComponent(repo.value.owner)}/${encodeURIComponent(repo.value.name)}`)
+      : repo;
+  };
+
+  /** Listado REST paginado; 404 = no hay nada (repo sin Actions, SHA desconocido). */
+  const pages = async <T>(
+    path: string,
+    what: string,
+    parse: (
+      body: unknown,
+    ) =>
+      | { ok: true; value: { total: number; items: T[] } }
+      | { ok: false; error: { reason: string } },
+  ): AsyncResult<T[], CodeHostError> => {
+    const out: T[] = [];
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const sep = path.includes("?") ? "&" : "?";
+      const res = await rest(`${path}${sep}per_page=${REST_PAGE}&page=${page}`);
+      if (!res.ok) return res;
+      if (res.value.kind !== "ok") {
+        if (res.value.status === 404) return ok(out);
+        return err(unavailable(`${what}: HTTP ${res.value.status}`));
+      }
+      const parsed = parse(res.value.body);
+      if (!parsed.ok) return err(unavailable(parsed.error.reason));
+      out.push(...parsed.value.items);
+      // `items` ya va filtrado: el final lo dice el total del listado.
+      if (page * REST_PAGE >= parsed.value.total) return ok(out);
+    }
+    return err(unavailable(`${what}: demasiadas páginas`));
+  };
+
+  const codeHost: CodeHost = {
     async repositories() {
       const out: UpstreamRepository[] = [];
       for (let page = 1; page <= MAX_PAGES; page += 1) {
@@ -300,5 +385,148 @@ query($id: ID!) { node(id: $id) { __typename ...IssueFields } }`,
       const issue = translateIssue(raw);
       return issue.ok ? ok(issue.value) : err(unavailable(issue.error.reason));
     },
+
+    async installedAt() {
+      const found = await installationOf();
+      return found.ok ? ok(found.value.createdAt) : found;
+    },
+
+    async changeRequests(canonical, since) {
+      const repo = repoOf(canonical);
+      if (!repo.ok) return repo;
+      const out: UpstreamChangeRequest[] = [];
+      let after: string | null = null;
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const data = await graphql(pullsQuery, { ...repo.value, after });
+        if (!data.ok) return data;
+        const parsed = translateChangeRequestPage(data.value);
+        if (!parsed.ok) return err(unavailable(parsed.error.reason));
+        if (parsed.value.changeRequests === null) return ok(out);
+        // De la más reciente a la más antigua: al pasar de `since` ya no queda nada nuevo.
+        for (const cr of parsed.value.changeRequests) {
+          if (cr.updatedAt < since) return ok(out);
+          out.push(cr);
+        }
+        if (parsed.value.next === null) return ok(out);
+        after = parsed.value.next;
+      }
+      return err(unavailable(`PRs de ${canonical}: demasiadas páginas`));
+    },
+
+    async changeRequest(canonical, number) {
+      const repo = repoOf(canonical);
+      if (!repo.ok) return repo;
+      const data = await graphql(
+        `${PULL_REQUEST_FIELDS}
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...PullRequestFields } }
+}`,
+        { ...repo.value, number },
+      );
+      if (!data.ok) return data;
+      const node = z
+        .object({ repository: z.object({ pullRequest: z.unknown() }).nullable() })
+        .nullable()
+        .safeParse(data.value);
+      if (!node.success) return err(unavailable("pull request: respuesta inesperada"));
+      const raw = node.data?.repository?.pullRequest;
+      if (raw == null) return ok(null);
+      const cr = translateChangeRequest(raw);
+      return cr.ok ? ok(cr.value) : err(unavailable(cr.error.reason));
+    },
+
+    async checks(canonical, headSha) {
+      const base = repoPath(canonical);
+      if (!base.ok) return base;
+      const sha = encodeURIComponent(headSha);
+      const suites = await pages<UpstreamCheck>(
+        `${base.value}/commits/${sha}/check-suites`,
+        "check suites",
+        (body) => {
+          const r = translateCheckSuites(body);
+          return r.ok ? ok({ total: r.value.total, items: r.value.checks }) : r;
+        },
+      );
+      if (!suites.ok) return suites;
+      const retried: { externalId: string; attempts: number }[] = [];
+      const runs = await pages<UpstreamCheck>(
+        `${base.value}/actions/runs?head_sha=${sha}`,
+        "workflow runs",
+        (body) => {
+          const r = translateWorkflowRuns(body);
+          if (!r.ok) return r;
+          retried.push(...r.value.retried);
+          return ok({ total: r.value.total, items: r.value.runs });
+        },
+      );
+      if (!runs.ok) return runs;
+      // El listado solo da el último intento: los anteriores (un rojo antes de relanzar) aparte.
+      const earlier: UpstreamCheck[] = [];
+      for (const run of retried) {
+        for (let attempt = 1; attempt < run.attempts; attempt += 1) {
+          const res = await rest(
+            `${base.value}/actions/runs/${run.externalId}/attempts/${attempt}`,
+          );
+          if (!res.ok) return res;
+          if (res.value.kind !== "ok") {
+            if (res.value.status === 404) continue;
+            return err(unavailable(`intento de workflow run: HTTP ${res.value.status}`));
+          }
+          const parsed = translateWorkflowRunAttempt(res.value.body);
+          if (!parsed.ok) return err(unavailable(parsed.error.reason));
+          if (parsed.value) earlier.push(parsed.value);
+        }
+      }
+      return ok([...suites.value, ...runs.value, ...earlier]);
+    },
   };
+
+  const comments: PullRequestComments = {
+    async find(canonical, number, marker) {
+      const base = repoPath(canonical);
+      if (!base.ok) return base;
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const res = await rest(
+          `${base.value}/issues/${number}/comments?per_page=${REST_PAGE}&page=${page}`,
+        );
+        if (!res.ok) return res;
+        if (res.value.kind !== "ok") {
+          return err(unavailable(`comentarios de la PR: HTTP ${res.value.status}`));
+        }
+        const parsed = findMarkedComment(res.value.body, marker);
+        if (!parsed.ok) return err(unavailable(parsed.error.reason));
+        if (parsed.value.found !== null) return ok(parsed.value.found);
+        if (parsed.value.count < REST_PAGE) return ok(null);
+      }
+      return err(unavailable("comentarios de la PR: demasiadas páginas"));
+    },
+
+    async create(canonical, number, body) {
+      const base = repoPath(canonical);
+      if (!base.ok) return base;
+      const res = await rest(`${base.value}/issues/${number}/comments`, "POST", { body });
+      if (!res.ok) return res;
+      if (res.value.kind !== "ok") {
+        return err(unavailable(`publicar el comentario: HTTP ${res.value.status}`));
+      }
+      const id = translateCreatedComment(res.value.body);
+      return id.ok ? ok(id.value) : err(unavailable(id.error.reason));
+    },
+
+    async update(canonical, commentId, body) {
+      const base = repoPath(canonical);
+      if (!base.ok) return base;
+      const res = await rest(
+        `${base.value}/issues/comments/${encodeURIComponent(commentId)}`,
+        "PATCH",
+        { body },
+      );
+      if (!res.ok) return res;
+      if (res.value.kind === "ok") return ok(true);
+      if (res.value.status === 404) return ok(false);
+      return err(unavailable(`editar el comentario: HTTP ${res.value.status}`));
+    },
+  };
+
+  return { codeHost, comments };
 };

@@ -55,6 +55,11 @@ const githubIssues = meter.createCounter("forge.catalog.github.issues", {
   unit: "{issue}",
 });
 
+const githubChangeRequests = meter.createCounter("forge.catalog.github.change_requests", {
+  description: "PRs leídas de GitHub por la sincronización.",
+  unit: "{pull_request}",
+});
+
 /** Las colas existen aunque el worker aún no haya arrancado: la API puede encolar antes. */
 export const createCatalogQueue = async (boss: PgBoss): Promise<void> => {
   await boss.createQueue(SYNC_TRACKER_JOB, QUEUE_OPTIONS);
@@ -90,6 +95,7 @@ const repository = z.object({
   externalId: z.number().int().positive(),
   canonical: z.string().min(1),
   defaultBranch: z.string().nullable(),
+  visibility: z.enum(["public", "private", "internal"]).nullable().default(null),
 });
 const signalSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("issue"), repository, number: z.number().int().positive() }),
@@ -108,6 +114,13 @@ const signalSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("repository"), externalId: z.number().int().positive() }),
   z.object({ kind: z.literal("project_item"), nodeId: z.string().min(1) }),
+  z.object({ kind: z.literal("change_request"), repository, number: z.number().int().positive() }),
+  z.object({
+    kind: z.literal("checks"),
+    repository,
+    headSha: z.string().min(1),
+    headBranch: z.string().nullable(),
+  }),
 ]);
 
 const registerGithubJobs = async (
@@ -133,6 +146,9 @@ const registerGithubJobs = async (
     githubIssues.add(r.issues, { "forge.change": "read" });
     githubIssues.add(r.created, { "forge.change": "created" });
     githubIssues.add(r.relinked, { "forge.change": "relinked" });
+    githubChangeRequests.add(r.changeRequests);
+    if (r.checksFailed > 0)
+      logger.warn({ checksFailed: r.checksFailed }, "github sync: CI unreadable");
     logger.info({ ...r }, "github sync done");
   });
   await boss.work<unknown>(CODE_HOST_SIGNAL_JOB, async ([job]) => {

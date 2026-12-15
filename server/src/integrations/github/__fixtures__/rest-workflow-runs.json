@@ -1,0 +1,53 @@
+{
+  "total_count": 3,
+  "workflow_runs": [
+    {
+      "id": 49540152867,
+      "name": "CI",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 2,
+      "head_sha": "4b89802",
+      "head_branch": "56-login",
+      "check_suite_id": 133915091171,
+      "updated_at": "2026-12-15T12:32:06Z",
+      "display_title": "no debe guardarse",
+      "head_commit": {
+        "message": "no debe guardarse"
+      }
+    },
+    {
+      "id": 49540152868,
+      "name": "Copilot code review",
+      "event": "dynamic",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "head_sha": "4b89802",
+      "head_branch": "56-login",
+      "check_suite_id": 133915091171,
+      "updated_at": "2026-12-15T12:30:00Z",
+      "display_title": "no debe guardarse",
+      "head_commit": {
+        "message": "no debe guardarse"
+      }
+    },
+    {
+      "id": 49540152869,
+      "name": "Deploy",
+      "event": "pull_request",
+      "status": "in_progress",
+      "conclusion": null,
+      "run_attempt": 1,
+      "head_sha": "4b89802",
+      "head_branch": "56-login",
+      "check_suite_id": 133915091171,
+      "updated_at": "2026-12-15T12:31:00Z",
+      "display_title": "no debe guardarse",
+      "head_commit": {
+        "message": "no debe guardarse"
+      }
+    }
+  ]
+}

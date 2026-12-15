@@ -1,0 +1,26 @@
+{
+  "action": "opened",
+  "number": 88,
+  "pull_request": {
+    "number": 88,
+    "title": "Pantalla de login",
+    "body": "no debe guardarse",
+    "head": {
+      "ref": "56-login",
+      "sha": "4b89802"
+    },
+    "base": {
+      "ref": "main"
+    }
+  },
+  "repository": {
+    "id": 900001,
+    "full_name": "acme/picking",
+    "default_branch": "main",
+    "private": true,
+    "visibility": "private"
+  },
+  "installation": {
+    "id": 600001
+  }
+}

@@ -149,7 +149,7 @@ Limitaciones aceptadas: el coste de las PRs de integración no incluye el trabaj
 
 Desglose **por herramienta** (D83): sin nombres de personas.
 
-Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge):
+Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge). El job `reporting.prComment` corre cada 15 min sobre las PRs abiertas y las cerradas o mergeadas en los últimos 35 días, y solo edita si el cuerpo cambió (`pr_comments.body_hash`): así dos cambios en ese rato dan una sola edición, y los recálculos de imputación, valoración o ramas de integración llegan solos. Al mergearse una PR, catalog lo encola para esa PR (el comentario final). Una PR sin coste no se comenta, salvo para dejar a cero uno que ya existía. Si se pierde el id del comentario, se busca por el marcador entre los comentarios de bots antes de crear otro:
 
 ```
 **Coste de IA de esta PR: 31,40 €**
@@ -158,7 +158,7 @@ Redmine #4821 Migrar autenticación a OIDC
 1,8 veces lo normal de una Feature. [Ver en Forge]
 ```
 Total, desglose por herramienta y tarea Redmine (D37). Si la PR lleva coste a varias tareas, una línea Redmine por tarea. La última línea (veces lo normal del coste, plantilla de `11-insights.md` § 8) solo aparece si todas las issues de cierre son del mismo tipo, y solo con al menos 10 issues entregadas de ese tipo (D91) y enlaza a la ficha de la issue, donde están los modelos, las sesiones y el resto del detalle.
-Euros visibles: repos internos (D38). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
+Euros visibles: repos internos (D38). En los repos **públicos** no se comenta (D177). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast
 

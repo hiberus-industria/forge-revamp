@@ -10,3 +10,5 @@ export const valuationSchema = pgSchema("valuation");
 export const catalogSchema = pgSchema("catalog");
 export const attributionSchema = pgSchema("attribution");
 export const timesheetsSchema = pgSchema("timesheets");
+/** Vistas de lectura (raw SQL en las migraciones) y la tabla del comentario de la PR (D116). */
+export const reportingSchema = pgSchema("reporting");

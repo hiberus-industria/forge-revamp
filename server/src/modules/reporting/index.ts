@@ -1,15 +1,23 @@
 // API pública del módulo reporting (03): lecturas para los dashboards; solo lee de los demás.
 import type { Database } from "../../shared/db/client.ts";
-import type { Clock, WorkCalendar } from "../../shared/kernel/index.ts";
+import type { Clock, Id, WorkCalendar } from "../../shared/kernel/index.ts";
+import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import type { TeamHealth } from "../identity/index.ts";
 import { healthRoutes } from "./adapters/in/health-http.ts";
 import { contextRoutes, dashboardRoutes } from "./adapters/in/http.ts";
 import { postgresHealthRepository } from "./adapters/out/postgres-health-repository.ts";
+import { postgresPrCommentRepository } from "./adapters/out/postgres-pr-comments.ts";
 import { postgresReportingRepository } from "./adapters/out/postgres-reporting-repository.ts";
 import { type ContextTarget, type ContextTargetOf, getMeContext } from "./application/context.ts";
 import { type Health, health } from "./application/health.ts";
 import { getHomeDashboard } from "./application/home.ts";
 import type { PendingDaysOf, PersonExists } from "./application/ports.ts";
+import {
+  type PrCommentLabelsConfig,
+  type PrCommentResult,
+  type PullRequestComments,
+  publishPrComments,
+} from "./application/pr-comments.ts";
 import type { SweepRule } from "./domain/server-health.ts";
 
 export type {
@@ -21,6 +29,15 @@ export type {
 export type { Health, HealthReport } from "./application/health.ts";
 export type { HomeDashboard } from "./application/home.ts";
 export type { PendingDays, PendingDaysOf, PersonExists } from "./application/ports.ts";
+export {
+  type ChargeCodeRef,
+  PR_COMMENT_JOB,
+  type PrCommentLabelsConfig,
+  type PrCommentResult,
+  type PullRequestCommentError,
+  type PullRequestComments,
+} from "./application/pr-comments.ts";
+export { formatEur, PR_COST_MARKER } from "./domain/pr-comment.ts";
 export type { SweepRule } from "./domain/server-health.ts";
 
 const NO_TARGET: ContextTarget = {
@@ -97,3 +114,22 @@ export const createReportingModule = (deps: {
     health: serverHealth,
   };
 };
+
+/**
+ * Comentario de coste de las PRs (job `reporting.prComment`, worker): con ids, solo esas PRs (al
+ * mergearse); con `null`, todas las vivas.
+ */
+export const createPrComments = (deps: {
+  db: Database;
+  comments: PullRequestComments;
+  labels: PrCommentLabelsConfig;
+  sweeps: SweepRecorder;
+  clock: Clock;
+}): ((ids: readonly Id<"ChangeRequest">[] | null) => Promise<PrCommentResult>) =>
+  publishPrComments({
+    repository: postgresPrCommentRepository(deps.db),
+    comments: deps.comments,
+    labels: deps.labels,
+    sweeps: deps.sweeps,
+    clock: deps.clock,
+  });

@@ -110,6 +110,11 @@ const fakeHost: CodeHost = {
   },
   issue: async (canonical, number) => ok(gh.issues.get(`${canonical}#${number}`) ?? null),
   issueByNodeId: async (nodeId) => ok(gh.issues.get(gh.nodes.get(nodeId) ?? "") ?? null),
+  // Las PRs se prueban en change-requests.test.ts.
+  installedAt: async () => ok(new Date("2026-12-01T00:00:00Z")),
+  changeRequests: async () => ok([]),
+  changeRequest: async () => ok(null),
+  checks: async () => ok([]),
 };
 
 // ── Redmine falso: solo la consulta de una tarea ─────────────────────────────────────────────
@@ -454,7 +459,7 @@ describe("webhooks (D121)", () => {
   it("sin firma válida, 401; un evento sin interés, 204", async () => {
     const bad = await post("issues", { action: "opened" }, randomUUID(), "otro-secreto-cualquiera");
     expect(bad.status).toBe(401);
-    expect((await post("pull_request", { action: "opened" })).status).toBe(204);
+    expect((await post("star", { action: "created" })).status).toBe(204);
   });
 
   it("una issue nueva entra por el webhook y un aviso repetido no duplica", async () => {

@@ -1,0 +1,23 @@
+{
+  "action": "requested",
+  "workflow_run": {
+    "id": 49540152867,
+    "name": "CI",
+    "head_branch": "56-login",
+    "head_sha": "4b89802",
+    "status": "queued",
+    "conclusion": null,
+    "run_attempt": 1,
+    "pull_requests": []
+  },
+  "repository": {
+    "id": 900001,
+    "full_name": "acme/picking",
+    "default_branch": "main",
+    "private": true,
+    "visibility": "private"
+  },
+  "installation": {
+    "id": 600001
+  }
+}

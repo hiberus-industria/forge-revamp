@@ -26,6 +26,7 @@ import {
   syncCodeHost,
 } from "./application/sync-code-host.ts";
 import { SYNC_TRACKER_JOB, type SyncTracker, syncTracker } from "./application/sync-tracker.ts";
+import type { ChangeRequestId } from "./domain/change-request.ts";
 import type { ChargeCodeId } from "./domain/charge-code.ts";
 
 export type {
@@ -65,6 +66,19 @@ export {
   type SyncTracker,
   timeEntriesFrom,
 } from "./application/sync-tracker.ts";
+export {
+  type ChangeRequestId,
+  type ChangeRequestState,
+  type CheckKind,
+  type CiSignals,
+  ciSignals,
+  isIntegrationBranch,
+  type ReviewState,
+  reviewRounds,
+  type UpstreamChangeRequest,
+  type UpstreamCheck,
+  type UpstreamReview,
+} from "./domain/change-request.ts";
 export type {
   ChargeCode,
   ChargeCodeError,
@@ -76,6 +90,7 @@ export type { Client, ClientId } from "./domain/client.ts";
 export type { Project, ProjectId } from "./domain/project.ts";
 export type {
   RepositoryId,
+  RepositoryVisibility,
   UpstreamIssue,
   UpstreamRepository,
   WorkItemId,
@@ -129,6 +144,8 @@ export const createCatalogModule = (deps: {
   codeHost?: CodeHost;
   /** Issues cuyo cambio afecta a la imputación (campo «Redmine», ramas, issues nuevas). */
   workItemsChanged?: (change: WorkItemChange) => Promise<void>;
+  /** PR recién mergeada: su comentario de coste se publica ya (P3.1). */
+  changeRequestMerged?: (id: ChangeRequestId) => Promise<void>;
 }): CatalogModule => {
   const repository = postgresCatalogRepository(deps.db);
   const chargeCodesChanged = deps.chargeCodesChanged ?? (async () => {});
@@ -151,6 +168,7 @@ export const createCatalogModule = (deps: {
         sweeps: deps.sweeps,
         clock: deps.clock,
         recompute: deps.workItemsChanged ?? (async () => {}),
+        merged: deps.changeRequestMerged ?? (async () => {}),
       }
     : null;
   return {

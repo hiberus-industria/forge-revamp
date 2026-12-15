@@ -1,5 +1,11 @@
 import type { AsyncResult, Day, Id } from "../../../shared/kernel/index.ts";
 import type {
+  ChangeRequestId,
+  ChangeRequestState,
+  UpstreamChangeRequest,
+  UpstreamCheck,
+} from "../domain/change-request.ts";
+import type {
   ChargeCode,
   ChargeCodeError,
   ChargeCodeId,
@@ -106,6 +112,19 @@ export interface CodeHost {
   issue(canonical: string, number: number): AsyncResult<UpstreamIssue | null, CodeHostError>;
   /** Issue por su id global (el de los items de los Projects). */
   issueByNodeId(nodeId: string): AsyncResult<UpstreamIssue | null, CodeHostError>;
+  /** Cuándo se instaló la App: las PRs anteriores no se importan (D75). */
+  installedAt(): AsyncResult<Date, CodeHostError>;
+  /** PRs actualizadas desde `since` (incluida), de la más reciente a la más antigua. */
+  changeRequests(
+    canonical: string,
+    since: Date,
+  ): AsyncResult<UpstreamChangeRequest[], CodeHostError>;
+  changeRequest(
+    canonical: string,
+    number: number,
+  ): AsyncResult<UpstreamChangeRequest | null, CodeHostError>;
+  /** CI terminado de un SHA (check suites y cada intento de los workflow runs, D90). */
+  checks(canonical: string, headSha: string): AsyncResult<UpstreamCheck[], CodeHostError>;
 }
 
 /**
@@ -133,7 +152,20 @@ export type CodeHostSignal =
       readonly at: string;
     }
   | { readonly kind: "repository"; readonly externalId: number }
-  | { readonly kind: "project_item"; readonly nodeId: string };
+  | { readonly kind: "project_item"; readonly nodeId: string }
+  /** `pull_request` y `pull_request_review`: se relee la PR entera. */
+  | {
+      readonly kind: "change_request";
+      readonly repository: UpstreamRepository;
+      readonly number: number;
+    }
+  /** `check_suite` y `workflow_run` terminados: se relee el CI de ese SHA. */
+  | {
+      readonly kind: "checks";
+      readonly repository: UpstreamRepository;
+      readonly headSha: string;
+      readonly headBranch: string | null;
+    };
 
 /** Lo que cambió en las issues y obliga a recalcular imputaciones (05 § Recálculo). */
 export type WorkItemChange =
@@ -154,6 +186,28 @@ export interface StoredRepository {
   readonly externalId: number | null;
   readonly canonical: string;
   readonly issuesSyncedAt: Date | null;
+  readonly changeRequestsSyncedAt: Date | null;
+}
+
+export interface SavedChangeRequest {
+  readonly id: ChangeRequestId;
+  /** Estado antes de esta lectura; nulo si es nueva. */
+  readonly previousState: ChangeRequestState | null;
+}
+
+/** Lo que decide si las heads de las PRs de un repo son ramas de integración (05, D75). */
+export interface IntegrationFacts {
+  readonly defaultBranch: string | null;
+  readonly changeRequests: readonly {
+    readonly id: ChangeRequestId;
+    readonly headBranch: string;
+    readonly baseBranch: string;
+    readonly headIntegration: boolean;
+  }[];
+  /** Ramas vinculadas a alguna issue del repo. */
+  readonly linkedBranches: ReadonlySet<string>;
+  /** Números de las issues del repo. */
+  readonly issueNumbers: ReadonlySet<number>;
 }
 
 export interface StoredWorkItem {
@@ -205,6 +259,26 @@ export interface CodeRepository {
   /** Issues con un id en el campo «Redmine» que aún no casa con ninguna partida. */
   pendingLinks(): Promise<{ readonly id: WorkItemId; readonly ref: string }[]>;
   setLink(id: WorkItemId, link: ChargeCodeLink): Promise<void>;
+  setChangeRequestsSyncedAt(id: RepositoryId, at: Date): Promise<void>;
+  /**
+   * Guarda la PR (alta o cambios), reescribe sus issues de cierre y añade o actualiza sus revisiones
+   * (nunca las borra).
+   */
+  saveChangeRequest(
+    repository: StoredRepository,
+    changeRequest: UpstreamChangeRequest,
+    closingWorkItems: readonly WorkItemId[],
+  ): Promise<SavedChangeRequest>;
+  /** Añade o actualiza el CI de la PR; nunca borra (una head anterior en rojo sigue contando). */
+  saveChecks(id: ChangeRequestId, checks: readonly UpstreamCheck[]): Promise<void>;
+  /** PRs con esa head: por SHA o, si aún no se releyó la PR, abiertas con esa rama. */
+  changeRequestsAtHead(
+    repositoryId: RepositoryId,
+    headSha: string,
+    headBranch: string | null,
+  ): Promise<ChangeRequestId[]>;
+  integrationFacts(repositoryId: RepositoryId): Promise<IntegrationFacts>;
+  setHeadIntegration(ids: readonly ChangeRequestId[], value: boolean): Promise<void>;
   /** Dedupe de webhooks (D121): `false` si ese aviso ya llegó. */
   recordDelivery(deliveryId: string, event: string, at: Date): Promise<boolean>;
   forgetDelivery(deliveryId: string): Promise<void>;

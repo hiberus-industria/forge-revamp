@@ -4,12 +4,20 @@
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { decodeProtectedHeader, jwtVerify } from "jose";
 import { describe, expect, it } from "vitest";
-import { githubCodeHost, parsePrivateKey } from "../../src/integrations/github/client.ts";
 import {
+  githubApp,
+  githubCodeHost,
+  parsePrivateKey,
+} from "../../src/integrations/github/client.ts";
+import {
+  findMarkedComment,
+  translateChangeRequestPage,
+  translateCheckSuites,
   translateInstallationRepositories,
   translateIssuePage,
   translateRepository,
   translateWebhook,
+  translateWorkflowRuns,
 } from "../../src/integrations/github/translator.ts";
 import { validSignature } from "../../src/integrations/github/webhook.ts";
 import { readFixture } from "../support/pricing.ts";
@@ -89,8 +97,18 @@ describe("traductor: repositorios", () => {
       value: {
         total: 2,
         repositories: [
-          { externalId: 900001, canonical: "github.com/acme/picking", defaultBranch: "main" },
-          { externalId: 900002, canonical: "github.com/acme/osiris", defaultBranch: "develop" },
+          {
+            externalId: 900001,
+            canonical: "github.com/acme/picking",
+            defaultBranch: "main",
+            visibility: "private",
+          },
+          {
+            externalId: 900002,
+            canonical: "github.com/acme/osiris",
+            defaultBranch: "develop",
+            visibility: "private",
+          },
         ],
       },
     });
@@ -100,6 +118,7 @@ describe("traductor: repositorios", () => {
         externalId: 900001,
         canonical: "github.com/acme/picking-app",
         defaultBranch: "main",
+        visibility: "private",
       },
     });
   });
@@ -110,6 +129,7 @@ describe("traductor: webhooks (D121)", () => {
     externalId: 900001,
     canonical: "github.com/acme/picking",
     defaultBranch: "main",
+    visibility: "private",
   };
   const signal = (event: string, name: string) => translateWebhook(event, fixture(name), AT);
 
@@ -133,6 +153,7 @@ describe("traductor: webhooks (D121)", () => {
             externalId: 900002,
             canonical: "github.com/acme/osiris",
             defaultBranch: "develop",
+            visibility: "private",
           },
           number: 12,
         },
@@ -169,7 +190,8 @@ describe("traductor: webhooks (D121)", () => {
   });
 
   it("eventos de otros paquetes se ignoran; un payload sin forma es un error", () => {
-    expect(translateWebhook("pull_request", {}, AT)).toEqual({ ok: true, value: null });
+    expect(translateWebhook("star", {}, AT)).toEqual({ ok: true, value: null });
+    expect(translateWebhook("pull_request", {}, AT).ok).toBe(false);
     expect(translateWebhook("ping", { zen: "x" }, AT)).toEqual({ ok: true, value: null });
     expect(translateWebhook("issues", { action: "opened" }, AT).ok).toBe(false);
   });
@@ -227,7 +249,9 @@ const fakeGithub = (
       body: init?.body ? (JSON.parse(String(init.body)) as Call["body"]) : null,
     };
     calls.push(call);
-    if (call.path === "/orgs/acme/installation") return json({ id: 600001 });
+    if (call.path === "/orgs/acme/installation") {
+      return json({ id: 600001, created_at: "2026-12-01T09:00:00Z" });
+    }
     if (call.path === "/app/installations/600001/access_tokens") {
       return json({ token: "ghs_test", expires_at: "2026-12-14T10:00:00Z" }, 201);
     }
@@ -357,5 +381,242 @@ describe("cliente", () => {
     expect(r).toMatchObject({ ok: false, error: { kind: "unavailable" } });
     const down = await host(fakeGithub(() => json({}, 502))).issue("github.com/acme/picking", 1);
     expect(down.ok).toBe(false);
+  });
+});
+
+// ── P3.1: PRs, CI y el comentario de coste ───────────────────────────────────────────────────
+
+describe("traductor: PRs (D90, D175)", () => {
+  const page = translateChangeRequestPage(
+    (fixture("graphql-pull-requests-page.json") as { data: unknown }).data,
+  );
+
+  it("estado, etapas, tamaño, rama base e issues de cierre", () => {
+    expect(page.ok).toBe(true);
+    if (!page.ok) return;
+    expect(page.value.next).toBe("Y3Vyc29yOnYyOpK0MjAyNi0xMi0xNVQwOTozOTo1NFo=");
+    const [merged, draft] = page.value.changeRequests ?? [];
+    expect(merged).toMatchObject({
+      repository: {
+        externalId: 900001,
+        canonical: "github.com/acme/picking",
+        visibility: "private",
+      },
+      number: 88,
+      state: "merged",
+      createdAt: new Date("2026-12-12T09:00:00Z"),
+      readyAt: new Date("2026-12-12T15:00:00Z"),
+      mergedAt: new Date("2026-12-15T11:14:33Z"),
+      headBranch: "56-login",
+      baseBranch: "main",
+      additions: 2975,
+      deletions: 345,
+      changedFiles: 34,
+      commits: 4,
+      closingIssues: [{ repository: { externalId: 900001 }, number: 56 }],
+    });
+    expect(draft).toMatchObject({ number: 89, state: "draft", readyAt: null, closedAt: null });
+  });
+
+  it("revisiones: solo metadatos, sin las pendientes; el bot se marca (nunca el cuerpo)", () => {
+    if (!page.ok) throw new Error("página");
+    const reviews = page.value.changeRequests?.[0]?.reviews ?? [];
+    expect(reviews).toEqual([
+      {
+        externalId: "PRR_1",
+        state: "commented",
+        byBot: false,
+        commitSha: "a1",
+        submittedAt: new Date("2026-12-13T10:00:00Z"),
+      },
+      {
+        externalId: "PRR_2",
+        state: "approved",
+        byBot: false,
+        commitSha: "a1",
+        submittedAt: new Date("2026-12-13T11:00:00Z"),
+      },
+      {
+        externalId: "PRR_3",
+        state: "commented",
+        byBot: true,
+        commitSha: "a0",
+        submittedAt: new Date("2026-12-13T09:00:00Z"),
+      },
+    ]);
+    expect(JSON.stringify(page.value)).not.toContain("no debe guardarse");
+  });
+});
+
+describe("traductor: CI (D90)", () => {
+  it("check suites terminadas; ni las de Actions (van por sus runs) ni las de Copilot", () => {
+    const r = translateCheckSuites(fixture("rest-check-suites.json"));
+    expect(r.ok && r.value.checks).toEqual([
+      {
+        headSha: "4b89802",
+        kind: "check_suite",
+        externalId: "133877445126",
+        name: "Vercel",
+        conclusion: "failure",
+        attempt: 1,
+        completedAt: new Date("2026-12-15T11:10:23Z"),
+      },
+    ]);
+  });
+
+  it("workflow runs terminados con su intento; los `dynamic` de Copilot no cuentan", () => {
+    const r = translateWorkflowRuns(fixture("rest-workflow-runs.json"));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.runs.map((c) => [c.name, c.conclusion, c.attempt])).toEqual([
+      ["CI", "success", 2],
+    ]);
+    expect(r.value.retried).toEqual([{ externalId: "49540152867", attempts: 2 }]);
+    expect(JSON.stringify(r.value)).not.toContain("no debe guardarse");
+  });
+});
+
+describe("traductor: webhooks de PRs y CI", () => {
+  const picking = {
+    externalId: 900001,
+    canonical: "github.com/acme/picking",
+    defaultBranch: "main",
+    visibility: "private",
+  };
+  const signal = (event: string, name: string) => translateWebhook(event, fixture(name), AT);
+
+  it("pull_request y pull_request_review: se relee la PR", () => {
+    const expected = {
+      ok: true,
+      value: { kind: "change_request", repository: picking, number: 88 },
+    };
+    expect(signal("pull_request", "webhook-pull-request-opened.json")).toEqual(expected);
+    expect(signal("pull_request_review", "webhook-pull-request-review-submitted.json")).toEqual(
+      expected,
+    );
+  });
+
+  it("check_suite y workflow_run: solo al terminar, con el SHA y la rama de la head", () => {
+    expect(signal("check_suite", "webhook-check-suite-completed.json")).toEqual({
+      ok: true,
+      value: { kind: "checks", repository: picking, headSha: "4b89802", headBranch: "56-login" },
+    });
+    expect(signal("workflow_run", "webhook-workflow-run-requested.json")).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+});
+
+describe("cliente: PRs, CI y comentarios", () => {
+  const app = (fake: ReturnType<typeof fakeGithub>) => {
+    const a = githubApp({
+      appId: "123456",
+      privateKey: PEM,
+      org: "acme",
+      fetch: fake.fetch,
+      now: () => AT,
+    });
+    if (!a) throw new Error("clave no válida");
+    return a;
+  };
+
+  it("la fecha de instalación sale de la instalación de la organización (D75)", async () => {
+    const h = host(fakeGithub(() => json({})));
+    expect(await h.installedAt()).toEqual({ ok: true, value: new Date("2026-12-01T09:00:00Z") });
+  });
+
+  it("lee PRs hasta la primera más antigua que `since`", async () => {
+    const fake = fakeGithub(() => json(fixture("graphql-pull-requests-page.json")));
+    const r = await host(fake).changeRequests(
+      "github.com/acme/picking",
+      new Date("2026-12-15T00:00:00Z"),
+    );
+    expect(r.ok && r.value.map((c) => c.number)).toEqual([88]);
+    expect(fake.calls.filter((c) => c.path === "/graphql")).toHaveLength(1);
+    const missing = fakeGithub(() => json(fixture("graphql-pull-request-not-found.json")));
+    expect(await host(missing).changeRequest("github.com/acme/picking", 999)).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  it("el CI de un SHA trae los intentos anteriores de un run relanzado", async () => {
+    const fake = fakeGithub(
+      () => json({}),
+      (call) => {
+        if (call.path.startsWith("/repos/acme/picking/commits/4b89802/check-suites")) {
+          return json(fixture("rest-check-suites.json"));
+        }
+        if (call.path.startsWith("/repos/acme/picking/actions/runs?head_sha=4b89802")) {
+          return json(fixture("rest-workflow-runs.json"));
+        }
+        if (call.path === "/repos/acme/picking/actions/runs/49540152867/attempts/1") {
+          return json(fixture("rest-workflow-run-attempt-1.json"));
+        }
+        return null;
+      },
+    );
+    const r = await host(fake).checks("github.com/acme/picking", "4b89802");
+    expect(r.ok && r.value.map((c) => [c.kind, c.name, c.conclusion, c.attempt])).toEqual([
+      ["check_suite", "Vercel", "failure", 1],
+      ["workflow_run", "CI", "success", 2],
+      ["workflow_run", "CI", "failure", 1],
+    ]);
+    // Sin Actions en el repo (404): sin CI, no es un error.
+    const none = await host(fakeGithub(() => json({}))).checks("github.com/acme/picking", "x");
+    expect(none).toEqual({ ok: true, value: [] });
+  });
+
+  it("comentario: busca el marcador entre los de bots, lo crea y lo edita", async () => {
+    expect(
+      findMarkedComment(fixture("rest-issue-comments.json"), "<!-- forge:pr-cost -->"),
+    ).toEqual({
+      ok: true,
+      value: { found: "2003", count: 3 },
+    });
+    const fake = fakeGithub(
+      () => json({}),
+      (call) => {
+        if (call.path.startsWith("/repos/acme/picking/issues/88/comments?")) {
+          return json(fixture("rest-issue-comments.json"));
+        }
+        if (call.path === "/repos/acme/picking/issues/88/comments" && call.method === "POST") {
+          return json(fixture("rest-issue-comment-created.json"), 201);
+        }
+        if (call.path === "/repos/acme/picking/issues/comments/2003" && call.method === "PATCH") {
+          return json({ id: 2003 });
+        }
+        return null;
+      },
+    );
+    const { comments } = app(fake);
+    expect(await comments.find("github.com/acme/picking", 88, "<!-- forge:pr-cost -->")).toEqual({
+      ok: true,
+      value: "2003",
+    });
+    expect(await comments.create("github.com/acme/picking", 88, "cuerpo")).toEqual({
+      ok: true,
+      value: "2004",
+    });
+    expect(await comments.update("github.com/acme/picking", "2003", "cuerpo")).toEqual({
+      ok: true,
+      value: true,
+    });
+    // Borrado a mano en GitHub: 404 → false (se busca o se crea otro).
+    expect(await comments.update("github.com/acme/picking", "9999", "cuerpo")).toEqual({
+      ok: true,
+      value: false,
+    });
+    const post = fake.calls.find((c) => c.method === "POST" && c.path.endsWith("/comments"));
+    expect(post?.body).toEqual({ body: "cuerpo" });
+    // Sin permiso de escritura: error, no un comentario «creado».
+    const denied = app(
+      fakeGithub(
+        () => json({}),
+        () => json({ message: "Forbidden" }, 403),
+      ),
+    );
+    expect((await denied.comments.create("github.com/acme/picking", 88, "x")).ok).toBe(false);
   });
 });

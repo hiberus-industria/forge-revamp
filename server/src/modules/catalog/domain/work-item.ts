@@ -15,7 +15,11 @@ export interface UpstreamRepository {
   readonly canonical: string;
   /** Rama por defecto (rama de integración, D75); nula si el repo está vacío. */
   readonly defaultBranch: string | null;
+  /** Visibilidad (D177); sin ella (avisos que no la traen) se conserva la guardada. */
+  readonly visibility?: RepositoryVisibility | null;
 }
+
+export type RepositoryVisibility = "public" | "private" | "internal";
 
 export type WorkItemState = "open" | "closed";
 export type StateReason = "completed" | "not_planned" | "duplicate";

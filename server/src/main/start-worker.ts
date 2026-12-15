@@ -1,7 +1,7 @@
 // forge-worker: espera a que forge-api migre (D125) y arranca pg-boss.
 import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
-import { githubCodeHost } from "../integrations/github/client.ts";
+import { githubApp } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
 import { redmineTimeEntrySink, redmineTracker } from "../integrations/redmine/client.ts";
 import { createAttributionModule } from "../modules/attribution/index.ts";
@@ -13,6 +13,7 @@ import {
 import { createTrackerKeyStore } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
+import { createPrComments } from "../modules/reporting/index.ts";
 import { createTimesheetsModule } from "../modules/timesheets/index.ts";
 import { createUsageHistory } from "../modules/usage/index.ts";
 import { createEventCosts, createValuationModule } from "../modules/valuation/index.ts";
@@ -32,8 +33,10 @@ import { githubConfig } from "./github.ts";
 import { registerAttributionJobs, requestRecompute } from "./jobs/attribution.ts";
 import { registerCatalogJobs } from "./jobs/catalog.ts";
 import { registerPricingJobs } from "./jobs/pricing.ts";
+import { registerReportingJobs, requestPrComment } from "./jobs/reporting.ts";
 import { registerTimesheetJobs, requestExport } from "./jobs/timesheets.ts";
 import { registerValuationJobs } from "./jobs/valuation.ts";
+import { prCommentLabels } from "./pr-comment.ts";
 import type { StartupError, Stop } from "./run-service.ts";
 import { trackerConfig } from "./tracker.ts";
 
@@ -48,7 +51,8 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   if (!github.ok) return github;
   const calendar = loadWorkCalendar();
   if (!calendar.ok) return calendar;
-  const codeHost = github.value ? githubCodeHost(github.value) : null;
+  const app = github.value ? githubApp(github.value) : null;
+  const codeHost = app?.codeHost ?? null;
   const pool = createPool(config.DATABASE_URL);
   const ready = await checkServerVersion(pool).then(async (version) =>
     version.ok ? waitForSchema(pool, { timeoutMs: config.SCHEMA_WAIT_SECONDS * 1000 }) : version,
@@ -103,6 +107,8 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     chargeCodesChanged: (ids) => recomputeAttribution({ kind: "charge_codes", ids }),
     // Campo «Redmine», ramas vinculadas e issues nuevas de GitHub (P2.3c).
     workItemsChanged: (change) => recomputeAttribution(change),
+    // Comentario final de la PR al mergearse (P3.1).
+    changeRequestMerged: requestPrComment(boss, logger),
     ...(codeHost ? { codeHost } : {}),
     ...(tracker.value && keyStore
       ? {
@@ -168,6 +174,13 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   await registerCatalogJobs(boss, catalog, logger);
   await registerAttributionJobs(boss, attribution, sweeps, logger);
   await registerTimesheetJobs(boss, timesheets, sweeps, logger);
+  await registerReportingJobs(
+    boss,
+    app
+      ? createPrComments({ db, comments: app.comments, labels: prCommentLabels, sweeps, clock })
+      : null,
+    logger,
+  );
   logger.info("forge-worker started");
   return ok(async () => {
     await boss.stop({ graceful: true });

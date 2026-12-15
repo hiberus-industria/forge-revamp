@@ -101,7 +101,7 @@ def usage_details(path, thread_id):
     return details
 
 
-def describe_tokens(call, types):
+def describe_tokens(call, types, provider):
     """Mostrar siempre los seis contadores. Distinguir la sonda estricta del lector Go."""
     values, issues, fields = {}, [], []
     for key in TOKEN_FIELDS:
@@ -120,7 +120,9 @@ def describe_tokens(call, types):
             issues.append(f"{key} no es un entero")
     print("Tokens brutos: " + ", ".join(fields))
     incoming, outgoing = values.get("input_tokens"), values.get("output_tokens")
-    if incoming is not None and values.get("cached_input_tokens", 0) > incoming:
+    cached = values.get("cached_input_tokens", 0)
+    written = values.get("cache_write_input_tokens", 0)
+    if incoming is not None and cached + written > incoming:
         issues.append("caché superior a entrada")
     if outgoing is not None and values.get("reasoning_output_tokens", 0) > outgoing:
         issues.append("razonamiento superior a salida")
@@ -129,14 +131,17 @@ def describe_tokens(call, types):
             issues.append("suma fuera de rango")
         if "total_tokens" in values and incoming + outgoing != values["total_tokens"]:
             issues.append("total distinto de entrada + salida")
-    if values.get("cache_write_input_tokens", 0) > 0:
+    if written > 0 and provider != "vscode-proxy":
         issues.append("escritura de caché sin duración conocida")
     if issues:
         print("Desglose incompatible con el lector: " + ", ".join(issues) + ".")
-    elif not codex.valid_usage(call):
+    elif not codex.valid_usage(call, provider):
         print("Desglose parcial compatible con el lector. La sonda anterior exigía campos opcionales.")
     else:
         print("Desglose completo y coherente.")
+    if not issues and written > 0:
+        print(f"Forge: entrada sin caché={incoming - cached - written}, lectura={cached}, "
+              f"escritura={written} (duración desconocida, agrupada en cacheWrite5m).")
     return not issues
 
 
@@ -297,7 +302,7 @@ def describe_thread(path, result):
             print("El archivo cambió durante la lectura. Vuelve a ejecutar --existing.")
             valid = False
             continue
-        if not describe_tokens(call, details[rid][1]) or not model:
+        if not describe_tokens(call, details[rid][1], turns[call["turn_id"]]) or not model:
             valid = False
     print(f"Claves de créditos, AIU o coste en usage={'sí' if any(d[0] for d in details.values()) else 'no'}")
     if len(turns) != 1 or not calls:

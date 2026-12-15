@@ -177,7 +177,8 @@ func TestCodexChannel(t *testing.T) {
 		t.Fatal("Codex Desktop event does not match the shared example")
 	}
 	discarded := srv.heartbeats[len(srv.heartbeats)-1].DiscardedChannels
-	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "vscode-proxy", Count: 2}
+	// Dos del cambio de proveedor y una con escritura de caché en Agent Host.
+	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "vscode-proxy", Count: 3}
 	if len(discarded) != 1 || discarded[0] != want {
 		t.Fatalf("discarded %+v", discarded)
 	}

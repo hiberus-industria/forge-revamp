@@ -96,7 +96,11 @@ func TestSettingsAcrossTurnsAndReads(t *testing.T) {
 		// El cambio ya está en disco pero la llamada anterior aún no se ha emitido.
 		contextLine := strings.NewReplacer("test", step.model, "high", step.effort).Replace(working)
 		turn := strings.NewReplacer(`"A"`, `"`+step.id+`"`)
-		appendTo(t, path, turn.Replace(start+contextLine+response("call-"+step.id))+step.nextSettings)
+		usage := response("call-" + step.id)
+		if step.provider == "vscode-proxy" {
+			usage = strings.Replace(usage, `"total_tokens":15`, `"cache_write_input_tokens":7,"total_tokens":15`, 1)
+		}
+		appendTo(t, path, turn.Replace(start+contextLine+usage)+step.nextSettings)
 		events, saved := gather(t, c, env, cur)
 		if len(events) != 0 {
 			t.Fatal("premature emission")
@@ -106,6 +110,9 @@ func TestSettingsAcrossTurnsAndReads(t *testing.T) {
 		if len(events) != 1 || events[0].Provider.Raw != step.provider || events[0].Model.Raw != step.model ||
 			events[0].Effort == nil || events[0].Effort.Value != step.effort {
 			t.Fatalf("turn %s: %+v", step.id, events)
+		}
+		if tk := events[0].Tokens; step.provider == "vscode-proxy" && (tk.Input != 0 || tk.CacheRead != 3 || tk.CacheWrite5M != 7) {
+			t.Fatalf("cache breakdown after provider change: %+v", tk)
 		}
 		ids = append(ids, events[0].EventID)
 	}

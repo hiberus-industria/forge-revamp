@@ -62,6 +62,14 @@ func (p *parser) turn(id string) *turn {
 	return t
 }
 
+func (p *parser) provider(t *turn) string {
+	if t.Provider == "" {
+		// Primera configuración del hilo o cursor de la revisión 1.
+		return p.Owner.Provider
+	}
+	return t.Provider
+}
+
 func (p *parser) malformed(reason string) {
 	p.batch.Read++
 	p.batch.AddMalformed(reason)
@@ -144,7 +152,9 @@ func (p *parser) consume(v *usage, timestamp string) error {
 		p.malformed("invalid_timestamp")
 		return nil
 	}
-	if v.Counts.Write > 0 {
+	t := p.turn(v.Turn)
+	// Solo Agent Host con Copilot ha mostrado escrituras sin duración.
+	if v.Counts.Write > 0 && p.provider(t) != "vscode-proxy" {
 		return collect.FormatError("unknown cache_write_input_tokens duration")
 	}
 	tokens, ok := v.Counts.tokens()
@@ -152,7 +162,6 @@ func (p *parser) consume(v *usage, timestamp string) error {
 		p.malformed("invalid_tokens")
 		return nil
 	}
-	t := p.turn(v.Turn)
 	if p.seen[v.Response] {
 		return nil
 	}
@@ -204,15 +213,10 @@ func (p *parser) emit(t *turn, c call) {
 		p.malformed("invalid_response_id")
 		return
 	}
-	provider := t.Provider
-	if provider == "" {
-		// Primera configuración del hilo o cursor de la revisión 1.
-		provider = p.Owner.Provider
-	}
 	e := event.UsageEvent{
 		Schema: event.SchemaVersion, EventID: id, OccurredAt: c.At, ParserRev: ParserRev,
 		Tool: event.Tool{Kind: Kind}, Session: event.Session{ExternalID: p.Owner.ID},
-		Provider: event.Provider{Raw: provider}, Model: event.Model{Raw: model},
+		Provider: event.Provider{Raw: p.provider(t)}, Model: event.Model{Raw: model},
 		Tokens: c.Tokens, Speed: "standard", Context: collect.ResolveContext(p.ctx, p.env, tc.CWD, "", c.At),
 	}
 	if p.Owner.Version != "" {

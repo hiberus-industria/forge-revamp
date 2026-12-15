@@ -406,23 +406,27 @@ def lifecycle(check):
     ])
 
 
-def valid_usage(call):
-    """Comprobar el desglose antes de restar. No asignar una duración a cache_write."""
+def valid_usage(call, provider=None):
+    """Comprobar que lectura y escritura caben en la entrada antes de restarlas."""
     incoming = call["usage.input_tokens"]
     cached = call["usage.cached_input_tokens"]
+    written = call["usage.cache_write_input_tokens"]
+    if written is None:
+        written = 0
     outgoing = call["usage.output_tokens"]
     reasoning = call["usage.reasoning_output_tokens"]
     total = call["usage.total_tokens"]
     return (
-        all(type(n) is int for n in (incoming, cached, outgoing, reasoning, total))
-        and 0 <= cached <= incoming and 0 <= reasoning <= outgoing
+        all(type(n) is int for n in (incoming, cached, written, outgoing, reasoning, total))
+        and cached >= 0 and written >= 0 and cached + written <= incoming
+        and (written == 0 or provider == "vscode-proxy")
+        and 0 <= reasoning <= outgoing
         and incoming + outgoing == total
-        and call["usage.cache_write_input_tokens"] in (None, 0)
     )
 
 
 def inspect_semantics(path, stats, parents, children):
-    rows = list(metadata(path))
+    rows = list(metadata(path, settings=True))
     if not rows or rows[0][0] != "session_meta":
         return
     meta = rows[0][1]
@@ -434,13 +438,13 @@ def inspect_semantics(path, stats, parents, children):
         children[meta["id"]] = meta["source.subagent.thread_spawn.parent_thread_id"]
 
     # Una compactación al abrir turno puede preceder a su turn_context.
-    contexts = {row["turn_id"]: row["model"] for kind, row in rows if kind == "turn_context"}
+    providers, contexts, _, _ = session_usage(rows, meta)
     turns = Counter()
     observed_context = set()
     triggers = {}
     previous_model = previous_id = previous_total = None
     for kind, data in rows:
-        if kind == "event_msg":
+        if kind == "event_msg" and data["type"] == "task_started":
             triggers[data["turn_id"]] = data["turn_attribution.turn_trigger"]
         elif kind == "turn_context":
             observed_context.add(data["turn_id"])
@@ -453,7 +457,7 @@ def inspect_semantics(path, stats, parents, children):
             stats["registros"] += 1
             turn = data["turn_id"]
             previous_id = data["response_id"]
-            if not valid_usage(data):
+            if not valid_usage(data, providers.get(turn)):
                 stats["desgloses_desconocidos"] += 1
                 continue
             stats["con_cache"] += data["usage.cached_input_tokens"] > 0
@@ -461,10 +465,11 @@ def inspect_semantics(path, stats, parents, children):
             stats["subagente"] += thread == "subagent"
             stats["hilo_hijo_incorrecto"] += thread == "subagent" and data["thread_id"] != meta["id"]
             stats["sin_disparador"] += not triggers.get(turn)
-            model = data["model"] or contexts.get(turn)
+            context_model = contexts.get(turn, {}).get("model")
+            model = data["model"] or context_model
             stats["sin_modelo"] += not model
             stats["contexto_posterior"] += not data["model"] and turn not in observed_context and bool(model)
-            stats["modelo_distinto_del_contexto"] += model != contexts.get(turn)
+            stats["modelo_distinto_del_contexto"] += model != context_model
             if previous_model and model != previous_model:
                 stats["cambios_modelo"] += 1
             previous_model = model

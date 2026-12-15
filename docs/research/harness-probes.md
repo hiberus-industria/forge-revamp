@@ -154,9 +154,13 @@ El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf
 - El recolector Go de la rama produjo un evento válido `copilot_cli + github-copilot` con la rama correcta y 0,131374 créditos. De 20.886 tokens de entrada, 8.704 eran de caché. De 17 de salida, 10 eran de razonamiento. El contrato separó 12.182 de entrada, 8.704 de caché, 7 de salida y 10 de razonamiento. Se obtuvieron cero eventos nuevos con el cursor y el mismo evento desde cero.
 - Esta prueba solo cubre la ruta de Fusion observada con esfuerzo Standard. Para probar `codex + vscode-proxy` hay que elegir **Codex** como destino y **Copilot** como proveedor en el selector de modelos.
 
-#### Prueba pendiente con licencia de Copilot
+#### Prueba con licencia de Copilot
 
-**Resultado inicial (15-12-2026).** En Codex Agent Host 0.170.0 se observó un hilo con un turno y una respuesta de `vscode-proxy`. No había claves de créditos, AIU o coste en `usage`. Durante la medición no aparecieron spans de chat ni variaron las filas o los nano-AIU de Copilot CLI. No hubo IDs comparables. La primera sonda ocultó los contadores al fallar la validación del desglose. Falta identificar la causa en el hilo original.
+**Resultado (15-12-2026).** En Codex Agent Host 0.170.0 se observó un hilo con un turno y una respuesta de `vscode-proxy` (GPT-6-Luna, esfuerzo bajo). No había claves de créditos, AIU o coste en `usage`. Durante la medición no aparecieron spans de chat ni variaron las filas o los nano-AIU de Copilot CLI. Tampoco hubo IDs comparables al revisar el hilo. La facturación y el posible solapamiento siguen pendientes.
+
+La relectura encontró 36.454 tokens de entrada, 0 de lectura y 36.451 de escritura de caché, 5 de salida y 0 de razonamiento. La escritura positiva sin duración hizo fallar la primera sonda y pausaba todo el recolector. Como en Copilot CLI, separamos la escritura de la entrada y la agrupamos en `cacheWrite5m`. Así se conservan los 36.459 tokens originales (3 + 36.451 + 5). El contador agregado no indica cuánto duró la caché.
+
+Con la [muestra reconstruida a partir del informe](../../tools/harness-probe/testdata/codex/sessions/rollout-proxy.jsonl), de identificadores y fechas sintéticos, la prueba del daemon pasa de 0 a 9 llamadas de OpenAI encoladas. Las tres respuestas de `vscode-proxy` de la prueba, incluidas las dos de cambio de proveedor, solo incrementan los descartes. Releer con el cursor no repite eventos.
 
 ##### Revisar el hilo guardado sin realizar otra petición
 
@@ -168,7 +172,7 @@ En el mismo perfil de Windows, ejecutar desde la raíz de la rama actualizada:
 
 La sonda busca hilos de Agent Host de un turno con respuestas propias de `vscode-proxy`, incluidos los archivados. Si hay varios, muestra sus horas locales de última modificación. Repetir con `--existing N` usando el número correspondiente. Se puede añadir `--report docs/research/codex-copilot-result.md` para crear un informe nuevo. Compartir solo el bloque del informe, junto con la versión de VS Code y el modelo seleccionado.
 
-El informe separa proveedor, contadores y facturación. Muestra los seis campos aunque alguno falte, sea nulo o resulte incoherente. Se comprobó con una muestra anonimizada que omitir `reasoning_output_tokens` reproducía el informe inicial y que la nueva sonda conserva el resto del desglose. El campo afectado en la prueba real sigue sin conocerse. El modo histórico cruza los IDs con el archivo actual de Copilot Chat. No puede recuperar los cambios de la base de Copilot CLI durante una medición pasada.
+El informe separa proveedor, contadores y facturación. Muestra los seis campos aunque alguno falte, sea nulo o resulte incoherente. El modo histórico cruza los IDs con el archivo actual de Copilot Chat. No puede recuperar los cambios de la base de Copilot CLI durante una medición pasada.
 
 ##### Realizar una prueba nueva
 

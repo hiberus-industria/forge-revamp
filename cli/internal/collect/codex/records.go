@@ -81,11 +81,17 @@ type counts struct {
 
 func (c counts) tokens() (event.Tokens, bool) {
 	if c.Input == nil || c.Output == nil || c.Cache < 0 || c.Write < 0 || c.Reasoning < 0 ||
-		*c.Input < c.Cache || *c.Output < c.Reasoning || *c.Input > math.MaxInt-*c.Output ||
+		*c.Input < c.Cache || c.Write > *c.Input-c.Cache || *c.Output < c.Reasoning ||
+		*c.Input > math.MaxInt-*c.Output ||
 		(c.Total != nil && *c.Total != *c.Input+*c.Output) {
 		return event.Tokens{}, false
 	}
-	return event.Tokens{Input: *c.Input - c.Cache, CacheRead: c.Cache, Output: *c.Output - c.Reasoning, Reasoning: c.Reasoning}, true
+	// Como en Copilot CLI, ambas cachés ya están incluidas en la entrada.
+	// CacheWrite5M es la categoría de Forge para la escritura sin desglose.
+	return event.Tokens{
+		Input: *c.Input - c.Cache - c.Write, CacheRead: c.Cache, CacheWrite5M: c.Write,
+		Output: *c.Output - c.Reasoning, Reasoning: c.Reasoning,
+	}, true
 }
 
 type record struct {

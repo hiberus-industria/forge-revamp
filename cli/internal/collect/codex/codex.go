@@ -21,7 +21,7 @@ const (
 	// Kind es común a las interfaces que comparten los rollouts de Codex.
 	Kind = "codex"
 	// ParserRev identifica la traducción aplicada (D56).
-	ParserRev = 2
+	ParserRev = 3
 	// ConfigDirEnv permite cambiar la raíz de Codex.
 	ConfigDirEnv = "CODEX_HOME"
 	staleAfter   = 30 * time.Minute

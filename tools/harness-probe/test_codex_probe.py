@@ -276,6 +276,17 @@ class CodexProbeTest(unittest.TestCase):
             self.assertIn("vscode-proxy=1", output.getvalue())
             self.assertIn("Muestra no concluyente", output.getvalue())
 
+    def test_saved_proxy_with_cache_write_preserves_the_total(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CODEX_HOME": str(FIXTURES), "FORGE_HOME": tmp,
+        }), redirect_stdout(io.StringIO()) as output:
+            self.assertTrue(copilot_probe.run(existing=0))
+        report = output.getvalue()
+        self.assertIn("cache_write_input_tokens=36451", report)
+        self.assertIn("entrada sin caché=3", report)
+        self.assertIn("total_tokens=36459", report)
+        self.assertIn("duración desconocida", report)
+
     def test_saved_proxy_recovers_partial_tokens_and_matches_only_its_response(self):
         source = (FIXTURES / "sessions/rollout-agent-host.jsonl").read_text()
         proxy = source.replace('"openai"', '"vscode-proxy"').replace('"reasoning_output_tokens":0,', '')
@@ -345,7 +356,7 @@ class CodexProbeTest(unittest.TestCase):
             ('"cached_input_tokens":0', '"cached_input_tokens":true', "cached_input_tokens no es un entero"),
             ('"cached_input_tokens":0', '"cached_input_tokens":40000', "caché superior"),
             ('"reasoning_output_tokens":0', '"reasoning_output_tokens":6', "razonamiento superior"),
-            ('"cache_write_input_tokens":0', '"cache_write_input_tokens":1', "sin duración conocida"),
+            ('"cache_write_input_tokens":0', '"cache_write_input_tokens":38982', "caché superior"),
         ):
             with self.subTest(expected), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
                 "CODEX_HOME": tmp, "FORGE_HOME": tmp, "COPILOT_HOME": tmp,

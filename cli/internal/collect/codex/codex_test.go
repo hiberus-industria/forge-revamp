@@ -65,16 +65,23 @@ func TestClientRollouts(t *testing.T) {
 		t.Fatal(det)
 	}
 	events, cur := gather(t, c, env, collect.Cursor{})
-	if len(events) != 9 || len(cur.Files) != 5 {
+	if len(events) != 10 || len(cur.Files) != 6 {
 		t.Fatalf("events %d, files %d", len(events), len(cur.Files))
 	}
 	seen := map[string]bool{}
 	var in, out int
 	for _, e := range events {
-		if e.Tool.Kind != Kind || e.Tool.Version == nil || e.Provider.Raw != "openai" || seen[e.EventID] || e.Session.ParentExternalID != nil {
+		if e.Tool.Kind != Kind || e.Tool.Version == nil || seen[e.EventID] || e.Session.ParentExternalID != nil {
 			t.Fatalf("invalid or duplicate event %+v", e)
 		}
 		seen[e.EventID] = true
+		if e.Session.ExternalID == "thread-6" {
+			if e.Provider.Raw != "vscode-proxy" || e.Tokens != (event.Tokens{Input: 3, CacheWrite5M: 36451, Output: 5}) {
+				t.Fatal("unexpected Copilot cache breakdown", e)
+			}
+		} else if e.Provider.Raw != "openai" {
+			t.Fatal("unexpected provider", e)
+		}
 		if e.Session.ExternalID == "thread-5" {
 			if e.Model.Raw != "gpt-6-luna" || e.Effort == nil || e.Effort.Value != "low" ||
 				e.Tokens != (event.Tokens{Input: 38981, Output: 5}) || e.Initiator != nil {

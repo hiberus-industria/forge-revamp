@@ -109,6 +109,14 @@ func TestInvalidRecordsAndBoundaries(t *testing.T) {
 	if b.MalformedTotal() != len(bad)+1 || b.Malformed["missing_model"] != 1 || len(b.Events) != 1 {
 		t.Fatal(b)
 	}
+	// La lectura de caché ocupa 3 de los 10 tokens. Escribir 8 más no cabe.
+	overlap := strings.Replace(response("overlap"), `"total_tokens":15`, `"cache_write_input_tokens":8,"total_tokens":15`, 1)
+	put(t, path, []byte(meta+proxySettings+working+overlap+one+end))
+	b, _, err = c.Collect(t.Context(), env, collect.Cursor{}, time.Time{})
+	must(t, err)
+	if b.Malformed["invalid_tokens"] != 1 || len(b.Events) != 1 {
+		t.Fatal(b)
+	}
 	for _, data := range []string{working + one, meta + working + strings.Replace(one, `"total_tokens":15`, `"cache_write_input_tokens":2`, 1)} {
 		put(t, path, []byte(data))
 		_, _, err = c.Collect(t.Context(), env, collect.Cursor{}, time.Time{})

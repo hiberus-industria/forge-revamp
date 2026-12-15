@@ -1,3 +1,5 @@
+// Job `reporting.refresh` (07 § Vistas de lectura): cada 5 min rehace las vistas materializadas
+// de la unidad de trabajo si algo cambió (y al arrancar el worker). Cola `singleton`.
 // Job `reporting.prComment` (05 § Coste por PR): cada 15 min revisa las PRs vivas y edita el
 // comentario de las que cambiaron (el debounce); al mergearse una PR, catalog la encola sola para
 // publicar el comentario final. Cola `singleton`: una pasada a la vez, así dos pasadas nunca
@@ -6,7 +8,12 @@
 import { metrics } from "@opentelemetry/api";
 import type { PgBoss } from "pg-boss";
 import { z } from "zod";
-import { PR_COMMENT_JOB, type PrCommentResult } from "../../modules/reporting/index.ts";
+import {
+  PR_COMMENT_JOB,
+  type PrCommentResult,
+  REFRESH_JOB,
+  type RefreshResult,
+} from "../../modules/reporting/index.ts";
 import { BUSINESS_TIME_ZONE, type Id } from "../../shared/kernel/index.ts";
 import type { Logger } from "../../shared/logging/logger.ts";
 
@@ -21,9 +28,20 @@ const comments = meter.createCounter("forge.reporting.pr_comments", {
   unit: "{comment}",
 });
 
-/** La cola existe aunque el worker aún no haya arrancado. */
-export const createReportingQueue = (boss: PgBoss): Promise<void> =>
-  boss.createQueue(PR_COMMENT_JOB, QUEUE_OPTIONS);
+const refreshes = meter.createCounter("forge.reporting.refreshes", {
+  description: "Pasadas de reporting.refresh por resultado (rehechas o sin cambios).",
+  unit: "{refresh}",
+});
+
+/** Las colas existen aunque el worker aún no haya arrancado. */
+export const createReportingQueue = async (boss: PgBoss): Promise<void> => {
+  await boss.createQueue(PR_COMMENT_JOB, QUEUE_OPTIONS);
+  await boss.createQueue(REFRESH_JOB, {
+    policy: "singleton",
+    retryLimit: 0,
+    expireInSeconds: 15 * 60,
+  });
+};
 
 /** Encola el comentario final de una PR recién mergeada. Un error solo espera al cron. */
 export const requestPrComment =
@@ -42,9 +60,17 @@ const data = z
 export const registerReportingJobs = async (
   boss: PgBoss,
   publish: ((ids: readonly ChangeRequestId[] | null) => Promise<PrCommentResult>) | null,
+  refresh: () => Promise<RefreshResult>,
   logger: Logger,
 ): Promise<void> => {
   await createReportingQueue(boss);
+  await boss.work(REFRESH_JOB, async () => {
+    const r = await refresh();
+    refreshes.add(1, { "forge.result": r.refreshed ? "refreshed" : "unchanged" });
+    if (r.refreshed) logger.info("read models refreshed");
+  });
+  await boss.schedule(REFRESH_JOB, "*/5 * * * *", {}, { tz: BUSINESS_TIME_ZONE });
+  await boss.send(REFRESH_JOB, {});
   if (!publish) {
     logger.warn(
       "pr comments disabled: FORGE_GITHUB_APP_ID or FORGE_GITHUB_APP_PRIVATE_KEY not set",

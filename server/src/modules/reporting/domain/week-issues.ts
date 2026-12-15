@@ -2,14 +2,16 @@ import { addDays, type Day, type Decimal, minDay } from "../../../shared/kernel/
 
 /**
  * «Tus issues» de Tu trabajo (D36, D165): las issues de la persona en la semana, cada una con sus
- * sesiones sobre un calendario común de tres semanas. Hasta P3.4 sale de una consulta directa; los
- * hitos de la PR, lo normal de su tipo, las notas y las sesiones con contexto alto llegan con P3.4b.
+ * sesiones sobre un calendario común de tres semanas. Los hitos de la PR, lo normal de su tipo, las
+ * notas y las sesiones con contexto alto los añade la unidad de trabajo (P3.4a).
  */
 export interface IssueSession {
   /** Día (Madrid) de la primera llamada de la sesión imputada a la issue dentro del calendario. */
   readonly day: Day;
   /** Coste de las llamadas de la sesión imputadas a la issue. */
   readonly costEur: Decimal;
+  /** Sesión con contexto alto (11 § 1): en rojo en el trazo (P3.4a). */
+  readonly highContext: boolean;
 }
 
 export interface WeekIssue {

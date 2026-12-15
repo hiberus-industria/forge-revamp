@@ -1,7 +1,9 @@
 import type { Day, Decimal, Id, Period } from "../../../shared/kernel/index.ts";
 import type { DailyCost } from "../domain/month-spend.ts";
+import type { WeekIssueFacts } from "../domain/reading-rules.ts";
 import type { SweepRun } from "../domain/server-health.ts";
 import type { IssueCandidate, IssueSession } from "../domain/week-issues.ts";
+import type { WorkUnit } from "../domain/work-units.ts";
 
 export interface ReportingRepository {
   /** Gasto de una persona en un mes por día (Madrid) y suscripción, de `reporting.v_event_costs`. */
@@ -72,4 +74,100 @@ export interface HealthRepository {
   chargeCodeIssues(): Promise<ChargeCodeIssue[]>;
   missingPriceProviders(): Promise<string[]>;
   lastWebhookAt(): Promise<Date | null>;
+}
+
+// ── Unidad de trabajo (P3.4a) ────────────────────────────────────────────────────────────────
+
+/** Una sesión de la ficha: la sesión entera y lo que la issue pone en ella (D185). */
+export interface UnitSession {
+  readonly rootSessionId: string;
+  readonly personId: Id<"Person">;
+  readonly toolKind: string;
+  readonly startedAt: Date;
+  readonly endedAt: Date;
+  /** Primera y última llamada de la sesión imputada a la issue. */
+  readonly firstIssueAt: Date;
+  readonly lastIssueAt: Date;
+  readonly issueCalls: number;
+  readonly issueCostEur: Decimal;
+  readonly calls: number;
+  readonly costEur: Decimal;
+  readonly peakContextPct: number | null;
+  readonly highContext: boolean;
+  readonly compactions: number;
+  readonly cacheRate: number | null;
+  readonly userTurns: number;
+}
+
+/** Coste de la issue por modelo y esfuerzo (Equipo, vista 4; la ficha). */
+export interface ModelShare {
+  readonly modelId: string | null;
+  readonly effort: string | null;
+  readonly costEur: Decimal;
+  readonly calls: number;
+}
+
+/** Una PR de la issue con sus etapas y señales (D90). */
+export interface UnitChangeRequest {
+  readonly repository: string;
+  readonly number: number;
+  readonly title: string;
+  readonly state: string;
+  readonly createdAt: Date;
+  readonly branchCreatedAt: Date | null;
+  readonly readyAt: Date | null;
+  readonly firstReviewAt: Date | null;
+  readonly mergedAt: Date | null;
+  readonly closedAt: Date | null;
+  readonly additions: number | null;
+  readonly deletions: number | null;
+  readonly changedFiles: number | null;
+  readonly commits: number | null;
+  readonly reviewRounds: number;
+  readonly ciRed: boolean;
+}
+
+/** Miga de la ficha: cliente › proyecto › tarea Redmine (por el campo «Redmine» de la issue). */
+export interface UnitPlacement {
+  readonly client: { readonly id: string; readonly name: string } | null;
+  readonly project: { readonly id: string; readonly name: string } | null;
+  readonly chargeCode: {
+    readonly id: string;
+    readonly name: string;
+    readonly number: string | null;
+  } | null;
+}
+
+export interface TimeWindow {
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+}
+
+export interface WorkUnitRepository {
+  /** Filas de `mv_work_units`; con `null`, todas (bajo volumen: 7 personas). */
+  workUnits(ids: readonly string[] | null): Promise<WorkUnit[]>;
+  /** Issues con usos de la persona (D180) y su parte del coste, hasta el final de la ventana. */
+  personCosts(
+    personId: Id<"Person">,
+    window: TimeWindow | null,
+  ): Promise<ReadonlyMap<string, Decimal>>;
+  /** Issues con algún uso en la ventana (de la persona, si se da). */
+  usedIn(window: TimeWindow, personId: Id<"Person"> | null): Promise<ReadonlySet<string>>;
+  /** Último uso de cada issue (de la persona, si se da): su semana es la de sus notas (D186). */
+  lastUseAt(
+    ids: readonly string[],
+    personId: Id<"Person"> | null,
+  ): Promise<ReadonlyMap<string, Date>>;
+  /** Lo que las reglas R1–R4 necesitan de cada issue en una semana (11 § 4). */
+  weekFacts(
+    ids: readonly string[],
+    scope: TimeWindow & { readonly personId: Id<"Person"> | null },
+  ): Promise<ReadonlyMap<string, WeekIssueFacts>>;
+  unitSessions(workItemId: string): Promise<UnitSession[]>;
+  modelMix(workItemId: string): Promise<ModelShare[]>;
+  changeRequestsOf(workItemId: string): Promise<UnitChangeRequest[]>;
+  placement(workItemId: string): Promise<UnitPlacement | null>;
+  personNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** Personas con usos en cada issue. */
+  personsOf(ids: readonly string[]): Promise<ReadonlyMap<string, Id<"Person">[]>>;
 }

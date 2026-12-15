@@ -33,7 +33,15 @@ import {
   runMigrations,
 } from "../shared/db/client.ts";
 import type { SpaBundle } from "../shared/http/spa.ts";
-import { type AsyncResult, err, ok, type Result, systemClock } from "../shared/kernel/index.ts";
+import {
+  type AsyncResult,
+  type Day,
+  err,
+  ok,
+  type Result,
+  startOfDay,
+  systemClock,
+} from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp } from "./app.ts";
@@ -228,6 +236,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     targetOf: (personId, query) => timesheets.currentTarget(personId, query),
     team: () => identity.team.report(),
     sweepRules: SWEEP_RULES,
+    launch: config.FORGE_LAUNCH_DATE ? startOfDay(config.FORGE_LAUNCH_DATE as Day) : null,
   });
   const distribution = createDistributionModule({
     source: gitHubCliReleases({ repository: config.FORGE_CLI_RELEASES_REPO }),

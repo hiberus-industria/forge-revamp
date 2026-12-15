@@ -252,13 +252,13 @@ describe("GET /v1/dashboards/home (Tu trabajo, D165)", () => {
         delivered: true,
         costEur: "5.540742", // 2 + 3 + 1 USD a 0,923457; el del 10 de noviembre también cuenta
         // El subagente del día 9 suma en su sesión raíz, que empezó el día 1.
-        sessions: [{ day: "2026-12-01", costEur: "4.617285" }],
+        sessions: [{ day: "2026-12-01", costEur: "4.617285", highContext: false }],
       }),
       expect.objectContaining({
         number: 42,
         delivered: false,
         costEur: "0.923457",
-        sessions: [{ day: "2026-12-10", costEur: "0.923457" }],
+        sessions: [{ day: "2026-12-10", costEur: "0.923457", highContext: false }],
       }),
     ]);
   });

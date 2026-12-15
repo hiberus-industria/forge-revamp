@@ -3,7 +3,7 @@
 import { RESOLVE_JOB } from "../modules/attribution/index.ts";
 import { SYNC_CODE_HOST_JOB, SYNC_TRACKER_JOB } from "../modules/catalog/index.ts";
 import { SNAPSHOT_JOB } from "../modules/pricing/index.ts";
-import { PR_COMMENT_JOB, type SweepRule } from "../modules/reporting/index.ts";
+import { PR_COMMENT_JOB, REFRESH_JOB, type SweepRule } from "../modules/reporting/index.ts";
 import { EXPORT_PENDING_JOB } from "../modules/timesheets/index.ts";
 import { VALUE_JOB } from "../modules/valuation/index.ts";
 
@@ -27,6 +27,8 @@ export const SWEEP_RULES: readonly SweepRule[] = [
   { job: SNAPSHOT_JOB, lateAfterMinutes: 26 * 60, required: true },
   { job: SYNC_CODE_HOST_JOB, lateAfterMinutes: 30, required: false },
   { job: PR_COMMENT_JOB, lateAfterMinutes: 30, required: false },
+  // Solo anota una pasada cuando algo cambió: sin ingesta, el atraso no es un problema.
+  { job: REFRESH_JOB, lateAfterMinutes: 24 * 60, required: false },
   { job: SYNC_TRACKER_JOB, lateAfterMinutes: 2 * 60, required: false },
   { job: EXPORT_PENDING_JOB, lateAfterMinutes: 2 * 60, required: false },
 ];

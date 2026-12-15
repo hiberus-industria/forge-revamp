@@ -13,7 +13,7 @@ import {
 import { createTrackerKeyStore } from "../modules/identity/index.ts";
 import { createPeriodsModule } from "../modules/periods/index.ts";
 import { createPricingModule } from "../modules/pricing/index.ts";
-import { createPrComments } from "../modules/reporting/index.ts";
+import { createPrComments, createReadModelRefresh } from "../modules/reporting/index.ts";
 import { createTimesheetsModule } from "../modules/timesheets/index.ts";
 import { createUsageHistory } from "../modules/usage/index.ts";
 import { createEventCosts, createValuationModule } from "../modules/valuation/index.ts";
@@ -179,6 +179,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     app
       ? createPrComments({ db, comments: app.comments, labels: prCommentLabels, sweeps, clock })
       : null,
+    () => createReadModelRefresh({ db, sweeps })(),
     logger,
   );
   logger.info("forge-worker started");

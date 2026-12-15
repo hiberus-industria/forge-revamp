@@ -102,15 +102,22 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
 
   async issueSessions(personId, workItemIds, window) {
     if (workItemIds.length === 0) return new Map();
-    const { rows } = await db.execute<{ work_item_id: string; day: string; cost_eur: string }>(sql`
+    const { rows } = await db.execute<{
+      work_item_id: string;
+      day: string;
+      cost_eur: string;
+      high_context: boolean;
+    }>(sql`
       SELECT c.work_item_id,
              min((c.occurred_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date)::text AS day,
-             sum(c.cost_eur)::text AS cost_eur
+             sum(c.cost_eur)::text AS cost_eur,
+             coalesce(bool_or(st.high_context), false) AS high_context
       FROM reporting.v_event_costs c
       JOIN usage.usage_events e ON e.id = c.usage_event_id
       JOIN usage.sessions s ON s.id = e.session_id
       LEFT JOIN usage.sessions root ON root.device_id = s.device_id AND root.tool_kind = s.tool_kind
                                     AND root.external_id = s.parent_external_id
+      LEFT JOIN reporting.mv_session_stats st ON st.root_session_id = coalesce(root.id, s.id)
       WHERE c.person_id = ${personId}
         AND c.work_item_id IN (${sql.join(
           workItemIds.map((id) => sql`${id}::uuid`),
@@ -123,7 +130,7 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
     const byItem = new Map<string, IssueSession[]>();
     for (const r of rows) {
       const list = byItem.get(r.work_item_id) ?? [];
-      list.push({ day: r.day as Day, costEur: amount(r.cost_eur) });
+      list.push({ day: r.day as Day, costEur: amount(r.cost_eur), highContext: r.high_context });
       byItem.set(r.work_item_id, list);
     }
     return byItem;

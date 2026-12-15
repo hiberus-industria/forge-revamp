@@ -26,6 +26,14 @@ describe("loadEnv", () => {
     expect(loadEnv({ ...base, FORGE_RELEASE_PUBLIC_KEY: "corta" }).ok).toBe(false);
   });
 
+  it("fecha de lanzamiento (D179): vacía = sin corte; una fecha que no existe no arranca", () => {
+    const env = loadEnv({ ...base, FORGE_LAUNCH_DATE: "" });
+    expect(env.ok && env.value.FORGE_LAUNCH_DATE).toBeUndefined();
+    const set = loadEnv({ ...base, FORGE_LAUNCH_DATE: "2026-12-15" });
+    expect(set.ok && set.value.FORGE_LAUNCH_DATE).toBe("2026-12-15");
+    expect(loadEnv({ ...base, FORGE_LAUNCH_DATE: "2026-02-30" }).ok).toBe(false);
+  });
+
   it("una variable vacía del compose (KEYCLOAK_JWKS_URL) cuenta como no definida", () => {
     const env = loadEnv({ ...base, KEYCLOAK_JWKS_URL: "" });
     expect(env.ok && env.value.KEYCLOAK_JWKS_URL).toBeUndefined();

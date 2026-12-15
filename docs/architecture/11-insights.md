@@ -36,7 +36,7 @@
 | Sesión | Las llamadas con el mismo `sessionId` del harness. Los subagentes cuentan en la sesión padre: si el harness les abre sesión propia, se agrupan en la raíz por `session.parentExternalId` (D109). Reanudar una sesión (`--resume`) es la misma sesión | `sessionId` |
 | Turno | Desde una llamada `initiator = user` hasta la siguiente del mismo tipo. Lo abre un mensaje que la persona envía con el agente parado o en cola; uno escrito durante el turno (*steering*) no abre otro (D113). Verificado por sondas en Claude Code, Copilot CLI y opencode. Un turno no sale de su sesión y pertenece a la semana de su primera llamada; sus llamadas de subagente cuentan en él. Su **esfuerzo** es el de su llamada `user`. Si `initiator` es nulo, no hay turnos y las reglas que los usan no se evalúan | `initiator` (D89) |
 | Contexto de una llamada | `input + cacheRead + cacheWrite`, sobre el **límite efectivo** | tokens |
-| Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto para el mismo proveedor y modelo (así Copilot CLI aprovecha el de VS Code); `models.context_window` (models.dev). Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
+| Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto antes de la llamada para el mismo proveedor y modelo o, si no hay, el primero posterior (así Copilot CLI aprovecha el de VS Code, D184); `models.context_window` (models.dev). Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
 | **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
 | Compactación | Llamada `initiator = compaction`. Sin heurística: un harness que no la marca no cuenta compactaciones (solo el modo `inline` de VS Code) | `initiator` |
 | Tasa de caché | `cacheRead / contexto`, sumado en la sesión | tokens |
@@ -75,9 +75,9 @@ Dónde se ve: trazo (banda gris), etiqueta de la issue, ficha, comentario de la 
 | Medida | Cálculo | Muestra | En rojo si |
 |---|---|---|---|
 | Coste de IA | coste de la issue | entregadas | > 2× lo normal (es la regla **Issue cara**, § 4) |
-| Duración | días de la rama creada al merge | entregadas con PR mergeada (D99) | > 2× |
+| Duración | días naturales de la rama creada al último merge (D182) | entregadas con PR mergeada (D99) | > 2× |
 | Rondas de revisión | commits distintos revisados por humanos (D90) | ídem | > 2× |
-| Horas en Redmine | horas imputadas a la tarea frente a las estimadas | issues con estimación | > 2× la estimación |
+| Horas en Redmine | horas imputadas a la tarea frente a las estimadas, solo si la tarea tiene una única issue (D181) | issues con estimación | > 2× la estimación |
 | Contexto máximo | máx. % de contexto de sus sesiones | entregadas | > 2× (o sesión con contexto alto) |
 | Turnos de la persona | número de turnos | con `initiator` | > 2× |
 | Caché | tasa de caché | entregadas | < la mitad de lo normal |
@@ -223,7 +223,9 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 
 - `mv_session_stats` añade `context_limit` (el efectivo), `peak_context_pct`, `high_context` (bool), `high_context_cost`, `compactions` y `cache_rate`.
 - `mv_work_units` añade `effort_dominant` y `high_context_sessions`.
-- `v_context_limits`: último `contextLimit` visto por `(provider_raw, model_id)`, para el límite efectivo.
+- `v_context_limits`: tramos de vigencia del `contextLimit` visto por `(provider_raw, model_id)`, para el límite efectivo (D184).
+- `mv_call_stats`: cada llamada con su sesión raíz, turno, tramo entre compactaciones y contexto; de ella salen las otras dos y las notas de la semana.
+- Las notas de Issues y de la ficha se evalúan sobre la última semana con usos de la issue (D186).
 - Las notas, los hallazgos y las notas de Proyectos **no se guardan**: se calculan al pedir el dashboard (bajo volumen, 7 personas). La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla: el texto vive en un solo sitio (`web/`).
 
 ## 11. Aplicado en el prototipo (2026-12-09)

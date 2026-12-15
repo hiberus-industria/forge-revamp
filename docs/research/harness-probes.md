@@ -156,6 +156,22 @@ El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf
 
 #### Prueba pendiente con licencia de Copilot
 
+**Resultado inicial (15-12-2026).** En Codex Agent Host 0.170.0 se observó un hilo con un turno y una respuesta de `vscode-proxy`. No había claves de créditos, AIU o coste en `usage`. Durante la medición no aparecieron spans de chat ni variaron las filas o los nano-AIU de Copilot CLI. No hubo IDs comparables. La primera sonda ocultó los contadores al fallar la validación del desglose. Falta identificar la causa en el hilo original.
+
+##### Revisar el hilo guardado sin realizar otra petición
+
+En el mismo perfil de Windows, ejecutar desde la raíz de la rama actualizada:
+
+```powershell
+.\tools\harness-probe\copilot-probe.cmd --existing
+```
+
+La sonda busca hilos de Agent Host de un turno con respuestas propias de `vscode-proxy`, incluidos los archivados. Si hay varios, muestra sus horas locales de última modificación. Repetir con `--existing N` usando el número correspondiente. Se puede añadir `--report docs/research/codex-copilot-result.md` para crear un informe nuevo. Compartir solo el bloque del informe, junto con la versión de VS Code y el modelo seleccionado.
+
+El informe separa proveedor, contadores y facturación. Muestra los seis campos aunque alguno falte, sea nulo o resulte incoherente. Se comprobó con una muestra anonimizada que omitir `reasoning_output_tokens` reproducía el informe inicial y que la nueva sonda conserva el resto del desglose. El campo afectado en la prueba real sigue sin conocerse. El modo histórico cruza los IDs con el archivo actual de Copilot Chat. No puede recuperar los cambios de la base de Copilot CLI durante una medición pasada.
+
+##### Realizar una prueba nueva
+
 Usar Windows local con Forge configurado y una cuenta que pueda seleccionar modelos de Copilot dentro del destino Codex. Mantener la configuración habitual de Forge. En particular, no activar `chat.agentHost.otel.*` ni la captura de contenido. Evitar otras consultas durante la medición.
 
 1. Antes de abrir el hilo, ejecutar desde la raíz de la rama actualizada en PowerShell **una** de estas opciones. El lanzador busca el Python incluido con Codex o Python 3.10 o superior. Si falta la telemetría de Copilot Chat, cancelar con Ctrl+C y verificar primero la configuración y las rutas. La sonda respeta `CODEX_HOME`, `FORGE_HOME` y `COPILOT_HOME`.

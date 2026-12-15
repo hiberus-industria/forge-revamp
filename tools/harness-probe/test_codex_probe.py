@@ -276,6 +276,89 @@ class CodexProbeTest(unittest.TestCase):
             self.assertIn("vscode-proxy=1", output.getvalue())
             self.assertIn("Muestra no concluyente", output.getvalue())
 
+    def test_saved_proxy_recovers_partial_tokens_and_matches_only_its_response(self):
+        source = (FIXTURES / "sessions/rollout-agent-host.jsonl").read_text()
+        proxy = source.replace('"openai"', '"vscode-proxy"').replace('"reasoning_output_tokens":0,', '')
+        proxy = proxy.replace('"cached_input_tokens":0', '"cached_input_tokens":null')
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CODEX_HOME": tmp, "FORGE_HOME": tmp, "COPILOT_HOME": tmp,
+        }), patch("builtins.input") as prompt, patch("copilot_probe.cli_totals") as totals:
+            root = Path(tmp)
+            archive = root / "archived_sessions"
+            archive.mkdir()
+            (archive / "rollout-old.jsonl").write_text(source)
+            (archive / "rollout-private.jsonl").write_text(proxy)
+            log = root / "telemetry/vscode/copilot-chat.jsonl"
+            log.parent.mkdir(parents=True)
+            span = json.dumps({"traceId": "private", "spanId": "s", "name": "chat", "attributes": {
+                "gen_ai.response.id": "response-9", "copilot_chat.copilot_usage_nano_aiu": 500,
+            }}) + "\n"
+            log.write_text(span + span.replace("response-9", "unrelated"))
+            destination = root / "report.md"
+            with redirect_stdout(io.StringIO()):
+                self.assertTrue(copilot_probe.run(destination, existing=0))
+            prompt.assert_not_called()
+            totals.assert_not_called()
+            report = destination.read_text(encoding="utf-8")
+            for expected in ("modelo=gpt-6-luna", "esfuerzo=low", "input_tokens=38981",
+                             "cached_input_tokens=nulo", "reasoning_output_tokens=ausente",
+                             "parcial compatible", "coincidencias exactas de respuesta con consumo=1",
+                             "sin medición inicial"):
+                self.assertIn(expected, report)
+            for secret in ("private", "response-9", "thread-5", "unrelated", tmp, "nano-AIU=1000"):
+                self.assertNotIn(secret, report)
+
+    def test_saved_proxy_requires_unambiguous_selection_and_preserves_invalid_counters(self):
+        source = (FIXTURES / "sessions/rollout-agent-host.jsonl").read_text().replace('"openai"', '"vscode-proxy"')
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "CODEX_HOME": tmp, "FORGE_HOME": tmp,
+        }), patch("builtins.input") as prompt:
+            sessions = Path(tmp) / "sessions"
+            sessions.mkdir()
+            destination = Path(tmp) / "report.md"
+            with redirect_stdout(io.StringIO()):
+                self.assertFalse(copilot_probe.run(destination, existing=0))
+            older = sessions / "rollout-a.jsonl"
+            older.write_text(source)
+            os.utime(older, (1000000000, 1000000000))
+            (sessions / "rollout-b.jsonl").write_text(source.replace("38986", "10"))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertFalse(copilot_probe.run(destination, existing=0))
+            self.assertIn("--existing N", output.getvalue())
+            self.assertFalse(destination.exists())
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertFalse(copilot_probe.run(destination, existing=1))
+            report = destination.read_text(encoding="utf-8")
+            self.assertIn("total_tokens=10", report)
+            self.assertIn("total distinto", report)
+            self.assertIn("vscode-proxy=1", report)
+            self.assertIn("sin archivo de telemetría", report)
+            with redirect_stdout(io.StringIO()):
+                self.assertTrue(copilot_probe.run(existing=2))
+            prompt.assert_not_called()
+
+    def test_live_proxy_explains_invalid_usage_without_printing_arbitrary_values(self):
+        source = (FIXTURES / "sessions/rollout-agent-host.jsonl").read_text().replace('"openai"', '"vscode-proxy"')
+        for original, replacement, expected in (
+            ('"input_tokens":38981,', '', "falta input_tokens"),
+            ('"output_tokens":5', '"output_tokens":"private"', "output_tokens no es un entero"),
+            ('"cached_input_tokens":0', '"cached_input_tokens":true', "cached_input_tokens no es un entero"),
+            ('"cached_input_tokens":0', '"cached_input_tokens":40000', "caché superior"),
+            ('"reasoning_output_tokens":0', '"reasoning_output_tokens":6', "razonamiento superior"),
+            ('"cache_write_input_tokens":0', '"cache_write_input_tokens":1', "sin duración conocida"),
+        ):
+            with self.subTest(expected), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+                "CODEX_HOME": tmp, "FORGE_HOME": tmp, "COPILOT_HOME": tmp,
+            }):
+                path = Path(tmp) / "sessions/rollout-test.jsonl"
+                path.parent.mkdir()
+                with patch("builtins.input", lambda _: path.write_text(source.replace(original, replacement))), \
+                        redirect_stdout(io.StringIO()) as output:
+                    self.assertFalse(copilot_probe.run())
+                self.assertIn(expected, output.getvalue())
+                self.assertIn("total_tokens=38986", output.getvalue())
+                self.assertNotIn("private", output.getvalue())
+
     def test_content_and_partial_lines_are_excluded(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rollout-test.jsonl"

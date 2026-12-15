@@ -48,6 +48,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Issue #1 · Codex y opencode con ChatGPT
 
+**15-12-2026 · [Revisión de la muestra de Copilot](research/harness-probes.md#revisar-el-hilo-guardado-sin-realizar-otra-petición).** Confirmado `vscode-proxy` en Agent Host 0.170.0. No se observaron consumos en Copilot Chat ni en Copilot CLI durante la prueba. La sonda ahora muestra los contadores individualmente y permite revisar el hilo con `copilot-probe.cmd --existing`. Pasan 19 pruebas. Pendiente recibir el desglose de ese hilo y verificar la facturación y el posible solapamiento antes de habilitar el canal.
+
 **15-12-2026 · Integración de `main` hasta `7277067` (P2.4c–P2.5).** Se conserva `0012_onboarding` y se añade `0013_chatgpt_api_price`. En PostgreSQL 15 se comprobó la actualización desde `main`, la rama con créditos (`ff61d6d`) y la que ya aplicó la tarifa API (`7e4884c`). Repetir las migraciones y el barrido conserva los eventos y los dos canales de ChatGPT.
 
 - Salud reconoce Codex y permite pedir una relectura. El daemon confirma la recuperación del mes para Primeros pasos y vuelve a enviar los mismos identificadores al releer. La sonda conserva los escenarios de Codex y el del plugin de opencode.

@@ -243,6 +243,19 @@ Para repetir el contraste con las [muestras de Codex](../../tools/harness-probe/
 
 El recolector consulta una raíz por ejecución, `CODEX_HOME` o `~/.codex`. El daemon de Windows no descubre automáticamente el historial de Ubuntu. Para conservar el contexto Git, conviene ejecutar el lector en el entorno que originó las rutas.
 
+#### Dos daemons en Windows y WSL
+
+**16-12-2026 · Rama en `c576827`, Windows 11 y Ubuntu 24.04 en WSL 2.** Se compilaron los dos binarios de `cmd/forge` sin modificar. Cada proceso usó un perfil temporal vacío, su propio `FORGE_HOME`, un repositorio Git de prueba y su propia cola SQLite. Se ejecutó `login --no-browser` con un proveedor de identidad simulado y los JWT locales de `test/support/jwt.ts`. Dos adaptadores HTTP limitados a `127.0.0.1` pasaron las peticiones de ambos clientes a la misma API de integración (`buildTestApp`) con PostgreSQL 15 temporal y las migraciones de la rama. Sin servicios instalados, consultas a modelos ni envíos al servidor corporativo.
+
+1. Arrancar ambos binarios con `daemon --interval 2s` y esperar el primer heartbeat de cada uno. Se registraron dos identificadores y dos hashes de máquina distintos para una misma persona. La etiqueta de host coincidió. Los sistemas registrados fueron `windows` y `linux` (WSL usa `runtime.GOOS`).
+2. Escribir un historial sintético de Codex por entorno en `~/.codex/sessions`, con identificadores de respuesta distintos, proveedor `openai`, un turno cerrado y el directorio de su repositorio. Reutilizar los dos desgloses de tokens de la tabla anterior. PostgreSQL conservó los dos eventos, cada uno con el dispositivo, repositorio, rama y medidas esperados.
+3. Copiar cada historial al otro entorno, sin alterar los identificadores. Ambos reenvíos fueron duplicados. Los dos eventos originales conservaron su contexto Git.
+4. Entregar a los dos daemons una tercera respuesta idéntica de 105 tokens sin directorio. Esperar a recibir ambas peticiones antes de pasarlas en paralelo a la API. Se registraron una alta y un duplicado. Tras tres pasadas adicionales no hubo más envíos de consumo.
+
+**Control del orden de llegada.** Repetir con una base vacía y entregar primero cada historial al sistema que no puede resolver su ruta. En ambos sentidos, el primer evento guardó repositorio y rama nulos. El reenvío desde el entorno original sí incluía ambos campos, pero la API lo clasificó como duplicado y los campos siguieron nulos (mismo `eventId`, persona y `parserRev`, D114). Esta prueba fuerza una copia entre entornos que el recolector no hace automáticamente.
+
+Cada ejecución terminó con seis envíos, tres eventos únicos, 24.278 tokens, tres duplicados y cero rechazos. Ambas colas quedaron sin pendientes ni eventos en `dead_letter`. Esta prueba cubre la ingesta de Codex entre dispositivos. No comprueba el cruce entre fuentes distintas de Codex y Copilot ni el arranque automático como servicio.
+
 ## Codex · ciclo de vida (paquete 2B)
 
 **14-12-2026 · Windows, Codex CLI y app-server 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Prueba de integración por el protocolo local de Codex y Git. Se usaron dos proyectos y dos repositorios temporales A y B con un commit vacío, una carpeta sin Git, un worktree de A y siete hilos desechables. Se verificaron los efectos en disco, sin automatizar la interfaz de Desktop. El traspaso entre local y worktree se reprodujo cambiando `cwd` en los turnos. El borrado y la recreación del worktree se hicieron con Git. No se validó la limpieza automática de la aplicación.

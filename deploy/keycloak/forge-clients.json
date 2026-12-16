@@ -26,14 +26,14 @@
       "protocol": "openid-connect",
       "fullScopeAllowed": false,
       "redirectUris": [
-        "https://forge.devhi.com.es/*"
+        "https://forge.devhi.com.es/auth/callback"
       ],
       "webOrigins": [
         "https://forge.devhi.com.es"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "+"
+        "post.logout.redirect.uris": "https://forge.devhi.com.es/"
       },
       "protocolMappers": [
         {
@@ -63,7 +63,8 @@
       "protocol": "openid-connect",
       "fullScopeAllowed": false,
       "attributes": {
-        "oauth2.device.authorization.grant.enabled": "true"
+        "oauth2.device.authorization.grant.enabled": "true",
+        "client.offline.session.max.lifespan": "7776000"
       },
       "protocolMappers": [
         {

@@ -23,6 +23,8 @@ const withDatabase = (url: string, database: string) => {
 };
 
 export default async function setup(project: TestProject) {
+  const { seed, shuffle } = project.config.sequence;
+  if (shuffle) console.log(`Tests de integración en orden aleatorio: --sequence.seed ${seed}`);
   // La versión mínima que exige Forge. Sin durabilidad (datos desechables) y con conexiones de
   // sobra para todos los ficheros a la vez.
   const container = await new PostgreSqlContainer("postgres:15-alpine")

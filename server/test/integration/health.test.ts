@@ -1,9 +1,15 @@
 // Aceptación de P2.4d (D105, D170–D172): GET /v1/admin/health y POST /v1/admin/resync-requests.
 import { createHash } from "node:crypto";
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
-import type pg from "pg";
+import {
+  createLocalJWKSet,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  type JWTPayload,
+  SignJWT,
+} from "jose";
 import { PgBoss } from "pg-boss";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { buildApp } from "../../src/main/app.ts";
 import { harnesses, SWEEP_RULES } from "../../src/main/health.ts";
@@ -26,25 +32,31 @@ const AUDIENCE = "forge-api";
 const NOW = new Date("2026-12-10T09:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);
 
-let testDb: TestDb | undefined;
-let pool: pg.Pool;
-let boss: PgBoss;
-let app: ReturnType<typeof buildApp>;
-let sign: (claims: JWTPayload) => Promise<string>;
+let keys: { jwk: JWK; sign: (claims: JWTPayload) => Promise<string> };
 
 beforeAll(async () => {
-  testDb = await startTestDb();
-  pool = testDb.pool;
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  sign = (claims) =>
-    new SignJWT(claims)
-      .setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
+  keys = {
+    jwk,
+    sign: (claims) =>
+      new SignJWT(claims)
+        .setProtectedHeader({ alg: "RS256", kid: "test" })
+        .setIssuer(ISSUER)
+        .setAudience(AUDIENCE)
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey),
+  };
+});
+
+/**
+ * Base propia del test: Salud cuenta problemas de todo el equipo (dispositivos, trabajos, barridos),
+ * así que cada test es dueño de todo lo que alimenta el contador.
+ */
+const freshEnv = async () => {
+  const testDb: TestDb = await startTestDb();
+  const pool = testDb.pool;
   const db = createDatabase(pool);
   const clock = fixedClock(NOW);
   const calendar = workCalendar([]);
@@ -60,7 +72,7 @@ beforeAll(async () => {
     identityProvider: keycloakIdentityProvider({
       issuer: ISSUER,
       audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [jwk] }),
+      keys: createLocalJWKSet({ keys: [keys.jwk] }),
     }),
   });
   const reporting = createReportingModule({
@@ -72,7 +84,7 @@ beforeAll(async () => {
     team: () => identity.team.report(),
     sweepRules: SWEEP_RULES,
   });
-  app = buildApp({
+  const app = buildApp({
     logger: createLogger("forge-api", "silent"),
     cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
     webConfig: { issuer: ISSUER, clientId: "forge-web" },
@@ -85,18 +97,23 @@ beforeAll(async () => {
     timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
-  boss = new PgBoss({ connectionString: testDb.url, schema: "pgboss" });
+  const boss = new PgBoss({ connectionString: testDb.url, schema: "pgboss" });
   await boss.start();
-}, 180_000);
+  onTestFinished(async () => {
+    await boss.stop({ graceful: false });
+    await stopTestDb(testDb);
+  });
+  return { pool, app, boss };
+};
 
-afterAll(async () => {
-  await boss?.stop({ graceful: false });
-  await stopTestDb(testDb);
+let env: Awaited<ReturnType<typeof freshEnv>>;
+beforeEach(async () => {
+  env = await freshEnv();
 });
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const as = (sub: string, manager = false) =>
-  sign({
+  keys.sign({
     sub,
     email: `${sub}@hiberus.com`,
     name: sub,
@@ -105,7 +122,7 @@ const as = (sub: string, manager = false) =>
     },
   });
 const call = (token: string, method: string, path: string, body?: unknown) =>
-  app.request(path, {
+  env.app.request(path, {
     method,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -199,7 +216,7 @@ describe("Salud (D105)", () => {
     await heartbeat(javier, offline, [
       { toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" },
     ]);
-    await pool.query("UPDATE identity.device_status SET at = $1 WHERE device_id = $2", [
+    await env.pool.query("UPDATE identity.device_status SET at = $1 WHERE device_id = $2", [
       new Date("2026-12-07T08:00:00Z"),
       offline,
     ]);
@@ -217,18 +234,18 @@ describe("Salud (D105)", () => {
     ]);
 
     // Un trabajo fallido (último intento) y otro que falló pero luego fue bien.
-    await boss.createQueue("pricing.snapshot", { retryLimit: 0 });
-    const failed = await boss.send("pricing.snapshot", {});
-    const [job] = await boss.fetch("pricing.snapshot");
+    await env.boss.createQueue("pricing.snapshot", { retryLimit: 0 });
+    const failed = await env.boss.send("pricing.snapshot", {});
+    const [job] = await env.boss.fetch("pricing.snapshot");
     if (!failed || !job) throw new Error("sin trabajo");
-    await boss.fail("pricing.snapshot", job.id, new Error("models.dev: unavailable: 503"));
-    await pool.query("UPDATE pgboss.job SET completed_on = $1 WHERE id = $2", [
+    await env.boss.fail("pricing.snapshot", job.id, new Error("models.dev: unavailable: 503"));
+    await env.pool.query("UPDATE pgboss.job SET completed_on = $1 WHERE id = $2", [
       minutesAgo(30),
       job.id,
     ]);
 
     // Valoración terminó bien hace 20 min (atrasada); imputación hace 2; precios hace 1 h.
-    await pool.query(
+    await env.pool.query(
       `INSERT INTO shared.sweep_runs (job, last_started_at, last_finished_at, last_succeeded_at, processed)
        VALUES ('valuation.value', $1, $1, $1, 3), ('attribution.resolve', $2, $2, $2, 0),
               ('pricing.snapshot', $3, $3, $3, 0)`,
@@ -264,7 +281,7 @@ describe("Salud (D105)", () => {
       ],
     });
     expect(((await ingested.json()) as { accepted: number }).accepted).toBe(1);
-    await pool.query(
+    await env.pool.query(
       `INSERT INTO valuation.pending_valuations (usage_event_id, reason, model_alias_id, since, last_tried_at)
        SELECT id, 'model_pending', gen_random_uuid(), $1, $1 FROM usage.usage_events`,
       [minutesAgo(120)],
@@ -312,18 +329,28 @@ describe("Salud (D105)", () => {
     expect(await menuHealth(marta)).toBe(4);
 
     // Un intento posterior que termina bien ya no deja el trabajo como fallido.
-    await boss.send("pricing.snapshot", {});
-    const [retry] = await boss.fetch("pricing.snapshot");
+    await env.boss.send("pricing.snapshot", {});
+    const [retry] = await env.boss.fetch("pricing.snapshot");
     if (!retry) throw new Error("sin trabajo");
-    await boss.complete("pricing.snapshot", retry.id);
+    await env.boss.complete("pricing.snapshot", retry.id);
     expect((await health(marta)).server.failedJobs).toEqual([]);
   });
 
   it("otro dispositivo de la persona conectado: el que no se conecta no es un problema (D172)", async () => {
     const javier = await as("kc-javier");
+    const marta = await as("kc-marta", true);
+    // El portátil de javier lleva sin heartbeat desde el lunes 7: solo, es un problema.
+    const offline = await register(javier, "javier-portatil");
+    await heartbeat(javier, offline, [
+      { toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" },
+    ]);
+    await env.pool.query("UPDATE identity.device_status SET at = $1 WHERE device_id = $2", [
+      new Date("2026-12-07T08:00:00Z"),
+      offline,
+    ]);
+    expect((await health(marta)).devices.map((d) => d.label)).toContain("javier-portatil");
     const wsl = await register(javier, "javier-wsl");
     await heartbeat(javier, wsl, [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" }]);
-    const marta = await as("kc-marta", true);
     // Ahora javier tiene un dispositivo conectado: el portátil queda cubierto.
     expect((await health(marta)).devices.map((d) => d.label)).not.toContain("javier-portatil");
   });
@@ -358,7 +385,7 @@ describe("Relecturas (D104, D170)", () => {
     });
     expect(res.status).toBe(201);
     const created = (await res.json()) as { id: string; done: number; total: number };
-    // Los dos de pablo con opencode y los de javier (portátil y WSL): el portátil lleva 3 días.
+    // Los dos de pablo con opencode (el de CLI viejo cuenta como pendiente).
     expect(created).toMatchObject({ done: 0 });
 
     // Solo los dispositivos con opencode la reciben.

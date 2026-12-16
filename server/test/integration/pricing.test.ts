@@ -1,18 +1,17 @@
 // Aceptación de P2.1b con Postgres real: carga inicial de precios y tipos de cambio, priceAt y
 // unitPriceAt en una fecha pasada, coincidencia de alias (D139), sus transiciones (D140) y la API
 // de Catálogo (solo managers).
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
-import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { translateModelsDev } from "../../src/integrations/modelsdev/translator.ts";
 import { buildApp } from "../../src/main/app.ts";
 import { createIdentityModule } from "../../src/modules/identity/index.ts";
-import type { ModelId, PricingModule, SubscriptionId } from "../../src/modules/pricing/index.ts";
+import type { ModelId, SubscriptionId } from "../../src/modules/pricing/index.ts";
 import { createReportingModule } from "../../src/modules/reporting/index.ts";
 import { createUsageModule } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { createDatabase, type Database } from "../../src/shared/db/client.ts";
+import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, type Day, parseDay, workCalendar } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { testCatalogModule } from "../support/catalog.ts";
@@ -27,17 +26,10 @@ const COPILOT = "01938000-0000-7000-8000-000000000001" as SubscriptionId;
 const CLAUDE_ENTERPRISE = "01938000-0000-7000-8000-000000000002" as SubscriptionId;
 const LITELLM = "01938000-0000-7000-8000-000000000003";
 
-let testDb: TestDb | undefined;
-let pool: pg.Pool;
-let db: Database;
-let pricing: PricingModule;
-let app: ReturnType<typeof buildApp>;
-let tokens: Record<"manager" | "user", string>;
-const fxCalls: string[] = [];
+// Cada test tiene su base: precios, tipos de cambio y alias son de todo el catálogo, y la carga
+// inicial o el contador del menú solo se pueden probar sobre una base que el test controla.
+let keys: { jwk: JWK; sign: (sub: string, role: string) => Promise<string> };
 
-/** Reloj que el test mueve: «hoy» es un día en Madrid a las 18:00. */
-let now = new Date("2026-12-10T17:00:00Z");
-const clock: Clock = { now: () => new Date(now) };
 const day = (s: string): Day => parseDay(s) ?? (s as Day);
 
 type ApiJson = Record<
@@ -45,37 +37,61 @@ type ApiJson = Record<
   { models: Record<string, { name?: string; cost?: { input: number; output?: number } }> }
 >;
 const apiJson = () => JSON.parse(readFixture("modelsdev/__fixtures__/api.json")) as ApiJson;
-let catalogBody = apiJson();
 
 beforeAll(async () => {
-  testDb = await startTestDb();
-  pool = testDb.pool;
-  db = createDatabase(pool);
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
+  keys = {
+    jwk,
+    sign: (sub, role) =>
+      new SignJWT({
+        sub,
+        email: `${sub}@hiberus.com`,
+        name: sub,
+        resource_access: { [AUDIENCE]: { roles: [role] } },
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "test" })
+        .setIssuer(ISSUER)
+        .setAudience(AUDIENCE)
+        .setExpirationTime("10m")
+        .sign(privateKey),
+  };
+});
+
+/** Cuerpo JSON con la forma que el test espera (la valida el propio `expect`). */
+const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
+type Me = { counters: { catalog: number } };
+type Items<T> = { items: T[] };
+
+/**
+ * Base propia del test con pricing y la API montados. «Hoy» es un día en Madrid a las 18:00
+ * (`setNow` lo mueve); `setCatalog` cambia lo que devuelve models.dev.
+ */
+const freshEnv = async (
+  // El consumo más antiguo: lunes 23 de noviembre (el fixture del BCE empieza el viernes 20).
+  oldest = new Date("2026-11-23T09:00:00Z"),
+) => {
+  const testDb: TestDb = await startTestDb();
+  onTestFinished(() => stopTestDb(testDb));
+  const pool = testDb.pool;
+  const db = createDatabase(pool);
+  let now = new Date("2026-12-10T17:00:00Z");
+  const clock: Clock = { now: () => new Date(now) };
+  let catalogBody = apiJson();
+  const fxCalls: string[] = [];
   const audit = postgresAuditRecorder(db, clock);
-  pricing = testPricingModule({
+  const pricing = testPricingModule({
     db,
     audit,
     clock,
     catalog: { fetch: async () => translateModelsDev(catalogBody) },
     fx: fixtureFx(fxCalls),
-    // El consumo más antiguo: lunes 23 de noviembre (el fixture del BCE empieza el viernes 20).
-    oldest: async () => new Date("2026-11-23T09:00:00Z"),
+    oldest: async () => oldest,
   });
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  const sign = (sub: string, role: string) =>
-    new SignJWT({
-      sub,
-      email: `${sub}@hiberus.com`,
-      name: sub,
-      resource_access: { [AUDIENCE]: { roles: [role] } },
-    })
-      .setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setExpirationTime("10m")
-      .sign(privateKey);
-  tokens = { manager: await sign("marta", "forge-manager"), user: await sign("ana", "forge-user") };
+  const tokens = {
+    manager: await keys.sign("marta", "forge-manager"),
+    user: await keys.sign("ana", "forge-user"),
+  };
   const identity = createIdentityModule({
     db,
     calendar: workCalendar([]),
@@ -86,10 +102,10 @@ beforeAll(async () => {
     identityProvider: keycloakIdentityProvider({
       issuer: ISSUER,
       audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [jwk] }),
+      keys: createLocalJWKSet({ keys: [keys.jwk] }),
     }),
   });
-  app = buildApp({
+  const app = buildApp({
     logger: createLogger("forge-api", "silent"),
     cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
     webConfig: { issuer: ISSUER, clientId: "forge-web" },
@@ -108,29 +124,42 @@ beforeAll(async () => {
     timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
-}, 180_000);
-
-afterAll(async () => {
-  await stopTestDb(testDb);
-});
-
-/** Cuerpo JSON con la forma que el test espera (la valida el propio `expect`). */
-const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
-type Me = { counters: { catalog: number } };
-type Items<T> = { items: T[] };
-
-const call = (path: string, who: "manager" | "user", init: RequestInit = {}) =>
-  app.request(path, {
-    ...init,
-    headers: {
-      authorization: `Bearer ${tokens[who]}`,
-      "content-type": "application/json",
-      ...init.headers,
+  const call = (path: string, who: "manager" | "user", init: RequestInit = {}) =>
+    app.request(path, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${tokens[who]}`,
+        "content-type": "application/json",
+        ...init.headers,
+      },
+    });
+  return {
+    pool,
+    db,
+    clock,
+    pricing,
+    fxCalls,
+    call,
+    setNow: (d: Date) => {
+      now = d;
     },
-  });
+    setCatalog: (body: ApiJson) => {
+      catalogBody = body;
+    },
+  };
+};
+
+/** Base propia con la carga inicial ya hecha (el 10 de diciembre). */
+const loadedEnv = async () => {
+  const env = await freshEnv();
+  const loaded = await env.pricing.snapshot();
+  if (!loaded.ok) throw new Error(loaded.error.reason);
+  return env;
+};
 
 describe("pricing.snapshot", () => {
   it("carga inicial: precios desde el consumo más antiguo y ningún día sin tipo de cambio", async () => {
+    const { pricing, pool, fxCalls } = await freshEnv();
     const result = await pricing.snapshot();
     if (!result.ok) throw new Error(result.error.reason);
     expect(result.value).toMatchObject({
@@ -159,17 +188,19 @@ describe("pricing.snapshot", () => {
   });
 
   it("repetirlo el mismo día no duplica nada", async () => {
+    const { pricing } = await loadedEnv();
     const result = await pricing.snapshot();
     expect(result.ok && result.value).toMatchObject({ priceVersions: 0, initialLoad: false });
   });
 
   it("un cambio de precio es una versión nueva desde el día que se detecta (D137)", async () => {
-    now = new Date("2026-12-11T17:00:00Z");
+    const { pricing, setNow, setCatalog } = await loadedEnv();
+    setNow(new Date("2026-12-11T17:00:00Z"));
     const changed = apiJson();
     const sonnet = changed.anthropic?.models["claude-sonnet-5-5"];
     if (!sonnet?.cost) throw new Error("fixture");
     sonnet.cost.input = 2.5;
-    catalogBody = changed;
+    setCatalog(changed);
     const result = await pricing.snapshot();
     expect(result.ok && result.value.priceVersions).toBe(1);
 
@@ -190,6 +221,7 @@ describe("pricing.snapshot", () => {
 
 describe("resolveModel (D139, D140)", () => {
   it("claude-sonnet-5-5-20261015 → anthropic/claude-sonnet-5.5 (auto)", async () => {
+    const { pricing, pool } = await loadedEnv();
     const alias = await pricing.resolveModel({
       raw: "claude-sonnet-5-5-20261015",
       toolKind: "claude_code",
@@ -209,6 +241,7 @@ describe("resolveModel (D139, D140)", () => {
   });
 
   it("glm-5.3 por LiteLLM tiene la tarifa API de TensorX", async () => {
+    const { pricing, pool } = await loadedEnv();
     await pricing.resolveModel({
       raw: "glm-5.3",
       toolKind: "opencode",
@@ -222,6 +255,7 @@ describe("resolveModel (D139, D140)", () => {
   });
 
   it("lo desconocido queda pending, es idempotente y cuenta en el menú", async () => {
+    const { pricing, call } = await loadedEnv();
     const first = await pricing.resolveModel({
       raw: "copilot-nes-pandia-25",
       toolKind: "copilot_vscode",
@@ -239,10 +273,11 @@ describe("resolveModel (D139, D140)", () => {
   });
 
   it("un pending pasa a auto cuando la fuente publica el modelo", async () => {
+    const { pricing, setCatalog } = await loadedEnv();
     await pricing.resolveModel({ raw: "kimi-k9", toolKind: "opencode", subscriptionId: null });
     const body = apiJson();
     body.moonshotai = { models: { "kimi-k9": { name: "Kimi K9", cost: { input: 1, output: 3 } } } };
-    catalogBody = body;
+    setCatalog(body);
     await pricing.snapshot();
     const alias = await pricing.resolveModel({
       raw: "kimi-k9",
@@ -255,12 +290,20 @@ describe("resolveModel (D139, D140)", () => {
 
 describe("API de Catálogo", () => {
   it("solo managers", async () => {
+    const { call } = await freshEnv();
     for (const path of ["/v1/model-aliases", "/v1/subscriptions", "/v1/models?q=claude"]) {
       expect((await call(path, "user")).status).toBe(403);
     }
   });
 
   it("lista los pending y un manager decide: modelo conocido o sin precio", async () => {
+    const { pricing, pool, call } = await loadedEnv();
+    // Un alias que ninguna fuente conoce: pending.
+    await pricing.resolveModel({
+      raw: "copilot-nes-pandia-25",
+      toolKind: "copilot_vscode",
+      subscriptionId: COPILOT,
+    });
     const res = await call("/v1/model-aliases?status=pending", "manager");
     expect(res.status).toBe(200);
     const { items } = await json<Items<{ id: string }>>(res);
@@ -308,6 +351,7 @@ describe("API de Catálogo", () => {
   });
 
   it("suscripciones: el seed y un precio por crédito nuevo desde una fecha", async () => {
+    const { pricing, call } = await freshEnv();
     const list = await json<Items<{ code: string }>>(await call("/v1/subscriptions", "manager"));
     const copilot = list.items.find((s) => s.code === "copilot");
     expect(copilot).toMatchObject({
@@ -350,16 +394,8 @@ describe("API de Catálogo", () => {
 
 describe("carga inicial con un hueco de más de 90 días", () => {
   it("pide el histórico completo", async () => {
-    const calls: string[] = [];
-    const fresh = testPricingModule({
-      db,
-      audit: postgresAuditRecorder(db, clock),
-      clock,
-      catalog: { fetch: async () => translateModelsDev(apiJson()) },
-      fx: fixtureFx(calls),
-      oldest: async () => new Date("2026-08-01T09:00:00Z"),
-    });
-    const result = await fresh.snapshot();
+    const { pricing, fxCalls: calls } = await freshEnv(new Date("2026-08-01T09:00:00Z"));
+    const result = await pricing.snapshot();
     expect(calls).toEqual(["history"]);
     // El fixture empieza el 20 de noviembre: lo anterior sigue sin tipo y se cuenta.
     expect(result.ok && result.value.fxDaysMissing).toBeGreaterThan(100);

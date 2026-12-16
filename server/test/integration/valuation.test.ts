@@ -37,9 +37,6 @@ let valuation: ValuationModule;
 
 const now = new Date("2026-12-10T17:00:00Z");
 const clock: Clock = { now: () => new Date(now) };
-const person = randomUUID();
-const device = randomUUID();
-let session: string;
 
 interface EventInput {
   tool: string;
@@ -53,43 +50,51 @@ interface EventInput {
   speed?: "standard" | "fast";
 }
 
-const insertSql = (e: EventInput, id: string) => ({
-  text: `INSERT INTO usage.usage_events (id, event_id, person_id, device_id, session_id, tool_kind,
-           provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
-           tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, reported_cost_usd,
-           reported_credits, speed, parser_rev, estimated, ingested_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, 0, 0, 0, $13, $14, $15, 1,
-           false, now())`,
-  values: [
-    id,
-    `evt-${id}`,
-    person,
-    device,
-    session,
-    e.tool,
-    e.provider,
-    e.model,
-    new Date(e.at),
-    periodOf(new Date(e.at)),
-    e.input ?? 1_000_000,
-    e.output ?? 100_000,
-    e.costUsd ?? null,
-    e.credits ?? null,
-    e.speed ?? "standard",
-  ],
-});
-
-const insertEvent = async (e: EventInput, client: pg.Pool | pg.PoolClient = pool) => {
-  const id = newId<"UsageEvent">();
-  await client.query(insertSql(e, id));
-  return id;
+/**
+ * Persona, dispositivo y sesión propios de cada test, y un sufijo para sus modelos y proveedores
+ * nuevos: los alias se deciden por nombre, y un alias de un test no debe verse en otro.
+ */
+const world = async () => {
+  const suffix = randomUUID().slice(0, 8);
+  const person = randomUUID();
+  const device = randomUUID();
+  const session = randomUUID();
+  await pool.query(
+    `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
+     VALUES ($1, $2, 'claude_code', 's1', now(), now())`,
+    [session, device],
+  );
+  const insertEvent = async (e: EventInput, client: pg.Pool | pg.PoolClient = pool) => {
+    const id = newId<"UsageEvent">();
+    await client.query(
+      `INSERT INTO usage.usage_events (id, event_id, person_id, device_id, session_id, tool_kind,
+         provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
+         tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, reported_cost_usd,
+         reported_credits, speed, parser_rev, estimated, ingested_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, 0, 0, 0, $13, $14, $15, 1,
+         false, now())`,
+      [
+        id,
+        `evt-${id}`,
+        person,
+        device,
+        session,
+        e.tool,
+        e.provider,
+        e.model,
+        new Date(e.at),
+        periodOf(new Date(e.at)),
+        e.input ?? 1_000_000,
+        e.output ?? 100_000,
+        e.costUsd ?? null,
+        e.credits ?? null,
+        e.speed ?? "standard",
+      ],
+    );
+    return id;
+  };
+  return { suffix, insertEvent };
 };
-
-/** Los usos del test por nombre (los crea el primer caso). */
-const ids = {} as Record<
-  "copilotReported" | "copilotEarly" | "claudeSaturday" | "litellm" | "mystery" | "unmapped",
-  Id<"UsageEvent">
->;
 
 const row = async (id: string) =>
   (
@@ -105,6 +110,35 @@ const row = async (id: string) =>
 const pendingOf = async (id: string) =>
   (await pool.query("SELECT * FROM valuation.pending_valuations WHERE usage_event_id = $1", [id]))
     .rows[0] as { reason: string; model_alias_id: string | null } | undefined;
+
+/** Pendientes de toda la base por motivo (los dejan también otros tests del fichero). */
+const pendingByReason = async (): Promise<Record<string, number>> =>
+  Object.fromEntries(
+    (
+      await pool.query<{ reason: string; n: number }>(
+        "SELECT reason, count(*)::int AS n FROM valuation.pending_valuations GROUP BY reason",
+      )
+    ).rows.map((r) => [r.reason, r.n]),
+  );
+
+/** Alias pendiente de Catálogo por su nombre. */
+const pendingAlias = async (raw: string) => {
+  const list = (await (await catalog().request("/?status=pending")).json()) as {
+    items: { id: string; raw: string; unvaluedUses: number }[];
+  };
+  return list.items.find((a) => a.raw === raw);
+};
+
+/**
+ * Barre hasta que no queda nada nuevo ni por revalorar: lo que dejan otros tests (y un cambio de
+ * precios suyo) no entra en los recuentos del test que lo llama.
+ */
+const drain = async () => {
+  for (;;) {
+    const r = await valuation.sweep();
+    if (r.changed === 0 && r.revalued === 0) return;
+  }
+};
 
 beforeAll(async () => {
   testDb = await startTestDb();
@@ -130,58 +164,54 @@ beforeAll(async () => {
   });
   const snapshot = await pricing.snapshot();
   if (!snapshot.ok) throw new Error(JSON.stringify(snapshot.error));
-  session = randomUUID();
-  await pool.query(
-    `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
-     VALUES ($1, $2, 'claude_code', 's1', now(), now())`,
-    [session, device],
-  );
 }, 120_000);
 
 afterAll(async () => {
   await stopTestDb(testDb);
 });
 
+const copilot = (at: string, credits: string): EventInput => ({
+  tool: "copilot_cli",
+  provider: "github-copilot",
+  model: "claude-sonnet-5.5",
+  at,
+  credits,
+});
+const claude = (at: string, model = "claude-sonnet-5.5"): EventInput => ({
+  tool: "claude_code",
+  provider: "anthropic",
+  model,
+  at,
+});
+
 describe("barrido valuation.value", () => {
   it("valora lo ingerido antes de desplegar, sin pasos manuales", async () => {
-    ids.copilotReported = await insertEvent({
-      tool: "copilot_cli",
-      provider: "github-copilot",
-      model: "claude-sonnet-5.5",
-      at: "2026-12-09T10:00:00Z",
-      credits: "12.5",
-    });
-    ids.copilotEarly = await insertEvent({
-      tool: "copilot_cli",
-      provider: "github-copilot",
-      model: "claude-sonnet-5.5",
-      at: "2026-12-07T10:00:00Z",
-      credits: "100",
-    });
+    const { suffix, insertEvent } = await world();
+    await drain();
+    const pendingBefore = await pendingByReason();
+    const copilotReported = await insertEvent(copilot("2026-12-09T10:00:00Z", "12.5"));
+    await insertEvent(copilot("2026-12-07T10:00:00Z", "100"));
     // Sábado 5 de diciembre: el BCE no publica; vale el del viernes 4 (D141).
-    ids.claudeSaturday = await insertEvent({
-      tool: "claude_code",
-      provider: "anthropic",
-      model: "claude-sonnet-5-5-20261015",
-      at: "2026-12-05T11:00:00Z",
-    });
-    ids.litellm = await insertEvent({
+    const claudeSaturday = await insertEvent(
+      claude("2026-12-05T11:00:00Z", "claude-sonnet-5-5-20261015"),
+    );
+    const litellm = await insertEvent({
       tool: "opencode",
       provider: "litellm",
       model: "glm-5.3",
       at: "2026-12-09T12:00:00Z",
       costUsd: "0",
     });
-    ids.mystery = await insertEvent({
+    const mystery = await insertEvent({
       tool: "copilot_cli",
       provider: "github-copilot",
-      model: "mystery-model-9",
+      model: `mystery-model-${suffix}`,
       at: "2026-12-09T12:00:00Z",
       credits: "1",
     });
-    ids.unmapped = await insertEvent({
+    const unmapped = await insertEvent({
       tool: "kiro",
-      provider: "aws",
+      provider: `aws-${suffix}`,
       model: "claude-sonnet-5.5",
       at: "2026-12-09T12:00:00Z",
     });
@@ -189,9 +219,13 @@ describe("barrido valuation.value", () => {
     const r = await valuation.sweep();
     expect(r.changed).toBe(6);
     expect(r.written).toBe(4);
-    expect(r.pending).toEqual({ model_pending: 1, no_subscription: 1 });
+    expect(r.pending).toEqual({
+      ...pendingBefore,
+      model_pending: (pendingBefore.model_pending ?? 0) + 1,
+      no_subscription: (pendingBefore.no_subscription ?? 0) + 1,
+    });
 
-    expect(await row(ids.copilotReported)).toMatchObject({
+    expect(await row(copilotReported)).toMatchObject({
       subscription_id: COPILOT,
       model_id: "anthropic/claude-sonnet-5.5",
       units: "12.5",
@@ -201,7 +235,7 @@ describe("barrido valuation.value", () => {
       fx_rate_date: "2026-12-09",
       version: 1,
     });
-    const saturday = await row(ids.claudeSaturday);
+    const saturday = await row(claudeSaturday);
     expect(saturday).toMatchObject({
       model_id: "anthropic/claude-sonnet-5.5",
       cost_usd: "3.000000",
@@ -211,40 +245,65 @@ describe("barrido valuation.value", () => {
       usd_eur: "0.925840",
       cost_eur: "2.777520",
     });
-    expect(await row(ids.litellm)).toMatchObject({
+    expect(await row(litellm)).toMatchObject({
       model_id: "zhipuai/glm-5.3",
       cost_usd: "2.200000",
       units_method: "calculated",
     });
-    expect(await pendingOf(ids.mystery)).toMatchObject({ reason: "model_pending" });
-    expect(await pendingOf(ids.unmapped)).toMatchObject({ reason: "no_subscription" });
-    expect([...(await valuation.countByAlias()).values()]).toEqual([1]);
+    expect(await pendingOf(mystery)).toMatchObject({ reason: "model_pending" });
+    expect(await pendingOf(unmapped)).toMatchObject({ reason: "no_subscription" });
+    const alias = await pendingAlias(`mystery-model-${suffix}`);
+    expect((await valuation.countByAlias()).get(alias?.id ?? "")).toBe(1);
   });
 
   it("repetir el barrido no cambia nada", async () => {
+    const { suffix, insertEvent } = await world();
+    const reported = await insertEvent(copilot("2026-12-09T10:00:00Z", "12.5"));
+    const mystery = await insertEvent({
+      tool: "copilot_cli",
+      provider: "github-copilot",
+      model: `mystery-model-${suffix}`,
+      at: "2026-12-09T12:00:00Z",
+      credits: "1",
+    });
+    const unmapped = await insertEvent({
+      tool: "kiro",
+      provider: `aws-${suffix}`,
+      model: "claude-sonnet-5.5",
+      at: "2026-12-09T12:00:00Z",
+    });
+    await drain();
+    expect(await pendingOf(mystery)).toBeDefined();
+    expect(await pendingOf(unmapped)).toBeDefined();
+    const pending = Object.values(await pendingByReason()).reduce((a, b) => a + b, 0);
     const r = await valuation.sweep();
-    expect(r).toMatchObject({ changed: 0, written: 0, revalued: 0, retried: 2 });
-    expect((await row(ids.copilotReported))?.version).toBe(1);
+    // Reintenta los pendientes (los dos suyos y los que dejaron otros tests) sin escribir nada.
+    expect(r).toMatchObject({ changed: 0, written: 0, revalued: 0, retried: pending });
+    expect((await row(reported))?.version).toBe(1);
   });
 
   it("el coste de un uso no cambia al llegar otros del mismo mes", async () => {
-    await insertEvent({
-      tool: "copilot_cli",
-      provider: "github-copilot",
-      model: "claude-sonnet-5.5",
-      at: "2026-12-09T15:00:00Z",
-      credits: "5000",
-    });
+    const { insertEvent } = await world();
+    const reported = await insertEvent(copilot("2026-12-09T10:00:00Z", "12.5"));
+    await drain();
+    expect(await row(reported)).toMatchObject({ cost_usd: "0.125000", version: 1 });
+    await insertEvent(copilot("2026-12-09T15:00:00Z", "5000"));
     const r = await valuation.sweep();
     expect(r).toMatchObject({ changed: 1, written: 1 });
-    expect(await row(ids.copilotReported)).toMatchObject({ cost_usd: "0.125000", version: 1 });
+    expect(await row(reported)).toMatchObject({ cost_usd: "0.125000", version: 1 });
   });
 
   it("decidir un alias valora sus usos pendientes y lo quita de Catálogo", async () => {
-    const before = (await (await catalog().request("/?status=pending")).json()) as {
-      items: { id: string; raw: string; unvaluedUses: number }[];
-    };
-    const mystery = before.items.find((a) => a.raw === "mystery-model-9");
+    const { suffix, insertEvent } = await world();
+    const mysteryId = await insertEvent({
+      tool: "copilot_cli",
+      provider: "github-copilot",
+      model: `mystery-model-${suffix}`,
+      at: "2026-12-09T12:00:00Z",
+      credits: "1",
+    });
+    await drain();
+    const mystery = await pendingAlias(`mystery-model-${suffix}`);
     expect(mystery?.unvaluedUses).toBe(1);
     const res = await catalog().request(`/${mystery?.id}`, {
       method: "PATCH",
@@ -254,53 +313,56 @@ describe("barrido valuation.value", () => {
     expect(res.status).toBe(200);
     const r = await valuation.sweep();
     expect(r.written).toBe(1);
-    expect(await row(ids.mystery)).toMatchObject({
+    expect(await row(mysteryId)).toMatchObject({
       units: "1",
       cost_usd: "0.010000",
       units_method: "reported",
       api_cost_usd: null,
       model_id: null,
     });
-    expect(await pendingOf(ids.mystery)).toBeUndefined();
-    expect((await valuation.countByAlias()).size).toBe(0);
+    expect(await pendingOf(mysteryId)).toBeUndefined();
+    expect((await valuation.countByAlias()).has(mystery?.id ?? "")).toBe(false);
   });
 
   it("cambiar el precio por crédito revalora los usos desde su fecha, cada uno con el de su día", async () => {
+    const { insertEvent } = await world();
+    const reported = await insertEvent(copilot("2026-12-09T10:00:00Z", "12.5"));
+    const early = await insertEvent(copilot("2026-12-07T10:00:00Z", "100"));
+    await drain();
     await pool.query(
       `INSERT INTO pricing.subscription_unit_prices (subscription_id, unit_price_usd, valid_from)
        VALUES ($1, 0.02, '2026-12-08')`,
       [COPILOT],
     );
-    const r = await valuation.sweep();
-    expect(r.revalued).toBeGreaterThan(0);
-    expect(await row(ids.copilotReported)).toMatchObject({
-      cost_usd: "0.250000",
-      unit_price_usd: "0.020000",
-      version: 2,
-    });
-    // El 7 de diciembre, antes del cambio: sigue a 0,01 $ y sin versión nueva.
-    expect(await row(ids.copilotEarly)).toMatchObject({ cost_usd: "1.000000", version: 1 });
+    try {
+      const r = await valuation.sweep();
+      expect(r.revalued).toBeGreaterThan(0);
+      expect(await row(reported)).toMatchObject({
+        cost_usd: "0.250000",
+        unit_price_usd: "0.020000",
+        version: 2,
+      });
+      // El 7 de diciembre, antes del cambio: sigue a 0,01 $ y sin versión nueva.
+      expect(await row(early)).toMatchObject({ cost_usd: "1.000000", version: 1 });
+    } finally {
+      // El precio es de toda la base: se deja como estaba para los demás tests.
+      await pool.query(
+        `DELETE FROM pricing.subscription_unit_prices
+         WHERE subscription_id = $1 AND valid_from = '2026-12-08'`,
+        [COPILOT],
+      );
+      await drain();
+    }
   });
 
   it("no pierde un uso cuya transacción confirma después de otra más nueva (D143)", async () => {
+    const { insertEvent } = await world();
+    await drain();
     const slow = await pool.connect();
     await slow.query("BEGIN");
-    const late = await insertEvent(
-      {
-        tool: "claude_code",
-        provider: "anthropic",
-        model: "claude-sonnet-5.5",
-        at: "2026-12-10T09:00:00Z",
-      },
-      slow,
-    );
+    const late = await insertEvent(claude("2026-12-10T09:00:00Z"), slow);
     // Otra ingesta confirma mientras la primera sigue abierta: su xid es mayor.
-    const fast = await insertEvent({
-      tool: "claude_code",
-      provider: "anthropic",
-      model: "claude-sonnet-5.5",
-      at: "2026-12-10T09:05:00Z",
-    });
+    const fast = await insertEvent(claude("2026-12-10T09:05:00Z"));
     const first = await valuation.sweep();
     // Ninguna de las dos: la confirmada va detrás de una transacción abierta.
     expect(first.changed).toBe(0);
@@ -314,28 +376,30 @@ describe("barrido valuation.value", () => {
   });
 
   it("medidas sustituidas (D56): se revaloran aunque ya tuvieran valoración", async () => {
+    const { insertEvent } = await world();
+    const saturday = await insertEvent(
+      claude("2026-12-05T11:00:00Z", "claude-sonnet-5-5-20261015"),
+    );
+    await drain();
+    expect(await row(saturday)).toMatchObject({ cost_usd: "3.000000", version: 1 });
     await pool.query(
       `UPDATE usage.usage_events SET tok_input = 2000000, parser_rev = 2,
          measures_replaced_at = now(), change_xid = pg_current_xact_id() WHERE id = $1`,
-      [ids.claudeSaturday],
+      [saturday],
     );
     const r = await valuation.sweep();
     expect(r).toMatchObject({ changed: 1, written: 1 });
-    expect(await row(ids.claudeSaturday)).toMatchObject({ cost_usd: "5.000000", version: 2 });
+    expect(await row(saturday)).toMatchObject({ cost_usd: "5.000000", version: 2 });
   });
 
   it("un uso de hoy antes de que publique el BCE usa el último publicado, no el arrastrado (D141)", async () => {
+    const { insertEvent } = await world();
     // Un snapshot de antes de las 16:00 deja hoy arrastrado; luego lo sustituirá el publicado.
     await pool.query(
       `INSERT INTO pricing.fx_rates (date, usd_eur, source) VALUES ('2026-12-11', 0.5, 'carried')`,
     );
-    const today = await insertEvent({
-      tool: "claude_code",
-      provider: "anthropic",
-      model: "claude-sonnet-5.5",
-      at: "2026-12-11T08:00:00Z",
-    });
-    await valuation.sweep();
+    const today = await insertEvent(claude("2026-12-11T08:00:00Z"));
+    await drain();
     expect(await row(today)).toMatchObject({ fx_rate_date: "2026-12-10", usd_eur: "0.921234" });
   });
 });

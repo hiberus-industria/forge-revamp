@@ -22,6 +22,9 @@ export default defineConfig({
           include: INTEGRATION,
           // Un único Postgres por ejecución (Testcontainers, requiere Docker).
           globalSetup: ["test/support/global-setup.ts"],
+          // Orden aleatorio de ficheros y tests: un test que depende de otro falla pronto. La
+          // semilla sale en el log; se repite con `--sequence.seed <semilla>`.
+          sequence: { shuffle: true },
           hookTimeout: 180_000,
           testTimeout: 30_000,
         },

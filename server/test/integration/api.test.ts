@@ -225,10 +225,12 @@ describe("API base", () => {
   });
 
   it("persona desactivada → 403", async () => {
+    const token = await sign(ana({ sub: "kc-baja", email: "baja@hiberus.com" }));
+    expect((await me(token)).status).toBe(200);
     await pool.query(
-      "UPDATE identity.persons SET deactivated_at = now() WHERE keycloak_sub = 'kc-ana'",
+      "UPDATE identity.persons SET deactivated_at = now() WHERE keycloak_sub = 'kc-baja'",
     );
-    expect((await me(await sign(ana()))).status).toBe(403);
+    expect((await me(token)).status).toBe(403);
   });
 });
 
@@ -302,10 +304,18 @@ describe("Contadores del menú (D95)", () => {
   });
 
   it("un manager ve Catálogo y Salud; Salud cuenta los dispositivos de todo el equipo", async () => {
+    // Otra persona del equipo con su único dispositivo sin conexión.
+    const fede = await as("kc-fede", ["forge-user"]);
+    const offline = await register(fede, "fede-offline");
+    await heartbeat(fede, offline, "ok");
+    await pool.query(
+      "UPDATE identity.device_status SET at = now() - interval '10 days' WHERE device_id = $1",
+      [offline],
+    );
     const token = await as("kc-elena", ["forge-user", "forge-manager"]);
     const got = await counters(token);
     expect(got).toMatchObject({ timesheet: 0, settings: 0, catalog: 0 });
-    // El de dani sin conexión (y, sin worker, los barridos que deben correr siempre, D171).
+    // El de fede sin conexión (y, sin worker, los barridos que deben correr siempre, D171).
     expect(got.health).toBeGreaterThanOrEqual(1);
   });
 });

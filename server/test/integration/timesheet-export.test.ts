@@ -3,7 +3,6 @@
 // (reconciliación por la marca `[Forge]`), reabrir y cambiar horas corrige solo las entradas de
 // Forge, la clave inválida no envía nada y al guardar otra se envían las pendientes (D70, D160).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,10 +18,10 @@ import {
   fakeRedmineFetch,
   fakeRedmineState,
 } from "../support/fake-redmine.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let attribution: AttributionModule;
 let timesheets: TimesheetsModule;
@@ -139,7 +138,8 @@ const exportRows = async (day: Day) =>
   ).rows;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   redmine = fakeRedmineState();
   // Sin la entrada [Forge] de los fixtures: cada caso crea las suyas.
@@ -214,8 +214,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 describe("confirmar y enviar", () => {

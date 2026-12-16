@@ -1,6 +1,5 @@
 // Aceptación de P2.4d (D105, D170–D172): GET /v1/admin/health y POST /v1/admin/resync-requests.
 import { createHash } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import type pg from "pg";
 import { PgBoss } from "pg-boss";
@@ -17,9 +16,9 @@ import { fixedClock, workCalendar } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { testPricingModule } from "../support/pricing.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
 const AUDIENCE = "forge-api";
@@ -27,14 +26,15 @@ const AUDIENCE = "forge-api";
 const NOW = new Date("2026-12-10T09:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let boss: PgBoss;
 let app: ReturnType<typeof buildApp>;
 let sign: (claims: JWTPayload) => Promise<string>;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
   sign = (claims) =>
@@ -85,14 +85,13 @@ beforeAll(async () => {
     timesheets: testTimesheetsModule({ db, audit }).timesheets,
     distribution: emptyDistributionModule(),
   });
-  boss = new PgBoss({ connectionString: container.getConnectionUri(), schema: "pgboss" });
+  boss = new PgBoss({ connectionString: testDb.url, schema: "pgboss" });
   await boss.start();
 }, 180_000);
 
 afterAll(async () => {
   await boss?.stop({ graceful: false });
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");

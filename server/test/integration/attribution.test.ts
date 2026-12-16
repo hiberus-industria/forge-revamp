@@ -2,7 +2,6 @@
 // pasos manuales (D102), el recálculo solo toca lo afectado (05), las asignaciones manuales y
 // `forge use` siguen D98, y los días confirmados no se mueven hasta reabrirlos (D70).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -12,14 +11,14 @@ import {
 } from "../../src/modules/attribution/index.ts";
 import { createCatalogLookups } from "../../src/modules/catalog/index.ts";
 import { createPeriodsModule } from "../../src/modules/periods/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, type Day, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let attribution: AttributionModule;
 
@@ -106,11 +105,12 @@ const E = {} as Record<
 >;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   attribution = createAttributionModule({
     db,
-    usage: createUsageHistory(db),
+    usage: settledUsageHistory(db),
     catalog: createCatalogLookups(db),
     periods: createPeriodsModule({ db }),
     audit: postgresAuditRecorder(db, clock),
@@ -159,8 +159,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 describe("barrido attribution.resolve", () => {

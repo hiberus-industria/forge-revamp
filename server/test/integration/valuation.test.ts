@@ -3,20 +3,19 @@
 // decidir un alias o cambiar un precio por crédito, usa el FX publicado del viernes en fin de
 // semana (D141) y no pierde un uso cuya transacción confirma tarde (cursor por xid, D143).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPeriodsModule } from "../../src/modules/periods/index.ts";
 import type { PricingModule } from "../../src/modules/pricing/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { createValuationModule, type ValuationModule } from "../../src/modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase, type Database } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { testPricingModule } from "../support/pricing.ts";
-import { startPostgres } from "./postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
 const COPILOT = "01938000-0000-7000-8000-000000000001";
 const MANAGER = newId<"Person">();
@@ -30,7 +29,7 @@ const catalog = () =>
     })
     .route("/", pricing.routes.modelAliases);
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let db: Database;
 let pricing: PricingModule;
@@ -108,11 +107,12 @@ const pendingOf = async (id: string) =>
     .rows[0] as { reason: string; model_alias_id: string | null } | undefined;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   const sweeps = postgresSweepRecorder(db, clock);
-  const usage = createUsageHistory(db);
+  const usage = settledUsageHistory(db);
   pricing = testPricingModule({
     db,
     audit,
@@ -139,8 +139,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 describe("barrido valuation.value", () => {

@@ -3,7 +3,6 @@
 // D122), ramas de integración que entran y salen, el comentario con marcador (un solo comentario
 // editado, sin nombres, D59; nada en repos públicos, D177) y las señales de resultado (D90).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prCommentLabels } from "../../src/main/pr-comment.ts";
@@ -30,15 +29,15 @@ import {
   type PrCommentResult,
   type PullRequestComments,
 } from "../../src/modules/reporting/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { testCatalogModule } from "../support/catalog.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let catalog: CatalogModule;
 let attribution: AttributionModule;
@@ -248,12 +247,13 @@ const costOf = async (number: number): Promise<string> => {
 const merged: ChangeRequestId[] = [];
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   attribution = createAttributionModule({
     db,
-    usage: createUsageHistory(db),
+    usage: settledUsageHistory(db),
     catalog: createCatalogLookups(db),
     periods: createPeriodsModule({ db }),
     audit,
@@ -326,8 +326,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 describe("coste de una PR", () => {

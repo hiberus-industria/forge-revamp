@@ -3,7 +3,6 @@
 // día en Madrid y por suscripción; `personId` de otra persona, solo manager (D92). P2.4b (D165): lo
 // pendiente de «Horas», la cuenta atrás al cierre y las issues de la semana con sus sesiones.
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,12 +10,12 @@ import { createReportingModule } from "../../src/modules/reporting/index.ts";
 import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Day, fixedClock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 const COPILOT = "01938000-0000-7000-8000-000000000001";
 const CLAUDE = "01938000-0000-7000-8000-000000000002";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let routes: ReturnType<typeof createReportingModule>["routes"]["dashboards"];
 
@@ -81,7 +80,8 @@ const onIssue = async (at: string, costUsd: string, workItem: string, inSession 
 };
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   await pool.query(
     `INSERT INTO pricing.fx_rates (date, usd_eur, source) VALUES ('2026-12-04', 0.923457, 'published')`,
@@ -151,8 +151,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 interface Home {

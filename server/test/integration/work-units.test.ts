@@ -3,7 +3,6 @@
 // de VS Code, D184), la ficha (coste, rondas, CI y etapas de su PR, horas, D181), lo normal con 9 y
 // 10 issues, issues entregadas (D99, D179) y los nombres solo para managers (D92).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,7 +14,7 @@ import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { fixedClock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 const CLAUDE = "01938000-0000-7000-8000-000000000002";
 const SONNET = "anthropic/claude-sonnet-test";
@@ -23,7 +22,7 @@ const GPT = "openai/gpt-test";
 const NOW = "2026-12-31T12:00:00Z";
 const LAUNCH = new Date("2026-12-14T23:00:00Z"); // 15 de diciembre en Madrid
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let reporting: ReturnType<typeof createReportingModule>;
 let refresh: ReturnType<typeof createReadModelRefresh>;
@@ -207,7 +206,8 @@ let noPr: string;
 let shared1: string;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   await pool.query(
     `INSERT INTO pricing.fx_rates (date, usd_eur, source) VALUES ('2026-12-04', 1, 'published')`,
@@ -433,8 +433,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 const sessionStats = async (key: string) =>

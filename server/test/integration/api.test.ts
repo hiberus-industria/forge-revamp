@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,14 +22,14 @@ import { systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { testPricingModule } from "../support/pricing.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
 const AUDIENCE = "forge-api";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let app: ReturnType<typeof buildApp>;
 /** La misma API sirviendo una SPA compilada (`FORGE_WEB_DIR`). */
@@ -42,7 +41,8 @@ let sign: (
 ) => Promise<string>;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
   sign = (claims, opts = {}) =>
@@ -96,8 +96,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 const ana = (extra: JWTPayload = {}): JWTPayload => ({

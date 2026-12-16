@@ -4,7 +4,6 @@
 // minutos editados, el contexto activo (F070), el selector, la lista de días, el calendario y el
 // contexto de la statusline (`GET /me/context`, P2.5).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,10 +14,10 @@ import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let attribution: AttributionModule;
 let timesheets: TimesheetsModule;
@@ -123,7 +122,8 @@ const DOWNLOADS = "folder|Descargas";
 const E = {} as Record<"l1" | "l2" | "m1" | "m2" | "d1", string>;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   ({ timesheets, attribution } = testTimesheetsModule({
     db,
@@ -202,8 +202,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 describe("el día en «Horas»", () => {

@@ -1,7 +1,6 @@
 // Aceptación de P2.1b con Postgres real: carga inicial de precios y tipos de cambio, priceAt y
 // unitPriceAt en una fecha pasada, coincidencia de alias (D139), sus transiciones (D140) y la API
 // de Catálogo (solo managers).
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,9 +17,9 @@ import { type Clock, type Day, parseDay, workCalendar } from "../../src/shared/k
 import { createLogger } from "../../src/shared/logging/logger.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { fixtureFx, readFixture, testPricingModule } from "../support/pricing.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
 const AUDIENCE = "forge-api";
@@ -28,7 +27,7 @@ const COPILOT = "01938000-0000-7000-8000-000000000001" as SubscriptionId;
 const CLAUDE_ENTERPRISE = "01938000-0000-7000-8000-000000000002" as SubscriptionId;
 const LITELLM = "01938000-0000-7000-8000-000000000003";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let db: Database;
 let pricing: PricingModule;
@@ -49,7 +48,8 @@ const apiJson = () => JSON.parse(readFixture("modelsdev/__fixtures__/api.json"))
 let catalogBody = apiJson();
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   pricing = testPricingModule({
@@ -111,8 +111,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 /** Cuerpo JSON con la forma que el test espera (la valida el propio `expect`). */

@@ -3,7 +3,6 @@
 // con tareas cerradas, borradas y movidas, miembros y horas que desaparecen (D119) y lecturas a
 // medias que no borran nada.
 import { randomBytes } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,16 +26,16 @@ import {
   fakeRedmineState,
 } from "../support/fake-redmine.ts";
 import { emptyDistributionModule } from "../support/fake-release.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 import { testPricingModule } from "../support/pricing.ts";
 import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
 
 const ISSUER = "https://keycloak.test/realms/hiberus";
 const AUDIENCE = "forge-api";
 const BASE = "https://redmine.test";
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let app: ReturnType<typeof buildApp>;
 let catalog: CatalogModule;
@@ -49,7 +48,8 @@ let now = new Date("2026-12-11T10:00:00Z");
 const clock: Clock = { now: () => new Date(now) };
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   state = fakeRedmineState();
@@ -138,8 +138,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;

@@ -4,7 +4,6 @@
 // renombrados, transferencias y borrados conservan el coste (D118). Webhooks firmados y
 // deduplicados (D121).
 import { createHmac, randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { githubWebhookRoutes } from "../../src/integrations/github/webhook.ts";
@@ -25,7 +24,6 @@ import {
   type WorkTracker,
 } from "../../src/modules/catalog/index.ts";
 import { createPeriodsModule } from "../../src/modules/periods/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import {
@@ -38,9 +36,10 @@ import {
 } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { testCatalogModule } from "../support/catalog.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let catalog: CatalogModule;
 let attribution: AttributionModule;
@@ -250,12 +249,13 @@ const ghRepo = (r: UpstreamRepository) => ({
 const E = {} as Record<string, string>;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   attribution = createAttributionModule({
     db,
-    usage: createUsageHistory(db),
+    usage: settledUsageHistory(db),
     catalog: createCatalogLookups(db),
     periods: createPeriodsModule({ db }),
     audit,
@@ -327,8 +327,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 describe("catalog.syncGithub", () => {

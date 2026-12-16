@@ -1,21 +1,17 @@
 // Un reinicio de Postgres no tumba forge-api ni forge-worker: el pool informa y sigue (issue #3).
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPool, type PoolErrorReport } from "../../src/shared/db/client.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
-let container: StartedPostgreSqlContainer;
-let url: string;
+let testDb: TestDb | undefined;
 
 beforeAll(async () => {
-  let pool: pg.Pool;
-  ({ container, pool, url } = await startPostgres());
-  await pool.end();
-}, 180_000);
+  testDb = await startTestDb();
+});
 
 afterAll(async () => {
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 /** Sondea hasta que `check` se cumple o vence el plazo (sin esperas fijas). */
@@ -28,6 +24,7 @@ const until = async (check: () => boolean, timeoutMs = 5000) => {
 };
 
 it("una conexión inactiva terminada por el servidor se informa y la siguiente consulta funciona", async () => {
+  const url = testDb?.url ?? "";
   const reports: PoolErrorReport[] = [];
   const pool = createPool(url, (r) => reports.push(r));
   const { rows } = await pool.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");

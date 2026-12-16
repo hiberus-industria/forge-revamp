@@ -3,21 +3,15 @@
 // con tareas cerradas, borradas y movidas, miembros y horas que desaparecen (D119) y lecturas a
 // medias que no borran nada.
 import { randomBytes } from "node:crypto";
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import type pg from "pg";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { redmineAccounts, redmineTracker } from "../../src/integrations/redmine/client.ts";
-import { buildApp } from "../../src/main/app.ts";
 import type { CatalogModule } from "../../src/modules/catalog/index.ts";
-import { createIdentityModule, createTrackerKeyStore } from "../../src/modules/identity/index.ts";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { createUsageModule } from "../../src/modules/usage/index.ts";
+import { createTrackerKeyStore } from "../../src/modules/identity/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { parseKeyRing } from "../../src/shared/crypto/key-ring.ts";
-import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, workCalendar } from "../../src/shared/kernel/index.ts";
-import { createLogger } from "../../src/shared/logging/logger.ts";
+import { buildTestApp, type TestApp } from "../support/app.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import {
   ANA_KEY,
@@ -25,19 +19,16 @@ import {
   fakeRedmineFetch,
   fakeRedmineState,
 } from "../support/fake-redmine.ts";
-import { emptyDistributionModule } from "../support/fake-release.ts";
+import { type TestTokens, testTokens } from "../support/jwt.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
-import { testPricingModule } from "../support/pricing.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
 
-const ISSUER = "https://keycloak.test/realms/hiberus";
-const AUDIENCE = "forge-api";
 const BASE = "https://redmine.test";
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
 
 let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let app: ReturnType<typeof buildApp>;
+let app: TestApp;
+/** El catálogo del worker: sincroniza con el Redmine falso (forge-api no lo lee). */
 let catalog: CatalogModule;
 let tokens: Record<"manager" | "ana", string>;
 let state: FakeRedmineState;
@@ -47,25 +38,11 @@ const changedCodes: string[][] = [];
 const START = new Date("2026-12-11T10:00:00Z");
 let now = START;
 const clock: Clock = { now: () => new Date(now) };
-let jwk: JWK;
-let sign: (sub: string, role: string) => Promise<string>;
+let keys: TestTokens;
 
 // Solo lectura: las claves del JWT.
 beforeAll(async () => {
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  sign = (sub, role) =>
-    new SignJWT({
-      sub,
-      email: `${sub}@hiberus.com`,
-      name: sub,
-      resource_access: { [AUDIENCE]: { roles: [role] } },
-    })
-      .setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setExpirationTime("10m")
-      .sign(privateKey);
+  keys = await testTokens();
 });
 
 // El catálogo (clientes, proyectos, candidatos) es uno para todo el equipo: cada test parte de
@@ -76,24 +53,39 @@ beforeEach(async () => {
   changedCodes.length = 0;
   testDb = await startTestDb();
   pool = testDb.pool;
-  const db = createDatabase(pool);
-  const audit = postgresAuditRecorder(db, clock);
   state = fakeRedmineState();
   const fetch = fakeRedmineFetch(state, { pageSize: 2 });
   const ringResult = parseKeyRing(`1:${randomBytes(32).toString("base64")}`);
   if (!ringResult.ok) throw new Error(ringResult.error);
   const ring = ringResult.value;
+  const requestSync = async () => {
+    syncRequests.push("sync");
+  };
+  const chargeCodesChanged = async (ids: readonly string[]) => {
+    changedCodes.push([...ids]);
+  };
+  app = await buildTestApp(testDb, {
+    tokens: keys,
+    clock,
+    calendar: workCalendar([]),
+    tracker: { ring, accounts: redmineAccounts({ baseUrl: BASE, fetch }) },
+    signals: {
+      catalogSync: requestSync,
+      // Guardar una clave encola también el envío de las horas pendientes (D160).
+      pendingExports: () => syncRequests.push("key"),
+      recompute: async (scope) => {
+        if (scope.kind === "charge_codes") await chargeCodesChanged(scope.ids);
+      },
+    },
+  });
+  const db = app.db;
   const keyStore = createTrackerKeyStore({ db, ring, clock, onUnreadable: () => {} });
   catalog = testCatalogModule({
     db,
-    audit,
+    audit: postgresAuditRecorder(db, clock),
     clock,
-    requestSync: async () => {
-      syncRequests.push("sync");
-    },
-    chargeCodesChanged: async (ids) => {
-      changedCodes.push([...ids]);
-    },
+    requestSync,
+    chargeCodesChanged,
     tracker: {
       source: redmineTracker({ baseUrl: BASE, fetch, sleep: async () => {} }),
       keys: {
@@ -104,49 +96,10 @@ beforeEach(async () => {
       },
     },
   });
-  const pricing = testPricingModule({ db, audit });
   tokens = {
-    manager: await sign("marta.lopez", "forge-manager"),
-    ana: await sign("ana.garcia", "forge-user"),
+    manager: await keys.as("marta.lopez", { roles: ["forge-manager"] }),
+    ana: await keys.as("ana.garcia"),
   };
-  const identity = createIdentityModule({
-    db,
-    calendar: workCalendar([]),
-    audit,
-    clock,
-    minCliVersion: "0.0.0",
-    catalogPending: async () =>
-      (await pricing.pendingAliases()) + (await catalog.undecidedProjects()),
-    identityProvider: keycloakIdentityProvider({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [jwk] }),
-    }),
-    tracker: {
-      ring,
-      accounts: redmineAccounts({ baseUrl: BASE, fetch }),
-      onSaved: () => syncRequests.push("key"),
-    },
-  });
-  app = buildApp({
-    logger: createLogger("forge-api", "silent"),
-    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
-    webConfig: { issuer: ISSUER, clientId: "forge-web" },
-    spa: null,
-    identity,
-    usage: createUsageModule({ db, devices: identity.devices, audit, clock }),
-    pricing,
-    catalog,
-    reporting: createReportingModule({
-      db,
-      calendar: workCalendar([]),
-      clock,
-      personExists: identity.personExists,
-      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    }),
-    timesheets: testTimesheetsModule({ db, audit }).timesheets,
-    distribution: emptyDistributionModule(),
-  });
 }, 180_000);
 
 afterEach(async () => {
@@ -177,8 +130,8 @@ type Candidate = {
   recentHours: boolean;
 };
 
-const call = (path: string, who: "manager" | "ana", init: RequestInit = {}) =>
-  app.request(path, {
+const call = async (path: string, who: "manager" | "ana", init: RequestInit = {}) =>
+  app.app.request(path, {
     ...init,
     headers: {
       authorization: `Bearer ${tokens[who]}`,

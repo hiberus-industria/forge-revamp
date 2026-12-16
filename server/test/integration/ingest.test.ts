@@ -1,95 +1,27 @@
 // Aceptación de P1.3a: registro de dispositivos, heartbeat e ingesta idempotente (D56, D114, D123).
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
-import { buildApp } from "../../src/main/app.ts";
-import { createIdentityModule } from "../../src/modules/identity/index.ts";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { createUsageModule, type UsageModule } from "../../src/modules/usage/index.ts";
-import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { createDatabase } from "../../src/shared/db/client.ts";
-import { systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
-import { createLogger } from "../../src/shared/logging/logger.ts";
-import { testCatalogModule } from "../support/catalog.ts";
-import { emptyDistributionModule } from "../support/fake-release.ts";
+import type { UsageModule } from "../../src/modules/usage/index.ts";
+import { workCalendar } from "../../src/shared/kernel/index.ts";
+import { buildTestApp, type TestApp } from "../support/app.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
-import { testPricingModule } from "../support/pricing.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
-
-const ISSUER = "https://keycloak.test/realms/hiberus";
-const AUDIENCE = "forge-api";
 
 let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let app: ReturnType<typeof buildApp>;
+let forge: TestApp;
 let usage: UsageModule;
 let tokens: Record<"ana" | "luis", string>;
 /** Avisos de la ingesta a los barridos (despiertan la valoración, D102). */
-let wakes = 0;
+const wakes = () => forge.signals.usageChanges;
 
 beforeAll(async () => {
   testDb = await startTestDb();
   pool = testDb.pool;
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  const sign = (sub: string) =>
-    new SignJWT({
-      sub,
-      email: `${sub}@hiberus.com`,
-      name: sub,
-      resource_access: { [AUDIENCE]: { roles: ["forge-user"] } },
-    })
-      .setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setExpirationTime("10m")
-      .sign(privateKey);
-  tokens = { ana: await sign("ana"), luis: await sign("luis") };
-  const db = createDatabase(pool);
-  const audit = postgresAuditRecorder(db, systemClock);
-  const identity = createIdentityModule({
-    db,
-    calendar: workCalendar([]),
-    audit,
-    clock: systemClock,
-    minCliVersion: "0.3.0",
-    identityProvider: keycloakIdentityProvider({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [jwk] }),
-    }),
-  });
-  usage = createUsageModule({
-    db,
-    devices: identity.devices,
-    audit,
-    clock: systemClock,
-    changed: () => {
-      wakes += 1;
-    },
-  });
-  app = buildApp({
-    logger: createLogger("forge-api", "silent"),
-    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
-    webConfig: { issuer: ISSUER, clientId: "forge-web" },
-    spa: null,
-    identity,
-    usage,
-    pricing: testPricingModule({ db, audit }),
-    reporting: createReportingModule({
-      db,
-      calendar: workCalendar([]),
-      clock: systemClock,
-      personExists: identity.personExists,
-      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    }),
-    catalog: testCatalogModule({ db, audit }),
-    timesheets: testTimesheetsModule({ db, audit }).timesheets,
-    distribution: emptyDistributionModule(),
-  });
+  forge = await buildTestApp(testDb, { calendar: workCalendar([]), minCliVersion: "0.3.0" });
+  usage = forge.modules.usage;
+  tokens = { ana: await forge.tokens.as("ana"), luis: await forge.tokens.as("luis") };
 }, 180_000);
 
 afterAll(async () => {
@@ -98,7 +30,7 @@ afterAll(async () => {
 
 type Who = keyof typeof tokens;
 const call = (who: Who, method: string, path: string, body?: unknown, headers = {}) =>
-  app.request(path, {
+  forge.app.request(path, {
     method,
     headers: {
       Authorization: `Bearer ${tokens[who]}`,
@@ -236,14 +168,14 @@ describe("Ingesta (D56, D114)", () => {
 
   it("el mismo lote dos veces → duplicated = n", async () => {
     const batch = [event(anaDevice), event(anaDevice), event(anaDevice)];
-    const before = wakes;
+    const before = wakes();
     const first = await json<IngestBody>(await ingest("ana", batch));
     expect(first).toEqual({ accepted: 3, duplicated: 0, superseded: 0, rejected: [] });
-    expect(wakes).toBe(before + 1);
+    expect(wakes()).toBe(before + 1);
     const second = await json<IngestBody>(await ingest("ana", batch));
     expect(second).toEqual({ accepted: 0, duplicated: 3, superseded: 0, rejected: [] });
     // Un lote repetido no despierta a nadie: no hay nada nuevo que valorar.
-    expect(wakes).toBe(before + 1);
+    expect(wakes()).toBe(before + 1);
 
     const { rows } = await pool.query(
       "SELECT period, tok_cache_write_1h, person_id IS NOT NULL AS has_person FROM usage.usage_events WHERE event_id = $1",
@@ -266,10 +198,10 @@ describe("Ingesta (D56, D114)", () => {
       effort: "high",
       contextLimit: 200000,
     }));
-    const before = wakes;
+    const before = wakes();
     const res = await json<IngestBody>(await ingest("ana", fixed));
     expect(res).toEqual({ accepted: 0, duplicated: 0, superseded: 2, rejected: [] });
-    expect(wakes).toBe(before + 1);
+    expect(wakes()).toBe(before + 1);
 
     const { rows } = await pool.query(
       `SELECT model_raw, tok_output, reported_cost_usd, initiator, effort, context_limit,

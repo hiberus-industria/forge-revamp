@@ -3,21 +3,17 @@
 // (F034) y sin nada «Sin tarea», usos tardíos en un día confirmado (F037), reabrir conservando los
 // minutos editados, el contexto activo (F070), el selector, la lista de días, el calendario y el
 // contexto de la statusline (`GET /me/context`, P2.5).
-import { randomUUID } from "node:crypto";
-import { Hono } from "hono";
+import { createHash, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
-import { createDatabase, type Database } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
+import { buildTestApp } from "../support/app.ts";
+import { type TestTokens, testTokens } from "../support/jwt.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
 
 let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let db: Database;
+let keys: TestTokens;
 
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
 const DAY = "2026-12-10";
@@ -25,7 +21,7 @@ const DAY = "2026-12-10";
 beforeAll(async () => {
   testDb = await startTestDb();
   pool = testDb.pool;
-  db = createDatabase(pool);
+  keys = await testTokens();
 }, 120_000);
 
 afterAll(async () => {
@@ -47,8 +43,6 @@ const world = async ({ day = true }: { day?: boolean } = {}) => {
   const k = ++worlds;
   const clockRef = { now: new Date("2026-12-14T09:00:00Z") };
   const clock: Clock = { now: () => new Date(clockRef.now) };
-  const person = randomUUID() as Id<"Person">;
-  const device = randomUUID();
   const session = randomUUID();
   const project = randomUUID();
   const repo = randomUUID();
@@ -65,32 +59,22 @@ const world = async ({ day = true }: { day?: boolean } = {}) => {
   const W = { i56: "", i60: "" };
   const E = {} as Record<"l1" | "l2" | "m1" | "m2" | "d1", string>;
 
-  const { timesheets, attribution } = testTimesheetsModule({
-    db,
-    audit: postgresAuditRecorder(db, clock),
-    clock,
-    deviceOwned: async (_p, d) => d === device,
+  if (!testDb) throw new Error("sin base");
+  // forge-api completo (el cableado de start-api.ts) con el reloj del mundo; la persona y su
+  // dispositivo entran por la API, como en producción.
+  const api = await buildTestApp(testDb, { tokens: keys, clock });
+  const { timesheets, attribution } = api.modules;
+  const token = await keys.as(`kc-world-${k}`);
+  const me = (await (await api.call(token, "GET", "/v1/me")).json()) as { id: Id<"Person"> };
+  const person = me.id;
+  const registered = await api.call(token, "POST", "/v1/devices", {
+    deviceId: null,
+    label: `portatil-${k}`,
+    os: "linux",
+    arch: "amd64",
+    machineHash: createHash("sha256").update(`world-${k}`).digest("hex"),
   });
-  const app = new Hono();
-  app.use(async (c, next) => {
-    c.set("current" as never, { person: { id: person }, roles: ["user"] } as never);
-    await next();
-  });
-  app.route("/v1/me/timesheets", timesheets.routes.timesheets as never);
-  app.route("/v1/me/assign-targets", timesheets.routes.assignTargets as never);
-  app.route("/v1/me/active-context", timesheets.routes.activeContext as never);
-  app.route("/v1/work-calendar", timesheets.routes.workCalendar as never);
-  const calendar = loadWorkCalendar();
-  if (!calendar.ok) throw new Error(calendar.error.issues.join("\n"));
-  const reporting = createReportingModule({
-    db,
-    calendar: calendar.value,
-    clock,
-    personExists: async () => true,
-    pendingDays: (p) => timesheets.pendingDays(p),
-    targetOf: (p, q) => timesheets.currentTarget(p, q),
-  });
-  app.route("/v1/me/context", reporting.routes.context as never);
+  const device = ((await registered.json()) as { id: string }).id;
 
   const addChargeCode = async (name: string, number: string, assignee: string | null = null) => {
     const id = randomUUID();
@@ -148,12 +132,7 @@ const world = async ({ day = true }: { day?: boolean } = {}) => {
     return id;
   };
   const call = async (method: string, path: string, body?: unknown) => {
-    const res = await app.request(path, {
-      method,
-      ...(body === undefined
-        ? {}
-        : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
-    });
+    const res = await api.call(token, method, path, body);
     const text = await res.text();
     // biome-ignore lint/suspicious/noExplicitAny: respuestas JSON del test
     return { status: res.status, body: (text ? JSON.parse(text) : null) as any };

@@ -1,5 +1,8 @@
 // Un único Postgres por ejecución de los tests de integración (10 § Testing): se arranca aquí,
 // se migra una vez en la base plantilla y cada fichero copia la suya (`startTestDb`).
+// Con `FORGE_TEST_POSTGRES_URL` (la base `postgres` de un servidor ya en marcha) no arranca
+// contenedor: lo usa `tools/test-isolation/run.sh` para que sus ejecuciones compartan uno.
+import { randomUUID } from "node:crypto";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import pg from "pg";
 import type { TestProject } from "vitest/node";
@@ -14,8 +17,6 @@ declare module "vitest" {
   }
 }
 
-const TEMPLATE_DB = "forge_template";
-
 const withDatabase = (url: string, database: string) => {
   const u = new URL(url);
   u.pathname = `/${database}`;
@@ -25,9 +26,39 @@ const withDatabase = (url: string, database: string) => {
 export default async function setup(project: TestProject) {
   const { seed, shuffle } = project.config.sequence;
   if (shuffle) console.log(`Tests de integración en orden aleatorio: --sequence.seed ${seed}`);
-  // La versión mínima que exige Forge. Sin durabilidad (datos desechables) y con conexiones de
-  // sobra para todos los ficheros a la vez.
-  const container = await new PostgreSqlContainer("postgres:15-alpine")
+  const shared = process.env.FORGE_TEST_POSTGRES_URL;
+  const container = shared ? null : await startContainer();
+  const adminUrl = shared ?? withDatabase(container?.getConnectionUri() ?? "", "postgres");
+  // Una plantilla por ejecución: varias pueden compartir servidor.
+  const templateDb = `forge_template_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${templateDb}`);
+  await admin.end();
+  const template = new pg.Pool({ connectionString: withDatabase(adminUrl, templateDb), max: 1 });
+  await runMigrations(template);
+  // Sin conexiones abiertas: `CREATE DATABASE … TEMPLATE` exige que nadie use la plantilla.
+  await template.end();
+
+  project.provide("postgresAdminUrl", adminUrl);
+  project.provide("postgresTemplate", templateDb);
+  return async () => {
+    if (container) {
+      await container.stop();
+      return;
+    }
+    const c = new pg.Client({ connectionString: adminUrl });
+    await c.connect();
+    await c.query(`DROP DATABASE IF EXISTS ${templateDb}`);
+    await c.end();
+  };
+}
+
+// La versión mínima que exige Forge. Sin durabilidad (datos desechables) y con conexiones de
+// sobra para todos los ficheros a la vez.
+const startContainer = () =>
+  new PostgreSqlContainer("postgres:15-alpine")
     .withCommand([
       "postgres",
       "-c",
@@ -41,20 +72,3 @@ export default async function setup(project: TestProject) {
     ])
     .withTmpFs({ "/var/lib/postgresql/data": "rw" })
     .start();
-  const adminUrl = withDatabase(container.getConnectionUri(), "postgres");
-
-  const admin = new pg.Client({ connectionString: adminUrl });
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${TEMPLATE_DB}`);
-  await admin.end();
-  const template = new pg.Pool({ connectionString: withDatabase(adminUrl, TEMPLATE_DB), max: 1 });
-  await runMigrations(template);
-  // Sin conexiones abiertas: `CREATE DATABASE … TEMPLATE` exige que nadie use la plantilla.
-  await template.end();
-
-  project.provide("postgresAdminUrl", adminUrl);
-  project.provide("postgresTemplate", TEMPLATE_DB);
-  return async () => {
-    await container.stop();
-  };
-}

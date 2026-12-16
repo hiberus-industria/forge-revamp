@@ -1,34 +1,30 @@
 // Aceptación de P2.1b con Postgres real: carga inicial de precios y tipos de cambio, priceAt y
 // unitPriceAt en una fecha pasada, coincidencia de alias (D139), sus transiciones (D140) y la API
 // de Catálogo (solo managers).
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { randomUUID } from "node:crypto";
+import type pg from "pg";
 import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
-import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { translateModelsDev } from "../../src/integrations/modelsdev/translator.ts";
-import { buildApp } from "../../src/main/app.ts";
-import { createIdentityModule } from "../../src/modules/identity/index.ts";
 import type { ModelId, SubscriptionId } from "../../src/modules/pricing/index.ts";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { createUsageModule } from "../../src/modules/usage/index.ts";
-import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { createDatabase } from "../../src/shared/db/client.ts";
-import { type Clock, type Day, parseDay, workCalendar } from "../../src/shared/kernel/index.ts";
-import { createLogger } from "../../src/shared/logging/logger.ts";
-import { testCatalogModule } from "../support/catalog.ts";
-import { emptyDistributionModule } from "../support/fake-release.ts";
+import {
+  type Clock,
+  type Day,
+  parseDay,
+  periodOf,
+  workCalendar,
+} from "../../src/shared/kernel/index.ts";
+import { buildTestApp } from "../support/app.ts";
+import { type TestTokens, testTokens } from "../support/jwt.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
-import { fixtureFx, readFixture, testPricingModule } from "../support/pricing.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
+import { fixtureFx, readFixture } from "../support/pricing.ts";
 
-const ISSUER = "https://keycloak.test/realms/hiberus";
-const AUDIENCE = "forge-api";
 const COPILOT = "01938000-0000-7000-8000-000000000001" as SubscriptionId;
 const CLAUDE_ENTERPRISE = "01938000-0000-7000-8000-000000000002" as SubscriptionId;
 const LITELLM = "01938000-0000-7000-8000-000000000003";
 
 // Cada test tiene su base: precios, tipos de cambio y alias son de todo el catálogo, y la carga
 // inicial o el contador del menú solo se pueden probar sobre una base que el test controla.
-let keys: { jwk: JWK; sign: (sub: string, role: string) => Promise<string> };
+let keys: TestTokens;
 
 const day = (s: string): Day => parseDay(s) ?? (s as Day);
 
@@ -39,24 +35,29 @@ type ApiJson = Record<
 const apiJson = () => JSON.parse(readFixture("modelsdev/__fixtures__/api.json")) as ApiJson;
 
 beforeAll(async () => {
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  keys = {
-    jwk,
-    sign: (sub, role) =>
-      new SignJWT({
-        sub,
-        email: `${sub}@hiberus.com`,
-        name: sub,
-        resource_access: { [AUDIENCE]: { roles: [role] } },
-      })
-        .setProtectedHeader({ alg: "RS256", kid: "test" })
-        .setIssuer(ISSUER)
-        .setAudience(AUDIENCE)
-        .setExpirationTime("10m")
-        .sign(privateKey),
-  };
+  keys = await testTokens();
 });
+
+/** El consumo más antiguo de la base: un uso en esa fecha (la carga inicial empieza en él). */
+const usageAt = async (pool: pg.Pool, at: Date) => {
+  const session = randomUUID();
+  const device = randomUUID();
+  await pool.query(
+    `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
+     VALUES ($1, $2, 'claude_code', $3, $4, $4)`,
+    [session, device, session, at],
+  );
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO usage.usage_events (id, event_id, person_id, device_id, session_id, tool_kind,
+       provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
+       tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, speed, parser_rev, estimated,
+       ingested_at)
+     VALUES ($1, $2, $3, $4, $5, 'claude_code', 'anthropic', 'claude-sonnet', $6, $7, 1, 1, 0, 0,
+       0, 0, 'standard', 1, false, now())`,
+    [id, `evt-${id}`, randomUUID(), device, session, at, periodOf(at)],
+  );
+};
 
 /** Cuerpo JSON con la forma que el test espera (la valida el propio `expect`). */
 const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
@@ -74,58 +75,26 @@ const freshEnv = async (
   const testDb: TestDb = await startTestDb();
   onTestFinished(() => stopTestDb(testDb));
   const pool = testDb.pool;
-  const db = createDatabase(pool);
+  await usageAt(pool, oldest);
   let now = new Date("2026-12-10T17:00:00Z");
   const clock: Clock = { now: () => new Date(now) };
   let catalogBody = apiJson();
   const fxCalls: string[] = [];
-  const audit = postgresAuditRecorder(db, clock);
-  const pricing = testPricingModule({
-    db,
-    audit,
+  const app = await buildTestApp(testDb, {
+    tokens: keys,
     clock,
-    catalog: { fetch: async () => translateModelsDev(catalogBody) },
-    fx: fixtureFx(fxCalls),
-    oldest: async () => oldest,
-  });
-  const tokens = {
-    manager: await keys.sign("marta", "forge-manager"),
-    user: await keys.sign("ana", "forge-user"),
-  };
-  const identity = createIdentityModule({
-    db,
     calendar: workCalendar([]),
-    audit,
-    clock,
-    minCliVersion: "0.0.0",
-    catalogPending: pricing.pendingAliases,
-    identityProvider: keycloakIdentityProvider({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [keys.jwk] }),
-    }),
+    priceCatalog: { fetch: async () => translateModelsDev(catalogBody) },
+    fx: fixtureFx(fxCalls),
   });
-  const app = buildApp({
-    logger: createLogger("forge-api", "silent"),
-    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
-    webConfig: { issuer: ISSUER, clientId: "forge-web" },
-    spa: null,
-    identity,
-    usage: createUsageModule({ db, devices: identity.devices, audit, clock }),
-    pricing,
-    reporting: createReportingModule({
-      db,
-      calendar: workCalendar([]),
-      clock: clock,
-      personExists: identity.personExists,
-      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    }),
-    catalog: testCatalogModule({ db, audit }),
-    timesheets: testTimesheetsModule({ db, audit }).timesheets,
-    distribution: emptyDistributionModule(),
-  });
-  const call = (path: string, who: "manager" | "user", init: RequestInit = {}) =>
-    app.request(path, {
+  const { db } = app;
+  const { pricing } = app.modules;
+  const tokens = {
+    manager: await keys.as("marta", { roles: ["forge-manager"] }),
+    user: await keys.as("ana"),
+  };
+  const call = async (path: string, who: "manager" | "user", init: RequestInit = {}) =>
+    app.app.request(path, {
       ...init,
       headers: {
         authorization: `Bearer ${tokens[who]}`,

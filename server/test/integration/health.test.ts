@@ -1,53 +1,20 @@
 // Aceptación de P2.4d (D105, D170–D172): GET /v1/admin/health y POST /v1/admin/resync-requests.
 import { createHash } from "node:crypto";
-import {
-  createLocalJWKSet,
-  exportJWK,
-  generateKeyPair,
-  type JWK,
-  type JWTPayload,
-  SignJWT,
-} from "jose";
 import { PgBoss } from "pg-boss";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
-import { buildApp } from "../../src/main/app.ts";
-import { harnesses, SWEEP_RULES } from "../../src/main/health.ts";
-import { createIdentityModule } from "../../src/modules/identity/index.ts";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { createUsageModule } from "../../src/modules/usage/index.ts";
-import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { createDatabase } from "../../src/shared/db/client.ts";
 import { fixedClock, workCalendar } from "../../src/shared/kernel/index.ts";
-import { createLogger } from "../../src/shared/logging/logger.ts";
-import { testCatalogModule } from "../support/catalog.ts";
-import { emptyDistributionModule } from "../support/fake-release.ts";
+import { buildTestApp } from "../support/app.ts";
+import { type TestTokens, testTokens } from "../support/jwt.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
-import { testPricingModule } from "../support/pricing.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
 
-const ISSUER = "https://keycloak.test/realms/hiberus";
-const AUDIENCE = "forge-api";
 // Jueves 10 de diciembre de 2026, 10:00 en Madrid.
 const NOW = new Date("2026-12-10T09:00:00Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);
 
-let keys: { jwk: JWK; sign: (claims: JWTPayload) => Promise<string> };
+let tokens: TestTokens;
 
 beforeAll(async () => {
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  keys = {
-    jwk,
-    sign: (claims) =>
-      new SignJWT(claims)
-        .setProtectedHeader({ alg: "RS256", kid: "test" })
-        .setIssuer(ISSUER)
-        .setAudience(AUDIENCE)
-        .setIssuedAt()
-        .setExpirationTime("5m")
-        .sign(privateKey),
-  };
+  tokens = await testTokens();
 });
 
 /**
@@ -56,54 +23,20 @@ beforeAll(async () => {
  */
 const freshEnv = async () => {
   const testDb: TestDb = await startTestDb();
-  const pool = testDb.pool;
-  const db = createDatabase(pool);
-  const clock = fixedClock(NOW);
-  const calendar = workCalendar([]);
-  const audit = postgresAuditRecorder(db, clock);
-  const identity = createIdentityModule({
-    db,
-    audit,
-    clock,
-    calendar,
+  const { app } = await buildTestApp(testDb, {
+    tokens,
+    clock: fixedClock(NOW),
+    calendar: workCalendar([]),
     minCliVersion: "0.3.0",
-    harnesses,
-    serverProblems: () => reporting.health.serverProblems(),
-    identityProvider: keycloakIdentityProvider({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [keys.jwk] }),
-    }),
   });
-  const reporting = createReportingModule({
-    db,
-    calendar,
-    clock,
-    personExists: identity.personExists,
-    pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    team: () => identity.team.report(),
-    sweepRules: SWEEP_RULES,
-  });
-  const app = buildApp({
-    logger: createLogger("forge-api", "silent"),
-    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
-    webConfig: { issuer: ISSUER, clientId: "forge-web" },
-    spa: null,
-    identity,
-    usage: createUsageModule({ db, devices: identity.devices, audit, clock }),
-    pricing: testPricingModule({ db, audit }),
-    reporting,
-    catalog: testCatalogModule({ db, audit }),
-    timesheets: testTimesheetsModule({ db, audit }).timesheets,
-    distribution: emptyDistributionModule(),
-  });
+  // La cola del worker (pg-boss), de la que Salud lee los trabajos fallidos.
   const boss = new PgBoss({ connectionString: testDb.url, schema: "pgboss" });
   await boss.start();
   onTestFinished(async () => {
     await boss.stop({ graceful: false });
     await stopTestDb(testDb);
   });
-  return { pool, app, boss };
+  return { pool: testDb.pool, app, boss };
 };
 
 let env: Awaited<ReturnType<typeof freshEnv>>;
@@ -112,15 +45,7 @@ beforeEach(async () => {
 });
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const as = (sub: string, manager = false) =>
-  keys.sign({
-    sub,
-    email: `${sub}@hiberus.com`,
-    name: sub,
-    resource_access: {
-      [AUDIENCE]: { roles: manager ? ["forge-user", "forge-manager"] : ["forge-user"] },
-    },
-  });
+const as = (sub: string, manager = false) => tokens.as(sub, { manager });
 const call = (token: string, method: string, path: string, body?: unknown) =>
   env.app.request(path, {
     method,

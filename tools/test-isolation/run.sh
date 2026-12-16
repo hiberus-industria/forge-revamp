@@ -3,13 +3,30 @@
 # que fallan: un test que solo pasa junto a otros depende de su orden (10 § Testing).
 #
 # Uso: tools/test-isolation/run.sh [filtro de ficheros] (por defecto, test/integration)
-# Variables: JOBS (ejecuciones a la vez, por defecto 4).
+# Variables: JOBS (ejecuciones a la vez, por defecto 4). Todas comparten un Postgres que el script
+# arranca (FORGE_TEST_POSTGRES_URL); cada una migra su propia plantilla en él.
 set -euo pipefail
 cd "$(dirname "$0")/../../server"
 filter=${1:-test/integration}
 jobs=${JOBS:-4}
 out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
+pg=""
+cleanup() {
+  rm -rf "$out"
+  [[ -n "$pg" ]] && docker rm -f "$pg" >/dev/null
+}
+trap cleanup EXIT
+
+# El mismo Postgres que arranca global-setup.ts, una sola vez para todas las ejecuciones.
+pg=$(docker run -d --rm -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 \
+  --tmpfs /var/lib/postgresql/data postgres:15-alpine \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=500)
+port=$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')
+export FORGE_TEST_POSTGRES_URL="postgres://postgres:test@127.0.0.1:$port/postgres"
+for _ in $(seq 1 60); do
+  docker exec "$pg" pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 && break
+  sleep 1
+done
 
 npx vitest list "$filter" --json 2>/dev/null \
   | node -e '

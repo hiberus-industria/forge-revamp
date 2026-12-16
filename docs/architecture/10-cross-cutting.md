@@ -79,7 +79,7 @@ ambos         red externa `alloy`: telemetría al agente OTLP local (http://allo
 |---|---|---|
 | Dominio (TS) | Vitest | Invariantes, resolución de atribución, valoración, cierre. Sin I/O |
 | ACL (TS) | Vitest + fixtures | Traductores Redmine/GitHub/models.dev/BCE con respuestas reales anonimizadas |
-| API/Postgres | Vitest + Testcontainers | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
+| API/Postgres | Vitest + Testcontainers (un contenedor por ejecución, una base por fichero) | Casos de uso extremo a extremo, autorización, idempotencia de ingesta |
 | Telemetría (TS) | Vitest + `InMemorySpanExporter` | Nombre y atributos de los spans propios, métricas de negocio de cada paquete, arranque del SDK solo con endpoint (D130) |
 | Despliegue | `make check-publish` en CI | `deploy/compose/` es la salida actual de `aspire publish` (D129) |
 | Recolectores (Go) | `go test` + `testdata/` | Fixtures por versión de herramienta (cubren `Tested()`); eventId determinista; dedupe; política de D104 con un recolector `fake`: registro malformado avanza el cursor, formato no reconocido y umbral del 20 % pausan sin moverlo, fuente activa sin datos 24 h pausa, el primer evento saca de la pausa; comprobaciones de sentido de cada harness; VS Code no trunca en pausa ni con errores; `forge debug schema` no escribe ningún valor |
@@ -88,3 +88,13 @@ ambos         red externa `alloy`: telemetría al agente OTLP local (http://allo
 | Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
 
 Regla: **ningún paquete de trabajo se cierra sin tests** que cubran sus criterios de aceptación.
+
+Reglas para que los tests sean deterministas, aislados y baratos (issue #3):
+
+- **Sin reloj ni azar en las aserciones**: hora fija inyectada (`fixedClock` en TS, un `func() time.Time` en Go); nada de `Date.now()`/`time.Now()` cuyo valor decida el resultado. El azar, solo con semilla.
+- **Sin esperas fijas**: se sondea con plazo (`until(check, timeout)`), nunca `sleep(80)`. Una carrera se prueba con un enganche que la provoca en el instante exacto, no con pausas.
+- **Cada test, aislado**: crea sus propios datos (ids, personas, repos…) y pasa solo y en cualquier orden; lo compartido en `beforeAll` es de solo lectura. La integración corre en orden aleatorio (la semilla sale en el log; se repite con `--sequence.seed`) y `tools/test-isolation/run.sh` ejecuta cada test solo.
+- **Un Postgres por ejecución**: un `globalSetup` arranca un contenedor, migra una base plantilla y cada fichero copia la suya (`startTestDb()`/`stopTestDb()`, `CREATE DATABASE … TEMPLATE`). Los ficheros a la vez, la mitad de los núcleos (`FORGE_TEST_MAX_WORKERS`). El xmin de los barridos es de todo el clúster: los tests de barridos esperan con `settledUsageHistory`.
+- **La API de los tests es la de producción**: `buildTestApp()` usa el mismo `composeApi` que `start-api.ts`, con fuentes de fixtures, tokens de `test/support/jwt.ts` y las señales al worker registradas.
+- **Un test por regresión real, no por cobertura**: cada fallo visto en producción o en CI deja un test que lo reproduce; no se añaden tests solo para subir un porcentaje.
+- **Nada de reintentos automáticos** (`retry`, `--count` hasta que pase) para tapar un test inestable: se busca la causa y se arregla. En CI el CLI corre con `go test -race`.

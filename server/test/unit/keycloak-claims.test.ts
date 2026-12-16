@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { toIdentity } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
+import {
+  isForgeClient,
+  toIdentity,
+} from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 
 describe("Keycloak → identidad", () => {
   it("toma los roles de cliente de forge-api e ignora los demás", () => {
@@ -39,5 +42,22 @@ describe("Keycloak → identidad", () => {
     expect(
       toIdentity({ sub: "a", email: "a@b.c", preferred_username: "ana" }, "forge-api")?.name,
     ).toBe("ana");
+  });
+});
+
+describe("Keycloak → cliente que pidió el token (azp)", () => {
+  const clients = ["forge-cli", "forge-web"];
+
+  it("acepta los clientes de Forge", () => {
+    expect(isForgeClient({ azp: "forge-cli" }, clients)).toBe(true);
+    expect(isForgeClient({ azp: "forge-web" }, clients)).toBe(true);
+  });
+
+  it("rechaza otras apps del realm aunque traigan aud=forge-api", () => {
+    expect(isForgeClient({ azp: "sentinel", aud: ["forge-api", "sentinel"] }, clients)).toBe(false);
+  });
+
+  it("sin azp no se acepta", () => {
+    expect(isForgeClient({ aud: "forge-api" }, clients)).toBe(false);
   });
 });

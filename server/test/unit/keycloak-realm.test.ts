@@ -8,6 +8,7 @@ const keycloak = resolve(import.meta.dirname, "../../../deploy/keycloak");
 type Client = { clientId: string } & Record<string, unknown>;
 type RealmFile = {
   clients: Client[];
+  clientScopeMappings?: Record<string, { client: string; roles: string[] }[]>;
   roles: unknown;
   users?: { clientRoles?: Record<string, string[]>; realmRoles?: string[] }[];
 };
@@ -45,6 +46,24 @@ describe("realm de Keycloak como código", () => {
     });
     expect(clients["forge-api"]?.bearerOnly).toBe(true);
     expect(prod.clients.some((c) => c.clientId === "forge-dev-tests")).toBe(false);
+  });
+
+  it("ningún cliente que pide tokens tiene full scope (realm compartido, 10 § Seguridad)", () => {
+    // Con full scope y el mapper *audience resolve* del realm, un token de Forge llevaría los roles
+    // y la audiencia de todas las apps en las que la persona tiene roles.
+    for (const c of [...prod.clients, ...dev.clients].filter((c) => !c.bearerOnly)) {
+      expect(c.fullScopeAllowed, c.clientId).toBe(false);
+    }
+  });
+
+  it("en dev, los clientes que piden tokens tienen en su scope los roles de forge-api", () => {
+    const mapped = dev.clientScopeMappings?.["forge-api"] ?? [];
+    for (const c of dev.clients.filter((c) => !c.bearerOnly)) {
+      expect(mapped.find((m) => m.client === c.clientId)?.roles, c.clientId).toEqual([
+        "forge-user",
+        "forge-manager",
+      ]);
+    }
   });
 
   it("hay usuarios de prueba con cada rol", () => {

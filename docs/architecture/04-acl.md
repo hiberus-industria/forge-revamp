@@ -412,4 +412,4 @@ GitHub App de la organización (D17/D28), en `integrations/github`: JWT de la Ap
 
 ## ACL de Keycloak
 
-JWT validado por JWKS. Claims → `Person` (`sub`, `email`, `name`); roles de cliente `forge-user`, `forge-manager`. Alta automática de `Person` en el primer acceso. Los roles de Keycloak son los únicos permisos (D63, D83). Keycloak es accesible desde internet (dispositivos fuera de la red de Hiberus) ✅.
+JWT validado por JWKS (emisor, `aud=forge-api` y `azp` de `forge-cli` o `forge-web`, D188). Claims → `Person` (`sub`, `email`, `name`); roles de cliente `forge-user`, `forge-manager`. Alta automática de `Person` en el primer acceso. Los roles de Keycloak son los únicos permisos (D63, D83). Keycloak es accesible desde internet (dispositivos fuera de la red de Hiberus) ✅.

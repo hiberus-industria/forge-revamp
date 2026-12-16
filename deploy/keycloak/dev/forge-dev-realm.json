@@ -29,7 +29,7 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "protocol": "openid-connect",
-      "fullScopeAllowed": true,
+      "fullScopeAllowed": false,
       "redirectUris": [
         "http://localhost:3000/*",
         "http://localhost:5173/*"
@@ -68,7 +68,7 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "protocol": "openid-connect",
-      "fullScopeAllowed": true,
+      "fullScopeAllowed": false,
       "attributes": {
         "oauth2.device.authorization.grant.enabled": "true"
       },
@@ -95,7 +95,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "protocol": "openid-connect",
-      "fullScopeAllowed": true,
+      "fullScopeAllowed": false,
       "protocolMappers": [
         {
           "name": "audience forge-api",
@@ -112,6 +112,13 @@
       ]
     }
   ],
+  "clientScopeMappings": {
+    "forge-api": [
+      { "client": "forge-web", "roles": ["forge-user", "forge-manager"] },
+      { "client": "forge-cli", "roles": ["forge-user", "forge-manager"] },
+      { "client": "forge-dev-tests", "roles": ["forge-user", "forge-manager"] }
+    ]
+  },
   "roles": {
     "client": {
       "forge-api": [

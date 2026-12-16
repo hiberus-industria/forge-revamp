@@ -6,10 +6,14 @@ import type { IdentityProvider } from "../../src/modules/identity/index.ts";
 
 export const TEST_ISSUER = "https://keycloak.test/realms/hiberus";
 export const TEST_AUDIENCE = "forge-api";
+/** Clientes de Forge que la API acepta en `azp` (CLI y SPA). */
+export const TEST_CLIENTS = ["forge-cli", "forge-web"] as const;
 
 export interface SignOptions {
   readonly issuer?: string;
   readonly audience?: string;
+  /** Cliente que pidió el token (`azp`); por defecto `forge-cli`. `null` = sin `azp`. */
+  readonly azp?: string | null;
   /** Caducado hace una hora. */
   readonly expired?: boolean;
 }
@@ -45,7 +49,7 @@ export const testTokens = async (): Promise<TestTokens> => {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
   const sign = (claims: JWTPayload, opts: SignOptions = {}) =>
-    new SignJWT(claims)
+    new SignJWT(opts.azp === null ? claims : { azp: opts.azp ?? TEST_CLIENTS[0], ...claims })
       .setProtectedHeader({ alg: "RS256", kid: "test" })
       .setIssuer(opts.issuer ?? TEST_ISSUER)
       .setAudience(opts.audience ?? TEST_AUDIENCE)
@@ -56,6 +60,7 @@ export const testTokens = async (): Promise<TestTokens> => {
     identityProvider: keycloakIdentityProvider({
       issuer: TEST_ISSUER,
       audience: TEST_AUDIENCE,
+      clients: TEST_CLIENTS,
       keys: createLocalJWKSet({ keys: [jwk] }),
     }),
     sign,

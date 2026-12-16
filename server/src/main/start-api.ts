@@ -120,6 +120,11 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     identityProvider: keycloakIdentityProvider({
       issuer: config.KEYCLOAK_ISSUER,
       audience: config.KEYCLOAK_AUDIENCE,
+      clients: [
+        config.KEYCLOAK_CLI_CLIENT_ID,
+        config.KEYCLOAK_WEB_CLIENT_ID,
+        ...config.KEYCLOAK_EXTRA_CLIENT_IDS,
+      ],
       ...(config.KEYCLOAK_JWKS_URL ? { jwksUrl: config.KEYCLOAK_JWKS_URL } : {}),
     }),
     cliConfig: { issuer: config.KEYCLOAK_ISSUER, clientId: config.KEYCLOAK_CLI_CLIENT_ID },

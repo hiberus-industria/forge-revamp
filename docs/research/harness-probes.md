@@ -273,6 +273,29 @@ En Desktop se abrió el mismo proyecto mediante `\\wsl.localhost\Ubuntu-24.04\ho
 
 La versión 0.178.0-alpha.5 supera el máximo declarado de 0.177.4. Si el historial más reciente de una raíz tiene esa versión, Forge puede marcar la versión como no probada (D104) y seguir leyendo los eventos.
 
+#### Acceso desde Windows con Ubuntu detenido
+
+**16-12-2026 · WSL 2, Ubuntu 24.04.5.** Se tomó como referencia la respuesta anterior de Desktop (14.880 tokens) con el proyecto en `\\wsl.localhost\Ubuntu-24.04\…`. Con VS Code Remote y las terminales cerradas, se detuvo solo Ubuntu mediante `wsl --terminate Ubuntu-24.04`. Se comprobó el estado con `wsl --list --verbose` antes y después de cada pasada del recolector Go de Windows, sin abrir la carpeta desde otra aplicación.
+
+| Pasada | Eventos del hilo de prueba | Estado final de Ubuntu |
+|---|---:|---|
+| Con el cursor guardado y el hilo sin cambios | 0 | Detenido |
+| Desde cero, con resolución de Git por la ruta UNC | 1 | En ejecución |
+
+La segunda pasada produjo el mismo identificador, tokens, repositorio y rama que con Ubuntu en ejecución. La recuperación de históricos desde Windows puede arrancar una distribución detenida al consultar Git. La prueba cubre una distribución instalada que puede arrancar correctamente.
+
+En una prueba independiente se volvió a detener Ubuntu. Al abrir el hilo guardado en Desktop, sin enviar otro turno ni ejecutar el recolector, Ubuntu pasó a estar en ejecución. La interfaz no mostró la rama. Git de Windows rechazó la ruta UNC por propiedad dudosa (`dubious ownership`), mientras que Git de Ubuntu y el lector de metadatos Git de Forge recuperaron la rama correcta. No se modificó `safe.directory`.
+
+#### Desktop con conexión WSL
+
+**16-12-2026 · Desktop 26.1212.4238.0, Ubuntu 24.04.5, Codex CLI 0.177.4.** Tras instalar la distribución y la CLI de Linux, se eligió Ubuntu como distribución predeterminada y se reinició la aplicación. Apareció la pestaña **Configuración → Conexiones → WSL**. Al conectar Ubuntu se comprobó en Linux que `codex app-server` se ejecutaba desde la instalación de esa distribución.
+
+Antes de enviar una petición nueva, el archivo del hilo de la extensión de VS Code tenía una fecha de creación coincidente con el arranque de `app-server`. Conservaba una única respuesta de 11.721 tokens con su hora original. El lector con el cursor anterior volvió a emitir el mismo identificador de evento. La siguiente pasada devolvió cero y la lectura completa de los dos hilos de VS Code conservó los dos identificadores originales. Para distinguir una relectura de una llamada nueva hay que comparar los identificadores de los eventos.
+
+En un chat nuevo se seleccionó **WSL: Ubuntu-24.04 → Elegir proyecto → Nuevo proyecto remoto** y se abrió el mismo repositorio por la ruta Linux `/home/<usuario>/<proyecto>`. Desktop mostró la rama. Se envió una única petición con ChatGPT, `gpt-6-luna` y esfuerzo `low`. La sonda `python3 tools/harness-probe/probe.py codex local` detectó en Ubuntu un historial de Desktop con una respuesta. La cabecera indicó `originator = Codex Desktop`, `source = vscode`, `cli_version = 0.177.4` y proveedor `openai`.
+
+El recolector Go de Linux emitió un evento válido con 13.772 tokens de entrada, cero de caché y 5 de salida (13.777 en total), ruta POSIX, repositorio y rama correctos. La siguiente lectura con cursor devolvió cero eventos. El lector de Windows no recibió la respuesta. Al releer desde cero las dos raíces, el proyecto sumó tres identificadores en Ubuntu (54.225 tokens) y uno en Windows (14.880), todos distintos. Las cuatro pruebas gráficas sumaron 69.105 tokens. El entorno del agente determina dónde buscar el historial incluso cuando la aplicación y la carpeta de trabajo son las mismas. Las comprobaciones se hicieron en local, sin enviar los eventos al servidor.
+
 ## Codex · ciclo de vida (paquete 2B)
 
 **14-12-2026 · Windows, Codex CLI y app-server 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Prueba de integración por el protocolo local de Codex y Git. Se usaron dos proyectos y dos repositorios temporales A y B con un commit vacío, una carpeta sin Git, un worktree de A y siete hilos desechables. Se verificaron los efectos en disco, sin automatizar la interfaz de Desktop. El traspaso entre local y worktree se reprodujo cambiando `cwd` en los turnos. El borrado y la recreación del worktree se hicieron con Git. No se validó la limpieza automática de la aplicación.

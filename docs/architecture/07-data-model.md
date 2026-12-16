@@ -55,12 +55,14 @@ external_projects(system /*redmine*/, external_id, name, identifier, last_seen_a
 repositories(id, github_id bigint UNIQUE NULL /*id de GitHub, estable al renombrar o transferir, D118*/, canonical UNIQUE /*github.com/org/repo*/,
         aliases text[] /*nombres anteriores; ctx_repo casa con canonical o alias (D118)*/,
         default_branch NULL /*de repository.default_branch en cada webhook y en la sync; nulo fuera de la App*/,
-        issues_synced_at NULL /*cursor de catalog.syncGithub: issues cambiadas desde aquí (− 10 min); nulo = lectura entera, D151*/)   -- solo nace de la App: lista de la instalación, webhooks y sync (D153); un repo borrado y recreado con el mismo nombre pasa a canonical#<github_id>
+        visibility NULL /*public|private|internal; en los públicos no se comenta, D177*/,
+        issues_synced_at NULL /*cursor de catalog.syncGithub: issues cambiadas desde aquí (− 10 min); nulo = lectura entera, D151*/,
+        change_requests_synced_at NULL /*cursor de las PRs (− 10 min); nulo = desde la instalación de la App, D75*/)   -- solo nace de la App: lista de la instalación, webhooks y sync (D153); un repo borrado y recreado con el mismo nombre pasa a canonical#<github_id>
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
         PRIMARY KEY(project_id, external_user))   -- D52, D68; copia de memberships.json: lo que ya no devuelve se borra (D119)
 charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL,
         estimated_hours numeric(8,2) NULL, synced_at, deleted_at NULL)   -- partidas; horas estimadas de Redmine (D90); borrada, movida o cerrada: D119
-work_items(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, state, charge_code_id NULL,
+work_items(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, state /*open|closed, D175*/, charge_code_id NULL,
         charge_code_error NULL /*not_found|closed|unknown_project|conflict, D67*/,
         charge_code_ref NULL /*valor del campo «Redmine» tal cual; nulo = vacío o en conflicto (D153)*/,
         type NULL /*tipo de issue de GitHub; nulo = "Sin tipo", D93*/, labels text[],
@@ -69,7 +71,8 @@ work_items(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, s
 work_item_branches(work_item_id, repository_id, branch,
         PRIMARY KEY(work_item_id, repository_id, branch))   -- solo ramas vinculadas (linkedBranches); el número en el nombre se calcula al resolver (05). No se borra nunca: una rama renombrada añade fila (D118)
 change_requests(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, head_branch, base_branch,
-        state, created_at, ready_at NULL /*sale de borrador; = created_at si nunca lo fue*/,
+        head_sha /*head actual: casa los avisos de CI*/, head_integration bool /*la head es rama de integración (05); se recalcula al entrar o salir*/, updated_at,
+        state /*open|draft|merged|closed, D175*/, created_at, ready_at NULL /*sale de borrador; = created_at si nunca lo fue*/,
         merged_at NULL, closed_at NULL,
         additions int NULL, deletions int NULL, changed_files int NULL, commits int NULL)   -- D90; ventana de coste de la PR; base_branch detecta ramas de integración (D75); el comentario de coste está en reporting.pr_comments (D116)
 change_request_reviews(change_request_id, external_id, state /*approved|changes_requested|commented|dismissed*/,
@@ -210,7 +213,7 @@ time_entry_exports(id, person_id, day date, charge_code_id → catalog.charge_co
 ## reporting
 
 ```sql
-pr_comments(change_request_id PRIMARY KEY, external_comment_id, updated_at)   -- comentario de coste de la PR (D33, D116); única tabla que escribe reporting
+pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo se edita si cambia*/, updated_at)   -- comentario de coste de la PR (D33, D116); única tabla que escribe reporting
 ```
 
 ## Vistas de lectura (`reporting`)
@@ -218,10 +221,12 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, updated_at)   --
 - `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade con `LEFT JOIN` `attribution_status` (nulo si aún no se imputó), `attribution_source`, `charge_code_id`, `project_id`, `client_id`, `work_item_id`, `work_item_source` y `frozen_at`.
 - `mv_daily_person_project`: agregado diario (materializada, refresco 5 min, job `reporting.refresh`).
 - **Refresco** de todas las vistas materializadas: `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si hubo ingesta, imputación o valoración desde el último; la duración y el resultado van a `sweep_runs` (fila `reporting.refresh`) y a Salud.
-- `mv_change_request_costs`: coste por PR y herramienta (ventana de la rama salvo ramas de integración, D75, D83).
-- `v_context_limits` (D107): último `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117). Límite efectivo de una llamada = `coalesce(usage_events.context_limit, v_context_limits, models.context_window)`.
-- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, turnos de la persona (`initiator = user`), límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste.
-- `mv_work_units` (D88, D90, D99): por work item, con su fecha de entrega (cerrada `completed` tras el despliegue y con usos), tipo, coste, sesiones, sesiones con contexto alto, personas, mezcla de modelo y esfuerzo con el esfuerzo dominante (el de más coste, D106), horas (Forge y Redmine, estimadas), PR(s) con tamaño, etapas (rama creada → lista → primera revisión → merge), rondas, CI en rojo, cerrada sin merge y reaperturas. Base de Issues, de la ficha, de Equipo y de las medianas por tipo.
+- `v_change_request_costs`: coste por PR, herramienta y partida (ventana de la rama salvo ramas de integración, D75, D83, D122). Vista normal (P3.1): la leen el comentario de la PR cada 15 min y, en P3.4, la ficha; se materializa si alguna lectura lo pide.
+- `v_context_limits` (D107, D184): tramos de vigencia del `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117): un tramo empieza cuando el límite cambia y el primero vale también hacia atrás. Límite efectivo de una llamada = `coalesce(usage_events.context_limit, el tramo vigente en su occurred_at, models.context_window)`: el % de una llamada pasada no cambia al llegar un límite nuevo.
+- `mv_call_stats` (P3.4a): una fila por llamada con su sesión raíz, su turno (número de su llamada `user` en la sesión raíz, tamaño y esfuerzo), su tramo entre compactaciones, el contexto, el límite efectivo y su fracción, si es del hilo principal (ni subagente ni compactación, D185), su coste y su issue. Base de las otras dos vistas y de las notas de la semana.
+- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, turnos de la persona (`initiator = user`), límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
+- `mv_work_units` (D88, D90, D99, D181, D182): por work item con usos (sin las borradas), tipo, estado y cierre (si es entregada lo decide quien lee, con `FORGE_LAUNCH_DATE`, D179), coste y tarifa API, llamadas, primera y última, sesiones, sesiones con contexto alto y su pico, personas, compactaciones, turnos de la persona, tasa de caché, coste en subagentes, esfuerzo dominante (el de más coste, D106), PRs (mergeadas, cerradas sin merge, rama creada → lista → primera revisión → último merge, tamaño), rondas, CI en rojo antes del merge, reaperturas, horas Forge (minutos de «Horas» repartidos por usos) y, solo si la tarea tiene una única issue, horas en Redmine y estimadas (D181). Base de Issues, de la ficha, de Equipo y de las medianas por tipo, que se calculan al leer (6 meses móviles, D183).
+- **Refresco** (`reporting.refresh`, cada 5 min y al arrancar el worker): rehace `mv_call_stats`, `mv_session_stats` y `mv_work_units` en ese orden solo si cambió la huella de lo que las alimenta (usos, imputación, valoración, catálogo de GitHub, «Horas», horas de Redmine, modelos); la huella va como `config_hash` a `sweep_runs`.
 
 Las notas de la semana, los hallazgos de Equipo y las notas de Proyectos no se guardan: se calculan al pedir el dashboard con las reglas de `11-insights.md` (D106) sobre estas vistas. La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla.
 

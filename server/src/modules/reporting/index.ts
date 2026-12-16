@@ -1,15 +1,34 @@
 // API pública del módulo reporting (03): lecturas para los dashboards; solo lee de los demás.
 import type { Database } from "../../shared/db/client.ts";
-import type { Clock, WorkCalendar } from "../../shared/kernel/index.ts";
+import type { Clock, Id, WorkCalendar } from "../../shared/kernel/index.ts";
+import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import type { TeamHealth } from "../identity/index.ts";
 import { healthRoutes } from "./adapters/in/health-http.ts";
 import { contextRoutes, dashboardRoutes } from "./adapters/in/http.ts";
+import { workItemRoutes, workItemsDashboardRoutes } from "./adapters/in/work-units-http.ts";
 import { postgresHealthRepository } from "./adapters/out/postgres-health-repository.ts";
+import { postgresPrCommentRepository } from "./adapters/out/postgres-pr-comments.ts";
+import { postgresReadModels } from "./adapters/out/postgres-read-models.ts";
 import { postgresReportingRepository } from "./adapters/out/postgres-reporting-repository.ts";
+import { postgresWorkUnitRepository } from "./adapters/out/postgres-work-unit-repository.ts";
 import { type ContextTarget, type ContextTargetOf, getMeContext } from "./application/context.ts";
 import { type Health, health } from "./application/health.ts";
 import { getHomeDashboard } from "./application/home.ts";
 import type { PendingDaysOf, PersonExists } from "./application/ports.ts";
+import {
+  type PrCommentLabelsConfig,
+  type PrCommentResult,
+  type PullRequestComments,
+  publishPrComments,
+} from "./application/pr-comments.ts";
+import { type RefreshResult, refreshReadModels } from "./application/refresh.ts";
+import {
+  annotateWeekIssues,
+  getWorkItems,
+  getWorkUnit,
+  type WorkUnitsConfig,
+} from "./application/work-units.ts";
+import { DEFAULT_THRESHOLDS, type ReadingThresholds } from "./domain/reading-rules.ts";
 import type { SweepRule } from "./domain/server-health.ts";
 
 export type {
@@ -21,6 +40,17 @@ export type {
 export type { Health, HealthReport } from "./application/health.ts";
 export type { HomeDashboard } from "./application/home.ts";
 export type { PendingDays, PendingDaysOf, PersonExists } from "./application/ports.ts";
+export {
+  type ChargeCodeRef,
+  PR_COMMENT_JOB,
+  type PrCommentLabelsConfig,
+  type PrCommentResult,
+  type PullRequestCommentError,
+  type PullRequestComments,
+} from "./application/pr-comments.ts";
+export { REFRESH_JOB, type RefreshResult } from "./application/refresh.ts";
+export { formatEur, PR_COST_MARKER } from "./domain/pr-comment.ts";
+export { DEFAULT_THRESHOLDS, type ReadingThresholds } from "./domain/reading-rules.ts";
 export type { SweepRule } from "./domain/server-health.ts";
 
 const NO_TARGET: ContextTarget = {
@@ -44,6 +74,8 @@ export interface ReportingModule {
   /** `/v1/dashboards/*`. */
   readonly routes: {
     readonly dashboards: ReturnType<typeof dashboardRoutes>;
+    /** `/v1/work-items/{id}/unit` (la ficha). */
+    readonly workItems: ReturnType<typeof workItemRoutes>;
     /** `/v1/admin/health` (manager). */
     readonly health: ReturnType<typeof healthRoutes>;
     /** `/v1/me/context` (statusline, toast y `forge status`). */
@@ -65,13 +97,26 @@ export const createReportingModule = (deps: {
   team?: () => Promise<TeamHealth>;
   /** Cada cuánto debe terminar bien cada job periódico (D171). Sin ellas, ninguno. */
   sweepRules?: readonly SweepRule[];
+  /** Fecha de lanzamiento (D179): issues entregadas desde ella. Sin ella, sin corte. */
+  launch?: Date | null;
+  /** Umbrales de las reglas de lectura (11 § 9); por defecto, los del documento. */
+  thresholds?: ReadingThresholds;
 }): ReportingModule => {
   const repository = postgresReportingRepository(deps.db);
+  const units = {
+    repository: postgresWorkUnitRepository(deps.db),
+    config: {
+      launch: deps.launch ?? null,
+      thresholds: deps.thresholds ?? DEFAULT_THRESHOLDS,
+    } satisfies WorkUnitsConfig,
+    clock: deps.clock,
+  };
   const home = getHomeDashboard({
     repository,
     pendingDays: deps.pendingDays,
     calendar: deps.calendar,
     clock: deps.clock,
+    annotate: annotateWeekIssues(units),
   });
   const serverHealth = health({
     repository: postgresHealthRepository(deps.db),
@@ -82,7 +127,11 @@ export const createReportingModule = (deps: {
   });
   return {
     routes: {
-      dashboards: dashboardRoutes({ home, personExists: deps.personExists }),
+      dashboards: dashboardRoutes({ home, personExists: deps.personExists }).route(
+        "/work-items",
+        workItemsDashboardRoutes({ list: getWorkItems(units), clock: deps.clock }),
+      ),
+      workItems: workItemRoutes(getWorkUnit(units)),
       health: healthRoutes(serverHealth),
       context: contextRoutes(
         getMeContext({
@@ -97,3 +146,29 @@ export const createReportingModule = (deps: {
     health: serverHealth,
   };
 };
+
+/**
+ * Comentario de coste de las PRs (job `reporting.prComment`, worker): con ids, solo esas PRs (al
+ * mergearse); con `null`, todas las vivas.
+ */
+export const createPrComments = (deps: {
+  db: Database;
+  comments: PullRequestComments;
+  labels: PrCommentLabelsConfig;
+  sweeps: SweepRecorder;
+  clock: Clock;
+}): ((ids: readonly Id<"ChangeRequest">[] | null) => Promise<PrCommentResult>) =>
+  publishPrComments({
+    repository: postgresPrCommentRepository(deps.db),
+    comments: deps.comments,
+    labels: deps.labels,
+    sweeps: deps.sweeps,
+    clock: deps.clock,
+  });
+
+/** Job `reporting.refresh` (worker): rehace las vistas materializadas si algo cambió. */
+export const createReadModelRefresh = (deps: {
+  db: Database;
+  sweeps: SweepRecorder;
+}): ((options?: { force?: boolean }) => Promise<RefreshResult>) =>
+  refreshReadModels({ models: postgresReadModels(deps.db), sweeps: deps.sweeps });

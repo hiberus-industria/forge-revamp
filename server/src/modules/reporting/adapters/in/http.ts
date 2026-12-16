@@ -12,6 +12,7 @@ import type { GetMeContext, MeContext } from "../../application/context.ts";
 import type { GetHomeDashboard, HomeDashboard } from "../../application/home.ts";
 import type { PersonExists } from "../../application/ports.ts";
 import { EUR_SCALE, isMonday } from "../../domain/month-spend.ts";
+import { annotationView } from "./work-units-http.ts";
 
 /** Lo que necesita de la petición autenticada (lo pone `requirePerson` de identity). */
 type Env = {
@@ -44,7 +45,12 @@ const homeView = ({ week, today, pending, close, issues, spend }: HomeDashboard)
       delivered: i.delivered,
       closedAt: i.closedAt?.toISOString() ?? null,
       costEur: eur(i.costEur),
-      sessions: i.sessions.map((s) => ({ day: s.day, costEur: eur(s.costEur) })),
+      sessions: i.sessions.map((s) => ({
+        day: s.day,
+        costEur: eur(s.costEur),
+        highContext: s.highContext,
+      })),
+      unit: i.unit ? annotationView(i.unit) : null,
     })),
   },
   spend: {

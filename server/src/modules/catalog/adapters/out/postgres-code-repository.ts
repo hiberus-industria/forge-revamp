@@ -1,11 +1,16 @@
-import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import { newId } from "../../../../shared/kernel/index.ts";
 import type { CodeRepository, StoredRepository, StoredWorkItem } from "../../application/ports.ts";
+import type { ChangeRequestId, ChangeRequestState } from "../../domain/change-request.ts";
 import type { ChargeCodeError, ChargeCodeId } from "../../domain/charge-code.ts";
 import type { RepositoryId, WorkItemId } from "../../domain/work-item.ts";
 import {
   branches,
+  changeRequestChecks,
+  changeRequestReviews,
+  changeRequests,
+  changeRequestWorkItems,
   chargeCodes,
   externalRefs,
   repositories,
@@ -31,6 +36,7 @@ const toRepository = (r: RepositoryRow): StoredRepository => ({
   externalId: r.githubId,
   canonical: r.canonical,
   issuesSyncedAt: r.issuesSyncedAt,
+  changeRequestsSyncedAt: r.changeRequestsSyncedAt,
 });
 
 const toWorkItem = (r: WorkItemRow): StoredWorkItem => ({
@@ -119,6 +125,7 @@ export const postgresCodeRepository = (db: Database): CodeRepository => {
               githubId: up.externalId,
               canonical: up.canonical,
               defaultBranch: up.defaultBranch,
+              visibility: up.visibility ?? null,
             })
             .onConflictDoNothing();
           const [row] = await tx
@@ -142,6 +149,7 @@ export const postgresCodeRepository = (db: Database): CodeRepository => {
             canonical: up.canonical,
             aliases,
             defaultBranch: up.defaultBranch,
+            ...(up.visibility ? { visibility: up.visibility } : {}),
           })
           .where(eq(repositories.id, current.id))
           .returning();
@@ -310,6 +318,156 @@ export const postgresCodeRepository = (db: Database): CodeRepository => {
           chargeCodeRef: link.ref,
         })
         .where(eq(workItems.id, id));
+    },
+
+    async setChangeRequestsSyncedAt(id, at) {
+      await db
+        .update(repositories)
+        .set({ changeRequestsSyncedAt: at })
+        .where(eq(repositories.id, id));
+    },
+
+    async saveChangeRequest(repository, cr, closingWorkItems) {
+      return db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({ id: changeRequests.id, state: changeRequests.state })
+          .from(changeRequests)
+          .where(
+            and(
+              eq(changeRequests.repositoryId, repository.id),
+              eq(changeRequests.number, cr.number),
+            ),
+          )
+          .for("update");
+        const values = {
+          title: cr.title,
+          headBranch: cr.headBranch,
+          baseBranch: cr.baseBranch,
+          headSha: cr.headSha,
+          state: cr.state,
+          createdAt: cr.createdAt,
+          readyAt: cr.readyAt,
+          mergedAt: cr.mergedAt,
+          closedAt: cr.closedAt,
+          additions: cr.additions,
+          deletions: cr.deletions,
+          changedFiles: cr.changedFiles,
+          commits: cr.commits,
+          updatedAt: cr.updatedAt,
+        };
+        const id = (before?.id ?? newId()) as ChangeRequestId;
+        if (before) {
+          await tx.update(changeRequests).set(values).where(eq(changeRequests.id, id));
+        } else {
+          await tx
+            .insert(changeRequests)
+            .values({ id, repositoryId: repository.id, number: cr.number, ...values });
+        }
+        await tx
+          .delete(changeRequestWorkItems)
+          .where(eq(changeRequestWorkItems.changeRequestId, id));
+        const items = [...new Set(closingWorkItems)];
+        if (items.length > 0) {
+          await tx
+            .insert(changeRequestWorkItems)
+            .values(items.map((workItemId) => ({ changeRequestId: id, workItemId })));
+        }
+        if (cr.reviews.length > 0) {
+          await tx
+            .insert(changeRequestReviews)
+            .values(cr.reviews.map((r) => ({ changeRequestId: id, ...r })))
+            .onConflictDoUpdate({
+              target: [changeRequestReviews.changeRequestId, changeRequestReviews.externalId],
+              set: {
+                state: sql`excluded.state`,
+                byBot: sql`excluded.by_bot`,
+                commitSha: sql`excluded.commit_sha`,
+                submittedAt: sql`excluded.submitted_at`,
+              },
+            });
+        }
+        return { id, previousState: (before?.state as ChangeRequestState | undefined) ?? null };
+      });
+    },
+
+    async saveChecks(id, checks) {
+      if (checks.length === 0) return;
+      await db
+        .insert(changeRequestChecks)
+        .values(checks.map((c) => ({ changeRequestId: id, ...c })))
+        .onConflictDoUpdate({
+          target: [
+            changeRequestChecks.changeRequestId,
+            changeRequestChecks.kind,
+            changeRequestChecks.externalId,
+            changeRequestChecks.attempt,
+          ],
+          set: {
+            headSha: sql`excluded.head_sha`,
+            name: sql`excluded.name`,
+            conclusion: sql`excluded.conclusion`,
+            completedAt: sql`excluded.completed_at`,
+          },
+        });
+    },
+
+    async changeRequestsAtHead(repositoryId, headSha, headBranch) {
+      const rows = await db
+        .select({ id: changeRequests.id })
+        .from(changeRequests)
+        .where(
+          and(
+            eq(changeRequests.repositoryId, repositoryId),
+            or(
+              eq(changeRequests.headSha, headSha),
+              headBranch === null
+                ? sql`false`
+                : and(
+                    eq(changeRequests.headBranch, headBranch),
+                    inArray(changeRequests.state, ["open", "draft"]),
+                  ),
+            ),
+          ),
+        );
+      return rows.map((r) => r.id as ChangeRequestId);
+    },
+
+    async integrationFacts(repositoryId) {
+      const [repo] = await db
+        .select({ defaultBranch: repositories.defaultBranch })
+        .from(repositories)
+        .where(eq(repositories.id, repositoryId));
+      const prs = await db
+        .select({
+          id: changeRequests.id,
+          headBranch: changeRequests.headBranch,
+          baseBranch: changeRequests.baseBranch,
+          headIntegration: changeRequests.headIntegration,
+        })
+        .from(changeRequests)
+        .where(eq(changeRequests.repositoryId, repositoryId));
+      const linked = await db
+        .selectDistinct({ branch: workItemBranches.branch })
+        .from(workItemBranches)
+        .where(eq(workItemBranches.repositoryId, repositoryId));
+      const issues = await db
+        .select({ number: workItems.number })
+        .from(workItems)
+        .where(eq(workItems.repositoryId, repositoryId));
+      return {
+        defaultBranch: repo?.defaultBranch ?? null,
+        changeRequests: prs.map((p) => ({ ...p, id: p.id as ChangeRequestId })),
+        linkedBranches: new Set(linked.map((l) => l.branch)),
+        issueNumbers: new Set(issues.map((i) => i.number)),
+      };
+    },
+
+    async setHeadIntegration(ids, value) {
+      if (ids.length === 0) return;
+      await db
+        .update(changeRequests)
+        .set({ headIntegration: value })
+        .where(inArray(changeRequests.id, [...ids]));
     },
 
     async recordDelivery(deliveryId, event, at) {

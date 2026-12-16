@@ -419,7 +419,7 @@ func TestNoContentReachesEventsCursorSchemaOrFixtures(t *testing.T) {
 	c := newCollector()
 	sources, err := c.Schema(context.Background(), s.env())
 	must(t, err)
-	report, err := schema.Write(t.TempDir(), schema.Report{Tool: Kind, GeneratedAt: time.Now(), Sources: sources})
+	report, err := schema.Write(t.TempDir(), schema.Report{Tool: Kind, GeneratedAt: reportTime, Sources: sources})
 	must(t, err)
 	sch, _ := os.ReadFile(report)
 	files, err := c.Fixtures(context.Background(), s.env(), t.TempDir())
@@ -499,3 +499,7 @@ func TestRealDatabase(t *testing.T) {
 		t.Errorf("second pass re-read %d events", len(b2.Events))
 	}
 }
+
+// reportTime es la fecha fija de los informes de esquema de los tests: con
+// time.Now() la búsqueda de valores fallaba si la hora contenía sus dígitos.
+var reportTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)

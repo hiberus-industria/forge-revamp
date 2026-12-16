@@ -1,4 +1,4 @@
--- Algunas bases de desarrollo ya aplicaron este cambio como 0012 antes de onboarding.
+-- Algunas bases de desarrollo ya aplicaron la tarifa API de ChatGPT como 0012 o 0013.
 ALTER TABLE "pricing"."subscriptions" ADD COLUMN IF NOT EXISTS "use_api_price" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 DO $$
 BEGIN
@@ -22,4 +22,9 @@ INSERT INTO "usage"."channel_mappings" ("tool_kind", "provider_raw", "subscripti
 SELECT tool, 'openai', s.id
 FROM "pricing"."subscriptions" s CROSS JOIN (VALUES ('codex'), ('opencode')) AS tools(tool)
 WHERE s.code = 'chatgpt'
+ON CONFLICT ("tool_kind", "provider_raw") DO UPDATE SET "subscription_id" = EXCLUDED."subscription_id";
+--> statement-breakpoint
+-- El proveedor del turno distingue Copilot de ChatGPT. Los créditos se calculan al valorar.
+INSERT INTO "usage"."channel_mappings" ("tool_kind", "provider_raw", "subscription_id")
+SELECT 'codex', 'vscode-proxy', id FROM "pricing"."subscriptions" WHERE code = 'copilot'
 ON CONFLICT ("tool_kind", "provider_raw") DO UPDATE SET "subscription_id" = EXCLUDED."subscription_id";

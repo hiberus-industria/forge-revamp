@@ -96,6 +96,8 @@ export const buildApp = ({
   v1.route("/ingest", usage.routes);
   // Dashboards (09 § Dashboards): todos; `personId` de otra persona, solo manager (D92).
   v1.route("/dashboards", reporting.routes.dashboards);
+  // Ficha de la issue (P3.4a): todos; nombres de otras personas solo para managers (D92).
+  v1.route("/work-items", reporting.routes.workItems);
   // Catálogo (manager): modelos y suscripciones (P2.1b), clientes, proyectos y Redmine (P2.3a).
   for (const path of [
     "/model-aliases",

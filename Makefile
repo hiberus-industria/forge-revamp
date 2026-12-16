@@ -2,7 +2,7 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev dev-login dev-status cli-windows gen check-gen publish check-publish test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev dev-login dev-status cli-windows gen check-gen publish check-publish check-release-params test test-ts test-go lint lint-ts lint-go format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
@@ -17,6 +17,7 @@ help:
 	@echo "make cli-windows  compila forge.exe y forge-daemon.exe en cli/dist/windows (pruebas manuales; las releases, P1.7)"
 	@echo "make publish    genera deploy/compose/ (docker-compose.yaml + .env) con aspire publish"
 	@echo "make check-publish  falla si deploy/compose/ no está al día"
+	@echo "make check-release-params  falla si falta un parámetro del AppHost en server-release.yml"
 
 # `aspire restore` genera el SDK del AppHost (apphost/.aspire/modules, no se versiona).
 install:
@@ -54,6 +55,9 @@ check-publish: publish
 		|| (echo "deploy/compose no está al día: ejecuta 'make publish' y commitea." >&2; exit 1)
 	@test -z "$$(git status --porcelain -- deploy/compose)" \
 		|| (echo "Hay ficheros de deploy/compose sin commitear: ejecuta 'make publish' y commitea." >&2; exit 1)
+
+check-release-params:
+	tools/ci/check-release-params.sh
 
 gen:
 	pnpm -r run gen

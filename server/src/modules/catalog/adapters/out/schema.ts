@@ -76,8 +76,12 @@ export const repositories = catalogSchema.table("repositories", {
   canonical: text("canonical").notNull().unique(),
   aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
   defaultBranch: text("default_branch"),
+  /** `public`, `private` o `internal`; nulo = aún no se leyó. En los públicos no se comenta (D177). */
+  visibility: text("visibility"),
   /** Hasta cuándo se leyeron sus issues (cursor de `catalog.syncGithub`); nulo = nunca, lectura entera. */
   issuesSyncedAt: timestamp("issues_synced_at", tz),
+  /** Hasta cuándo se leyeron sus PRs; nulo = desde la instalación de la App (D75). */
+  changeRequestsSyncedAt: timestamp("change_requests_synced_at", tz),
 });
 
 /** Copia de los miembros de cada proyecto (D52, D119): lo que el gestor ya no devuelve se borra. */
@@ -245,4 +249,104 @@ export const projectTimeEntries = catalogSchema.table(
     deletedAt: timestamp("deleted_at", tz),
   },
   (t) => [index("project_time_entries_project_day_idx").on(t.projectId, t.day)],
+);
+
+/**
+ * PRs creadas tras instalar la App (D75), con sus señales de resultado (D90). `head_integration`:
+ * la rama head es de integración (05 § ramas de integración) y la PR no suma uso por rama; se
+ * recalcula cuando una rama entra o sale.
+ */
+export const changeRequests = catalogSchema.table(
+  "change_requests",
+  {
+    id: uuid("id").primaryKey(),
+    repositoryId: uuid("repository_id")
+      .notNull()
+      .references(() => repositories.id),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    headBranch: text("head_branch").notNull(),
+    baseBranch: text("base_branch").notNull(),
+    headSha: text("head_sha").notNull(),
+    headIntegration: boolean("head_integration").notNull().default(false),
+    state: text("state").notNull(),
+    createdAt: timestamp("created_at", tz).notNull(),
+    readyAt: timestamp("ready_at", tz),
+    mergedAt: timestamp("merged_at", tz),
+    closedAt: timestamp("closed_at", tz),
+    additions: integer("additions"),
+    deletions: integer("deletions"),
+    changedFiles: integer("changed_files"),
+    commits: integer("commits"),
+    updatedAt: timestamp("updated_at", tz).notNull(),
+  },
+  (t) => [
+    unique("change_requests_repository_number_key").on(t.repositoryId, t.number),
+    index("change_requests_head_idx").on(t.repositoryId, t.headBranch),
+    check("change_requests_state_check", sql`${t.state} IN ('open', 'draft', 'merged', 'closed')`),
+  ],
+);
+
+/** Revisiones de una PR: solo metadatos, nunca el cuerpo (D4, D90). */
+export const changeRequestReviews = catalogSchema.table(
+  "change_request_reviews",
+  {
+    changeRequestId: uuid("change_request_id")
+      .notNull()
+      .references(() => changeRequests.id),
+    externalId: text("external_id").notNull(),
+    state: text("state").notNull(),
+    byBot: boolean("by_bot").notNull(),
+    commitSha: text("commit_sha"),
+    submittedAt: timestamp("submitted_at", tz).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.changeRequestId, t.externalId] }),
+    check(
+      "change_request_reviews_state_check",
+      sql`${t.state} IN ('approved', 'changes_requested', 'commented', 'dismissed')`,
+    ),
+  ],
+);
+
+/**
+ * CI de cada head de la PR (D90): check suites de apps que no son Actions y workflow runs, uno por
+ * intento. Se guardan con la PR porque un SHA puede ser head de varias. Nunca se borran: una head
+ * anterior en rojo sigue contando.
+ */
+export const changeRequestChecks = catalogSchema.table(
+  "change_request_checks",
+  {
+    changeRequestId: uuid("change_request_id")
+      .notNull()
+      .references(() => changeRequests.id),
+    headSha: text("head_sha").notNull(),
+    kind: text("kind").notNull(),
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    conclusion: text("conclusion").notNull(),
+    attempt: integer("attempt").notNull(),
+    completedAt: timestamp("completed_at", tz).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.changeRequestId, t.kind, t.externalId, t.attempt] }),
+    check("change_request_checks_kind_check", sql`${t.kind} IN ('check_suite', 'workflow_run')`),
+  ],
+);
+
+/** Issues que cierra la PR (`closingIssuesReferences`); se reescriben en cada lectura. */
+export const changeRequestWorkItems = catalogSchema.table(
+  "change_request_work_items",
+  {
+    changeRequestId: uuid("change_request_id")
+      .notNull()
+      .references(() => changeRequests.id),
+    workItemId: uuid("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.changeRequestId, t.workItemId] }),
+    index("change_request_work_items_work_item_idx").on(t.workItemId),
+  ],
 );

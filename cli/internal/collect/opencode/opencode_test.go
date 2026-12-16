@@ -589,7 +589,7 @@ func TestNoContentReachesEventsCursorSchemaOrFixtures(t *testing.T) {
 	curs, _ := json.Marshal(cur)
 	sources, err := New().Schema(context.Background(), s.env())
 	must(t, err)
-	report, err := schema.Write(t.TempDir(), schema.Report{Tool: Kind, GeneratedAt: time.Now(), Sources: sources})
+	report, err := schema.Write(t.TempDir(), schema.Report{Tool: Kind, GeneratedAt: reportTime, Sources: sources})
 	must(t, err)
 	sch, _ := os.ReadFile(report)
 	fdir := t.TempDir()
@@ -641,3 +641,7 @@ func TestQueriesSelectNoContent(t *testing.T) {
 		}
 	}
 }
+
+// reportTime es la fecha fija de los informes de esquema de los tests: con
+// time.Now() la búsqueda de valores fallaba si la hora contenía sus dígitos.
+var reportTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)

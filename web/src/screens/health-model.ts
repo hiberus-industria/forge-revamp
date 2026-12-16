@@ -216,6 +216,7 @@ const JOBS: Record<string, string> = {
   "timesheets.export": "Envío de horas a Redmine",
   "timesheets.exportPending": "Envío pendiente de horas",
   "attribution.recompute": "Reimputación",
+  "reporting.prComment": "Comentario de coste en las PRs",
 };
 
 export const jobName = (job: string): string => JOBS[job] ?? job;

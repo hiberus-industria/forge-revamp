@@ -123,6 +123,7 @@ func codexEnv(t *testing.T) collect.Env {
 }
 
 func TestCodexChannel(t *testing.T) {
+	// Un servidor anterior solo anuncia ChatGPT. El daemon respeta esa configuración.
 	request := api.ResyncRequest{ID: "r-codex", ToolKind: "codex", Since: "2026-12-01", MinCLIVersion: "0.3.0"}
 	srv := &fakeServer{
 		channels: []api.Channel{{ToolKind: "codex", Provider: "openai"}},
@@ -208,22 +209,37 @@ func TestCodexAndCopilotChannelsStaySeparate(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
 	span := `{"name":"chat","traceId":"trace","spanId":"span","startTime":[1797240601,0],"endTime":[1797240602,0],"attributes":{"gen_ai.response.model":"gpt-6-luna","gen_ai.usage.input_tokens":38981,"gen_ai.usage.output_tokens":5,"copilot_chat.copilot_usage_nano_aiu":100000000,"copilot_chat.chat_session_id":"native"}}`
 	must(t, os.WriteFile(path, []byte(span+"\n"), 0o600))
-	srv := &fakeServer{channels: []api.Channel{{ToolKind: codex.Kind, Provider: "openai"}, {ToolKind: copilotvscode.Kind, Provider: "*"}}}
+	srv := &fakeServer{channels: []api.Channel{
+		{ToolKind: codex.Kind, Provider: "openai"},
+		{ToolKind: codex.Kind, Provider: "vscode-proxy"},
+		{ToolKind: copilotvscode.Kind, Provider: "*"},
+	}}
 	d, _ := setupWithEnv(t, srv, env, codex.New(), copilotvscode.New())
 	d.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
 	for range 2 {
 		must(t, d.Pass(t.Context()))
 	}
+	example, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "examples", "valid", "codex-copilot.json"))
+	must(t, err)
+	var proxy event.UsageEvent
+	must(t, json.Unmarshal(example, &proxy))
+	var found bool
 	channels := map[string]int{}
 	for _, raw := range srv.ingested {
 		var e event.UsageEvent
 		must(t, json.Unmarshal(raw, &e))
 		channels[e.Tool.Kind+"/"+e.Provider.Raw]++
+		if e.Session.ExternalID == proxy.Session.ExternalID {
+			found = reflect.DeepEqual(e, proxy)
+		}
 		if e.Tool.Kind == copilotvscode.Kind && (e.Reported.Credits == nil || *e.Reported.Credits != 0.1) {
 			t.Fatal("lost Copilot credits")
 		}
 	}
-	if !reflect.DeepEqual(channels, map[string]int{"codex/openai": 9, "copilot_vscode/github-copilot": 1}) {
+	if !found {
+		t.Fatal("Codex through Copilot event does not match the shared example")
+	}
+	if !reflect.DeepEqual(channels, map[string]int{"codex/openai": 9, "codex/vscode-proxy": 3, "copilot_vscode/github-copilot": 1}) {
 		t.Fatal(channels)
 	}
 }
@@ -375,15 +391,18 @@ func TestHeartbeatReportsCollectorsAndRunsServerResyncs(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(harness, "usage"), 0o755))
 	must(t, os.WriteFile(filepath.Join(harness, "version"), []byte("1.2.0"), 0o644))
 	now := time.Now().UTC()
+	// La relectura empieza dos días antes: el uso entra a cualquier hora (a las
+	// 00:00:30 UTC, «hace un minuto» era ayer).
+	since := now.AddDate(0, 0, -2).Format(time.DateOnly)
 	line := `{"type":"usage","id":"m1","session":"s","at":"` + now.Add(-time.Minute).Format(time.RFC3339) + `","provider":"anthropic","model":"m","in":1,"out":1}` + "\n"
 	must(t, os.WriteFile(filepath.Join(harness, "usage", "a.jsonl"), []byte(line), 0o644))
 
 	srv := &fakeServer{
 		channels: []api.Channel{{ToolKind: fake.FileKind, Provider: "*"}},
 		replies: []api.HeartbeatReply{{MinCLIVersion: "0.0.0", ResyncRequests: []api.ResyncRequest{
-			{ID: "r-1", ToolKind: fake.FileKind, Since: now.Format(time.DateOnly), MinCLIVersion: "1.0.0"},
-			{ID: "r-new-cli", ToolKind: fake.FileKind, Since: now.Format(time.DateOnly), MinCLIVersion: "9.0.0"},
-			{ID: "r-unknown", ToolKind: "kiro", Since: now.Format(time.DateOnly), MinCLIVersion: "1.0.0"},
+			{ID: "r-1", ToolKind: fake.FileKind, Since: since, MinCLIVersion: "1.0.0"},
+			{ID: "r-new-cli", ToolKind: fake.FileKind, Since: since, MinCLIVersion: "9.0.0"},
+			{ID: "r-unknown", ToolKind: "kiro", Since: since, MinCLIVersion: "1.0.0"},
 		}}},
 	}
 	db, err := statedb.Open(context.Background(), filepath.Join(dir, "state.db"))

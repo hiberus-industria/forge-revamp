@@ -39,10 +39,12 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | Subscription | Unidad | Precio por unidad |
 |---|---|---|
 | Copilot | `credits` | 0,01 $/crédito |
-| ChatGPT (migración `0013`) | `usd` | Tarifa API del modelo |
+| ChatGPT (migración `0015`) | `usd` | Tarifa API del modelo |
 | Claude Enterprise | `usd` | — (tarifa API) |
 | LiteLLM → TensorX | `usd` | — (tarifa TensorX) |
 | Kiro (fase posterior) | `credits` | a fijar al incorporarlo |
+
+**Codex con Copilot.** Para `codex + vscode-proxy`, el [registro de Agent Host](../research/harness-probes.md#prueba-con-licencia-de-copilot) aporta tokens. El servidor aplica la regla común de Copilot para consumos sin créditos reportados. Usa la tarifa de `github-copilot` y, si falta, la nativa del modelo. Divide el importe por el precio vigente del crédito y marca las unidades como `calculated`. La cifra estima el consumo y puede diferir del cargo de GitHub.
 
 **ChatGPT.** Por decisión del manager (15-12-2026, issue #1), se imputa a los proyectos el coste equivalente de los tokens a tarifa API del día para `codex + openai` y `opencode + openai`. Este importe puede superar la cuota pagada. La suscripción usa `use_api_price = true`, solo válido en USD y sin proveedor de respaldo. Se conserva cualquier importe reportado por la herramienta en el evento original. La valoración sigue las reglas comunes de alias, tarifas y cambio de divisa.
 

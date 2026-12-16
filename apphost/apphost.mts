@@ -38,6 +38,9 @@ const RELEASE_PUBLIC_KEY = "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=";
 const DEV_ENCRYPTION_KEYS = "dev:Zm9yZ2UtZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzI=";
 /** Organización de GitHub donde está instalada la App de Forge (D17, D28, P2.3c). */
 const GITHUB_ORG = "hiberus-industria";
+// Fecha de lanzamiento (D179): una issue entregada es la cerrada como completada desde ella.
+// Es el despliegue al equipo tras P2.5; la misma en local para ver lo que verá el equipo.
+const LAUNCH_DATE = "2026-12-15";
 
 const builder = await createBuilder();
 const isRun = await builder.executionContext().isRunMode();
@@ -187,6 +190,8 @@ await configure(api, "forge-api");
 await api
   .withEnvironment("FORGE_MIN_CLI_VERSION", server ? server.minCliVersion : "0.0.0")
   .withEnvironment("KEYCLOAK_CLI_CLIENT_ID", "forge-cli")
+  // Issues entregadas (D99, D179): Issues, la ficha, Tu trabajo y lo normal de cada tipo.
+  .withEnvironment("FORGE_LAUNCH_DATE", LAUNCH_DATE)
   // `/install.sh`, `/install.ps1`, `/downloads/*` y `/v1/cli/versions` (D134). Necesita salida
   // HTTPS a GitHub; la caché va al disco del contenedor y se rellena sola tras un redespliegue.
   .withEnvironment("FORGE_CLI_RELEASES_REPO", CLI_RELEASES_REPO)

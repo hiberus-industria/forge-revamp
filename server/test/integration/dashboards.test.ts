@@ -3,22 +3,18 @@
 // día en Madrid y por suscripción; `personId` de otra persona, solo manager (D92). P2.4b (D165): lo
 // pendiente de «Horas», la cuenta atrás al cierre y las issues de la semana con sus sesiones.
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
-import { createDatabase } from "../../src/shared/db/client.ts";
-import { type Day, fixedClock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
-import { startPostgres } from "./postgres.ts";
+import { fixedClock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
+import { buildTestApp, type TestApp } from "../support/app.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 const COPILOT = "01938000-0000-7000-8000-000000000001";
 const CLAUDE = "01938000-0000-7000-8000-000000000002";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let routes: ReturnType<typeof createReportingModule>["routes"]["dashboards"];
+let app: TestApp;
 
 const device = randomUUID();
 const session = randomUUID();
@@ -32,15 +28,18 @@ const delivered = randomUUID();
 const dropped = randomUUID();
 
 type Role = "user" | "manager";
-const as = (person: Id<"Person">, role: Role = "user") =>
-  new Hono<{
-    Variables: { current: { person: { id: Id<"Person"> }; roles: readonly Role[] } };
-  }>()
-    .use(async (c, next) => {
-      c.set("current", { person: { id: person }, roles: [role] });
-      await next();
-    })
-    .route("/", routes);
+/** Persona de la prueba → su `keycloak_sub` y su nombre (los de `identity.persons`). */
+const people = new Map<Id<"Person">, { sub: string; name: string }>();
+/** Token real de la persona con su rol; las peticiones pasan por la autenticación de forge-api. */
+const as = (person: Id<"Person">, role: Role = "user") => {
+  const p = people.get(person);
+  if (!p) throw new Error("persona desconocida");
+  return app.tokens.as(p.sub, {
+    manager: role === "manager",
+    email: `${p.name.toLowerCase()}@hiberus.com`,
+    name: p.name,
+  });
+};
 
 /** Un uso valorado: evento, valoración en USD y su FX (la vista calcula los euros). */
 const valued = async (
@@ -81,8 +80,8 @@ const onIssue = async (at: string, costUsd: string, workItem: string, inSession 
 };
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
-  const db = createDatabase(pool);
+  testDb = await startTestDb();
+  pool = testDb.pool;
   await pool.query(
     `INSERT INTO pricing.fx_rates (date, usd_eur, source) VALUES ('2026-12-04', 0.923457, 'published')`,
   );
@@ -132,27 +131,52 @@ beforeAll(async () => {
   await onIssue("2026-12-09T08:00:00Z", "3", delivered, carlaSub); // subagente: suma en su raíz
   await onIssue("2026-11-10T08:00:00Z", "1", delivered); // fuera del calendario: solo en el coste
   await onIssue("2026-12-08T09:00:00Z", "1", dropped);
-  const calendar = loadWorkCalendar();
-  if (!calendar.ok) throw new Error(calendar.error.issues.join("; "));
-  routes = createReportingModule({
-    db,
-    calendar: calendar.value,
-    clock: fixedClock("2026-12-11T12:00:00Z"),
-    personExists: async (id) =>
-      (await pool.query("SELECT 1 FROM identity.persons WHERE id = $1", [id])).rowCount === 1,
-    pendingDays: async (person) =>
-      person === carla
-        ? {
-            unconfirmed: [{ day: "2026-12-10" as Day, minutes: 90 }],
-            rejected: ["2026-12-03" as Day],
-          }
-        : { unconfirmed: [], rejected: [] },
-  }).routes.dashboards;
+  // «Horas» de Carla (las lee timesheets, como en producción): los días con usos confirmados salvo
+  // el 10, abierto con 90 minutos; el 3, confirmado y rechazado por el gestor de tareas.
+  const client = randomUUID();
+  const project = randomUUID();
+  const task = randomUUID();
+  await pool.query("INSERT INTO catalog.clients (id, name) VALUES ($1, 'Hiberus')", [client]);
+  await pool.query("INSERT INTO catalog.projects (id, client_id, name) VALUES ($1, $2, 'Forge')", [
+    project,
+    client,
+  ]);
+  await pool.query(
+    `INSERT INTO catalog.charge_codes (id, project_id, name, status, synced_at)
+     VALUES ($1, $2, 'Desarrollo', 'open', now())`,
+    [task, project],
+  );
+  await pool.query(
+    `INSERT INTO timesheets.daily_timesheets (person_id, day, status, confirmed_at, uses, refreshed_at)
+     SELECT $1, d::date, 'confirmed', now(), 0, now()
+     FROM unnest(ARRAY['2026-11-10', '2026-12-01', '2026-12-03', '2026-12-08', '2026-12-09']) AS d`,
+    [carla],
+  );
+  await pool.query(
+    `INSERT INTO timesheets.daily_timesheets (person_id, day, status, uses, refreshed_at)
+     VALUES ($1, '2026-12-10', 'open', 1, now())`,
+    [carla],
+  );
+  await pool.query(
+    `INSERT INTO timesheets.timesheet_lines (id, person_id, day, charge_code_id, minutes_suggested,
+       uses, source_windows, updated_at)
+     VALUES ($1, $2, '2026-12-10', $3, 90, 1, '[]', now())`,
+    [randomUUID(), carla, task],
+  );
+  await pool.query(
+    `INSERT INTO timesheets.time_entry_exports (id, person_id, day, charge_code_id, hours, status,
+       error_kind, error, updated_at)
+     VALUES ($1, $2, '2026-12-03', $3, 1, 'failed', 'rejected', 'tarea cerrada', now())`,
+    [randomUUID(), carla, task],
+  );
+  people.set(ana, { sub: "kc-ana", name: "Ana" });
+  people.set(bea, { sub: "kc-bea", name: "Bea" });
+  people.set(carla, { sub: "kc-carla", name: "Carla" });
+  app = await buildTestApp(testDb, { clock: fixedClock("2026-12-11T12:00:00Z") });
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 interface Home {
@@ -180,8 +204,8 @@ interface Home {
   };
 }
 
-const home = async (app: ReturnType<typeof as>, query = "") => {
-  const res = await app.request(`/home${query}`);
+const home = async (token: Promise<string>, query = "") => {
+  const res = await app.call(await token, "GET", `/v1/dashboards/home${query}`);
   return { status: res.status, body: (await res.json()) as Home };
 };
 
@@ -252,13 +276,13 @@ describe("GET /v1/dashboards/home (Tu trabajo, D165)", () => {
         delivered: true,
         costEur: "5.540742", // 2 + 3 + 1 USD a 0,923457; el del 10 de noviembre también cuenta
         // El subagente del día 9 suma en su sesión raíz, que empezó el día 1.
-        sessions: [{ day: "2026-12-01", costEur: "4.617285" }],
+        sessions: [{ day: "2026-12-01", costEur: "4.617285", highContext: false }],
       }),
       expect.objectContaining({
         number: 42,
         delivered: false,
         costEur: "0.923457",
-        sessions: [{ day: "2026-12-10", costEur: "0.923457" }],
+        sessions: [{ day: "2026-12-10", costEur: "0.923457", highContext: false }],
       }),
     ]);
   });

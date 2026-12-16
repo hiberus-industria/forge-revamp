@@ -3,15 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
+import { generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
-import { buildApp } from "../../src/main/app.ts";
-import { createIdentityModule } from "../../src/modules/identity/index.ts";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { createUsageModule } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import {
   checkServerVersion,
@@ -20,84 +14,36 @@ import {
   waitForSchema,
 } from "../../src/shared/db/client.ts";
 import { systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
-import { createLogger } from "../../src/shared/logging/logger.ts";
-import { testCatalogModule } from "../support/catalog.ts";
-import { emptyDistributionModule } from "../support/fake-release.ts";
-import { testPricingModule } from "../support/pricing.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
+import { buildTestApp, type TestApp } from "../support/app.ts";
+import { TEST_AUDIENCE as AUDIENCE, TEST_ISSUER as ISSUER, testTokens } from "../support/jwt.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
-const ISSUER = "https://keycloak.test/realms/hiberus";
-const AUDIENCE = "forge-api";
-
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let app: ReturnType<typeof buildApp>;
+let app: TestApp["app"];
 /** La misma API sirviendo una SPA compilada (`FORGE_WEB_DIR`). */
-let spaApp: ReturnType<typeof buildApp>;
+let spaApp: TestApp["app"];
 const INDEX_HTML = '<!doctype html><html lang="es"><body><div id="root"></div></body></html>';
-let sign: (
-  claims: JWTPayload,
-  opts?: { issuer?: string; audience?: string; expired?: boolean },
-) => Promise<string>;
+let sign: TestApp["tokens"]["sign"];
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  sign = (claims, opts = {}) =>
-    new SignJWT(claims)
-      .setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setIssuer(opts.issuer ?? ISSUER)
-      .setAudience(opts.audience ?? AUDIENCE)
-      .setIssuedAt()
-      .setExpirationTime(opts.expired ? Math.floor(Date.now() / 1000) - 3600 : "5m")
-      .sign(privateKey);
-  const db = createDatabase(pool);
-  const audit = postgresAuditRecorder(db, systemClock);
-  const identity = createIdentityModule({
-    db,
-    calendar: workCalendar([]),
-    audit,
-    clock: systemClock,
-    minCliVersion: "0.0.0",
-    identityProvider: keycloakIdentityProvider({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [jwk] }),
-    }),
-  });
-  const usage = createUsageModule({ db, devices: identity.devices, audit, clock: systemClock });
-  const deps = {
-    logger: createLogger("forge-api", "silent"),
-    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
-    webConfig: { issuer: ISSUER, clientId: "forge-web" },
-    identity,
-    usage,
-    pricing: testPricingModule({ db, audit }),
-    reporting: createReportingModule({
-      db,
-      calendar: workCalendar([]),
-      clock: systemClock,
-      personExists: identity.personExists,
-      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    }),
-    catalog: testCatalogModule({ db, audit }),
-    timesheets: testTimesheetsModule({ db, audit }).timesheets,
-    distribution: emptyDistributionModule(),
-  };
-  app = buildApp({ ...deps, spa: null });
+  testDb = await startTestDb();
+  pool = testDb.pool;
+  const tokens = await testTokens();
+  sign = tokens.sign;
+  const calendar = workCalendar([]);
+  app = (await buildTestApp(testDb, { tokens, calendar })).app;
   const root = mkdtempSync(join(tmpdir(), "forge-spa-"));
   mkdirSync(join(root, "assets"));
   writeFileSync(join(root, "index.html"), INDEX_HTML);
   writeFileSync(join(root, "assets", "index-abc123.js"), "console.log('forge')");
   writeFileSync(join(root, "favicon.svg"), "<svg/>");
-  spaApp = buildApp({ ...deps, spa: { root, indexHtml: INDEX_HTML } });
+  spaApp = (await buildTestApp(testDb, { tokens, calendar, spa: { root, indexHtml: INDEX_HTML } }))
+    .app;
 }, 180_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 const ana = (extra: JWTPayload = {}): JWTPayload => ({
@@ -226,10 +172,12 @@ describe("API base", () => {
   });
 
   it("persona desactivada → 403", async () => {
+    const token = await sign(ana({ sub: "kc-baja", email: "baja@hiberus.com" }));
+    expect((await me(token)).status).toBe(200);
     await pool.query(
-      "UPDATE identity.persons SET deactivated_at = now() WHERE keycloak_sub = 'kc-ana'",
+      "UPDATE identity.persons SET deactivated_at = now() WHERE keycloak_sub = 'kc-baja'",
     );
-    expect((await me(await sign(ana()))).status).toBe(403);
+    expect((await me(token)).status).toBe(403);
   });
 });
 
@@ -303,10 +251,18 @@ describe("Contadores del menú (D95)", () => {
   });
 
   it("un manager ve Catálogo y Salud; Salud cuenta los dispositivos de todo el equipo", async () => {
+    // Otra persona del equipo con su único dispositivo sin conexión.
+    const fede = await as("kc-fede", ["forge-user"]);
+    const offline = await register(fede, "fede-offline");
+    await heartbeat(fede, offline, "ok");
+    await pool.query(
+      "UPDATE identity.device_status SET at = now() - interval '10 days' WHERE device_id = $1",
+      [offline],
+    );
     const token = await as("kc-elena", ["forge-user", "forge-manager"]);
     const got = await counters(token);
     expect(got).toMatchObject({ timesheet: 0, settings: 0, catalog: 0 });
-    // El de dani sin conexión (y, sin worker, los barridos que deben correr siempre, D171).
+    // El de fede sin conexión (y, sin worker, los barridos que deben correr siempre, D171).
     expect(got.health).toBeGreaterThanOrEqual(1);
   });
 });

@@ -21,6 +21,7 @@ const issue = (over: Partial<WeekIssue> = {}): WeekIssue => ({
   closedAt: null,
   costEur: "31.400000",
   sessions: [],
+  unit: null,
   ...over,
 });
 
@@ -97,11 +98,11 @@ describe("el trazo", () => {
     const items = [
       issue({
         sessions: [
-          { day: "2026-12-01", costEur: "4" },
-          { day: "2026-12-01", costEur: "1" },
+          { day: "2026-12-01", costEur: "4", highContext: false },
+          { day: "2026-12-01", costEur: "1", highContext: false },
         ],
       }),
-      issue({ id: "i2", sessions: [{ day: "2026-12-10", costEur: "16" }] }),
+      issue({ id: "i2", sessions: [{ day: "2026-12-10", costEur: "16", highContext: false }] }),
     ];
     const b = bars(items, ax.days);
     expect(b.get("i1")?.map((x) => [x.index, x.stack, x.height])).toEqual([

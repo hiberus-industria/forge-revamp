@@ -1,0 +1,26 @@
+{
+  "action": "submitted",
+  "review": {
+    "id": 3001,
+    "body": "no debe guardarse",
+    "state": "approved",
+    "commit_id": "4b89802",
+    "user": {
+      "login": "revisor",
+      "type": "User"
+    }
+  },
+  "pull_request": {
+    "number": 88
+  },
+  "repository": {
+    "id": 900001,
+    "full_name": "acme/picking",
+    "default_branch": "main",
+    "private": true,
+    "visibility": "private"
+  },
+  "installation": {
+    "id": 600001
+  }
+}

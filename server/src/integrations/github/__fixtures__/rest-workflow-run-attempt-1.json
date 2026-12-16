@@ -1,0 +1,16 @@
+{
+  "id": 49540152867,
+  "name": "CI",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "run_attempt": 1,
+  "head_sha": "4b89802",
+  "head_branch": "56-login",
+  "check_suite_id": 133915091171,
+  "updated_at": "2026-12-15T12:10:00Z",
+  "display_title": "no debe guardarse",
+  "head_commit": {
+    "message": "no debe guardarse"
+  }
+}

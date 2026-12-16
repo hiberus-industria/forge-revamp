@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { err, ok, type Result } from "../kernel/index.ts";
+import { err, ok, parseDay, type Result } from "../kernel/index.ts";
 
 /** Clave pública de las releases del CLI: `cli/internal/update/key.go` (un test lo comprueba). */
 export const RELEASE_PUBLIC_KEY = "JNpOSKQl8hUIOBOtQUMmWTiQTWHUoPuDKofoC43U4s8=";
@@ -34,6 +34,17 @@ const schema = z.object({
    * Versión mínima del CLI que publica el heartbeat; por debajo, el daemon se actualiza solo (08).
    * Vacío = `0.0.0` (el compose generado siempre declara la variable).
    */
+  /**
+   * Fecha de lanzamiento (D179, `AAAA-MM-DD` en Madrid): una issue entregada es la cerrada como
+   * completada desde ella. Vacío = sin corte.
+   */
+  FORGE_LAUNCH_DATE: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z
+      .string()
+      .refine((v) => parseDay(v) !== null, "fecha AAAA-MM-DD")
+      .optional(),
+  ),
   FORGE_MIN_CLI_VERSION: z.preprocess(
     (v) => (v === "" ? undefined : v),
     z

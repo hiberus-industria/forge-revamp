@@ -52,8 +52,9 @@ paths:
         El gasto del mes (D82): el de hoy si la semana es la actual y, si no, el de su
         domingo; lo pendiente de «Horas», la cuenta atrás al cierre y las issues de la
         semana con sus sesiones (D165). Los importes van en euros con 6 decimales, sin
-        redondear: se redondean al presentar (D142). Hitos, lo normal y notas llegan con
-        P3.4b. `personId` de otra persona, solo managers (D92).
+        redondear: se redondean al presentar (D142). Cada issue lleva lo que añade la unidad
+        de trabajo (P3.4a): hitos, lo normal de su tipo, veces lo normal y la nota de la
+        semana. `personId` de otra persona, solo managers (D92).
       parameters:
         - name: week
           in: query
@@ -82,6 +83,93 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/dashboards/work-items:
+    get:
+      operationId: getWorkItems
+      tags: [dashboards]
+      summary: Issues (en curso y entregadas)
+      description: |
+        Issues (09 § Pantallas, D91): las entregadas en el periodo (cerradas como completadas
+        desde la fecha de lanzamiento, D99, D179) y las en curso con usos en él, de más a menos
+        coste. En `mine`, las que tienen usos de quien mira (D180), con su parte del coste. En
+        `team`, quien no es manager ve «Otra persona» (`id` y `name` nulos, D92). Cada fila
+        lleva la nota de su última semana con usos (D186).
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [mine, team]
+            default: mine
+        - name: type
+          in: query
+          required: false
+          description: Tipo de issue; vacío = «Sin tipo»; sin él, todos.
+          schema:
+            type: string
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          description: Primer mes (Madrid); por defecto, el en curso.
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}$"
+        - name: to
+          in: query
+          required: false
+          description: Último mes; por defecto, `from`.
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}$"
+      responses:
+        "200":
+          description: Las issues del periodo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemsList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/work-items/{id}/unit:
+    get:
+      operationId: getWorkUnit
+      tags: [dashboards]
+      summary: Ficha de la issue
+      description: |
+        La unidad de trabajo (D88, D91): coste, cada medida frente a lo normal de su tipo
+        (11 § 3), forma de trabajar, resultado de sus PRs, horas (D181), sesiones y la nota de
+        su última semana con usos (D186). Los nombres de otras personas, solo para managers.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: La ficha.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkUnitSheet"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/Problem"
         default:
@@ -2076,7 +2164,7 @@ components:
             «Tus issues» (D165): entregadas en la semana (cerradas como completadas, D99) y en
             curso con uso de la persona en ella, de más a menos coste. Cada una con su coste
             (de la persona, hasta el final de la semana) y sus sesiones entre `from` y `to`
-            (las de subagentes en su sesión raíz). Hitos, lo normal y notas llegan con P3.4b.
+            (las de subagentes en su sesión raíz), y en `unit` lo de la unidad de trabajo.
           type: object
           additionalProperties: false
           required: [from, to, items]
@@ -2098,7 +2186,7 @@ components:
     WeekIssue:
       type: object
       additionalProperties: false
-      required: [id, repository, number, title, type, delivered, closedAt, costEur, sessions]
+      required: [id, repository, number, title, type, delivered, closedAt, costEur, sessions, unit]
       properties:
         id:
           type: string
@@ -2125,7 +2213,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [day, costEur]
+            required: [day, costEur, highContext]
             properties:
               day:
                 description: Día (Madrid) de su primera llamada imputada a la issue.
@@ -2133,6 +2221,380 @@ components:
                 format: date
               costEur:
                 $ref: "#/components/schemas/Euros"
+              highContext:
+                description: Sesión con contexto alto (11 § 1), en rojo en el trazo.
+                type: boolean
+        unit:
+          description: |
+            Lo que añade la unidad de trabajo (P3.4a); nulo si la issue aún no está en las
+            vistas (se rehacen cada 5 min).
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/UnitAnnotation"
+    Normal:
+      description: |
+        Lo normal de una medida (11 § 1): mediana de las issues entregadas del tipo en los 6
+        meses móviles (D183) y su muestra; sin 10 en la muestra, `median` nula (invariante 11).
+      type: object
+      additionalProperties: false
+      required: [median, sample]
+      properties:
+        median:
+          type: [number, "null"]
+        sample:
+          type: integer
+          minimum: 0
+    Milestones:
+      description: Etapas de la PR (D90); con varias PRs, la primera rama y el último merge.
+      type: object
+      additionalProperties: false
+      required: [branchCreatedAt, readyAt, firstReviewAt, mergedAt]
+      properties:
+        branchCreatedAt:
+          type: [string, "null"]
+          format: date-time
+        readyAt:
+          type: [string, "null"]
+          format: date-time
+        firstReviewAt:
+          type: [string, "null"]
+          format: date-time
+        mergedAt:
+          type: [string, "null"]
+          format: date-time
+    Note:
+      description: |
+        Nota de la semana (11 § 4): la regla y sus cifras; la SPA rellena la plantilla (11 § 10).
+        `weightPct` del contexto alto es nulo por debajo del 30 %.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [rule, facts]
+          properties:
+            rule:
+              const: high_context
+            facts:
+              type: object
+              additionalProperties: false
+              required: [sessions, durationMs, peakPct, weightPct]
+              properties:
+                sessions:
+                  type: integer
+                durationMs:
+                  type: number
+                peakPct:
+                  type: integer
+                weightPct:
+                  type: [integer, "null"]
+        - type: object
+          additionalProperties: false
+          required: [rule, facts]
+          properties:
+            rule:
+              const: many_compactions
+            facts:
+              type: object
+              additionalProperties: false
+              required: [compactions, sessions]
+              properties:
+                compactions:
+                  type: integer
+                sessions:
+                  type: integer
+        - type: object
+          additionalProperties: false
+          required: [rule, facts]
+          properties:
+            rule:
+              const: short_high_effort
+            facts:
+              type: object
+              additionalProperties: false
+              required: [effort, turns, costEur, weightPct]
+              properties:
+                effort:
+                  type: string
+                  enum: [high, max]
+                turns:
+                  type: integer
+                costEur:
+                  $ref: "#/components/schemas/Euros"
+                weightPct:
+                  type: integer
+        - type: object
+          additionalProperties: false
+          required: [rule, facts]
+          properties:
+            rule:
+              const: low_cache
+            facts:
+              type: object
+              additionalProperties: false
+              required: [sessions, cacheRatePct]
+              properties:
+                sessions:
+                  type: integer
+                cacheRatePct:
+                  type: integer
+    UnitAnnotation:
+      description: Lo que la unidad de trabajo añade a una issue en Tu trabajo e Issues.
+      type: object
+      additionalProperties: false
+      required: [totalCostEur, milestones, normal, timesNormal, expensive, note]
+      properties:
+        totalCostEur:
+          description: Coste de la issue con los usos de todos (D98).
+          $ref: "#/components/schemas/Euros"
+        milestones:
+          $ref: "#/components/schemas/Milestones"
+        normal:
+          description: Lo normal de su tipo en coste y en días (la banda del trazo).
+          type: object
+          additionalProperties: false
+          required: [costEur, durationDays]
+          properties:
+            costEur:
+              $ref: "#/components/schemas/Normal"
+            durationDays:
+              $ref: "#/components/schemas/Normal"
+        timesNormal:
+          description: Coste ÷ mediana de su tipo («3,8 veces lo normal»); nulo sin referencia.
+          type: [number, "null"]
+        expensive:
+          description: "Issue cara (R5): más de 2× lo normal, en rojo."
+          type: boolean
+        note:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Note"
+    UnitPerson:
+      description: Persona de la issue; «Otra persona» (`id` y `name` nulos) para quien no es manager.
+      type: object
+      additionalProperties: false
+      required: [id, name, me]
+      properties:
+        id:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: [string, "null"]
+        me:
+          type: boolean
+    WorkItemsList:
+      type: object
+      additionalProperties: false
+      required: [from, to, inProgress, delivered, items]
+      properties:
+        from:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        to:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        inProgress:
+          type: integer
+        delivered:
+          type: integer
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/UnitAnnotation"
+              - type: object
+                required:
+                  [id, repository, number, title, type, projectId, state, delivered, closedAt,
+                   costEur, myCostEur, sessions, highContextSessions, persons]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  repository:
+                    type: string
+                  number:
+                    type: integer
+                  title:
+                    type: string
+                  type:
+                    type: [string, "null"]
+                  projectId:
+                    type: [string, "null"]
+                    format: uuid
+                  state:
+                    type: string
+                    enum: [open, closed]
+                  delivered:
+                    type: boolean
+                  closedAt:
+                    type: [string, "null"]
+                    format: date-time
+                  costEur:
+                    $ref: "#/components/schemas/Euros"
+                  myCostEur:
+                    description: Parte de quien mira, solo en `mine`.
+                    oneOf:
+                      - type: "null"
+                      - $ref: "#/components/schemas/Euros"
+                  sessions:
+                    type: integer
+                  highContextSessions:
+                    type: integer
+                  persons:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UnitPerson"
+    Measured:
+      description: Una medida de la issue frente a lo normal de su tipo (11 § 3).
+      type: object
+      additionalProperties: false
+      required: [value, normal, times, red]
+      properties:
+        value:
+          description: Nulo si la issue no entra en la muestra de esa medida (D99).
+          type: [number, "null"]
+        normal:
+          $ref: "#/components/schemas/Normal"
+        times:
+          type: [number, "null"]
+        red:
+          type: boolean
+    WorkUnitSheet:
+      type: object
+      required:
+        [id, repository, number, title, type, state, stateReason, closedAt, delivered, placement,
+         costEur, apiCostEur, timesNormal, expensive, measures, work, outcome, hours, milestones,
+         changeRequests, sessions, models, persons, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        repository:
+          type: string
+        number:
+          type: integer
+        title:
+          type: string
+        type:
+          type: [string, "null"]
+        state:
+          type: string
+        stateReason:
+          type: [string, "null"]
+        closedAt:
+          type: [string, "null"]
+          format: date-time
+        delivered:
+          type: boolean
+        placement:
+          description: Miga cliente › proyecto › tarea Redmine (por el campo «Redmine»).
+          type: [object, "null"]
+        costEur:
+          $ref: "#/components/schemas/Euros"
+        apiCostEur:
+          $ref: "#/components/schemas/Euros"
+        timesNormal:
+          type: [number, "null"]
+        expensive:
+          type: boolean
+        measures:
+          description: |
+            cost, durationDays (D182), reviewRounds, peakContextPct, userTurns, cacheRate,
+            subagentShare y readyToMergeHours.
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/Measured"
+        work:
+          description: Cómo se trabajó.
+          type: object
+        outcome:
+          description: Qué salió (PRs, rondas, CI en rojo, cerradas sin merge, reaperturas, tamaño).
+          type: object
+        hours:
+          description: |
+            Horas Forge repartidas por usos y, si la tarea solo tiene esta issue, horas en
+            Redmine frente a la estimación (D181).
+          type: object
+          additionalProperties: false
+          required: [forgeMinutes, redmineHours, estimatedHours, overEstimate]
+          properties:
+            forgeMinutes:
+              type: [number, "null"]
+            redmineHours:
+              type: [number, "null"]
+            estimatedHours:
+              type: [number, "null"]
+            overEstimate:
+              type: boolean
+        milestones:
+          $ref: "#/components/schemas/Milestones"
+        changeRequests:
+          type: array
+          items:
+            type: object
+        sessions:
+          description: Sesiones con llamadas de la issue (D185), de la más antigua a la más reciente.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [id, person, toolKind, startedAt, endedAt, firstIssueAt, lastIssueAt, issueCalls,
+               issueCostEur, calls, costEur, peakContextPct, highContext, compactions, cacheRate,
+               userTurns]
+            properties:
+              id:
+                description: Sesión raíz (las de subagentes suman en ella, D109).
+                type: string
+                format: uuid
+              person:
+                $ref: "#/components/schemas/UnitPerson"
+              toolKind:
+                type: string
+              startedAt:
+                type: string
+                format: date-time
+              endedAt:
+                type: string
+                format: date-time
+              firstIssueAt:
+                description: Primera llamada de la sesión imputada a la issue.
+                type: string
+                format: date-time
+              lastIssueAt:
+                type: string
+                format: date-time
+              issueCalls:
+                type: integer
+              issueCostEur:
+                description: Coste de las llamadas de la sesión imputadas a la issue (D185).
+                $ref: "#/components/schemas/Euros"
+              calls:
+                type: integer
+              costEur:
+                description: Coste de la sesión entera.
+                $ref: "#/components/schemas/Euros"
+              peakContextPct:
+                type: [number, "null"]
+              highContext:
+                type: boolean
+              compactions:
+                type: integer
+              cacheRate:
+                type: [number, "null"]
+              userTurns:
+                type: integer
+        models:
+          description: Coste por modelo y esfuerzo.
+          type: array
+          items:
+            type: object
+        persons:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnitPerson"
+        note:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Note"
     MonthSpend:
       description: Tu gasto del mes (D82), de `reporting.v_event_costs`.
       type: object

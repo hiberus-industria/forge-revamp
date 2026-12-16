@@ -1,5 +1,16 @@
-import { type AsyncResult, type Clock, err, ok } from "../../../shared/kernel/index.ts";
+import {
+  type AsyncResult,
+  type Clock,
+  err,
+  issueNumberFromBranch,
+  ok,
+} from "../../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../../shared/sweeps/index.ts";
+import {
+  type ChangeRequestId,
+  isIntegrationBranch,
+  type UpstreamChangeRequest,
+} from "../domain/change-request.ts";
 import type { TaskLookup } from "../domain/charge-code.ts";
 import type { ProjectId } from "../domain/project.ts";
 import {
@@ -43,6 +54,10 @@ export interface CodeSyncResult {
   readonly created: number;
   readonly relinked: number;
   readonly recomputes: number;
+  /** PRs leídas (creadas tras instalar la App, D75). */
+  readonly changeRequests: number;
+  /** PRs cuyo CI no se pudo leer (p. ej. sin *Checks* o *Actions: read*); se reintenta en la siguiente lectura. */
+  readonly checksFailed: number;
 }
 
 export type CodeSyncError = CodeHostError;
@@ -56,6 +71,8 @@ interface Deps {
   readonly sweeps: SweepRecorder;
   readonly clock: Clock;
   readonly recompute: (change: WorkItemChange) => Promise<void>;
+  /** Una PR acaba de mergearse: su comentario se publica ya, sin esperar (05 § Coste por PR). */
+  readonly merged: (id: ChangeRequestId) => Promise<void>;
 }
 
 /** Cambios de una pasada o un aviso, agrupados para encolar pocos recálculos. */
@@ -63,8 +80,13 @@ class Changes {
   private readonly workItems = new Set<WorkItemId>();
   private readonly branches = new Map<RepositoryId, Set<string>>();
   private readonly issues = new Map<RepositoryId, Set<number>>();
+  /** Repos cuyas ramas de integración hay que revisar (05 § Ramas de integración). */
+  readonly repositories = new Set<RepositoryId>();
+  readonly merged = new Set<ChangeRequestId>();
   created = 0;
   relinked = 0;
+  changeRequests = 0;
+  checksFailed = 0;
 
   workItem(id: WorkItemId): void {
     this.workItems.add(id);
@@ -175,12 +197,84 @@ const applyIssue = async (
   const saved = await code.saveIssue(repository, issue, link);
   if (saved.created) changes.issue(repository.id, issue.number);
   changes.branch(repository.id, saved.newBranches);
+  // Una issue nueva o una rama vinculada puede sacar una rama de las de integración.
+  if (saved.created || saved.newBranches.length > 0) changes.repositories.add(repository.id);
   if (!saved.created && linkAffectsAttribution(stored?.link ?? null, link)) {
     changes.workItem(saved.workItem.id);
   }
 };
 
+/**
+ * Guarda una PR creada tras instalar la App (D75) con sus issues de cierre (las que aún no están se
+ * leen ya) y el CI de su head. Un CI que no se puede leer no corta la pasada: se cuenta y la
+ * siguiente lectura de la PR lo vuelve a intentar.
+ */
+const applyChangeRequest = async (
+  deps: Deps,
+  changes: Changes,
+  cr: UpstreamChangeRequest,
+  installedAt: Date,
+): AsyncResult<void, CodeHostError> => {
+  if (cr.createdAt < installedAt) return ok(undefined);
+  const { code, host } = deps;
+  const repository = await code.upsertRepository(cr.repository);
+  const closing: WorkItemId[] = [];
+  for (const ref of cr.closingIssues) {
+    const repo = await code.upsertRepository(ref.repository);
+    let item = await code.findWorkItem(repo.id, ref.number);
+    if (!item) {
+      const read = await host.issue(repo.canonical, ref.number);
+      if (!read.ok) return read;
+      if (read.value) await applyIssue(deps, changes, read.value);
+      item = await code.findWorkItem(repo.id, ref.number);
+    }
+    if (item) closing.push(item.id);
+  }
+  const saved = await code.saveChangeRequest(repository, cr, closing);
+  changes.changeRequests += 1;
+  changes.repositories.add(repository.id);
+  if (cr.state === "merged" && saved.previousState !== "merged") changes.merged.add(saved.id);
+  const checks = await host.checks(repository.canonical, cr.headSha);
+  if (checks.ok) await code.saveChecks(saved.id, checks.value);
+  else changes.checksFailed += 1;
+  return ok(undefined);
+};
+
+/**
+ * Ramas de integración (05, D75): revisa la head de cada PR del repo y marca o desmarca las que
+ * cambian, con lo que su coste (la vista lo lee al momento) y su comentario se recalculan.
+ */
+export const refreshIntegration = async (
+  code: Pick<CodeRepository, "integrationFacts" | "setHeadIntegration">,
+  repositoryId: RepositoryId,
+): Promise<ChangeRequestId[]> => {
+  const facts = await code.integrationFacts(repositoryId);
+  const bases = new Set(facts.changeRequests.map((c) => c.baseBranch));
+  const belongsToIssue = (branch: string): boolean => {
+    if (facts.linkedBranches.has(branch)) return true;
+    const n = issueNumberFromBranch(branch);
+    return n !== null && facts.issueNumbers.has(n);
+  };
+  const on: ChangeRequestId[] = [];
+  const off: ChangeRequestId[] = [];
+  for (const cr of facts.changeRequests) {
+    const integration = isIntegrationBranch(cr.headBranch, {
+      defaultBranch: facts.defaultBranch,
+      isBase: bases.has(cr.headBranch),
+      belongsToIssue: belongsToIssue(cr.headBranch),
+    });
+    if (integration !== cr.headIntegration) (integration ? on : off).push(cr.id);
+  }
+  await code.setHeadIntegration(on, true);
+  await code.setHeadIntegration(off, false);
+  return [...on, ...off];
+};
+
 const dispatch = async (deps: Deps, changes: Changes): Promise<number> => {
+  for (const repositoryId of changes.repositories) {
+    await refreshIntegration(deps.code, repositoryId);
+  }
+  for (const id of changes.merged) await deps.merged(id);
   const scopes = changes.scopes();
   for (const scope of scopes) await deps.recompute(scope);
   return scopes.length;
@@ -236,6 +330,8 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
   const changes = new Changes();
   const listed = await deps.host.repositories();
   if (!listed.ok) return listed;
+  const installed = await deps.host.installedAt();
+  if (!installed.ok) return installed;
   const repositories: StoredRepository[] = [];
   for (const upstream of listed.value) {
     repositories.push(await deps.code.upsertRepository(upstream));
@@ -256,6 +352,18 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
       issues += open.value;
     }
     await deps.code.setIssuesSyncedAt(repository.id, startedAt);
+    const prsSince = repository.changeRequestsSyncedAt
+      ? new Date(repository.changeRequestsSyncedAt.getTime() - SINCE_MARGIN_MS)
+      : installed.value;
+    const prs = await deps.host.changeRequests(repository.canonical, prsSince);
+    if (!prs.ok) return prs;
+    for (const cr of prs.value) {
+      const applied = await applyChangeRequest(deps, changes, cr, installed.value);
+      if (!applied.ok) return applied;
+    }
+    await deps.code.setChangeRequestsSyncedAt(repository.id, startedAt);
+    // Rama por defecto o PRs de otra pasada: se revisa siempre.
+    changes.repositories.add(repository.id);
   }
   await relinkPending(deps, changes);
   await deps.code.pruneDeliveries(new Date(startedAt.getTime() - DELIVERY_RETENTION_MS));
@@ -266,6 +374,8 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
     created: changes.created,
     relinked: changes.relinked,
     recomputes,
+    changeRequests: changes.changeRequests,
+    checksFailed: changes.checksFailed,
   });
 };
 
@@ -326,6 +436,25 @@ const handle = async (
       const read = await host.issueByNodeId(signal.nodeId);
       if (!read.ok) return read;
       if (read.value) await applyIssue(deps, changes, read.value);
+      return ok(undefined);
+    }
+    case "change_request": {
+      const installed = await host.installedAt();
+      if (!installed.ok) return installed;
+      const read = await host.changeRequest(signal.repository.canonical, signal.number);
+      if (!read.ok) return read;
+      // Una PR no se borra en GitHub; si la App ya no la ve, se queda como estaba.
+      return read.value
+        ? applyChangeRequest(deps, changes, read.value, installed.value)
+        : ok(undefined);
+    }
+    case "checks": {
+      const repository = await code.upsertRepository(signal.repository);
+      const ids = await code.changeRequestsAtHead(repository.id, signal.headSha, signal.headBranch);
+      if (ids.length === 0) return ok(undefined);
+      const checks = await host.checks(repository.canonical, signal.headSha);
+      if (!checks.ok) return checks;
+      for (const id of ids) await code.saveChecks(id, checks.value);
       return ok(undefined);
     }
   }

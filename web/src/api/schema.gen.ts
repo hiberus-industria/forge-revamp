@@ -16,10 +16,57 @@ export interface paths {
      * @description El gasto del mes (D82): el de hoy si la semana es la actual y, si no, el de su
      *     domingo; lo pendiente de «Horas», la cuenta atrás al cierre y las issues de la
      *     semana con sus sesiones (D165). Los importes van en euros con 6 decimales, sin
-     *     redondear: se redondean al presentar (D142). Hitos, lo normal y notas llegan con
-     *     P3.4b. `personId` de otra persona, solo managers (D92).
+     *     redondear: se redondean al presentar (D142). Cada issue lleva lo que añade la unidad
+     *     de trabajo (P3.4a): hitos, lo normal de su tipo, veces lo normal y la nota de la
+     *     semana. `personId` de otra persona, solo managers (D92).
      */
     get: operations["getHomeDashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/dashboards/work-items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Issues (en curso y entregadas)
+     * @description Issues (09 § Pantallas, D91): las entregadas en el periodo (cerradas como completadas
+     *     desde la fecha de lanzamiento, D99, D179) y las en curso con usos en él, de más a menos
+     *     coste. En `mine`, las que tienen usos de quien mira (D180), con su parte del coste. En
+     *     `team`, quien no es manager ve «Otra persona» (`id` y `name` nulos, D92). Cada fila
+     *     lleva la nota de su última semana con usos (D186).
+     */
+    get: operations["getWorkItems"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/work-items/{id}/unit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ficha de la issue
+     * @description La unidad de trabajo (D88, D91): coste, cada medida frente a lo normal de su tipo
+     *     (11 § 3), forma de trabajar, resultado de sus PRs, horas (D181), sesiones y la nota de
+     *     su última semana con usos (D186). Los nombres de otras personas, solo para managers.
+     */
+    get: operations["getWorkUnit"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1168,7 +1215,7 @@ export interface components {
        * @description «Tus issues» (D165): entregadas en la semana (cerradas como completadas, D99) y en
        *     curso con uso de la persona en ella, de más a menos coste. Cada una con su coste
        *     (de la persona, hasta el final de la semana) y sus sesiones entre `from` y `to`
-       *     (las de subagentes en su sesión raíz). Hitos, lo normal y notas llegan con P3.4b.
+       *     (las de subagentes en su sesión raíz), y en `unit` lo de la unidad de trabajo.
        */
       issues: {
         /**
@@ -1205,7 +1252,211 @@ export interface components {
          */
         day: string;
         costEur: components["schemas"]["Euros"];
+        /** @description Sesión con contexto alto (11 § 1), en rojo en el trazo. */
+        highContext: boolean;
       }[];
+      /**
+       * @description Lo que añade la unidad de trabajo (P3.4a); nulo si la issue aún no está en las
+       *     vistas (se rehacen cada 5 min).
+       */
+      unit: null | components["schemas"]["UnitAnnotation"];
+    };
+    /**
+     * @description Lo normal de una medida (11 § 1): mediana de las issues entregadas del tipo en los 6
+     *     meses móviles (D183) y su muestra; sin 10 en la muestra, `median` nula (invariante 11).
+     */
+    Normal: {
+      median: number | null;
+      sample: number;
+    };
+    /** @description Etapas de la PR (D90); con varias PRs, la primera rama y el último merge. */
+    Milestones: {
+      /** Format: date-time */
+      branchCreatedAt: string | null;
+      /** Format: date-time */
+      readyAt: string | null;
+      /** Format: date-time */
+      firstReviewAt: string | null;
+      /** Format: date-time */
+      mergedAt: string | null;
+    };
+    /**
+     * @description Nota de la semana (11 § 4): la regla y sus cifras; la SPA rellena la plantilla (11 § 10).
+     *     `weightPct` del contexto alto es nulo por debajo del 30 %.
+     */
+    Note:
+      | {
+          /** @constant */
+          rule: "high_context";
+          facts: {
+            sessions: number;
+            durationMs: number;
+            peakPct: number;
+            weightPct: number | null;
+          };
+        }
+      | {
+          /** @constant */
+          rule: "many_compactions";
+          facts: {
+            compactions: number;
+            sessions: number;
+          };
+        }
+      | {
+          /** @constant */
+          rule: "short_high_effort";
+          facts: {
+            /** @enum {string} */
+            effort: "high" | "max";
+            turns: number;
+            costEur: components["schemas"]["Euros"];
+            weightPct: number;
+          };
+        }
+      | {
+          /** @constant */
+          rule: "low_cache";
+          facts: {
+            sessions: number;
+            cacheRatePct: number;
+          };
+        };
+    /** @description Lo que la unidad de trabajo añade a una issue en Tu trabajo e Issues. */
+    UnitAnnotation: {
+      /** @description Coste de la issue con los usos de todos (D98). */
+      totalCostEur: components["schemas"]["Euros"];
+      milestones: components["schemas"]["Milestones"];
+      /** @description Lo normal de su tipo en coste y en días (la banda del trazo). */
+      normal: {
+        costEur: components["schemas"]["Normal"];
+        durationDays: components["schemas"]["Normal"];
+      };
+      /** @description Coste ÷ mediana de su tipo («3,8 veces lo normal»); nulo sin referencia. */
+      timesNormal: number | null;
+      /** @description Issue cara (R5): más de 2× lo normal, en rojo. */
+      expensive: boolean;
+      note: null | components["schemas"]["Note"];
+    };
+    /** @description Persona de la issue; «Otra persona» (`id` y `name` nulos) para quien no es manager. */
+    UnitPerson: {
+      /** Format: uuid */
+      id: string | null;
+      name: string | null;
+      me: boolean;
+    };
+    WorkItemsList: {
+      from: string;
+      to: string;
+      inProgress: number;
+      delivered: number;
+      items: (components["schemas"]["UnitAnnotation"] & {
+        /** Format: uuid */
+        id: string;
+        repository: string;
+        number: number;
+        title: string;
+        type: string | null;
+        /** Format: uuid */
+        projectId: string | null;
+        /** @enum {string} */
+        state: "open" | "closed";
+        delivered: boolean;
+        /** Format: date-time */
+        closedAt: string | null;
+        costEur: components["schemas"]["Euros"];
+        /** @description Parte de quien mira, solo en `mine`. */
+        myCostEur: null | components["schemas"]["Euros"];
+        sessions: number;
+        highContextSessions: number;
+        persons: components["schemas"]["UnitPerson"][];
+      })[];
+    };
+    /** @description Una medida de la issue frente a lo normal de su tipo (11 § 3). */
+    Measured: {
+      /** @description Nulo si la issue no entra en la muestra de esa medida (D99). */
+      value: number | null;
+      normal: components["schemas"]["Normal"];
+      times: number | null;
+      red: boolean;
+    };
+    WorkUnitSheet: {
+      /** Format: uuid */
+      id: string;
+      repository: string;
+      number: number;
+      title: string;
+      type: string | null;
+      state: string;
+      stateReason: string | null;
+      /** Format: date-time */
+      closedAt: string | null;
+      delivered: boolean;
+      /** @description Miga cliente › proyecto › tarea Redmine (por el campo «Redmine»). */
+      placement: Record<string, never> | null;
+      costEur: components["schemas"]["Euros"];
+      apiCostEur: components["schemas"]["Euros"];
+      timesNormal: number | null;
+      expensive: boolean;
+      /**
+       * @description cost, durationDays (D182), reviewRounds, peakContextPct, userTurns, cacheRate,
+       *     subagentShare y readyToMergeHours.
+       */
+      measures: {
+        [key: string]: components["schemas"]["Measured"];
+      };
+      /** @description Cómo se trabajó. */
+      work: Record<string, never>;
+      /** @description Qué salió (PRs, rondas, CI en rojo, cerradas sin merge, reaperturas, tamaño). */
+      outcome: Record<string, never>;
+      /**
+       * @description Horas Forge repartidas por usos y, si la tarea solo tiene esta issue, horas en
+       *     Redmine frente a la estimación (D181).
+       */
+      hours: {
+        forgeMinutes: number | null;
+        redmineHours: number | null;
+        estimatedHours: number | null;
+        overEstimate: boolean;
+      };
+      milestones: components["schemas"]["Milestones"];
+      changeRequests: Record<string, never>[];
+      /** @description Sesiones con llamadas de la issue (D185), de la más antigua a la más reciente. */
+      sessions: {
+        /**
+         * Format: uuid
+         * @description Sesión raíz (las de subagentes suman en ella, D109).
+         */
+        id: string;
+        person: components["schemas"]["UnitPerson"];
+        toolKind: string;
+        /** Format: date-time */
+        startedAt: string;
+        /** Format: date-time */
+        endedAt: string;
+        /**
+         * Format: date-time
+         * @description Primera llamada de la sesión imputada a la issue.
+         */
+        firstIssueAt: string;
+        /** Format: date-time */
+        lastIssueAt: string;
+        issueCalls: number;
+        /** @description Coste de las llamadas de la sesión imputadas a la issue (D185). */
+        issueCostEur: components["schemas"]["Euros"];
+        calls: number;
+        /** @description Coste de la sesión entera. */
+        costEur: components["schemas"]["Euros"];
+        peakContextPct: number | null;
+        highContext: boolean;
+        compactions: number;
+        cacheRate: number | null;
+        userTurns: number;
+      }[];
+      /** @description Coste por modelo y esfuerzo. */
+      models: Record<string, never>[];
+      persons: components["schemas"]["UnitPerson"][];
+      note: null | components["schemas"]["Note"];
     };
     /** @description Tu gasto del mes (D82), de `reporting.v_event_costs`. */
     MonthSpend: {
@@ -2048,6 +2299,63 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getWorkItems: {
+    parameters: {
+      query?: {
+        scope?: "mine" | "team";
+        /** @description Tipo de issue; vacío = «Sin tipo»; sin él, todos. */
+        type?: string;
+        projectId?: string;
+        /** @description Primer mes (Madrid); por defecto, el en curso. */
+        from?: string;
+        /** @description Último mes; por defecto, `from`. */
+        to?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Las issues del periodo. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkItemsList"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getWorkUnit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description La ficha. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkUnitSheet"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
       404: components["responses"]["Problem"];
       default: components["responses"]["Problem"];
     };

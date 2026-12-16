@@ -129,7 +129,7 @@ Una lectura local adicional de 24 archivos produjo 4.196 eventos distintos váli
 
 Los recuentos corresponden a llamadas completas del mes en esas instantáneas. Las sumas del recolector y de PostgreSQL coincidieron. Todos los costes y créditos reportados quedaron nulos. Se reutilizaron historiales existentes sin lanzar consultas al modelo ni enviar datos al servidor de Hiberus. La prueba temporal no requiere que el servicio instalado use esta rama.
 
-Para repetir la parte automatizada con las muestras versionadas, ejecutar `go test ./internal/daemon -run TestCodexChannel` desde `cli/` y `pnpm exec vitest run test/integration/ingest.test.ts test/integration/pricing.test.ts test/integration/valuation.test.ts` desde `server/` con Docker disponible. El [ejemplo de Desktop](../../contracts/examples/valid/codex-desktop.json) enlaza la salida de la cola de Go y la entrada de la API. Se comprueba también el descarte de otro proveedor y la imputación a tarifa API con un modelo de precio conocido (decisión del 15-12-2026).
+Para repetir la parte automatizada con las muestras versionadas, ejecutar `go test ./internal/daemon -run TestCodex` desde `cli/` y `pnpm exec vitest run test/integration/ingest.test.ts test/integration/pricing.test.ts test/integration/valuation.test.ts` desde `server/` con Docker disponible. El [ejemplo de Desktop](../../contracts/examples/valid/codex-desktop.json) enlaza la salida de la cola de Go y la entrada de la API. Se comprueba también el descarte de otro proveedor y la imputación a tarifa API con un modelo de precio conocido (decisión del 15-12-2026).
 
 ### Chat nativo de VS Code con Codex (paquete 5)
 
@@ -156,11 +156,13 @@ El [selector de VS Code](https://github.com/microsoft/vscode/blob/c1c08d4bc39acf
 
 #### Prueba con licencia de Copilot
 
-**Resultado (15-12-2026).** En Codex Agent Host 0.170.0 se observó un hilo con un turno y una respuesta de `vscode-proxy` (GPT-6-Luna, esfuerzo bajo). No había claves de créditos, AIU o coste en `usage`. Durante la medición no aparecieron spans de chat ni variaron las filas o los nano-AIU de Copilot CLI. Tampoco hubo IDs comparables al revisar el hilo. La facturación y el posible solapamiento siguen pendientes.
+**Resultado (15-12-2026).** En Codex Agent Host 0.170.0 se observó un hilo con un turno y una respuesta de `vscode-proxy` (GPT-6-Luna, esfuerzo bajo). No había claves de créditos, AIU o coste en `usage`. Durante la medición no aparecieron spans de chat ni variaron las filas o los nano-AIU de Copilot CLI. Tampoco hubo IDs comparables al revisar el hilo. La muestra no permite verificar el cargo de GitHub ni descartar solapamientos en otras versiones.
 
 La relectura encontró 36.454 tokens de entrada, 0 de lectura y 36.451 de escritura de caché, 5 de salida y 0 de razonamiento. La escritura positiva sin duración hizo fallar la primera sonda y pausaba todo el recolector. Como en Copilot CLI, separamos la escritura de la entrada y la agrupamos en `cacheWrite5m`. Así se conservan los 36.459 tokens originales (3 + 36.451 + 5). El contador agregado no indica cuánto duró la caché.
 
-Con la [muestra reconstruida a partir del informe](../../tools/harness-probe/testdata/codex/sessions/rollout-proxy.jsonl), de identificadores y fechas sintéticos, la prueba del daemon pasa de 0 a 9 llamadas de OpenAI encoladas. Las tres respuestas de `vscode-proxy` de la prueba, incluidas las dos de cambio de proveedor, solo incrementan los descartes. Releer con el cursor no repite eventos.
+Con la [muestra reconstruida a partir del informe](../../tools/harness-probe/testdata/codex/sessions/rollout-proxy.jsonl), de identificadores y fechas sintéticos, el daemon respeta los canales del servidor. Una lista antigua con solo ChatGPT envía 9 eventos y descarta 3. Con ambos canales envía los 9 de ChatGPT, los 3 de `vscode-proxy` (dos por cambio de proveedor) y un span independiente de Copilot Chat que conserva sus créditos. Releer con el cursor no repite eventos. El [ejemplo compartido](../../contracts/examples/valid/codex-copilot.json) conecta la salida del daemon con la ingesta idempotente de la API.
+
+**Créditos calculados (16-12-2026).** En VS Code 1.151 con Codex 0.170.0, una respuesta simulada con `copilot_usage.total_nano_aiu` no dejó ese dato en el registro de tokens, los eventos RPC ni las señales OpenTelemetry observadas. Para la muestra de Luna y la [tarifa de Copilot](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing) comprobada ese día, el cálculo es `(3 × 0,10 + 36.451 × 0,125 + 5 × 0,50) / 1.000.000 / 0,01 = 0,4559175` créditos. El evento conserva las medidas originales y el servidor identifica las unidades calculadas. El importe facturado sigue sin verificarse.
 
 ##### Revisar el hilo guardado sin realizar otra petición
 
@@ -269,11 +271,11 @@ La sonda `python3 -B tools/harness-probe/probe.py opencode openai` abre SQLite e
 | Entrada, caché leída, salida, razonamiento | 18.721, 8.320, 224 y 178 tokens respectivamente. Sin escritura de caché. |
 | Desglose | En dos llamadas la caché supera la entrada y el razonamiento supera la salida. Los cuatro campos ya están separados. Restarlos de nuevo produciría cantidades negativas. |
 | Compactación | `status = completed` sin `time.completed`. Se usa `time.created` y se deja la duración nula. 5.351 tokens de entrada y 155 de salida. |
-| Coste de origen | `cost = 0` en las seis filas. Se conserva como dato reportado y los créditos quedan nulos. Desde la migración `0013` el servidor calcula el coste a tarifa API. |
+| Coste de origen | `cost = 0` en las seis filas. Se conserva como dato reportado y los créditos quedan nulos. Desde la migración `0015` el servidor calcula el coste a tarifa API. |
 
 La [muestra SQL](../../cli/internal/collect/opencode/testdata/opencode-openai.sql) contiene solo claves permitidas, identificadores y directorio sustituidos y fechas desplazadas en bloque. `go test ./internal/collect/opencode -run TestOpenAIProbe` desde `cli/` prueba la lectura incremental y contrasta una llamada con el [ejemplo del contrato](../../contracts/examples/valid/opencode-openai.json). Desde `server/`, `pnpm exec vitest run test/integration/ingest.test.ts test/integration/valuation.test.ts` prueba la persistencia del mismo ejemplo, los canales, la deduplicación y la valoración a tarifa API con un modelo de precio conocido.
 
-**Prueba conjunta local.** Con identidades temporales y PostgreSQL 15 en Testcontainers, el daemon Go consultó los canales de la API local y envió por HTTP las muestras de Codex y OpenCode desde su cola. La primera pasada aceptó 15 llamadas, 9 de Codex y 6 de OpenCode. La segunda con el mismo cursor no generó otro envío. Al repetir desde una base de estado vacía, la API reconoció las 15 como duplicadas. Cero rechazos. PostgreSQL conservó los desgloses anteriores y el vínculo padre-hijo. Las dos llamadas simuladas de `codex + vscode-proxy` quedaron fuera. No se enviaron muestras al servidor de Hiberus.
+**Prueba conjunta local.** Con identidades temporales y PostgreSQL 15 en Testcontainers, el daemon Go consultó los canales de la API local y envió por HTTP las muestras de Codex y OpenCode desde su cola. La primera pasada aceptó 15 llamadas, 9 de Codex y 6 de OpenCode. La segunda con el mismo cursor no generó otro envío. Al repetir desde una base de estado vacía, la API reconoció las 15 como duplicadas. Cero rechazos. PostgreSQL conservó los desgloses anteriores y el vínculo padre-hijo. En esa prueba anterior a la activación del canal, las dos llamadas simuladas de `codex + vscode-proxy` quedaron fuera. No se enviaron muestras al servidor de Hiberus.
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

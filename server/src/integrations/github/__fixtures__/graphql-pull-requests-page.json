@@ -1,0 +1,149 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xNVQwOTozOTo1NFo="
+        },
+        "nodes": [
+          {
+            "number": 88,
+            "title": "Pantalla de login",
+            "state": "MERGED",
+            "isDraft": false,
+            "createdAt": "2026-12-12T09:00:00Z",
+            "updatedAt": "2026-12-15T11:14:33Z",
+            "mergedAt": "2026-12-15T11:14:33Z",
+            "closedAt": "2026-12-15T11:14:33Z",
+            "headRefName": "56-login",
+            "baseRefName": "main",
+            "headRefOid": "4b8980239559c611a5fe4e8c65cdd3449cc9b245",
+            "additions": 2975,
+            "deletions": 345,
+            "changedFiles": 34,
+            "commits": {
+              "totalCount": 4
+            },
+            "repository": {
+              "databaseId": 900001,
+              "nameWithOwner": "acme/picking",
+              "visibility": "PRIVATE",
+              "defaultBranchRef": {
+                "name": "main"
+              }
+            },
+            "closingIssuesReferences": {
+              "nodes": [
+                {
+                  "number": 56,
+                  "repository": {
+                    "databaseId": 900001,
+                    "nameWithOwner": "acme/picking"
+                  }
+                }
+              ]
+            },
+            "reviews": {
+              "nodes": [
+                {
+                  "id": "PRR_1",
+                  "state": "COMMENTED",
+                  "submittedAt": "2026-12-13T10:00:00Z",
+                  "commit": {
+                    "oid": "a1"
+                  },
+                  "author": {
+                    "__typename": "User",
+                    "login": "revisora"
+                  },
+                  "body": "no debe guardarse"
+                },
+                {
+                  "id": "PRR_2",
+                  "state": "APPROVED",
+                  "submittedAt": "2026-12-13T11:00:00Z",
+                  "commit": {
+                    "oid": "a1"
+                  },
+                  "author": {
+                    "__typename": "User",
+                    "login": "revisor"
+                  }
+                },
+                {
+                  "id": "PRR_3",
+                  "state": "COMMENTED",
+                  "submittedAt": "2026-12-13T09:00:00Z",
+                  "commit": {
+                    "oid": "a0"
+                  },
+                  "author": {
+                    "__typename": "Bot",
+                    "login": "copilot-pull-request-reviewer"
+                  }
+                },
+                {
+                  "id": "PRR_4",
+                  "state": "PENDING",
+                  "submittedAt": null,
+                  "commit": {
+                    "oid": "a1"
+                  },
+                  "author": {
+                    "__typename": "User",
+                    "login": "revisor"
+                  }
+                }
+              ]
+            },
+            "timelineItems": {
+              "nodes": [
+                {
+                  "__typename": "ReadyForReviewEvent",
+                  "createdAt": "2026-12-12T15:00:00Z"
+                }
+              ]
+            }
+          },
+          {
+            "number": 89,
+            "title": "Borrador de exportación",
+            "state": "OPEN",
+            "isDraft": true,
+            "createdAt": "2026-12-14T09:00:00Z",
+            "updatedAt": "2026-12-14T09:30:00Z",
+            "mergedAt": null,
+            "closedAt": null,
+            "headRefName": "feat/152-exportar-csv",
+            "baseRefName": "develop",
+            "headRefOid": "f963e55cc2e85cea1312793ee01af9de91e0b4b4",
+            "additions": 12,
+            "deletions": 0,
+            "changedFiles": 1,
+            "commits": {
+              "totalCount": 1
+            },
+            "repository": {
+              "databaseId": 900001,
+              "nameWithOwner": "acme/picking",
+              "visibility": "PRIVATE",
+              "defaultBranchRef": {
+                "name": "main"
+              }
+            },
+            "closingIssuesReferences": {
+              "nodes": []
+            },
+            "reviews": {
+              "nodes": []
+            },
+            "timelineItems": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

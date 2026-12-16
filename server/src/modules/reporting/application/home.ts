@@ -19,6 +19,10 @@ import {
   type WeekIssue,
 } from "../domain/week-issues.ts";
 import type { PendingDaysOf, ReportingRepository } from "./ports.ts";
+import type { AnnotateWeekIssues, UnitAnnotation } from "./work-units.ts";
+
+/** Una issue de «Tus issues» con lo que añade la unidad de trabajo (nula si aún no está en la vista). */
+export type HomeIssue = WeekIssue & { readonly unit: UnitAnnotation | null };
 
 /** Lo que queda en «Horas» (D167): la acción principal de Tu trabajo. */
 export interface HomePending {
@@ -39,7 +43,7 @@ export interface HomeDashboard {
   readonly pending: HomePending;
   /** Cuenta atrás al cierre (D164); nula fuera de su ventana. */
   readonly close: CloseCountdown | null;
-  readonly issues: { readonly window: IssueWindow; readonly items: readonly WeekIssue[] };
+  readonly issues: { readonly window: IssueWindow; readonly items: readonly HomeIssue[] };
   readonly spend: MonthSpend;
 }
 
@@ -54,6 +58,8 @@ export const getHomeDashboard =
     pendingDays: PendingDaysOf;
     calendar: WorkCalendar;
     clock: Clock;
+    /** Hitos, lo normal y notas de la semana (P3.4a); sin él, ninguna anotación. */
+    annotate?: AnnotateWeekIssues;
   }): GetHomeDashboard =>
   async (personId, week) => {
     const today = dayOf(deps.clock.now());
@@ -84,6 +90,13 @@ export const getHomeDashboard =
         }),
       )
       .sort(byCost);
+    const units = deps.annotate
+      ? await deps.annotate(
+          personId,
+          bounds,
+          items.map((i) => i.id),
+        )
+      : new Map<string, UnitAnnotation>();
 
     return {
       week: monday,
@@ -95,7 +108,7 @@ export const getHomeDashboard =
         rejected: pendingDays.rejected,
       },
       close: closeCountdown(deps.calendar, today),
-      issues: { window, items },
+      issues: { window, items: items.map((i) => ({ ...i, unit: units.get(i.id) ?? null })) },
       spend: monthSpend({ period, today, costs, calendar: deps.calendar, confirmed }),
     };
   };

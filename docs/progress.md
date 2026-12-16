@@ -49,6 +49,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Issue #1 · Codex y opencode con ChatGPT
 
+**16-12-2026 · Integración de `6f90ccf` (D188).** Sin conflictos adicionales. Pasan 552 pruebas del servidor (550 en Windows y dos de dependencias en Linux), incluido el control de clientes de Keycloak. En la suite Go de Linux con `-race`, una prueba de tiempos de `supervisor` superó su margen bajo carga y pasó tres veces al repetir el paquete aislado. AppHost sin cambios respecto a `main`, verificados sintaxis y formato. El tipado completo de AppHost queda sin comprobar en este equipo por falta de dependencias y módulos generados de Aspire.
+
 **16-12-2026 · [Codex con Copilot](research/harness-probes.md#prueba-con-licencia-de-copilot).** Integrado `origin/main` hasta `77a8ac2`. Se conservan `0013_change_requests` y `0014_work_units`. La migración `0015_codex_channels` reúne los dos canales de ChatGPT y habilita `codex + vscode-proxy` en la suscripción Copilot. El servidor calcula los créditos a partir de los tokens y conserva nulos los importes de origen. Se mantiene el filtro para cualquier otro proveedor de Codex.
 
 En PostgreSQL 15 se comprobó la actualización desde `77a8ac2`, `3f121ea`, `7e4884c` y `ff61d6d`, repitiendo las migraciones. La muestra de Luna se ingiere una sola vez y se valora en 0,4559175 créditos calculados. Pasan las 545 pruebas del servidor (543 en Windows y dos de dependencias en Linux), las 73 de la web, las 20 de las sondas y siete paquetes Go en Windows. Las 48 pruebas de ingesta, salud, precios y valoración pasan también en un segundo orden aleatorio.
@@ -279,9 +281,12 @@ En PostgreSQL 15 se comprobó la actualización desde `77a8ac2`, `3f121ea`, `7e4
 
 - 2026-12-16 · issue #3 · Los barridos leen usos con `change_xid < pg_snapshot_xmin(pg_current_snapshot())`, y ese xmin es de **todo el clúster**: una transacción larga en otra base del mismo Postgres (el compartido de producción) retrasa la imputación y la valoración hasta que acaba. No es incorrecto (el siguiente barrido lo recoge); en los tests, con una base por fichero, `settledUsageHistory` espera a que ninguna transacción de otra base retenga los usos.
 - 2026-12-16 · issue #3 · Los tests cuyas aserciones leen totales de toda la base (contador de Salud, listas de Catálogo, pendientes de precios, sincronización de todos los repos) crean una base por test (`CREATE DATABASE … TEMPLATE`, 0,1–0,2 s); los demás comparten la del fichero con datos propios por test. La API de los tests es `composeApi` (la de producción) con las señales al worker registradas: un cambio en el cableado de `start-api.ts` se prueba sin tocar los tests.
+- 2026-12-16 · seguridad · D188: la API exige `azp` de un cliente de Forge y los clientes de Forge pierden el *full scope* (scope solo a los roles de `forge-api`). En un realm compartido, con full scope y *audience resolve*, un token de Forge llevaba la audiencia y los roles de otras apps del realm, y los tokens de esas apps llevaban `aud=forge-api`. Probado con Keycloak 26.2 y el realm `forge-dev`: los tokens de `forge-cli`, `forge-web` y `forge-dev-tests` llevan solo `aud=forge-api`, y el refresh token offline sigue emitiéndose.
 
 ## Dudas abiertas
 
+- [ ] D188 · Aplicar a mano en el realm de producción el scope de `forge-web` y `forge-cli` (`deploy/README.md` › Keycloak) y comprobarlo con *Evaluate*. Hasta entonces, la comprobación de `azp` ya impide que Forge acepte tokens de otras apps, pero un token de Forge sigue llevando la audiencia de las demás.
+- [ ] D188 · Siguiente endurecimiento: *Client Offline Session Max* en `forge-cli` y que revocar un dispositivo en Forge cierre también la sesión offline en Keycloak.
 - [ ] Antes de seguir guardando el detalle por persona más de 24 meses · Reunión con el DPO de Hiberus sobre D174 (base jurídica, información, retención, exportación y supresión); ajustar D174 y llevar su implementación del backlog a un paquete.
 - [ ] P2.5 · Verificar en una sesión real de opencode que `session.idle` llega al plugin por `ctx.data.on` tras cada turno (el toast del arranque está comprobado).
 - [x] P2.3c · Al sincronizar GitHub, encolar `attribution.recompute` con el ámbito justo: hecho (`work_items`, `branches` e `issues`, D151).

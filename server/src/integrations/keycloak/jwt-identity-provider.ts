@@ -32,11 +32,21 @@ export const toIdentity = (payload: JWTPayload, audience: string): VerifiedIdent
   };
 };
 
+/** El token lo pidió un cliente de Forge (`azp`); sin `azp` no se sabe quién lo pidió. */
+export const isForgeClient = (payload: JWTPayload, clients: readonly string[]): boolean =>
+  typeof payload.azp === "string" && clients.includes(payload.azp);
+
 export interface KeycloakOptions {
   /** `https://<keycloak>/realms/<realm>` (claim `iss`). */
   readonly issuer: string;
   /** Cliente `forge-api` (claim `aud`, puesto por el mapper de audiencia). */
   readonly audience: string;
+  /**
+   * Clientes de Forge que pueden presentar el token (claim `azp`). En un realm compartido, con
+   * full scope y el mapper *audience resolve*, los tokens de otras apps también llevan
+   * `aud=forge-api`: la audiencia sola no basta (10 § Seguridad).
+   */
+  readonly clients: readonly string[];
   /** Claves de firma; por defecto el JWKS remoto del realm (cacheado por jose). */
   readonly keys?: JWTVerifyGetKey;
   readonly jwksUrl?: string;
@@ -62,6 +72,7 @@ export const keycloakIdentityProvider = (options: KeycloakOptions): IdentityProv
         () => "invalid_token" as const,
       );
       return andThen(verified, ({ payload }) => {
+        if (!isForgeClient(payload, options.clients)) return err("invalid_token" as const);
         const identity = toIdentity(payload, options.audience);
         return identity ? ok(identity) : err("invalid_token" as const);
       });

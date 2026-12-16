@@ -110,13 +110,16 @@ describe("API base", () => {
     ["otro emisor", { issuer: "https://otro/realms/x" }],
     ["otra audiencia", { audience: "otra-app" }],
     ["caducado", { expired: true }],
+    // Realm compartido: los tokens de otras apps también llevan aud=forge-api (10 § Seguridad).
+    ["pedido por otra app del realm", { azp: "otra-app" }],
+    ["sin azp", { azp: null }],
   ])("token con %s → 401", async (_, opts) => {
     expect((await me(await sign(ana(), opts))).status).toBe(401);
   });
 
   it("token firmado con otra clave → 401", async () => {
     const { privateKey } = await generateKeyPair("RS256");
-    const forged = await new SignJWT(ana())
+    const forged = await new SignJWT({ azp: "forge-cli", ...ana() })
       .setProtectedHeader({ alg: "RS256", kid: "test" })
       .setIssuer(ISSUER)
       .setAudience(AUDIENCE)

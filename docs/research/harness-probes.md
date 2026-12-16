@@ -239,7 +239,7 @@ El segundo resumen de la CLI incluía el consumo del primer turno. Los dos regis
 
 **Contexto Git.** El lector de Ubuntu resolvió el repositorio y la rama del hilo real bajo `/home`. Al dirigir el lector de Windows a ese historial mediante `CODEX_HOME` y una ruta UNC de WSL, se conservaron los identificadores y los tokens, pero Windows no resolvió el directorio Linux guardado en el turno.
 
-Para repetir el contraste con las [muestras de Codex](../../tools/harness-probe/testdata/codex/sessions), usar copias de Desktop, extensión, Agent Host y proxy. Asignar a `turn_context.cwd` la ruta de un mismo repositorio con un commit anterior a las muestras, primero en formato Windows y después en formato `/mnt/c/…`. Conservar la antigüedad del archivo de la extensión, cuyo último turno carece de cierre. Ambos lectores recuperaron las mismas cuatro respuestas. Solo se resolvieron repositorio y rama cuando el sistema del lector entendía la ruta registrada. Esta prueba cubre el formato de los historiales. No se ejecutaron Desktop ni VS Code en modo WSL.
+Para repetir el contraste con las [muestras de Codex](../../tools/harness-probe/testdata/codex/sessions), usar copias de Desktop, extensión, Agent Host y proxy. Asignar a `turn_context.cwd` la ruta de un mismo repositorio con un commit anterior a las muestras, primero en formato Windows y después en formato `/mnt/c/…`. Conservar la antigüedad del archivo de la extensión, cuyo último turno carece de cierre. Ambos lectores recuperaron las mismas cuatro respuestas. Solo se resolvieron repositorio y rama cuando el sistema del lector entendía la ruta registrada. Esta prueba cubre el formato de los historiales. La [prueba posterior con las interfaces gráficas](#interfaces-gráficas-con-un-proyecto-en-wsl-2) cubre el uso real de Desktop y VS Code con un proyecto en Ubuntu.
 
 El recolector consulta una raíz por ejecución, `CODEX_HOME` o `~/.codex`. El daemon de Windows no descubre automáticamente el historial de Ubuntu. Para conservar el contexto Git, conviene ejecutar el lector en el entorno que originó las rutas.
 
@@ -255,6 +255,23 @@ El recolector consulta una raíz por ejecución, `CODEX_HOME` o `~/.codex`. El d
 **Control del orden de llegada.** Repetir con una base vacía y entregar primero cada historial al sistema que no puede resolver su ruta. En ambos sentidos, el primer evento guardó repositorio y rama nulos. El reenvío desde el entorno original sí incluía ambos campos, pero la API lo clasificó como duplicado y los campos siguieron nulos (mismo `eventId`, persona y `parserRev`, D114). Esta prueba fuerza una copia entre entornos que el recolector no hace automáticamente.
 
 Cada ejecución terminó con seis envíos, tres eventos únicos, 24.278 tokens, tres duplicados y cero rechazos. Ambas colas quedaron sin pendientes ni eventos en `dead_letter`. Esta prueba cubre la ingesta de Codex entre dispositivos. No comprueba el cruce entre fuentes distintas de Codex y Copilot ni el arranque automático como servicio.
+
+#### Interfaces gráficas con un proyecto en WSL 2
+
+**16-12-2026 · VS Code 1.151.0, Remote-WSL 1.104.7, Ubuntu 24.04.5.** Se abrió un repositorio de prueba bajo el directorio personal de Ubuntu con un commit vacío, rama y remoto de prueba. En cada interfaz se inició un hilo independiente con ChatGPT, `gpt-6-luna`, esfuerzo `low` y una petición breve sin herramientas. Se contrastaron los metadatos de los dos sistemas y se ejecutó el recolector de la rama en local, sin enviar los eventos a Forge.
+
+| Interfaz | Origen y versión de Codex | Historial | Entrada sin caché | Lectura de caché | Salida | Total |
+|---|---|---|---:|---:|---:|---:|
+| Extensión oficial de VS Code 26.51212.42035 en la distro | `codex_vscode` 0.178.0-alpha.5 | Ubuntu | 2.116 | 9.600 | 5 | 11.721 |
+| Chat nativo de VS Code con destino Codex | `vscode_agent_host` 0.170.0 | Ubuntu | 28.722 | 0 | 5 | 28.727 |
+| Desktop de Windows con el proyecto abierto por ruta UNC | `Codex Desktop` 0.178.0-alpha.5 | Windows | 3.483 | 11.392 | 5 | 14.880 |
+| **Total** | | | **34.321** | **20.992** | **15** | **55.328** |
+
+Ambas rutas de VS Code escribieron en `~/.codex/sessions` de Ubuntu con directorio POSIX. El lector Go de Linux recuperó una respuesta nueva tras cada petición. Repetir con el mismo cursor devolvió cero y empezar desde cero produjo los mismos dos identificadores. Se validaron el contrato, el proveedor `openai`, el modelo, el esfuerzo, los tokens, el repositorio y la rama. En Agent Host, el modelo procede del contexto del turno. Para reproducir la prueba se necesita la extensión instalada en la distro. El destino del chat nativo y el proveedor se seleccionan por separado.
+
+En Desktop se abrió el mismo proyecto mediante `\\wsl.localhost\Ubuntu-24.04\home\<usuario>\<proyecto>` y se creó un hilo local nuevo, sin cambiar el entorno de ejecución del agente. El historial quedó en Windows con `cwd` en formato UNC. El lector Go de Windows resolvió el repositorio y la rama con Ubuntu en ejecución, normalizó la ruta al mismo valor relativo al home que el lector de Linux y conservó `pathKind = windows`. Al repetir la lectura con cursor obtuvo cero eventos nuevos y desde cero recuperó el mismo identificador. Entre las tres respuestas hubo tres identificadores distintos, sin solapamiento entre las dos raíces. No se probó el cambio del agente de Desktop al modo WSL ni la lectura del proyecto con la distro apagada.
+
+La versión 0.178.0-alpha.5 supera el máximo declarado de 0.177.4. Si el historial más reciente de una raíz tiene esa versión, Forge puede marcar la versión como no probada (D104) y seguir leyendo los eventos.
 
 ## Codex · ciclo de vida (paquete 2B)
 

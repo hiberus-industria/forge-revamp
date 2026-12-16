@@ -38,19 +38,20 @@
 | P3.1 PR: coste y resultado | ✅ | 2026-12-15 | D175–D178. PRs con tamaño, etapas, revisiones y CI; coste por PR (`v_change_request_costs`) y comentario con marcador (`reporting.prComment`, nunca en repos públicos). Publicado como `server-v0.20.0` y aceptado en producción el 2026-12-15 |
 | P3.2 Dashboards: Proyectos y Equipo | ⏳ | | tras P3.4b y P3.3 |
 | P3.3 Cierre mensual e informe cliente | ⏳ | | tras P3.1 (paralelo a P3.4a/b; antes de P3.2) |
-| P3.4a Unidad de trabajo: vistas, reglas y API | ✅ | 2026-12-15 | D179–D186. Migración `0014`: `v_context_limits` por tramos (D184), `mv_call_stats`, `mv_session_stats` y `mv_work_units`, rehechas por `reporting.refresh` (cada 5 min, solo si cambia su huella). Reglas de lectura puras (lo normal con 6 meses móviles y muestra de 10, R1–R5, nota de la issue). API `GET /v1/dashboards/work-items`, `GET /v1/work-items/{id}/unit` y `unit` en las issues de `GET /dashboards/home`; `FORGE_LAUNCH_DATE=2026-12-15` en forge-api. Sin publicar |
+| P3.4a Unidad de trabajo: vistas, reglas y API | ✅ | 2026-12-15 | D179–D186. Migración `0014`: `v_context_limits` por tramos (D184), `mv_call_stats`, `mv_session_stats` y `mv_work_units`, rehechas por `reporting.refresh` (cada 5 min, solo si cambia su huella). Reglas de lectura puras (lo normal con 6 meses móviles y muestra de 10, R1–R5, nota de la issue). API `GET /v1/dashboards/work-items`, `GET /v1/work-items/{id}/unit` y `unit` en las issues de `GET /dashboards/home`; `FORGE_LAUNCH_DATE=2026-12-15` en forge-api. Publicado como `server-v0.21.0` el 2026-12-16; falta aceptar en producción |
 | P3.4b Unidad de trabajo: Issues, ficha y Tu trabajo en la SPA | ⏳ | | |
 
 Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- Paquete: P3.4a (cerrado en código, 2026-12-15; falta publicar).
+- Paquete: P3.4a (cerrado en código, 2026-12-15; publicado el 2026-12-16).
 - Decidido al empezar (con el usuario): D179 (F083: `FORGE_LAUNCH_DATE`, en producción 2026-12-15), D180 (F105: «Mías» = con usos de la persona), D181 (F082 y F134: horas Forge repartidas por usos; Redmine y estimación solo con una issue por tarea), D182 (F133: días naturales, horas ÷ 24) y D183 (ventana de lo normal de 6 meses móviles). Sin el usuario: D184 (F081: límite efectivo por tramos de vigencia), D185 (F130: sesión de una issue, hilo principal) y D186 (notas de Issues y la ficha en la última semana con usos).
 - Hecho: migración `0014` con `reporting.v_context_limits`, `mv_call_stats`, `mv_session_stats` y `mv_work_units` (índices únicos para `REFRESH … CONCURRENTLY`); job `reporting.refresh` en el worker (cada 5 min y al arrancar, cola `singleton`, huella en `sweep_runs`, métrica `forge.reporting.refreshes`, regla de Salud de 24 h); dominio puro `reading-rules.ts` (umbrales de 11 § 9 en `DEFAULT_THRESHOLDS`, mediana, lo normal, entregada, R1–R4 con `{rule, facts}` y elección por peso) y `work-units.ts` (medidas de 11 § 3 frente a lo normal); `GET /v1/dashboards/work-items`, `GET /v1/work-items/{id}/unit` y `unit`/`highContext` en `GET /dashboards/home`; contrato OpenAPI, `make gen`, `make publish`.
 - Probado: unitarios de las reglas (cada regla con un caso que la dispara y otro que no, 9 frente a 10, entregada) e integración con Postgres real (`work-units.test.ts`: recuentos de `mv_session_stats` con turnos, subagente y compactación; 2 frente a 3 llamadas al 70 %; Copilot CLI con el límite de VS Code; la ficha con coste, rondas, CI y etapas; horas; lo normal; not_planned; entregada sin PR; nombres solo para managers; `reporting.refresh` sin cambios no rehace). `make test` en verde.
 - No hecho: prueba local con `aspire run` contra datos reales; la SPA (P3.4b).
-- Siguiente paso concreto: publicar `server-v0.21.0` (sin cambios en el CLI) y aceptar en producción mirando `GET /v1/dashboards/work-items?scope=team` y la ficha de una issue con PR; después P3.4b (o P3.3 en paralelo).
+- Publicado (2026-12-16): `server-v0.21.0` (`server-release` en verde al relanzarlo: el primer intento falló por un error no capturado en el teardown de `health.test.ts`, una conexión de Postgres cerrada por el contenedor; los 530 tests pasaban). Sin cambios en el CLI.
+- Siguiente paso concreto: actualizar el compose del servidor y aceptar en producción mirando `GET /v1/dashboards/work-items?scope=team` y la ficha de una issue con PR; después P3.4b (o P3.3 en paralelo).
 
 ## Decisiones tomadas durante la implementación
 

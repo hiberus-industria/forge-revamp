@@ -53,7 +53,9 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   if (!calendar.ok) return calendar;
   const app = github.value ? githubApp(github.value) : null;
   const codeHost = app?.codeHost ?? null;
-  const pool = createPool(config.DATABASE_URL);
+  const pool = createPool(config.DATABASE_URL, (report) =>
+    logger.error(report, "postgres idle connection lost"),
+  );
   const ready = await checkServerVersion(pool).then(async (version) =>
     version.ok ? waitForSchema(pool, { timeoutMs: config.SCHEMA_WAIT_SECONDS * 1000 }) : version,
   );

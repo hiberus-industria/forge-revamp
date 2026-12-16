@@ -97,7 +97,9 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     (existsSync(join(BUNDLED_WEB_DIR, "index.html")) ? BUNDLED_WEB_DIR : null);
   const spa = webDir ? readSpa(webDir) : ok(null);
   if (!spa.ok) return spa;
-  const pool = createPool(config.DATABASE_URL);
+  const pool = createPool(config.DATABASE_URL, (report) =>
+    logger.error(report, "postgres idle connection lost"),
+  );
   const version = await checkServerVersion(pool);
   if (!version.ok) {
     await pool.end();

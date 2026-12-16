@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { metrics } from "@opentelemetry/api";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -19,9 +20,35 @@ const MIN_SERVER_VERSION = 150000;
 /** Clave del bloqueo advisory de las migraciones (constante arbitraria, propia de Forge). */
 const MIGRATION_LOCK_KEY = 4_216_100_001;
 
-/** Pool con la sesión en UTC: nada depende de la zona del Postgres compartido (10 § Despliegue). */
-export const createPool = (connectionString: string): pg.Pool =>
-  new pg.Pool({ connectionString, options: "-c TimeZone=UTC", max: 10 });
+const poolErrors = metrics.getMeter("forge.db").createCounter("forge.db.pool.errors", {
+  description: "Errores de conexiones inactivas del pool de Postgres (p. ej. un reinicio)",
+  unit: "{error}",
+});
+
+/** Lo que se registra de un error del pool: código y mensaje, nunca la consulta ni sus valores. */
+export interface PoolErrorReport {
+  readonly code: string | null;
+  readonly message: string;
+}
+
+/**
+ * Pool con la sesión en UTC: nada depende de la zona del Postgres compartido (10 § Despliegue).
+ * Una conexión inactiva que se cae (reinicio o `pg_terminate_backend`) emite `error` en el pool;
+ * sin listener, Node lo trata como excepción no capturada y el proceso cae. Aquí se informa y el
+ * pool la descarta: la siguiente consulta abre otra.
+ */
+export const createPool = (
+  connectionString: string,
+  onIdleError: (report: PoolErrorReport) => void,
+): pg.Pool => {
+  const pool = new pg.Pool({ connectionString, options: "-c TimeZone=UTC", max: 10 });
+  pool.on("error", (error: Error & { code?: unknown }) => {
+    const code = typeof error.code === "string" ? error.code : null;
+    poolErrors.add(1, { "db.response.status_code": code ?? "unknown" });
+    onIdleError({ code, message: error.message });
+  });
+  return pool;
+};
 
 export const createDatabase = (pool: pg.Pool): Database => drizzle({ client: pool });
 

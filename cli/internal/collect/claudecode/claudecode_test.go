@@ -429,7 +429,7 @@ func TestSchemaWriteHasStructureOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, err := schema.Write(t.TempDir(), schema.Report{Tool: Kind, GeneratedAt: time.Now(), Sources: sources})
+	path, err := schema.Write(t.TempDir(), schema.Report{Tool: Kind, GeneratedAt: reportTime, Sources: sources})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,3 +445,7 @@ func sha(s string) string {
 }
 
 func errorsIs(err, target error) bool { return errors.Is(err, target) }
+
+// reportTime es la fecha fija de los informes de esquema de los tests: con
+// time.Now() la búsqueda de valores fallaba si la hora contenía sus dígitos.
+var reportTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)

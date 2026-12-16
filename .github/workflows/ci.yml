@@ -36,6 +36,9 @@ jobs:
       - run: make test-ts
       # El compose de Hetzner es la salida de `aspire publish` (D129): debe estar al día.
       - run: make check-publish
+      # `aspire do push` del release resuelve todos los parámetros del AppHost: deben estar en el
+      # env de server-release.yml.
+      - run: make check-release-params
 
   go:
     name: cli (lint, test)
@@ -53,8 +56,9 @@ jobs:
         with:
           version: v2.16.0
           working-directory: cli
-      # Incluye los vectores de eventId y la validación de contracts/examples.
-      - run: go test ./...
+      # Incluye los vectores de eventId y la validación de contracts/examples. Con el detector de
+      # carreras: el daemon lee, trunca y envía desde varias goroutines.
+      - run: go test -race ./...
 
   go-windows:
     name: cli en Windows (credenciales DPAPI, id de máquina, registro del instalador)

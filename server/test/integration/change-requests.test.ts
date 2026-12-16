@@ -3,9 +3,8 @@
 // D122), ramas de integración que entran y salen, el comentario con marcador (un solo comentario
 // editado, sin nombres, D59; nada en repos públicos, D177) y las señales de resultado (D90).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prCommentLabels } from "../../src/main/pr-comment.ts";
 import {
   type AttributionModule,
@@ -30,15 +29,15 @@ import {
   type PrCommentResult,
   type PullRequestComments,
 } from "../../src/modules/reporting/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { testCatalogModule } from "../support/catalog.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let catalog: CatalogModule;
 let attribution: AttributionModule;
@@ -247,13 +246,22 @@ const costOf = async (number: number): Promise<string> => {
 
 const merged: ChangeRequestId[] = [];
 
-beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+// Cada test parte de una base y un GitHub falso propios: el catálogo de código y los comentarios
+// son de todo el repo, y cada test crea lo que necesita (`withPr100`, …).
+beforeEach(async () => {
+  gh.issues.clear();
+  gh.prs.clear();
+  gh.checks.clear();
+  posted.clear();
+  Object.assign(calls, { create: 0, update: 0, find: 0 });
+  merged.length = 0;
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   attribution = createAttributionModule({
     db,
-    usage: createUsageHistory(db),
+    usage: settledUsageHistory(db),
     catalog: createCatalogLookups(db),
     periods: createPeriodsModule({ db }),
     audit,
@@ -325,25 +333,37 @@ beforeAll(async () => {
   });
 }, 120_000);
 
-afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+afterEach(async () => {
+  await stopTestDb(testDb);
 });
+
+/** La PR 100 de `56-login`, que cierra la issue 56: 12 $ de Claude Code y 3,50 $ de opencode. */
+const withPr100 = async () => {
+  await addEvent({ at: "2026-12-10T09:00:00Z", branch: "56-login", usd: 12 });
+  await addEvent({ at: "2026-12-10T10:00:00Z", branch: "56-login", usd: 3.5, tool: "opencode" });
+  pr(100, "56-login", "main", {
+    closingIssues: [{ repository: PICKING, number: 56 }],
+  });
+  await sync();
+};
+
+/** La PR 100 ya con su comentario de coste publicado. */
+const withPr100Commented = async () => {
+  await withPr100();
+  await publish(null);
+  expect(commentsOn(100)).toHaveLength(1);
+};
 
 describe("coste de una PR", () => {
   it("suma su rama desde que se creó y sus issues de cierre, por herramienta y tarea", async () => {
-    await addEvent({ at: "2026-12-10T09:00:00Z", branch: "56-login", usd: 12 });
-    await addEvent({ at: "2026-12-10T10:00:00Z", branch: "56-login", usd: 3.5, tool: "opencode" });
-    pr(100, "56-login", "main", {
-      closingIssues: [{ repository: PICKING, number: 56 }],
-    });
-    await sync();
+    await withPr100();
     expect(await costOf(100)).toBe("15.50");
     const row = await prRow(100);
     expect(row).toMatchObject({ state: "open", head_integration: false, base_branch: "main" });
   });
 
   it("un uso en develop no entra en ninguna PR, ni en la que sale de develop", async () => {
+    await withPr100();
     await addEvent({ at: "2026-12-10T09:30:00Z", branch: "develop", usd: 5 });
     pr(101, "develop", "main");
     await sync();
@@ -366,6 +386,7 @@ describe("coste de una PR", () => {
   });
 
   it("con la PR 56-login-parte2 → 56-login, la PR de 56-login sigue sumando su rama", async () => {
+    await withPr100();
     pr(104, "56-login-parte2", "56-login");
     await sync();
     expect((await prRow(100))?.head_integration).toBe(false);
@@ -399,6 +420,12 @@ describe("coste de una PR", () => {
 
 describe("comentario de coste", () => {
   it("total, desglose por herramienta y tarea, sin nombres de personas (D37, D59)", async () => {
+    await withPr100();
+    // Una PR que sale de develop, sin coste.
+    await addEvent({ at: "2026-12-10T09:30:00Z", branch: "develop", usd: 5 });
+    pr(101, "develop", "main");
+    await sync();
+    expect(await prRow(101)).toBeDefined();
     await publish(null);
     const [comment] = commentsOn(100);
     expect(comment?.body).toBe(
@@ -415,6 +442,7 @@ describe("comentario de coste", () => {
   });
 
   it("dos actualizaciones de la PR generan un solo comentario, editado", async () => {
+    await withPr100Commented();
     const before = { ...calls };
     await addEvent({ at: "2026-12-10T15:00:00Z", branch: "56-login", usd: 1 });
     await attribution.sweep();
@@ -432,13 +460,14 @@ describe("comentario de coste", () => {
   });
 
   it("si se pierde el id del comentario, lo encuentra por el marcador y lo edita", async () => {
+    await withPr100Commented();
     const row = await prRow(100);
     await pool.query("DELETE FROM reporting.pr_comments WHERE change_request_id = $1", [row?.id]);
     await addEvent({ at: "2026-12-10T16:00:00Z", branch: "56-login", usd: 1 });
     const r = await publish(null);
     expect(r.failed).toBe(0);
     expect(commentsOn(100)).toHaveLength(1);
-    expect(commentsOn(100)[0]?.body).toContain("17,50 €");
+    expect(commentsOn(100)[0]?.body).toContain("16,50 €");
   });
 
   it("en un repo público no comenta (D177)", async () => {

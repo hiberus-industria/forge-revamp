@@ -4,9 +4,8 @@
 // renombrados, transferencias y borrados conservan el coste (D118). Webhooks firmados y
 // deduplicados (D121).
 import { createHmac, randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { githubWebhookRoutes } from "../../src/integrations/github/webhook.ts";
 import {
   type AttributionModule,
@@ -25,7 +24,6 @@ import {
   type WorkTracker,
 } from "../../src/modules/catalog/index.ts";
 import { createPeriodsModule } from "../../src/modules/periods/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import {
@@ -38,15 +36,19 @@ import {
 } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { testCatalogModule } from "../support/catalog.ts";
-import { startPostgres } from "./postgres.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
 let catalog: CatalogModule;
 let attribution: AttributionModule;
 let webhooks: ReturnType<typeof githubWebhookRoutes>;
 
-let now = new Date("2026-12-14T09:00:00Z");
+// Cada test tiene su base y su GitHub falso (`beforeEach`): la sincronización recorre todos los
+// repos e issues, así que nada de lo que un test cambia puede verlo otro.
+const START = new Date("2026-12-14T09:00:00Z");
+let now = START;
 const clock: Clock = { now: () => new Date(now) };
 const person = randomUUID() as Id<"Person">;
 const device = randomUUID();
@@ -77,6 +79,12 @@ const gh = {
   issues: new Map<string, UpstreamIssue>(),
   nodes: new Map<string, string>(),
   reads: 0,
+};
+const resetGitHub = () => {
+  gh.repos = [PICKING, OSIRIS];
+  gh.issues.clear();
+  gh.nodes.clear();
+  gh.reads = 0;
 };
 
 const issue = (
@@ -249,13 +257,41 @@ const ghRepo = (r: UpstreamRepository) => ({
 /** Usos del test por nombre. */
 const E = {} as Record<string, string>;
 
-beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+/**
+ * Los usos de la primera pasada, ya barridos «Sin tarea», y la primera sincronización: el punto
+ * de partida de los tests que cambian algo después. El 9 está confirmado (sin usos aún): el uso
+ * que llega después nace congelado y no se moverá (D70).
+ */
+const ingestUses = async () => {
+  expect((await attribution.confirmDay(person, "2026-12-09" as Day)).ok).toBe(true);
+  E.linked = await addEvent({ at: "2026-12-10T10:00:00Z", branch: "pantalla-login" });
+  E.i60 = await addEvent({ at: "2026-12-10T10:05:00Z", branch: "60-exportar" });
+  E.i60confirmed = await addEvent({ at: "2026-12-09T10:00:00Z", branch: "60-exportar" });
+  E.i61 = await addEvent({ at: "2026-12-10T10:10:00Z", branch: "61-x" });
+  E.i62 = await addEvent({ at: "2026-12-10T10:15:00Z", branch: "62-x" });
+  E.i63 = await addEvent({ at: "2026-12-10T10:20:00Z", branch: "feat/63-x" });
+  E.i64 = await addEvent({ at: "2026-12-10T10:25:00Z", branch: "64-x" });
+  E.i65 = await addEvent({ at: "2026-12-10T10:30:00Z", branch: "65-x" });
+  await attribution.sweep();
+};
+const baseline = async () => {
+  await ingestUses();
+  await sync();
+};
+
+beforeEach(async () => {
+  now = START;
+  resetGitHub();
+  for (const k of Object.keys(T)) delete T[k];
+  for (const k of Object.keys(E)) delete E[k];
+  changes.length = 0;
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   const audit = postgresAuditRecorder(db, clock);
   attribution = createAttributionModule({
     db,
-    usage: createUsageHistory(db),
+    usage: settledUsageHistory(db),
     catalog: createCatalogLookups(db),
     periods: createPeriodsModule({ db }),
     audit,
@@ -324,28 +360,18 @@ beforeAll(async () => {
   put(issue(PICKING, 63, { chargeCodeRefs: ["7000"] }));
   put(issue(PICKING, 64, { chargeCodeRefs: ["4600"] }));
   put(issue(PICKING, 65, { chargeCodeRefs: ["4521", "4600"] }));
-}, 120_000);
+});
 
-afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+afterEach(async () => {
+  await stopTestDb(testDb);
 });
 
 describe("catalog.syncGithub", () => {
   it("con los usos ya ingeridos, la primera pasada los imputa por rama → issue → tarea", async () => {
-    // El 9 está confirmado (sin usos aún): el uso que llega después nace congelado y no se
-    // moverá (D70). No se puede confirmar un día con usos «Sin tarea» (P2.4a1).
-    expect((await attribution.confirmDay(person, "2026-12-09" as Day)).ok).toBe(true);
-    E.linked = await addEvent({ at: "2026-12-10T10:00:00Z", branch: "pantalla-login" });
-    E.i60 = await addEvent({ at: "2026-12-10T10:05:00Z", branch: "60-exportar" });
-    E.i60confirmed = await addEvent({ at: "2026-12-09T10:00:00Z", branch: "60-exportar" });
-    E.i61 = await addEvent({ at: "2026-12-10T10:10:00Z", branch: "61-x" });
-    E.i62 = await addEvent({ at: "2026-12-10T10:15:00Z", branch: "62-x" });
-    E.i63 = await addEvent({ at: "2026-12-10T10:20:00Z", branch: "feat/63-x" });
-    E.i64 = await addEvent({ at: "2026-12-10T10:25:00Z", branch: "64-x" });
-    E.i65 = await addEvent({ at: "2026-12-10T10:30:00Z", branch: "65-x" });
-    // Antes de GitHub, todo «Sin tarea» (como en producción tras server-v0.12.0).
-    await attribution.sweep();
+    // No se puede confirmar un día con usos «Sin tarea» (P2.4a1): `ingestUses` confirma el 9
+    // antes de que lleguen. Antes de GitHub, todo «Sin tarea» (como en producción tras
+    // server-v0.12.0).
+    await ingestUses();
     expect(await attributionOf(E.linked as string)).toMatchObject({ status: "unresolved" });
 
     const r = await sync();
@@ -412,6 +438,7 @@ describe("catalog.syncGithub", () => {
   });
 
   it("repetirla no duplica nada ni recalcula", async () => {
+    await sync();
     changes.length = 0;
     const r = await sync();
     expect(r).toMatchObject({ created: 0, recomputes: 0 });
@@ -420,6 +447,7 @@ describe("catalog.syncGithub", () => {
   });
 
   it("rellenar el campo de una issue sin tarea resuelve sus usos no confirmados", async () => {
+    await baseline();
     changes.length = 0;
     put(issue(PICKING, 60, { chargeCodeRefs: ["4521"] }));
     await sync();
@@ -433,6 +461,10 @@ describe("catalog.syncGithub", () => {
   });
 
   it("cambiar el campo recalcula sus consumos no confirmados", async () => {
+    await baseline();
+    put(issue(PICKING, 60, { chargeCodeRefs: ["4521"] }));
+    await sync();
+    expect(await attributionOf(E.i60 as string)).toMatchObject({ charge_code_id: T["4521"] });
     put(issue(PICKING, 60, { chargeCodeRefs: ["4600"] }));
     await sync();
     // La partida de la 4600 la dio de alta la primera pasada (issue #64).
@@ -442,6 +474,7 @@ describe("catalog.syncGithub", () => {
   });
 
   it("un id que no casaba se enlaza solo cuando su tarea entra en el catálogo", async () => {
+    await baseline();
     await addChargeCode("7000");
     await sync();
     expect(await workItem(PICKING, 63)).toMatchObject({
@@ -463,6 +496,7 @@ describe("webhooks (D121)", () => {
   });
 
   it("una issue nueva entra por el webhook y un aviso repetido no duplica", async () => {
+    await sync();
     put(issue(PICKING, 70, { chargeCodeRefs: ["4521"] }));
     const payload = { action: "opened", issue: { number: 70 }, repository: ghRepo(PICKING) };
     const delivery = randomUUID();
@@ -484,6 +518,7 @@ describe("webhooks (D121)", () => {
   });
 
   it("rama creada: guarda su fecha y ve a tiempo el vínculo de una issue abierta (F027)", async () => {
+    await sync();
     E.unnamed = await addEvent({ at: "2026-12-11T11:00:00Z", branch: "arreglo-sin-numero" });
     await attribution.sweep();
     put(issue(PICKING, 71, { linkedBranches: ["arreglo-sin-numero"], chargeCodeRefs: ["4521"] }));
@@ -504,6 +539,7 @@ describe("webhooks (D121)", () => {
   });
 
   it("campo editado en el Project: relee la issue por su id global", async () => {
+    await baseline();
     gh.nodes.set("I_node_61", "github.com/acme/picking#61");
     put(issue(PICKING, 61, { chargeCodeRefs: ["4521"] }));
     const res = await post("projects_v2_item", {
@@ -515,6 +551,7 @@ describe("webhooks (D121)", () => {
   });
 
   it("un uso con el origin de antes de renombrar el repo se imputa igual (D118)", async () => {
+    await sync();
     const renamed = { ...PICKING, canonical: "github.com/acme/picking-app" };
     gh.repos = [renamed, OSIRIS];
     for (const [key, i] of [...gh.issues]) {
@@ -551,18 +588,19 @@ describe("webhooks (D121)", () => {
   });
 
   it("una issue transferida conserva su coste: mismo work item, el número viejo es alias", async () => {
+    await sync();
     const before = await workItem(PICKING, 56);
     E.i56num = await addEvent({ at: "2026-12-11T13:00:00Z", branch: "56-login" });
     await attribution.sweep();
     expect(await attributionOf(E.i56num as string)).toMatchObject({ work_item_id: before?.id });
 
-    const moved = { ...(gh.issues.get("github.com/acme/picking-app#56") as UpstreamIssue) };
-    gh.issues.delete("github.com/acme/picking-app#56");
+    const moved = { ...(gh.issues.get("github.com/acme/picking#56") as UpstreamIssue) };
+    gh.issues.delete("github.com/acme/picking#56");
     put({ ...moved, repository: OSIRIS, number: 12 });
     const res = await post("issues", {
       action: "transferred",
       issue: { number: 56 },
-      repository: ghRepo({ ...PICKING, canonical: "github.com/acme/picking-app" }),
+      repository: ghRepo(PICKING),
       changes: { new_issue: { number: 12 }, new_repository: ghRepo(OSIRIS) },
     });
     expect(res.status).toBe(202);
@@ -573,22 +611,19 @@ describe("webhooks (D121)", () => {
       work_item_id: before?.id,
       charge_code_id: T["4521"],
     });
-    const fresh = await addEvent({
-      at: "2026-12-11T13:30:00Z",
-      branch: "56-login",
-      repo: "github.com/acme/picking-app",
-    });
+    const fresh = await addEvent({ at: "2026-12-11T13:30:00Z", branch: "56-login" });
     await attribution.sweep();
     expect(await attributionOf(fresh)).toMatchObject({ work_item_id: before?.id });
   });
 
   it("una issue borrada conserva sus usos", async () => {
+    await baseline();
     const i62 = await workItem(PICKING, 62);
-    gh.issues.delete("github.com/acme/picking-app#62");
+    gh.issues.delete("github.com/acme/picking#62");
     const res = await post("issues", {
       action: "deleted",
       issue: { number: 62 },
-      repository: ghRepo({ ...PICKING, canonical: "github.com/acme/picking-app" }),
+      repository: ghRepo(PICKING),
     });
     expect(res.status).toBe(202);
     expect((await workItem(PICKING, 62))?.deleted_at).toEqual(now);
@@ -621,10 +656,11 @@ describe("webhooks (D121)", () => {
       [delivery],
     );
     expect(kept.rowCount).toBe(0);
-    now = new Date("2026-12-14T09:30:00Z");
   });
 
   it("un repo borrado y creado otro con el mismo nombre no rompe la sincronización", async () => {
+    await sync();
+    now = new Date("2026-12-14T09:30:00Z");
     const reborn = { ...OSIRIS, externalId: 900003 };
     for (const [key, i] of [...gh.issues]) {
       if (i.repository.externalId === OSIRIS.externalId) gh.issues.delete(key);

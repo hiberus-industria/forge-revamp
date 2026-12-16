@@ -3,19 +3,14 @@
 // de VS Code, D184), la ficha (coste, rondas, CI y etapas de su PR, horas, D181), lo normal con 9 y
 // 10 issues, issues entregadas (D99, D179) y los nombres solo para managers (D92).
 import { randomUUID } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { Hono } from "hono";
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  createReadModelRefresh,
-  createReportingModule,
-} from "../../src/modules/reporting/index.ts";
-import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { createReadModelRefresh } from "../../src/modules/reporting/index.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
 import { fixedClock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
-import { startPostgres } from "./postgres.ts";
+import { buildTestApp, type TestApp } from "../support/app.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 const CLAUDE = "01938000-0000-7000-8000-000000000002";
 const SONNET = "anthropic/claude-sonnet-test";
@@ -23,9 +18,9 @@ const GPT = "openai/gpt-test";
 const NOW = "2026-12-31T12:00:00Z";
 const LAUNCH = new Date("2026-12-14T23:00:00Z"); // 15 de diciembre en Madrid
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let reporting: ReturnType<typeof createReportingModule>;
+let app: TestApp;
 let refresh: ReturnType<typeof createReadModelRefresh>;
 
 const ana = newId<"Person">();
@@ -149,16 +144,14 @@ const issue = async (o: {
 };
 
 type Role = "user" | "manager";
-const as = (person: Id<"Person">, role: Role = "user") =>
-  new Hono<{
-    Variables: { current: { person: { id: Id<"Person"> }; roles: readonly Role[] } };
-  }>()
-    .use(async (c, next) => {
-      c.set("current", { person: { id: person }, roles: [role] });
-      await next();
-    })
-    .route("/dashboards", reporting.routes.dashboards)
-    .route("/work-items", reporting.routes.workItems);
+/** Persona de la prueba → su `keycloak_sub`, email y nombre (los de `identity.persons`). */
+const people = new Map<Id<"Person">, { sub: string; email: string; name: string }>();
+/** Token real de la persona con su rol; las peticiones pasan por la autenticación de forge-api. */
+const as = (person: Id<"Person">, role: Role = "user") => {
+  const p = people.get(person);
+  if (!p) throw new Error("persona desconocida");
+  return app.tokens.as(p.sub, { manager: role === "manager", email: p.email, name: p.name });
+};
 
 interface Person {
   id: string | null;
@@ -194,10 +187,10 @@ interface HomeBody {
 
 /** La respuesta JSON de la API, con la forma que el test espera de ella. */
 const get = async <T = unknown>(
-  app: ReturnType<typeof as>,
+  token: Promise<string>,
   path: string,
 ): Promise<{ status: number; body: T }> => {
-  const res = await app.request(path);
+  const res = await app.call(await token, "GET", `/v1${path}`);
   return { status: res.status, body: (await res.json()) as T };
 };
 
@@ -207,7 +200,8 @@ let noPr: string;
 let shared1: string;
 
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
+  testDb = await startTestDb();
+  pool = testDb.pool;
   const db = createDatabase(pool);
   await pool.query(
     `INSERT INTO pricing.fx_rates (date, usd_eur, source) VALUES ('2026-12-04', 1, 'published')`,
@@ -417,24 +411,17 @@ beforeAll(async () => {
     input: 50_000,
   });
 
-  const calendar = loadWorkCalendar();
-  if (!calendar.ok) throw new Error(calendar.error.issues.join("; "));
   const clock = fixedClock(NOW);
   refresh = createReadModelRefresh({ db, sweeps: postgresSweepRecorder(db, clock) });
-  reporting = createReportingModule({
-    db,
-    calendar: calendar.value,
-    clock,
-    personExists: async () => true,
-    pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    launch: LAUNCH,
-  });
+  people.set(ana, { sub: "kc-ana", email: "ana@hiberus.com", name: "Ana" });
+  people.set(bea, { sub: "kc-bea", email: "bea@hiberus.com", name: "Bea" });
+  people.set(boss, { sub: "kc-boss", email: "boss@hiberus.com", name: "Jefa" });
+  app = await buildTestApp(testDb, { clock, launch: LAUNCH });
   expect(await refresh()).toEqual({ refreshed: true });
 }, 180_000);
 
 afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+  await stopTestDb(testDb);
 });
 
 const sessionStats = async (key: string) =>
@@ -448,9 +435,23 @@ const sessionStats = async (key: string) =>
   ).rows[0];
 
 describe("reporting.refresh", () => {
-  it("sin cambios no rehace nada; con un uso nuevo, sí", async () => {
-    expect(await refresh()).toEqual({ refreshed: false });
-    expect(await refresh({ force: true })).toEqual({ refreshed: true });
+  // Base propia: leer otros dashboards rehace líneas de «Horas» y cambia la huella compartida.
+  it("sin cambios no rehace nada; con un dato nuevo, sí; forzado, siempre", async () => {
+    const own = await startTestDb();
+    onTestFinished(() => stopTestDb(own));
+    const ownDb = createDatabase(own.pool);
+    const ownRefresh = createReadModelRefresh({
+      db: ownDb,
+      sweeps: postgresSweepRecorder(ownDb, fixedClock(NOW)),
+    });
+    expect(await ownRefresh()).toEqual({ refreshed: true });
+    expect(await ownRefresh()).toEqual({ refreshed: false });
+    await own.pool.query(
+      "INSERT INTO pricing.fx_rates (date, usd_eur, source) VALUES ('2026-12-14', 0.9, 'published')",
+    );
+    expect(await ownRefresh()).toEqual({ refreshed: true });
+    expect(await ownRefresh()).toEqual({ refreshed: false });
+    expect(await ownRefresh({ force: true })).toEqual({ refreshed: true });
   });
 });
 

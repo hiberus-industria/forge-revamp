@@ -3,22 +3,15 @@
 // con tareas cerradas, borradas y movidas, miembros y horas que desaparecen (D119) y lecturas a
 // medias que no borran nada.
 import { randomBytes } from "node:crypto";
-import type { StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { redmineAccounts, redmineTracker } from "../../src/integrations/redmine/client.ts";
-import { buildApp } from "../../src/main/app.ts";
 import type { CatalogModule } from "../../src/modules/catalog/index.ts";
-import { createIdentityModule, createTrackerKeyStore } from "../../src/modules/identity/index.ts";
-import { createReportingModule } from "../../src/modules/reporting/index.ts";
-import { createUsageModule } from "../../src/modules/usage/index.ts";
+import { createTrackerKeyStore } from "../../src/modules/identity/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { parseKeyRing } from "../../src/shared/crypto/key-ring.ts";
-import { createDatabase } from "../../src/shared/db/client.ts";
 import { type Clock, workCalendar } from "../../src/shared/kernel/index.ts";
-import { createLogger } from "../../src/shared/logging/logger.ts";
+import { buildTestApp, type TestApp } from "../support/app.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import {
   ANA_KEY,
@@ -26,48 +19,73 @@ import {
   fakeRedmineFetch,
   fakeRedmineState,
 } from "../support/fake-redmine.ts";
-import { emptyDistributionModule } from "../support/fake-release.ts";
-import { testPricingModule } from "../support/pricing.ts";
-import { testTimesheetsModule } from "../support/timesheets.ts";
-import { startPostgres } from "./postgres.ts";
+import { type TestTokens, testTokens } from "../support/jwt.ts";
+import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
-const ISSUER = "https://keycloak.test/realms/hiberus";
-const AUDIENCE = "forge-api";
 const BASE = "https://redmine.test";
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
 
-let container: StartedPostgreSqlContainer;
+let testDb: TestDb | undefined;
 let pool: pg.Pool;
-let app: ReturnType<typeof buildApp>;
+let app: TestApp;
+/** El catálogo del worker: sincroniza con el Redmine falso (forge-api no lo lee). */
 let catalog: CatalogModule;
 let tokens: Record<"manager" | "ana", string>;
 let state: FakeRedmineState;
 const syncRequests: string[] = [];
 const changedCodes: string[][] = [];
 
-let now = new Date("2026-12-11T10:00:00Z");
+const START = new Date("2026-12-11T10:00:00Z");
+let now = START;
 const clock: Clock = { now: () => new Date(now) };
+let keys: TestTokens;
 
+// Solo lectura: las claves del JWT.
 beforeAll(async () => {
-  ({ container, pool } = await startPostgres());
-  const db = createDatabase(pool);
-  const audit = postgresAuditRecorder(db, clock);
+  keys = await testTokens();
+});
+
+// El catálogo (clientes, proyectos, candidatos) es uno para todo el equipo: cada test parte de
+// una base y un Redmine falso propios y crea lo que necesita (`withAnaKey`, `withProjects`…).
+beforeEach(async () => {
+  now = START;
+  syncRequests.length = 0;
+  changedCodes.length = 0;
+  testDb = await startTestDb();
+  pool = testDb.pool;
   state = fakeRedmineState();
   const fetch = fakeRedmineFetch(state, { pageSize: 2 });
   const ringResult = parseKeyRing(`1:${randomBytes(32).toString("base64")}`);
   if (!ringResult.ok) throw new Error(ringResult.error);
   const ring = ringResult.value;
+  const requestSync = async () => {
+    syncRequests.push("sync");
+  };
+  const chargeCodesChanged = async (ids: readonly string[]) => {
+    changedCodes.push([...ids]);
+  };
+  app = await buildTestApp(testDb, {
+    tokens: keys,
+    clock,
+    calendar: workCalendar([]),
+    tracker: { ring, accounts: redmineAccounts({ baseUrl: BASE, fetch }) },
+    signals: {
+      catalogSync: requestSync,
+      // Guardar una clave encola también el envío de las horas pendientes (D160).
+      pendingExports: () => syncRequests.push("key"),
+      recompute: async (scope) => {
+        if (scope.kind === "charge_codes") await chargeCodesChanged(scope.ids);
+      },
+    },
+  });
+  const db = app.db;
   const keyStore = createTrackerKeyStore({ db, ring, clock, onUnreadable: () => {} });
   catalog = testCatalogModule({
     db,
-    audit,
+    audit: postgresAuditRecorder(db, clock),
     clock,
-    requestSync: async () => {
-      syncRequests.push("sync");
-    },
-    chargeCodesChanged: async (ids) => {
-      changedCodes.push([...ids]);
-    },
+    requestSync,
+    chargeCodesChanged,
     tracker: {
       source: redmineTracker({ baseUrl: BASE, fetch, sleep: async () => {} }),
       keys: {
@@ -78,68 +96,14 @@ beforeAll(async () => {
       },
     },
   });
-  const pricing = testPricingModule({ db, audit });
-  const { publicKey, privateKey } = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "RS256" };
-  const sign = (sub: string, role: string) =>
-    new SignJWT({
-      sub,
-      email: `${sub}@hiberus.com`,
-      name: sub,
-      resource_access: { [AUDIENCE]: { roles: [role] } },
-    })
-      .setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setIssuer(ISSUER)
-      .setAudience(AUDIENCE)
-      .setExpirationTime("10m")
-      .sign(privateKey);
   tokens = {
-    manager: await sign("marta.lopez", "forge-manager"),
-    ana: await sign("ana.garcia", "forge-user"),
+    manager: await keys.as("marta.lopez", { roles: ["forge-manager"] }),
+    ana: await keys.as("ana.garcia"),
   };
-  const identity = createIdentityModule({
-    db,
-    calendar: workCalendar([]),
-    audit,
-    clock,
-    minCliVersion: "0.0.0",
-    catalogPending: async () =>
-      (await pricing.pendingAliases()) + (await catalog.undecidedProjects()),
-    identityProvider: keycloakIdentityProvider({
-      issuer: ISSUER,
-      audience: AUDIENCE,
-      keys: createLocalJWKSet({ keys: [jwk] }),
-    }),
-    tracker: {
-      ring,
-      accounts: redmineAccounts({ baseUrl: BASE, fetch }),
-      onSaved: () => syncRequests.push("key"),
-    },
-  });
-  app = buildApp({
-    logger: createLogger("forge-api", "silent"),
-    cliConfig: { issuer: ISSUER, clientId: "forge-cli" },
-    webConfig: { issuer: ISSUER, clientId: "forge-web" },
-    spa: null,
-    identity,
-    usage: createUsageModule({ db, devices: identity.devices, audit, clock }),
-    pricing,
-    catalog,
-    reporting: createReportingModule({
-      db,
-      calendar: workCalendar([]),
-      clock,
-      personExists: identity.personExists,
-      pendingDays: async () => ({ unconfirmed: [], rejected: [] }),
-    }),
-    timesheets: testTimesheetsModule({ db, audit }).timesheets,
-    distribution: emptyDistributionModule(),
-  });
 }, 180_000);
 
-afterAll(async () => {
-  await pool?.end();
-  await container?.stop();
+afterEach(async () => {
+  await stopTestDb(testDb);
 });
 
 const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
@@ -166,8 +130,8 @@ type Candidate = {
   recentHours: boolean;
 };
 
-const call = (path: string, who: "manager" | "ana", init: RequestInit = {}) =>
-  app.request(path, {
+const call = async (path: string, who: "manager" | "ana", init: RequestInit = {}) =>
+  app.app.request(path, {
     ...init,
     headers: {
       authorization: `Bearer ${tokens[who]}`,
@@ -189,6 +153,58 @@ const catalogCounter = async () =>
 
 const one = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await pool.query<T>(sql, params)).rows;
+
+/** Ana guarda su clave de Redmine (usuario 57, ve los proyectos 412, 418 y 433). */
+const withAnaKey = async () => {
+  const res = await send("/v1/me/credentials/redmine", "ana", "PUT", { apiKey: ANA_KEY });
+  expect(res.status).toBe(200);
+};
+
+/**
+ * Sincroniza los candidatos con horas de Ana en 412 (fixture, 9 de diciembre), 418 hace 9 días y
+ * 433 hace más de 60: 412 y 418 quedan por decidir.
+ */
+const syncCandidates = async () => {
+  const extra = [
+    { id: 99001, project: { id: 418 }, user: { id: 57 }, hours: 1, spent_on: "2026-12-02" },
+    { id: 99002, project: { id: 433 }, user: { id: 57 }, hours: 1, spent_on: "2026-09-01" },
+  ];
+  state.entries.push(...extra);
+  const result = await sync();
+  state.entries = state.entries.filter((e) => e.id < 99000);
+  return result;
+};
+
+const createClient = async (name: string) => {
+  const res = await send("/v1/clients", "manager", "POST", { name });
+  expect(res.status).toBe(201);
+  return json<ClientView>(res);
+};
+
+/** Clave de Ana, candidatos y el catálogo: 412 en el cliente VW y 433 en el interno. */
+const withProjects = async () => {
+  await withAnaKey();
+  await syncCandidates();
+  const vw = await createClient("VW");
+  for (const [redmineProjectId, clientId] of [
+    [412, vw.id],
+    [433, INTERNAL],
+  ] as const) {
+    const res = await send("/v1/projects", "manager", "POST", { redmineProjectId, clientId });
+    expect(res.status).toBe(201);
+  }
+  return { vw };
+};
+
+/** `withProjects` y una primera sincronización con una cuarta tarea, 4524, en 412. */
+const withSyncedIssues = async () => {
+  await withProjects();
+  const base = state.issues.get(4521);
+  state.issues.set(4524, { ...structuredClone(base), id: 4524, subject: "QA" } as never);
+  const result = await sync();
+  if (!result.ok) throw new Error(result.error.reason);
+  return result;
+};
 
 describe("clave de Redmine (D120)", () => {
   it("una clave cuyo email no es el de la persona → 422 y no se guarda", async () => {
@@ -257,14 +273,8 @@ describe("candidatos, clientes y proyectos", () => {
   });
 
   it("la sincronización trae los proyectos que ve la clave; solo los que tienen horas recientes están por decidir (D148)", async () => {
-    // Horas de Ana: 412 (fixture, 9 de diciembre), 418 hace 9 días y 433 hace más de 60.
-    const extra = [
-      { id: 99001, project: { id: 418 }, user: { id: 57 }, hours: 1, spent_on: "2026-12-02" },
-      { id: 99002, project: { id: 433 }, user: { id: 57 }, hours: 1, spent_on: "2026-09-01" },
-    ];
-    state.entries.push(...extra);
-    const result = await sync();
-    state.entries = state.entries.filter((e) => e.id < 99000);
+    await withAnaKey();
+    const result = await syncCandidates();
     expect(result.ok && result.value.candidates).toBe(3);
     expect(state.requests.filter((r) => r.includes("v[user_id][]=me"))[0]).toContain(
       "v[spent_on][]=2026-10-13&v[spent_on][]=2026-12-11",
@@ -299,6 +309,10 @@ describe("candidatos, clientes y proyectos", () => {
   });
 
   it("un candidato deja de estar por decidir al darle cliente o al descartarlo", async () => {
+    await withAnaKey();
+    await syncCandidates();
+    expect(await catalogCounter()).toBe(2);
+    await createClient("VW");
     const clients = await json<Items<ClientView>>(await call("/v1/clients", "manager"));
     const vw = clients.items.find((c) => c.name === "VW");
     syncRequests.length = 0;
@@ -330,6 +344,7 @@ describe("candidatos, clientes y proyectos", () => {
   });
 
   it("no se archiva un cliente con proyectos; un cliente archivado no recibe proyectos", async () => {
+    await withProjects();
     const clients = await json<Items<ClientView>>(await call("/v1/clients", "manager"));
     const vw = clients.items.find((c) => c.name === "VW");
     expect(vw?.projects).toBe(1);
@@ -370,10 +385,7 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
 
   it("lee miembros, tareas abiertas y cerradas con sus horas estimadas y las horas del proyecto", async () => {
     // Una cuarta tarea que luego se irá a un proyecto fuera del catálogo.
-    const base = state.issues.get(4521);
-    state.issues.set(4524, { ...structuredClone(base), id: 4524, subject: "QA" } as never);
-    const result = await sync();
-    if (!result.ok) throw new Error(result.error.reason);
+    const result = await withSyncedIssues();
     expect(result.value).toMatchObject({ projects: 2, unreadableProjects: 0, invalidKeys: 0 });
     expect(await codes()).toEqual([
       { ext: "4521", project: 412, status: "open", deleted: false, hours: "120.00" },
@@ -402,6 +414,8 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
   });
 
   it("repetirla no cambia nada ni recalcula", async () => {
+    const first = await withSyncedIssues();
+    expect(first.value.chargeCodesWritten).toBeGreaterThan(0);
     const before = changedCodes.length;
     const result = await sync();
     expect(result.ok && result.value.chargeCodesWritten).toBe(0);
@@ -409,6 +423,7 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
   });
 
   it("una lectura a medias falla y no borra nada", async () => {
+    await withSyncedIssues();
     state.issues.delete(4522);
     state.failures.set("/issues.json", { status: 500, times: 1 });
     const result = await sync();
@@ -421,6 +436,7 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
   });
 
   it("cerrada, borrada, movida y fuera del catálogo; miembro y horas que desaparecen", async () => {
+    await withSyncedIssues();
     // Work items de prueba (P2.3c los sincronizará desde GitHub).
     await pool.query(
       `INSERT INTO catalog.repositories (id, canonical) VALUES ('01938000-0000-7000-8000-0000000000a1', 'github.com/hiberus/picking');
@@ -432,7 +448,8 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
     const ui = state.issues.get(4521);
     if (!ui) throw new Error("falta 4521");
     ui.status = { id: 5, name: "Cerrada", is_closed: true };
-    // 4522 ya no está (prueba anterior); 4523 pasa al proyecto 433 (del catálogo); 4524 a uno de fuera.
+    // 4522 ya no está; 4523 pasa al proyecto 433 (del catálogo); 4524 a uno de fuera.
+    state.issues.delete(4522);
     const moved = state.issues.get(4523);
     if (moved) {
       moved.project = { id: 433 };
@@ -474,18 +491,19 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
   });
 
   it("un proyecto archivado no se lee", async () => {
+    await withProjects();
     const projects = await json<Items<ProjectView>>(await call("/v1/projects", "manager"));
     const p433 = projects.items.find((p) => p.redmineProjectId === 433);
     await send(`/v1/projects/${p433?.id}`, "manager", "PATCH", { archived: true });
     state.requests.length = 0;
     await sync();
+    expect(state.requests.some((r) => r.startsWith("/projects/412/"))).toBe(true);
     expect(state.requests.some((r) => r.startsWith("/projects/433/"))).toBe(false);
-    await send(`/v1/projects/${p433?.id}`, "manager", "PATCH", { archived: false });
   });
 
   it("los que agrupan subproyectos y los cerrados no son candidatos; uno del catálogo cerrado se marca (D149)", async () => {
+    await withProjects();
     const visible = state.projects.get(ANA_KEY) ?? [];
-    const before = structuredClone(visible);
     const p412 = visible.find((p) => p.id === 412);
     if (p412) p412.status = 5;
     visible.push(
@@ -515,13 +533,12 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
       [412, true],
       [433, false],
     ]);
-    state.projects.set(ANA_KEY, before);
-    state.entries = state.entries.filter((e) => e.id < 99000);
-    await sync();
-    await one("DELETE FROM catalog.external_projects WHERE external_id IN ('500', '501', '502')");
   });
 
   it("401: la clave queda inválida, no se vuelve a usar y no se borra nada", async () => {
+    await withProjects();
+    // Queda un candidato: 418, descartado.
+    await send("/v1/redmine/candidates/418", "manager", "PATCH", { dismissed: true });
     now = new Date("2026-12-11T11:00:00Z");
     state.users.clear();
     const result = await sync();

@@ -497,6 +497,13 @@ func (c *Collector) AfterCommit(_ context.Context, env collect.Env, cur collect.
 	if info.Size() != fc.Size || c.now().Sub(info.ModTime()) < c.TruncateIdle {
 		return cur, false, nil
 	}
+	// Carrera aceptada (D187): lo que VS Code añada entre el Stat y el
+	// Truncate se pierde. VS Code no bloquea el fichero, así que no hay forma
+	// atómica de evitarlo; solo ocurre con el fichero grande, leído entero y
+	// TruncateIdle sin escribirse, en una ventana de microsegundos.
+	if c.BeforeTruncate != nil {
+		c.BeforeTruncate()
+	}
 	if err := f.Truncate(0); err != nil {
 		return cur, false, fmt.Errorf("truncate vscode telemetry: %w", err)
 	}

@@ -12,13 +12,13 @@ import {
   type TimeEntrySink,
   type TimesheetsModule,
 } from "../../src/modules/timesheets/index.ts";
-import { createUsageHistory } from "../../src/modules/usage/index.ts";
 import { createEventCosts } from "../../src/modules/valuation/index.ts";
 import type { AuditRecorder } from "../../src/shared/audit/index.ts";
 import { loadWorkCalendar } from "../../src/shared/config/work-calendar.ts";
 import type { Database } from "../../src/shared/db/client.ts";
 import { type Clock, systemClock } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
+import { settledUsageHistory } from "./usage.ts";
 
 export const testTimesheetsModule = (deps: {
   db: Database;
@@ -33,7 +33,7 @@ export const testTimesheetsModule = (deps: {
   const clock = deps.clock ?? systemClock;
   const calendar = loadWorkCalendar();
   if (!calendar.ok) throw new Error(calendar.error.issues.join("\n"));
-  const usage = createUsageHistory(deps.db);
+  const usage = settledUsageHistory(deps.db);
   const periods = createPeriodsModule({ db: deps.db });
   const timesheets = createTimesheetsModule({
     db: deps.db,

@@ -56,7 +56,12 @@ func TestStatuslineChainsPreviousAndAddsForge(t *testing.T) {
 	if _, err := claudecfg.Apply(settings, claudecfg.PreviousPath(forge)); err != nil {
 		t.Fatal(err)
 	}
-	today := time.Now().In(collect.Madrid).Format(time.DateOnly)
+	// Hora fija: «hoy» de la caché y el de los avisos no pueden caer en días distintos.
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	prev := hintClock
+	hintClock = func() time.Time { return at }
+	t.Cleanup(func() { hintClock = prev })
+	today := at.In(collect.Madrid).Format(time.DateOnly)
 	n := "4821"
 	cache := ctxcache.New(h.State())
 	if err := cache.Put(ctx, q, api.MeContext{

@@ -217,15 +217,18 @@ func TestHeartbeatReportsCollectorsAndRunsServerResyncs(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Join(harness, "usage"), 0o755))
 	must(t, os.WriteFile(filepath.Join(harness, "version"), []byte("1.2.0"), 0o644))
 	now := time.Now().UTC()
+	// La relectura empieza dos días antes: el uso entra a cualquier hora (a las
+	// 00:00:30 UTC, «hace un minuto» era ayer).
+	since := now.AddDate(0, 0, -2).Format(time.DateOnly)
 	line := `{"type":"usage","id":"m1","session":"s","at":"` + now.Add(-time.Minute).Format(time.RFC3339) + `","provider":"anthropic","model":"m","in":1,"out":1}` + "\n"
 	must(t, os.WriteFile(filepath.Join(harness, "usage", "a.jsonl"), []byte(line), 0o644))
 
 	srv := &fakeServer{
 		channels: []api.Channel{{ToolKind: fake.FileKind, Provider: "*"}},
 		replies: []api.HeartbeatReply{{MinCLIVersion: "0.0.0", ResyncRequests: []api.ResyncRequest{
-			{ID: "r-1", ToolKind: fake.FileKind, Since: now.Format(time.DateOnly), MinCLIVersion: "1.0.0"},
-			{ID: "r-new-cli", ToolKind: fake.FileKind, Since: now.Format(time.DateOnly), MinCLIVersion: "9.0.0"},
-			{ID: "r-unknown", ToolKind: "kiro", Since: now.Format(time.DateOnly), MinCLIVersion: "1.0.0"},
+			{ID: "r-1", ToolKind: fake.FileKind, Since: since, MinCLIVersion: "1.0.0"},
+			{ID: "r-new-cli", ToolKind: fake.FileKind, Since: since, MinCLIVersion: "9.0.0"},
+			{ID: "r-unknown", ToolKind: "kiro", Since: since, MinCLIVersion: "1.0.0"},
 		}}},
 	}
 	db, err := statedb.Open(context.Background(), filepath.Join(dir, "state.db"))

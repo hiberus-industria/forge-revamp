@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -568,70 +567,97 @@ func TestTruncateConditions(t *testing.T) {
 	}
 }
 
-// Un escritor concurrente (como VS Code) añade llamadas mientras el daemon
-// lee y trunca: ninguna se pierde ni se cuenta dos veces.
-func TestTruncationWithConcurrentWriterLosesNothing(t *testing.T) {
+// Un escritor como VS Code (fichero abierto en append todo el tiempo) añade
+// llamadas entre pasadas, a medias durante una lectura y después de truncar:
+// ninguna se pierde ni se cuenta dos veces. Orden fijo, sin tiempos reales.
+func TestAppendingWriterAcrossReadsAndTruncationLosesNothing(t *testing.T) {
 	s := newSetup(t, "linux", "")
-	s.c.Now = time.Now
 	s.c.TruncateSize = 1
-	s.c.TruncateIdle = 50 * time.Millisecond
+	s.c.TruncateIdle = time.Minute
 	s.append(metricLine)
-	const total = 300
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		f, err := os.OpenFile(s.path(), os.O_APPEND|os.O_WRONLY, 0o644)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer func() { _ = f.Close() }()
-		for i := range total {
-			if _, err := f.WriteString(chat("W", fmt.Sprint("w", i), "", "x", t0, 100).String() + "\n"); err != nil {
-				t.Error(err)
-				return
-			}
-			if i%50 == 49 {
-				time.Sleep(80 * time.Millisecond) // pausas: dan ocasión de truncar
-			}
-		}
-	}()
+	w, err := os.OpenFile(s.path(), os.O_APPEND|os.O_WRONLY, 0o644)
+	must(t, err)
+	defer func() { _ = w.Close() }()
+	write := func(text string) {
+		t.Helper()
+		_, err := w.WriteString(text)
+		must(t, err)
+	}
+	line := func(i int) string { return chat("W", fmt.Sprint("w", i), "", "x", t0, 100).String() + "\n" }
 	seen := map[string]int{}
 	cur := collect.Cursor{}
-	truncations := 0
 	pass := func() {
-		b, next, err := s.c.Collect(context.Background(), s.env, cur, fixtureDay)
-		must(t, err)
+		t.Helper()
+		b, next := s.collect(cur)
 		for _, e := range b.Events {
 			seen[e.EventID]++
 		}
 		cur = next
-		if b.MalformedTotal() == 0 {
-			if next, changed, err := s.c.AfterCommit(context.Background(), s.env, cur); err == nil && changed {
-				cur = next
-				truncations++
-			}
-		}
 	}
-	done := make(chan struct{})
-	go func() { wg.Wait(); close(done) }()
-	for running := true; running; {
-		select {
-		case <-done:
-			running = false
-		default:
-			pass()
-			time.Sleep(10 * time.Millisecond)
+	// Inactivo desde t0 y ya leído entero: se puede truncar.
+	idle := func() { must(t, os.Chtimes(s.path(), t0, t0)); s.now = t0.Add(10 * time.Minute) }
+	truncate := func() bool {
+		t.Helper()
+		next, changed, err := s.c.AfterCommit(context.Background(), s.env, cur)
+		must(t, err)
+		if changed {
+			cur = next
 		}
+		return changed
+	}
+
+	write(line(0) + line(1))
+	pass()
+	// Una línea a medio escribir no se lee hasta que llega su salto de línea.
+	half := line(2)
+	write(half[:len(half)/2])
+	pass()
+	write(half[len(half)/2:])
+	// Crecido desde la lectura: no se trunca aunque lleve tiempo inactivo.
+	idle()
+	if truncate() {
+		t.Fatalf("truncated a file that grew after the read")
 	}
 	pass()
-	for i := range total {
+	idle()
+	if !truncate() {
+		t.Fatalf("not truncated after reading everything")
+	}
+	// VS Code sigue en append: escribe desde el principio y se lee una vez.
+	write(line(3))
+	pass()
+	write(line(4))
+	pass()
+	idle()
+	if !truncate() {
+		t.Fatalf("not truncated the second time")
+	}
+	write(line(5))
+	pass()
+	for i := range 6 {
 		if n := seen[mustID(t, "W", fmt.Sprint("w", i))]; n != 1 {
-			t.Fatalf("call w%d seen %d times (truncations=%d)", i, n, truncations)
+			t.Fatalf("call w%d seen %d times", i, n)
 		}
 	}
-	if truncations == 0 {
-		t.Logf("no truncation happened during the run")
+}
+
+// La carrera aceptada (D187): una línea escrita justo entre la comprobación
+// y el truncado se pierde; la siguiente se lee con normalidad.
+func TestWriteBetweenStatAndTruncateIsLost(t *testing.T) {
+	s := newSetup(t, "linux", "")
+	s.append(chat("A", "a1", "", "x", t0, 100).String())
+	must(t, os.Chtimes(s.path(), t0, t0))
+	s.now = t0.Add(10 * time.Minute)
+	cur := s.consumed(1)
+	s.c.BeforeTruncate = func() { s.append(chat("A", "lost", "", "x", t0, 100).String()) }
+	next, changed, err := s.c.AfterCommit(context.Background(), s.env, cur)
+	if err != nil || !changed {
+		t.Fatalf("not truncated: changed=%v err=%v", changed, err)
+	}
+	s.c.BeforeTruncate = nil
+	s.append(chat("A", "a2", "", "x", t0, 100).String())
+	b, _ := s.collect(next)
+	if len(b.Events) != 1 || b.Events[0].EventID != mustID(t, "A", "a2") {
+		t.Fatalf("after truncation: %+v", b.Events)
 	}
 }

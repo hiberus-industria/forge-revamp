@@ -45,6 +45,9 @@ func workQuery(ctx context.Context, dir string) ctxcache.Query {
 	return q
 }
 
+// hintClock da la hora de los avisos (tests: una fija).
+var hintClock = time.Now
+
 // readHint lee la caché y compone los avisos para dir, sin red, y anota la
 // clave para que el daemon la mantenga al día.
 func readHint(ctx context.Context, h home.Home, dir string, contextPct *float64) (hint.Result, ctxcache.Query) {
@@ -55,7 +58,7 @@ func readHint(ctx context.Context, h home.Home, dir string, contextPct *float64)
 		file = ctxcache.File{Entries: map[string]ctxcache.Entry{}}
 	}
 	_ = cache.Want(q) // si no se puede anotar, el daemon no la refresca: no es un fallo
-	return hint.Compose(hint.Facts{Cache: file, Query: q, ContextPct: contextPct}, time.Now()), q
+	return hint.Compose(hint.Facts{Cache: file, Query: q, ContextPct: contextPct}, hintClock()), q
 }
 
 func newContextCmd() *cobra.Command {

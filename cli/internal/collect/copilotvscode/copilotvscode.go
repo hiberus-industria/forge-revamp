@@ -61,6 +61,9 @@ type Collector struct {
 	StorageRoots func(env collect.Env) []string
 	// VersionFiles sustituye los package.json de Copilot Chat (tests).
 	VersionFiles func(env collect.Env) []string
+	// BeforeTruncate se llama entre la comprobación del fichero y el truncado
+	// (tests: simula una escritura de VS Code en ese instante). nil = nada.
+	BeforeTruncate func()
 
 	mu      sync.Mutex
 	folders map[string]string // chat_session_id → carpeta (ruta local)

@@ -17,7 +17,11 @@ const load = (file: string): RealmFile =>
 
 const prod = load("forge-clients.json");
 const dev = load("dev/forge-dev-realm.json");
-const withoutUrls = ({ redirectUris: _r, webOrigins: _w, ...rest }: Client) => rest;
+const withoutUrls = ({ redirectUris: _r, webOrigins: _w, ...rest }: Client) => {
+  const { "post.logout.redirect.uris": _p, ...attributes } =
+    (rest.attributes as Record<string, string> | undefined) ?? {};
+  return { ...rest, attributes };
+};
 const byId = (clients: Client[]) =>
   Object.fromEntries(
     clients
@@ -63,6 +67,23 @@ describe("realm de Keycloak como código", () => {
         "forge-user",
         "forge-manager",
       ]);
+    }
+  });
+
+  it("forge-web solo vuelve a rutas exactas de la SPA y forge-cli tiene tope de sesión offline", () => {
+    for (const realm of [prod, dev]) {
+      const clients = Object.fromEntries(realm.clients.map((c) => [c.clientId, c]));
+      const web: Client = clients["forge-web"] ?? { clientId: "forge-web" };
+      for (const uri of (web.redirectUris as string[] | undefined) ?? [])
+        expect(uri).toMatch(/\/auth\/callback$/);
+      const logout = (web.attributes as Record<string, string> | undefined)?.[
+        "post.logout.redirect.uris"
+      ];
+      expect(logout).not.toContain("*");
+      expect(logout).not.toBe("+");
+      expect(clients["forge-cli"]?.attributes).toMatchObject({
+        "client.offline.session.max.lifespan": "7776000",
+      });
     }
   });
 

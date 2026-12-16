@@ -49,6 +49,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Issue #1 · Codex y opencode con ChatGPT
 
+**16-12-2026 · [CLI con ChatGPT en WSL 2](research/harness-probes.md#chatgpt-en-ubuntu-2404-y-contexto-git-entre-sistemas).** Codex 0.177.4 en Ubuntu 24.04, dos turnos reales en un hilo reanudado. El lector Go de Linux obtuvo una llamada por turno, conservó el contexto Git y no repitió eventos al releer. Pasan 11 pruebas del recolector y 20 de las sondas en WSL. Al leer desde otro sistema se conservaron los identificadores y los tokens, pero se perdió la resolución de repositorio y rama para rutas ajenas al lector. Desktop y VS Code se contrastaron con muestras, sin ejecutar sus interfaces en WSL.
+
 **16-12-2026 · Integración de `6f90ccf` (D188).** Sin conflictos adicionales. Pasan 552 pruebas del servidor (550 en Windows y dos de dependencias en Linux), incluido el control de clientes de Keycloak. En la suite Go de Linux con `-race`, una prueba de tiempos de `supervisor` superó su margen bajo carga y pasó tres veces al repetir el paquete aislado. AppHost sin cambios respecto a `main`, verificados sintaxis y formato. El tipado completo de AppHost queda sin comprobar en este equipo por falta de dependencias y módulos generados de Aspire.
 
 **16-12-2026 · [Codex con Copilot](research/harness-probes.md#prueba-con-licencia-de-copilot).** Integrado `origin/main` hasta `77a8ac2`. Se conservan `0013_change_requests` y `0014_work_units`. La migración `0015_codex_channels` reúne los dos canales de ChatGPT y habilita `codex + vscode-proxy` en la suscripción Copilot. El servidor calcula los créditos a partir de los tokens y conserva nulos los importes de origen. Se mantiene el filtro para cualquier otro proveedor de Codex.

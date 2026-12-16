@@ -225,6 +225,24 @@ El otro hilo de prueba, creado desde **Chat** con `vscode_agent_host` (0.170.0),
 
 Las respuestas sintéticas variaban la entrada por petición. En Windows hubo cinco peticiones al servidor simulado y cuatro registros de uso en el hilo. Se compararon las medidas con los registros propios del hilo. Para repetir el contraste en un perfil de prueba, apuntar `CODEX_HOME` a ese perfil, ejecutar `codex local`, `codex semantics` y `codex lifecycle` con `probe.py` y comparar el número de originales y sus medidas tras cada reanudación. La distribución temporal se retiró al terminar.
 
+#### ChatGPT en Ubuntu 24.04 y contexto Git entre sistemas
+
+**16-12-2026 · WSL 2, Ubuntu 24.04.5, Codex CLI 0.177.4.** En un repositorio temporal con un commit vacío, rama y remoto de prueba, se inició sesión con ChatGPT. Se ejecutaron `codex exec` y `codex exec resume` en el mismo hilo con `gpt-6-luna`, esfuerzo `low` y sandbox de solo lectura. Se comprobó el lector de la rama en local, sin iniciar el daemon ni enviar eventos al servidor.
+
+| Turno | Entrada sin caché | Lectura de caché | Salida | Total |
+|---|---:|---:|---:|---:|
+| Inicial | 2.472 | 9.600 | 5 | 12.077 |
+| Reanudación | 22 | 12.069 | 5 | 12.096 |
+| Total | 2.494 | 21.669 | 10 | 24.173 |
+
+El segundo resumen de la CLI incluía el consumo del primer turno. Los dos registros por respuesta sumaron exactamente el acumulado. Las sondas `codex local`, `codex semantics` y `codex lifecycle` confirmaron dos originales, sin conflictos. El lector Go validó ambos contra el contrato, con proveedor `openai`, coste y créditos nulos. Cada pasada incremental devolvió una respuesta nueva y cero al repetirla. Desde cero se recuperaron los mismos dos identificadores.
+
+**Contexto Git.** El lector de Ubuntu resolvió el repositorio y la rama del hilo real bajo `/home`. Al dirigir el lector de Windows a ese historial mediante `CODEX_HOME` y una ruta UNC de WSL, se conservaron los identificadores y los tokens, pero Windows no resolvió el directorio Linux guardado en el turno.
+
+Para repetir el contraste con las [muestras de Codex](../../tools/harness-probe/testdata/codex/sessions), usar copias de Desktop, extensión, Agent Host y proxy. Asignar a `turn_context.cwd` la ruta de un mismo repositorio con un commit anterior a las muestras, primero en formato Windows y después en formato `/mnt/c/…`. Conservar la antigüedad del archivo de la extensión, cuyo último turno carece de cierre. Ambos lectores recuperaron las mismas cuatro respuestas. Solo se resolvieron repositorio y rama cuando el sistema del lector entendía la ruta registrada. Esta prueba cubre el formato de los historiales. No se ejecutaron Desktop ni VS Code en modo WSL.
+
+El recolector consulta una raíz por ejecución, `CODEX_HOME` o `~/.codex`. El daemon de Windows no descubre automáticamente el historial de Ubuntu. Para conservar el contexto Git, conviene ejecutar el lector en el entorno que originó las rutas.
+
 ## Codex · ciclo de vida (paquete 2B)
 
 **14-12-2026 · Windows, Codex CLI y app-server 0.177.4, ChatGPT, `gpt-6-luna` con esfuerzo bajo.** Prueba de integración por el protocolo local de Codex y Git. Se usaron dos proyectos y dos repositorios temporales A y B con un commit vacío, una carpeta sin Git, un worktree de A y siete hilos desechables. Se verificaron los efectos en disco, sin automatizar la interfaz de Desktop. El traspaso entre local y worktree se reprodujo cambiando `cwd` en los turnos. El borrado y la recreación del worktree se hicieron con Git. No se validó la limpieza automática de la aplicación.

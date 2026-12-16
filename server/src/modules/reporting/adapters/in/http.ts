@@ -23,7 +23,8 @@ type Env = {
 
 const eur = (d: Decimal): string => formatDecimal(d, EUR_SCALE);
 
-const homeView = ({ week, today, pending, close, issues, spend }: HomeDashboard) => ({
+const homeView = ({ person, week, today, pending, close, issues, spend }: HomeDashboard) => ({
+  person,
   week,
   today,
   pending: {

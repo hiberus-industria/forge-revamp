@@ -4,7 +4,14 @@
 import { createHash } from "node:crypto";
 import { type AsyncResult, type Clock, type Id, ok } from "../../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../../shared/sweeps/index.ts";
-import { PR_COST_MARKER, type PrCostRow, renderPrComment } from "../domain/pr-comment.ts";
+import {
+  type ClosingIssue,
+  PR_COST_MARKER,
+  type PrCostRow,
+  prReference,
+  prTotal,
+  renderPrComment,
+} from "../domain/pr-comment.ts";
 
 export const PR_COMMENT_JOB = "reporting.prComment";
 
@@ -41,6 +48,10 @@ export interface PrCommentRepository {
   ): Promise<PrTarget[]>;
   costs(ids: readonly ChangeRequestId[]): Promise<ReadonlyMap<ChangeRequestId, PrCostRow[]>>;
   chargeCodes(ids: readonly string[]): Promise<ReadonlyMap<string, ChargeCodeRef>>;
+  /** Issues de cierre de cada PR, con su tipo. */
+  closingIssues(
+    ids: readonly ChangeRequestId[],
+  ): Promise<ReadonlyMap<ChangeRequestId, ClosingIssue[]>>;
   stored(ids: readonly ChangeRequestId[]): Promise<ReadonlyMap<ChangeRequestId, StoredComment>>;
   save(id: ChangeRequestId, comment: StoredComment, at: Date): Promise<void>;
 }
@@ -84,8 +95,18 @@ export interface PrCommentResult {
   readonly firstError: string | null;
 }
 
+/** Lo que hace falta para la línea de referencia (D37, D91). */
+export interface PrReferenceSource {
+  /** Mediana del coste de cada tipo en este momento; nula sin muestra suficiente (invariante 11). */
+  costMedians(): Promise<(type: string) => number | null>;
+  /** URL de la ficha de una issue en la SPA; nula si no se conoce la URL pública de Forge. */
+  fichaUrl(workItemId: string): string | null;
+}
+
 interface Deps {
   readonly repository: PrCommentRepository;
+  /** Sin ella, el comentario no lleva la línea de referencia. */
+  readonly reference?: PrReferenceSource;
   readonly comments: PullRequestComments;
   readonly labels: PrCommentLabelsConfig;
   readonly sweeps: SweepRecorder;
@@ -165,10 +186,13 @@ const run = async (
   };
   if (visible.length === 0) return result;
   const prIds = visible.map((t) => t.id);
-  const [costs, stored] = await Promise.all([
+  const [costs, stored, closing] = await Promise.all([
     deps.repository.costs(prIds),
     deps.repository.stored(prIds),
+    deps.reference ? deps.repository.closingIssues(prIds) : new Map<ChangeRequestId, never[]>(),
   ]);
+  const medians = deps.reference ? await deps.reference.costMedians() : () => null;
+  const fichaUrl = deps.reference ? deps.reference.fichaUrl : () => null;
   const chargeCodeIds = [
     ...new Set([...costs.values()].flatMap((rows) => rows.flatMap((r) => r.chargeCodeId ?? []))),
   ];
@@ -182,7 +206,14 @@ const run = async (
   };
   for (const target of visible) {
     const previous = stored.get(target.id);
-    const body = renderPrComment(costs.get(target.id) ?? [], labels, previous !== undefined);
+    const rows = costs.get(target.id) ?? [];
+    const reference = prReference({
+      total: prTotal(rows),
+      issues: closing.get(target.id) ?? [],
+      costMedian: medians,
+      fichaUrl,
+    });
+    const body = renderPrComment(rows, labels, previous !== undefined, reference);
     if (body === null) {
       result.skipped += 1;
       continue;

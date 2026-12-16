@@ -1179,6 +1179,12 @@ export interface components {
      */
     Euros: string;
     HomeDashboard: {
+      /** @description De quién es la semana (un manager puede abrir la de otra persona, D92). */
+      person: {
+        /** Format: uuid */
+        id: string;
+        name: string | null;
+      };
       /**
        * Format: date
        * @description Lunes de la semana.
@@ -1345,11 +1351,47 @@ export interface components {
       name: string | null;
       me: boolean;
     };
+    /** @description Una sesión en el trazo (D165), las de subagentes en su sesión raíz. */
+    TraceSession: {
+      /**
+       * Format: date
+       * @description Día (Madrid) de su primera llamada imputada a la issue en el calendario.
+       */
+      day: string;
+      costEur: components["schemas"]["Euros"];
+      /** @description Sesión con contexto alto (11 § 1), en rojo en el trazo. */
+      highContext: boolean;
+    };
     WorkItemsList: {
       from: string;
       to: string;
+      /**
+       * Format: date
+       * @description Hoy en Madrid.
+       */
+      today: string;
+      /**
+       * @description Calendario común del trazo: del lunes de la semana del día 1 del periodo a su último
+       *     día o a hoy, lo que llegue antes.
+       */
+      calendar: {
+        /** Format: date */
+        from: string;
+        /** Format: date */
+        to: string;
+      };
       inProgress: number;
       delivered: number;
+      /** @description Tipos y proyectos del periodo y del ámbito, sin los filtros de tipo y proyecto. */
+      facets: {
+        /** @description Nulo = «Sin tipo». */
+        types: (string | null)[];
+        projects: {
+          /** Format: uuid */
+          id: string;
+          name: string;
+        }[];
+      };
       items: (components["schemas"]["UnitAnnotation"] & {
         /** Format: uuid */
         id: string;
@@ -1370,6 +1412,8 @@ export interface components {
         sessions: number;
         highContextSessions: number;
         persons: components["schemas"]["UnitPerson"][];
+        /** @description Sesiones en el calendario (de quien mira, en `mine`). */
+        trace: components["schemas"]["TraceSession"][];
       })[];
     };
     /** @description Una medida de la issue frente a lo normal de su tipo (11 § 3). */
@@ -1381,34 +1425,78 @@ export interface components {
       red: boolean;
     };
     WorkUnitSheet: {
+      /**
+       * Format: date
+       * @description Hoy en Madrid (el trazo de una issue en curso llega hasta hoy).
+       */
+      today: string;
       /** Format: uuid */
       id: string;
       repository: string;
       number: number;
       title: string;
       type: string | null;
+      labels: string[];
       state: string;
       stateReason: string | null;
       /** Format: date-time */
       closedAt: string | null;
       delivered: boolean;
       /** @description Miga cliente › proyecto › tarea Redmine (por el campo «Redmine»). */
-      placement: Record<string, never> | null;
+      placement: null | {
+        client: null | components["schemas"]["NamedRef"];
+        project: null | components["schemas"]["NamedRef"];
+        chargeCode: null | {
+          /** Format: uuid */
+          id: string;
+          name: string;
+          number: string | null;
+        };
+      };
       costEur: components["schemas"]["Euros"];
       apiCostEur: components["schemas"]["Euros"];
       timesNormal: number | null;
       expensive: boolean;
-      /**
-       * @description cost, durationDays (D182), reviewRounds, peakContextPct, userTurns, cacheRate,
-       *     subagentShare y readyToMergeHours.
-       */
+      /** @description Cada medida frente a lo normal de su tipo (11 § 3). */
       measures: {
-        [key: string]: components["schemas"]["Measured"];
+        cost: components["schemas"]["Measured"];
+        durationDays: components["schemas"]["Measured"];
+        reviewRounds: components["schemas"]["Measured"];
+        peakContextPct: components["schemas"]["Measured"];
+        userTurns: components["schemas"]["Measured"];
+        cacheRate: components["schemas"]["Measured"];
+        subagentShare: components["schemas"]["Measured"];
+        readyToMergeHours: components["schemas"]["Measured"];
       };
       /** @description Cómo se trabajó. */
-      work: Record<string, never>;
-      /** @description Qué salió (PRs, rondas, CI en rojo, cerradas sin merge, reaperturas, tamaño). */
-      outcome: Record<string, never>;
+      work: {
+        calls: number;
+        sessions: number;
+        highContextSessions: number;
+        compactions: number;
+        /** @description Nulo si ningún uso trae `initiator`. */
+        userTurns: number | null;
+        effortDominant: string | null;
+        /** Format: date-time */
+        firstUseAt: string | null;
+        /** Format: date-time */
+        lastUseAt: string | null;
+      };
+      /** @description Qué salió (D90). */
+      outcome: {
+        changeRequests: number;
+        merged: number;
+        closedUnmerged: number;
+        reviewRounds: number | null;
+        ciRed: boolean;
+        reopenings: number;
+        size: {
+          additions: number | null;
+          deletions: number | null;
+          changedFiles: number | null;
+          commits: number | null;
+        };
+      };
       /**
        * @description Horas Forge repartidas por usos y, si la tarea solo tiene esta issue, horas en
        *     Redmine frente a la estimación (D181).
@@ -1420,7 +1508,38 @@ export interface components {
         overEstimate: boolean;
       };
       milestones: components["schemas"]["Milestones"];
-      changeRequests: Record<string, never>[];
+      /** @description Sus PRs, de la más antigua a la más reciente, con etapas y señales (D90). */
+      changeRequests: {
+        repository: string;
+        number: number;
+        title: string;
+        state: string;
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: date-time */
+        branchCreatedAt: string | null;
+        /** Format: date-time */
+        readyAt: string | null;
+        /** Format: date-time */
+        firstReviewAt: string | null;
+        /** Format: date-time */
+        mergedAt: string | null;
+        /** Format: date-time */
+        closedAt: string | null;
+        additions: number | null;
+        deletions: number | null;
+        changedFiles: number | null;
+        commits: number | null;
+        reviewRounds: number;
+        ciRed: boolean;
+        /** @description Revisiones de personas (no de bots), en orden. */
+        reviewedAt: string[];
+        /**
+         * Format: date-time
+         * @description Primer check en rojo antes del merge.
+         */
+        ciRedAt: string | null;
+      }[];
       /** @description Sesiones con llamadas de la issue (D185), de la más antigua a la más reciente. */
       sessions: {
         /**
@@ -1453,10 +1572,21 @@ export interface components {
         cacheRate: number | null;
         userTurns: number;
       }[];
-      /** @description Coste por modelo y esfuerzo. */
-      models: Record<string, never>[];
+      /** @description Coste por modelo y esfuerzo, de más a menos. */
+      models: {
+        modelId: string | null;
+        modelName: string | null;
+        effort: string | null;
+        costEur: components["schemas"]["Euros"];
+        calls: number;
+      }[];
       persons: components["schemas"]["UnitPerson"][];
       note: null | components["schemas"]["Note"];
+    };
+    NamedRef: {
+      /** Format: uuid */
+      id: string;
+      name: string;
     };
     /** @description Tu gasto del mes (D82), de `reporting.v_event_costs`. */
     MonthSpend: {

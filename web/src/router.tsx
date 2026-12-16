@@ -52,13 +52,41 @@ const onboarding = createRoute({
 const route = <TPath extends string>(path: TPath, component: RouteComponent) =>
   createRoute({ getParentRoute: () => app, path, component });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
 const appRoutes = app.addChildren([
+  createRoute({
+    getParentRoute: () => app,
+    path: "/",
+    // `?person=<id>`: la semana de otra persona, solo para managers (D92).
+    validateSearch: (search: Record<string, unknown>): { person?: string } => {
+      const person = text(search.person);
+      return person && UUID.test(person) ? { person } : {};
+    },
+    component: lazyRouteComponent(() => import("./screens/home.tsx"), "HomeScreen"),
+  }),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/work-items",
+    // Filtros de Issues en la URL: Mías / Todo el equipo, tipo («» = Sin tipo) y proyecto.
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { scope?: "team"; type?: string; project?: string } => {
+      const type = text(search.type);
+      const project = text(search.project);
+      return {
+        ...(search.scope === "team" ? { scope: "team" as const } : {}),
+        ...(type !== undefined ? { type } : {}),
+        ...(project && UUID.test(project) ? { project } : {}),
+      };
+    },
+    component: lazyRouteComponent(() => import("./screens/issues.tsx"), "IssuesScreen"),
+  }),
   route(
-    "/",
-    lazyRouteComponent(() => import("./screens/home.tsx"), "HomeScreen"),
+    "/work-items/$id",
+    lazyRouteComponent(() => import("./screens/work-item.tsx"), "WorkItemScreen"),
   ),
-  route("/work-items", lazy("IssuesScreen")),
-  route("/work-items/$id", lazy("WorkItemScreen")),
   route("/team", lazy("TeamScreen")),
   createRoute({
     getParentRoute: () => app,

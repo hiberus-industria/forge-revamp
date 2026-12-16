@@ -49,6 +49,7 @@ jobs:
       Parameters__github-app-id: unused
       Parameters__github-app-private-key: unused
       Parameters__github-webhook-secret: unused
+      Parameters__web-url: unused
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

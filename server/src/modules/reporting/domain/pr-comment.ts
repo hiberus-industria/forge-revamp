@@ -46,17 +46,67 @@ const sumBy = (rows: readonly PrCostRow[], key: (r: PrCostRow) => string | null)
   return [...out].sort(([ka, a], [kb, b]) => compareDecimal(b, a) || ka.localeCompare(kb));
 };
 
+/** Coste total de una PR. */
+export const prTotal = (rows: readonly PrCostRow[]): Decimal =>
+  rows.reduce((acc, r) => addDecimal(acc, r.costEur), DECIMAL_ZERO);
+
+/** Una issue de cierre de la PR, con su tipo (D93). */
+export interface ClosingIssue {
+  readonly workItemId: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly type: string | null;
+}
+
+/** La línea de referencia (D37, D91, 11 § 8): «1,8 veces lo normal de una Feature.» y la ficha. */
+export interface PrReference {
+  readonly times: number;
+  readonly type: string;
+  /** Ficha de la issue en Forge; nula si el servidor no conoce su URL pública. */
+  readonly url: string | null;
+}
+
+/**
+ * Referencia de una PR (05 § Coste por PR, D188): solo si todas sus issues de cierre son del mismo
+ * tipo y ese tipo tiene lo normal del coste (al menos 10 issues entregadas, invariante 11). Veces lo
+ * normal = coste de la PR ÷ mediana del coste del tipo; enlaza a la ficha de la primera issue.
+ */
+export const prReference = (input: {
+  readonly total: Decimal;
+  readonly issues: readonly ClosingIssue[];
+  readonly costMedian: (type: string) => number | null;
+  readonly fichaUrl: (workItemId: string) => string | null;
+}): PrReference | null => {
+  const [first, ...rest] = [...input.issues].sort(
+    (a, b) => a.repository.localeCompare(b.repository) || a.number - b.number,
+  );
+  const type = first?.type;
+  if (!first || !type || rest.some((i) => i.type !== type)) return null;
+  const median = input.costMedian(type);
+  if (median === null || median <= 0) return null;
+  return {
+    times: Number(formatDecimal(input.total, 6)) / median,
+    type,
+    url: input.fichaUrl(first.workItemId),
+  };
+};
+
+/** `1.84` → `1,8` (un decimal, 11 § 1). */
+const formatTimes = (times: number): string =>
+  (Math.round(times * 10) / 10).toFixed(1).replace(".", ",");
+
 /**
  * Cuerpo del comentario (05 § Coste por PR, D37): total, desglose por herramienta sin nombres de
- * personas (D59, D83) y una línea por tarea. `null` si la PR no tiene coste y aún no hay comentario
- * que actualizar. La línea de «veces lo normal» llega en P3.4b.
+ * personas (D59, D83), una línea por tarea y, con referencia, lo normal de su tipo. `null` si la PR
+ * no tiene coste y aún no hay comentario que actualizar.
  */
 export const renderPrComment = (
   rows: readonly PrCostRow[],
   labels: PrCommentLabels,
   hasComment: boolean,
+  reference: PrReference | null = null,
 ): string | null => {
-  const total = rows.reduce((acc, r) => addDecimal(acc, r.costEur), DECIMAL_ZERO);
+  const total = prTotal(rows);
   if (isZero(roundDecimal(total, 2)) && !hasComment) return null;
   const lines = [PR_COST_MARKER, `**Coste de IA de esta PR: ${formatEur(total)}**`];
   const tools = sumBy(rows, (r) => r.toolKind).filter(([, c]) => !isZero(roundDecimal(c, 2)));
@@ -66,6 +116,10 @@ export const renderPrComment = (
   for (const [id] of sumBy(rows, (r) => r.chargeCodeId)) {
     const line = labels.chargeCode(id);
     if (line) lines.push(line);
+  }
+  if (reference && !isZero(roundDecimal(total, 2))) {
+    const link = reference.url ? ` [Ver en Forge](${reference.url})` : "";
+    lines.push(`${formatTimes(reference.times)} veces lo normal de una ${reference.type}.${link}`);
   }
   return lines.join("\n");
 };

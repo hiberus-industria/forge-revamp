@@ -29,6 +29,8 @@ export interface ReportingRepository {
   ): Promise<ReadonlyMap<string, IssueSession[]>>;
   /** Coste de la persona en esos días (Madrid). */
   costOnDays(personId: Id<"Person">, days: readonly Day[]): Promise<Decimal>;
+  /** Nombre de la persona (cabecera del Tu trabajo que abre un manager, D92). */
+  personName(personId: Id<"Person">): Promise<string | null>;
 }
 
 /** Lo pendiente de «Horas» de una persona (lo da timesheets, D167). */
@@ -102,6 +104,8 @@ export interface UnitSession {
 /** Coste de la issue por modelo y esfuerzo (Equipo, vista 4; la ficha). */
 export interface ModelShare {
   readonly modelId: string | null;
+  /** Nombre visible del modelo (models.dev); nulo si no se conoce. */
+  readonly modelName: string | null;
   readonly effort: string | null;
   readonly costEur: Decimal;
   readonly calls: number;
@@ -125,6 +129,10 @@ export interface UnitChangeRequest {
   readonly commits: number | null;
   readonly reviewRounds: number;
   readonly ciRed: boolean;
+  /** Revisiones de personas (no de bots), de la más antigua a la más reciente: hitos del trazo. */
+  readonly reviewedAt: readonly Date[];
+  /** Primer check en rojo antes del merge (D90): el cuadrado rojo del trazo. */
+  readonly ciRedAt: Date | null;
 }
 
 /** Miga de la ficha: cliente › proyecto › tarea Redmine (por el campo «Redmine» de la issue). */
@@ -168,6 +176,19 @@ export interface WorkUnitRepository {
   changeRequestsOf(workItemId: string): Promise<UnitChangeRequest[]>;
   placement(workItemId: string): Promise<UnitPlacement | null>;
   personNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /**
+   * Sesiones de cada issue en la ventana (de la persona, si se da): el día de su primera llamada a
+   * la issue, el coste de esas llamadas y si es sesión con contexto alto (el trazo de Issues).
+   */
+  traces(
+    ids: readonly string[],
+    window: TimeWindow,
+    personId: Id<"Person"> | null,
+  ): Promise<ReadonlyMap<string, IssueSession[]>>;
+  /** Nombres de los proyectos (filtro de Issues). */
+  projectNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** Etiquetas de la issue en GitHub (ficha). */
+  labelsOf(workItemId: string): Promise<readonly string[]>;
   /** Personas con usos en cada issue. */
   personsOf(ids: readonly string[]): Promise<ReadonlyMap<string, Id<"Person">[]>>;
 }

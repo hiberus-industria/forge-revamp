@@ -108,6 +108,9 @@ const serverParameters = async () => ({
   githubAppId: await builder.addParameter("github-app-id"),
   githubAppPrivateKey: await builder.addParameter("github-app-private-key", { secret: true }),
   githubWebhookSecret: await builder.addParameter("github-webhook-secret", { secret: true }),
+  // URL pública de la SPA (`https://…`, sin barra final): el comentario de la PR enlaza a la ficha
+  // de la issue (P3.4b). Vacía = la línea de referencia va sin enlace.
+  webUrl: await builder.addParameter("web-url"),
 });
 
 const local = isRun ? await localDependencies() : null;
@@ -154,9 +157,13 @@ const configure = async (
 /**
  * GitHub App en el worker (lee repos e issues, P2.3c). En local, solo si quien desarrolla la pasa
  * (`FORGE_GITHUB_APP_ID=… FORGE_GITHUB_APP_PRIVATE_KEY=… make dev`): sin ella no se sincroniza.
+ * El comentario de la PR (P3.4b) necesita además la fecha de lanzamiento (lo normal de cada tipo,
+ * D179) y la URL pública de la SPA para enlazar la ficha.
  */
-const configureGithubApp = async (worker: NodeAppResource | ContainerResource): Promise<void> => {
+const configureWorker = async (worker: NodeAppResource | ContainerResource): Promise<void> => {
   await worker
+    .withEnvironment("FORGE_LAUNCH_DATE", LAUNCH_DATE)
+    .withEnvironment("FORGE_WEB_URL", server ? server.webUrl : "http://localhost:5173")
     .withEnvironment("FORGE_GITHUB_ORG", GITHUB_ORG)
     .withEnvironment(
       "FORGE_GITHUB_APP_ID",
@@ -225,7 +232,7 @@ if (isRun) {
     .withPnpm({ install: false })
     .withRunScript("dev:worker");
   await configure(worker, "forge-worker");
-  await configureGithubApp(worker);
+  await configureWorker(worker);
   // forge-api aplica las migraciones; el worker espera al esquema (D125).
   await worker.waitFor(api);
 } else {
@@ -234,7 +241,7 @@ if (isRun) {
     .withImageTag(IMAGE_TAG)
     .withArgs(["node", ...INSTRUMENTATION, "src/main/worker.ts"]);
   await configure(worker, "forge-worker");
-  await configureGithubApp(worker);
+  await configureWorker(worker);
   await worker.waitFor(api).publishAsDockerComposeService(async (_resource, svc) => {
     await composeService(svc);
   });

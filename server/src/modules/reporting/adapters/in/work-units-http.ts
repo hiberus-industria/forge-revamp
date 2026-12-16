@@ -87,6 +87,7 @@ const rowView = (r: WorkItemRow) => ({
   sessions: r.sessions,
   highContextSessions: r.highContextSessions,
   persons: r.persons.map(personView),
+  trace: r.trace.map((t) => ({ day: t.day, costEur: eur(t.costEur), highContext: t.highContext })),
   ...annotationView(r),
 });
 
@@ -100,11 +101,13 @@ const measuredView = (m: Measured) => ({
 const sheetView = (s: WorkUnitSheet) => {
   const u = s.unit;
   return {
+    today: s.today,
     id: u.workItemId,
     repository: u.repository,
     number: u.number,
     title: u.title,
     type: u.type,
+    labels: s.labels,
     state: u.state,
     stateReason: u.stateReason,
     closedAt: iso(u.closedAt),
@@ -149,6 +152,8 @@ const sheetView = (s: WorkUnitSheet) => {
       firstReviewAt: iso(cr.firstReviewAt),
       mergedAt: iso(cr.mergedAt),
       closedAt: iso(cr.closedAt),
+      reviewedAt: cr.reviewedAt.map((d) => d.toISOString()),
+      ciRedAt: iso(cr.ciRedAt),
     })),
     sessions: s.sessions.map((x) => ({
       id: x.rootSessionId,
@@ -211,8 +216,11 @@ export const workItemsDashboardRoutes = (deps: { list: GetWorkItems; clock: Cloc
     return c.json({
       from: result.from,
       to: result.to,
+      today: result.today,
+      calendar: result.calendar,
       inProgress: result.inProgress,
       delivered: result.delivered,
+      facets: result.facets,
       items: result.items.map(rowView),
     });
   });

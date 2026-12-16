@@ -2106,8 +2106,19 @@ components:
     HomeDashboard:
       type: object
       additionalProperties: false
-      required: [week, today, pending, close, issues, spend]
+      required: [person, week, today, pending, close, issues, spend]
       properties:
+        person:
+          description: De quién es la semana (un manager puede abrir la de otra persona, D92).
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: [string, "null"]
         week:
           description: Lunes de la semana.
           type: string
@@ -2380,10 +2391,25 @@ components:
           type: [string, "null"]
         me:
           type: boolean
+    TraceSession:
+      description: Una sesión en el trazo (D165), las de subagentes en su sesión raíz.
+      type: object
+      additionalProperties: false
+      required: [day, costEur, highContext]
+      properties:
+        day:
+          description: Día (Madrid) de su primera llamada imputada a la issue en el calendario.
+          type: string
+          format: date
+        costEur:
+          $ref: "#/components/schemas/Euros"
+        highContext:
+          description: Sesión con contexto alto (11 § 1), en rojo en el trazo.
+          type: boolean
     WorkItemsList:
       type: object
       additionalProperties: false
-      required: [from, to, inProgress, delivered, items]
+      required: [from, to, today, calendar, inProgress, delivered, facets, items]
       properties:
         from:
           type: string
@@ -2391,10 +2417,51 @@ components:
         to:
           type: string
           pattern: "^\\d{4}-\\d{2}$"
+        today:
+          description: Hoy en Madrid.
+          type: string
+          format: date
+        calendar:
+          description: |
+            Calendario común del trazo: del lunes de la semana del día 1 del periodo a su último
+            día o a hoy, lo que llegue antes.
+          type: object
+          additionalProperties: false
+          required: [from, to]
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
         inProgress:
           type: integer
         delivered:
           type: integer
+        facets:
+          description: Tipos y proyectos del periodo y del ámbito, sin los filtros de tipo y proyecto.
+          type: object
+          additionalProperties: false
+          required: [types, projects]
+          properties:
+            types:
+              description: Nulo = «Sin tipo».
+              type: array
+              items:
+                type: [string, "null"]
+            projects:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
         items:
           type: array
           items:
@@ -2403,7 +2470,8 @@ components:
               - type: object
                 required:
                   [id, repository, number, title, type, projectId, state, delivered, closedAt,
-                   costEur, myCostEur, sessions, highContextSessions, persons]
+                   costEur, myCostEur, sessions, highContextSessions, persons,
+                   trace]
                 properties:
                   id:
                     type: string
@@ -2442,6 +2510,11 @@ components:
                     type: array
                     items:
                       $ref: "#/components/schemas/UnitPerson"
+                  trace:
+                    description: Sesiones en el calendario (de quien mira, en `mine`).
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TraceSession"
     Measured:
       description: Una medida de la issue frente a lo normal de su tipo (11 § 3).
       type: object
@@ -2459,11 +2532,16 @@ components:
           type: boolean
     WorkUnitSheet:
       type: object
+      additionalProperties: false
       required:
-        [id, repository, number, title, type, state, stateReason, closedAt, delivered, placement,
-         costEur, apiCostEur, timesNormal, expensive, measures, work, outcome, hours, milestones,
-         changeRequests, sessions, models, persons, note]
+        [today, id, repository, number, title, type, labels, state, stateReason, closedAt,
+         delivered, placement, costEur, apiCostEur, timesNormal, expensive, measures, work,
+         outcome, hours, milestones, changeRequests, sessions, models, persons, note]
       properties:
+        today:
+          description: Hoy en Madrid (el trazo de una issue en curso llega hasta hoy).
+          type: string
+          format: date
         id:
           type: string
           format: uuid
@@ -2475,6 +2553,10 @@ components:
           type: string
         type:
           type: [string, "null"]
+        labels:
+          type: array
+          items:
+            type: string
         state:
           type: string
         stateReason:
@@ -2486,7 +2568,34 @@ components:
           type: boolean
         placement:
           description: Miga cliente › proyecto › tarea Redmine (por el campo «Redmine»).
-          type: [object, "null"]
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [client, project, chargeCode]
+              properties:
+                client:
+                  oneOf:
+                    - type: "null"
+                    - $ref: "#/components/schemas/NamedRef"
+                project:
+                  oneOf:
+                    - type: "null"
+                    - $ref: "#/components/schemas/NamedRef"
+                chargeCode:
+                  oneOf:
+                    - type: "null"
+                    - type: object
+                      additionalProperties: false
+                      required: [id, name, number]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        number:
+                          type: [string, "null"]
         costEur:
           $ref: "#/components/schemas/Euros"
         apiCostEur:
@@ -2496,18 +2605,87 @@ components:
         expensive:
           type: boolean
         measures:
-          description: |
-            cost, durationDays (D182), reviewRounds, peakContextPct, userTurns, cacheRate,
-            subagentShare y readyToMergeHours.
+          description: Cada medida frente a lo normal de su tipo (11 § 3).
           type: object
-          additionalProperties:
-            $ref: "#/components/schemas/Measured"
+          additionalProperties: false
+          required:
+            [cost, durationDays, reviewRounds, peakContextPct, userTurns, cacheRate, subagentShare,
+             readyToMergeHours]
+          properties:
+            cost:
+              $ref: "#/components/schemas/Measured"
+            durationDays:
+              $ref: "#/components/schemas/Measured"
+            reviewRounds:
+              $ref: "#/components/schemas/Measured"
+            peakContextPct:
+              $ref: "#/components/schemas/Measured"
+            userTurns:
+              $ref: "#/components/schemas/Measured"
+            cacheRate:
+              $ref: "#/components/schemas/Measured"
+            subagentShare:
+              $ref: "#/components/schemas/Measured"
+            readyToMergeHours:
+              $ref: "#/components/schemas/Measured"
         work:
           description: Cómo se trabajó.
           type: object
+          additionalProperties: false
+          required:
+            [calls, sessions, highContextSessions, compactions, userTurns, effortDominant,
+             firstUseAt, lastUseAt]
+          properties:
+            calls:
+              type: integer
+            sessions:
+              type: integer
+            highContextSessions:
+              type: integer
+            compactions:
+              type: integer
+            userTurns:
+              description: Nulo si ningún uso trae `initiator`.
+              type: [integer, "null"]
+            effortDominant:
+              type: [string, "null"]
+            firstUseAt:
+              type: [string, "null"]
+              format: date-time
+            lastUseAt:
+              type: [string, "null"]
+              format: date-time
         outcome:
-          description: Qué salió (PRs, rondas, CI en rojo, cerradas sin merge, reaperturas, tamaño).
+          description: Qué salió (D90).
           type: object
+          additionalProperties: false
+          required: [changeRequests, merged, closedUnmerged, reviewRounds, ciRed, reopenings, size]
+          properties:
+            changeRequests:
+              type: integer
+            merged:
+              type: integer
+            closedUnmerged:
+              type: integer
+            reviewRounds:
+              type: [integer, "null"]
+            ciRed:
+              type: boolean
+            reopenings:
+              type: integer
+            size:
+              type: object
+              additionalProperties: false
+              required: [additions, deletions, changedFiles, commits]
+              properties:
+                additions:
+                  type: [integer, "null"]
+                deletions:
+                  type: [integer, "null"]
+                changedFiles:
+                  type: [integer, "null"]
+                commits:
+                  type: [integer, "null"]
         hours:
           description: |
             Horas Forge repartidas por usos y, si la tarea solo tiene esta issue, horas en
@@ -2527,9 +2705,64 @@ components:
         milestones:
           $ref: "#/components/schemas/Milestones"
         changeRequests:
+          description: Sus PRs, de la más antigua a la más reciente, con etapas y señales (D90).
           type: array
           items:
             type: object
+            additionalProperties: false
+            required:
+              [repository, number, title, state, createdAt, branchCreatedAt, readyAt,
+               firstReviewAt, mergedAt, closedAt, additions, deletions, changedFiles, commits,
+               reviewRounds, ciRed, reviewedAt, ciRedAt]
+            properties:
+              repository:
+                type: string
+              number:
+                type: integer
+              title:
+                type: string
+              state:
+                type: string
+              createdAt:
+                type: string
+                format: date-time
+              branchCreatedAt:
+                type: [string, "null"]
+                format: date-time
+              readyAt:
+                type: [string, "null"]
+                format: date-time
+              firstReviewAt:
+                type: [string, "null"]
+                format: date-time
+              mergedAt:
+                type: [string, "null"]
+                format: date-time
+              closedAt:
+                type: [string, "null"]
+                format: date-time
+              additions:
+                type: [integer, "null"]
+              deletions:
+                type: [integer, "null"]
+              changedFiles:
+                type: [integer, "null"]
+              commits:
+                type: [integer, "null"]
+              reviewRounds:
+                type: integer
+              ciRed:
+                type: boolean
+              reviewedAt:
+                description: Revisiones de personas (no de bots), en orden.
+                type: array
+                items:
+                  type: string
+                  format: date-time
+              ciRedAt:
+                description: Primer check en rojo antes del merge.
+                type: [string, "null"]
+                format: date-time
         sessions:
           description: Sesiones con llamadas de la issue (D185), de la más antigua a la más reciente.
           type: array
@@ -2583,10 +2816,23 @@ components:
               userTurns:
                 type: integer
         models:
-          description: Coste por modelo y esfuerzo.
+          description: Coste por modelo y esfuerzo, de más a menos.
           type: array
           items:
             type: object
+            additionalProperties: false
+            required: [modelId, modelName, effort, costEur, calls]
+            properties:
+              modelId:
+                type: [string, "null"]
+              modelName:
+                type: [string, "null"]
+              effort:
+                type: [string, "null"]
+              costEur:
+                $ref: "#/components/schemas/Euros"
+              calls:
+                type: integer
         persons:
           type: array
           items:
@@ -2595,6 +2841,16 @@ components:
           oneOf:
             - type: "null"
             - $ref: "#/components/schemas/Note"
+    NamedRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     MonthSpend:
       description: Tu gasto del mes (D82), de `reporting.v_event_costs`.
       type: object

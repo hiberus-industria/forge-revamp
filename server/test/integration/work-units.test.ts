@@ -1,13 +1,19 @@
 // Aceptación de P3.4a con Postgres real: `mv_call_stats`, `mv_session_stats` y `mv_work_units`
 // (turnos, subagentes y compactaciones; contexto alto con 2 y 3 llamadas; límite efectivo aprendido
 // de VS Code, D184), la ficha (coste, rondas, CI y etapas de su PR, horas, D181), lo normal con 9 y
-// 10 issues, issues entregadas (D99, D179) y los nombres solo para managers (D92).
+// 10 issues, issues entregadas (D99, D179) y los nombres solo para managers (D92). P3.4b: el trazo
+// de Issues, la ficha con los hitos de su PR y la línea de referencia del comentario de la PR.
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
-import { createReadModelRefresh } from "../../src/modules/reporting/index.ts";
+import { prCommentLabels } from "../../src/main/pr-comment.ts";
+import {
+  createPrComments,
+  createReadModelRefresh,
+  type PullRequestComments,
+} from "../../src/modules/reporting/index.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
-import { fixedClock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
+import { fixedClock, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { buildTestApp, type TestApp } from "../support/app.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
@@ -116,6 +122,7 @@ const call = async (c: Call): Promise<string> => {
 let issueNumber = 100;
 const issue = async (o: {
   type: string | null;
+  labels?: string[];
   state?: string;
   reason?: string | null;
   closedAt?: string | null;
@@ -126,8 +133,8 @@ const issue = async (o: {
   issueNumber += 1;
   await pool.query(
     `INSERT INTO catalog.work_items (id, repository_id, number, title, state, type, closed_at, state_reason,
-       charge_code_id, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())`,
+       charge_code_id, labels, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())`,
     [
       id,
       repo,
@@ -138,6 +145,7 @@ const issue = async (o: {
       o.closedAt ?? null,
       o.reason === undefined ? (o.closedAt ? "completed" : null) : o.reason,
       o.chargeCode ?? null,
+      o.labels ?? [],
     ],
   );
   return id;
@@ -172,7 +180,10 @@ interface Row {
   note: unknown;
 }
 interface List {
-  items: Row[];
+  today: string;
+  calendar: { from: string; to: string };
+  facets: { types: (string | null)[]; projects: { id: string; name: string }[] };
+  items: (Row & { trace: unknown[] })[];
 }
 interface Sheet {
   delivered: boolean;
@@ -180,8 +191,10 @@ interface Sheet {
   measures: Record<string, { value: number | null; normal: Normal }>;
   sessions: { person: Person }[];
   changeRequests: unknown[];
+  models: unknown[];
 }
 interface HomeBody {
+  person: { id: string; name: string | null };
   issues: { items: { id: string; sessions: unknown[]; unit: unknown }[] };
 }
 
@@ -198,6 +211,8 @@ let feature: string;
 let notPlanned: string;
 let noPr: string;
 let shared1: string;
+const chores: string[] = [];
+const tasks: string[] = [];
 
 beforeAll(async () => {
   testDb = await startTestDb();
@@ -268,6 +283,7 @@ beforeAll(async () => {
     closedAt: "2026-12-20T10:00:00Z",
     chargeCode: ccSingle,
     title: "Login con SSO",
+    labels: ["auth", "backend"],
   });
   // S2 (Ana): tres llamadas seguidas al 70 % o más, imputadas a la Feature.
   await session("s2");
@@ -351,10 +367,12 @@ beforeAll(async () => {
   await session("s5");
   for (let i = 1; i <= 10; i++) {
     const id = await issue({ type: "Chore", closedAt: `2026-12-2${i % 9}T10:00:00Z` });
+    chores.push(id);
     await call({ session: "s5", at: "2026-12-16T12:00:00Z", cost: String(i), workItem: id });
   }
   for (let i = 1; i <= 9; i++) {
     const id = await issue({ type: "Task", closedAt: "2026-12-21T10:00:00Z" });
+    tasks.push(id);
     await call({ session: "s5", at: "2026-12-16T12:00:00Z", workItem: id });
   }
   notPlanned = await issue({
@@ -368,6 +386,29 @@ beforeAll(async () => {
   // Antes del lanzamiento: no es entregada.
   const old = await issue({ type: "Chore", closedAt: "2026-12-10T10:00:00Z" });
   await call({ session: "s5", at: "2026-12-09T13:00:00Z", cost: "100", workItem: old });
+
+  // PRs del comentario (P3.4b): una que cierra una Chore (10 entregadas: con referencia), una que
+  // cierra una Task (9: sin ella) y otra que cierra una de cada tipo (sin ella).
+  await pool.query("UPDATE catalog.repositories SET visibility = 'private' WHERE id = $1", [repo]);
+  for (const [number, closes] of [
+    [31, [chores[8]]],
+    [32, [tasks[0]]],
+    [33, [chores[0], tasks[1]]],
+  ] as const) {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO catalog.change_requests (id, repository_id, number, title, head_branch, base_branch, head_sha,
+         state, created_at, updated_at)
+       VALUES ($1, $2, $3, 'PR', $4, 'main', 'sha', 'open', '2026-12-20T10:00:00Z', now())`,
+      [id, repo, number, `pr-${number}`],
+    );
+    for (const w of closes) {
+      await pool.query(
+        `INSERT INTO catalog.change_request_work_items (change_request_id, work_item_id) VALUES ($1, $2)`,
+        [id, w],
+      );
+    }
+  }
 
   // Copilot: VS Code ve el límite de 128.000 el día 10 y de 100.000 el 14; Copilot CLI no lo da.
   await session("vs", "copilot_vscode");
@@ -528,7 +569,19 @@ describe("GET /v1/work-items/{id}/unit (ficha)", () => {
     expect(body.measures.reviewRounds?.value).toBe(1);
     expect(body.sessions.map((s) => s.person.name)).toEqual(["Ana", "Bea"]);
     expect(body.changeRequests).toEqual([
-      expect.objectContaining({ number: 7, state: "merged", reviewRounds: 1, ciRed: true }),
+      expect.objectContaining({
+        number: 7,
+        state: "merged",
+        reviewRounds: 1,
+        ciRed: true,
+        // Hitos del trazo: las dos revisiones humanas (no la del bot) y el primer CI en rojo.
+        reviewedAt: ["2026-12-18T12:00:00.000Z", "2026-12-18T13:00:00.000Z"],
+        ciRedAt: "2026-12-18T11:00:00.000Z",
+      }),
+    ]);
+    expect(body).toMatchObject({ today: "2026-12-31", labels: ["auth", "backend"] });
+    expect(body.models).toEqual([
+      { modelId: SONNET, modelName: "Sonnet", effort: null, costEur: "7.000000", calls: 4 },
     ]);
   });
 
@@ -615,6 +668,31 @@ describe("GET /v1/dashboards/work-items (Issues)", () => {
     });
   });
 
+  it("el trazo de cada fila, el calendario común y los filtros del periodo (P3.4b)", async () => {
+    const { body } = await get<List>(
+      as(ana),
+      "/dashboards/work-items?scope=mine&from=2026-12&type=Feature",
+    );
+    // El 1 de diciembre es martes: el calendario empieza el lunes 30 de noviembre.
+    expect(body.today).toBe("2026-12-31");
+    expect(body.calendar).toEqual({ from: "2026-11-30", to: "2026-12-31" });
+    // En «Mías», solo las sesiones de quien mira: la de Bea no sale.
+    expect(body.items[0]?.trace).toEqual([
+      { day: "2026-12-16", costEur: "6.000000", highContext: true },
+    ]);
+    // Los filtros cuentan todo el periodo, no solo el tipo elegido.
+    expect(body.facets.types).toEqual(["Bug", "Chore", "Feature", "Task"]);
+    expect(body.facets.projects).toEqual([{ id: project, name: "Picking" }]);
+    const team = await get<List>(
+      as(boss, "manager"),
+      "/dashboards/work-items?scope=team&from=2026-12&type=Feature",
+    );
+    expect(team.body.items[0]?.trace).toEqual([
+      { day: "2026-12-16", costEur: "6.000000", highContext: true },
+      { day: "2026-12-17", costEur: "1.000000", highContext: false },
+    ]);
+  });
+
   it("un periodo al revés → 400", async () => {
     expect(
       (await get<List>(as(ana), "/dashboards/work-items?from=2026-12&to=2026-11")).status,
@@ -623,6 +701,21 @@ describe("GET /v1/dashboards/work-items (Issues)", () => {
 });
 
 describe("GET /v1/dashboards/home (Tu trabajo con la unidad de trabajo)", () => {
+  it("dice de quién es la semana; un manager abre la de otra persona y nadie más (D92)", async () => {
+    const own = await get<HomeBody>(as(ana), "/dashboards/home?week=2026-12-14");
+    expect(own.body.person).toEqual({ id: ana, name: "Ana" });
+    const other = await get<HomeBody>(
+      as(boss, "manager"),
+      `/dashboards/home?week=2026-12-14&personId=${ana}`,
+    );
+    expect(other.status).toBe(200);
+    expect(other.body.person).toEqual({ id: ana, name: "Ana" });
+    expect(other.body.issues.items.map((i) => i.id)).toEqual(
+      own.body.issues.items.map((i) => i.id),
+    );
+    expect((await get(as(bea), `/dashboards/home?personId=${ana}`)).status).toBe(403);
+  });
+
   it("hitos, lo normal, la nota de la semana y la sesión con contexto alto en rojo", async () => {
     const { body } = await get<HomeBody>(as(ana), "/dashboards/home?week=2026-12-14");
     const item = body.issues.items.find((i) => i.id === feature);
@@ -635,5 +728,43 @@ describe("GET /v1/dashboards/home (Tu trabajo con la unidad de trabajo)", () => 
       expensive: false,
       note: { rule: "high_context" },
     });
+  });
+});
+
+describe("comentario de la PR: lo normal de su tipo (D37, D91)", () => {
+  it("con 10 issues entregadas del tipo lleva la línea de referencia; con 9 o con tipos mezclados, no", async () => {
+    const bodies = new Map<number, string>();
+    const comments: PullRequestComments = {
+      find: async () => ok(null),
+      create: async (_repository, number, body) => {
+        bodies.set(number, body);
+        return ok(`c-${number}`);
+      },
+      update: async () => ok(false),
+    };
+    const db = createDatabase(pool);
+    const clock = fixedClock(NOW);
+    const publish = createPrComments({
+      db,
+      comments,
+      labels: prCommentLabels,
+      sweeps: postgresSweepRecorder(db, clock),
+      clock,
+      launch: LAUNCH,
+      webUrl: "https://forge.test/",
+    });
+    await publish(null);
+    // La Chore de 9 € frente a una mediana de 5 €.
+    expect(bodies.get(31)).toBe(
+      [
+        "<!-- forge:pr-cost -->",
+        "**Coste de IA de esta PR: 9,00 €**",
+        "Claude Code 9,00 €",
+        `1,8 veces lo normal de una Chore. [Ver en Forge](https://forge.test/work-items/${chores[8]})`,
+      ].join("\n"),
+    );
+    expect(bodies.get(32)).toContain("**Coste de IA de esta PR: 1,00 €**");
+    expect(bodies.get(32)).not.toContain("veces lo normal");
+    expect(bodies.get(33)).not.toContain("veces lo normal");
   });
 });

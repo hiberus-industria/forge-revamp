@@ -1,20 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { unwrap } from "../api/client.ts";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ApiError, unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
+import { TraceGroup, TraceLegend, TraceList, TraceRow } from "../components/issue-trace.tsx";
 import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { cn } from "../lib/utils.ts";
-import { formatEuros, formatWeek, madridDate, monthName, workWeek } from "../locale.ts";
+import { formatEuros, formatWeek, madridDate, monthName, roundEuros, workWeek } from "../locale.ts";
 import {
   axis,
   bars,
-  baseline,
   closeNote,
   groupTotal,
   type HomeDashboard,
   homeHeadline,
-  type Bar as IssueBar,
   issueMeta,
   issuesTitle,
   pendingAction,
@@ -29,36 +28,51 @@ import {
   spendTitle,
 } from "./home-spend.ts";
 import { type Onboarding, reminder } from "./onboarding-model.ts";
+import { costTimes, noteText } from "./work-unit-text.ts";
 
 /** El nombre de pila para el saludo; el nombre completo va en la navegación. */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
 
 /**
  * Tu trabajo (D36): la semana de la persona. Cabecera con lo que dice la semana y, si hay un día
- * sin confirmar, «Confirmar el jueves 17» (D167); «Tus issues» con su trazo y su coste (D165) y su
- * gasto del mes (D82). Hitos, lo normal de su tipo y notas al margen llegan con P3.4b.
+ * sin confirmar, «Confirmar el jueves 17» (D167); «Tus issues» con su trazo, sus hitos, lo normal de
+ * su tipo y la nota de la semana al margen (D91, P3.4b), y su gasto del mes (D82). Un manager abre
+ * la semana de cualquier persona con `?person=` (D92); sin el rol, la API responde 403.
  */
 export function HomeScreen() {
   const { api } = useApp();
   const me = useCurrentMe();
+  const { person } = useSearch({ strict: false }) as { person?: string };
+  const other = person !== undefined && person !== me.id ? person : null;
   const today = madridDate(new Date());
   const home = useQuery({
-    queryKey: ["dashboards", "home"],
-    queryFn: async () => unwrap(await api.GET("/v1/dashboards/home")),
+    queryKey: ["dashboards", "home", other],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/v1/dashboards/home", {
+          params: { query: other ? { personId: other } : {} },
+        }),
+      ),
   });
   const data = home.data;
-  const headline = data ? homeHeadline(data.issues.items) : null;
-  const action = data ? pendingAction(data.pending) : null;
-  const close = data ? closeNote(data.close) : null;
+  if (other && home.error instanceof ApiError && [403, 404].includes(home.error.status)) {
+    return <NotYours forbidden={home.error.status === 403} />;
+  }
+  const who = other ? firstName(data?.person.name ?? "Otra persona") : null;
+  const headline = data ? homeHeadline(data.issues.items, who) : null;
+  // Lo pendiente de «Horas» y el cierre son de quien mira: no se ofrecen en la semana de otra persona.
+  const action = data && !other ? pendingAction(data.pending) : null;
+  const close = data && !other ? closeNote(data.close) : null;
   const lead = headline
     ? [headline.lead, action ? null : close].filter(Boolean).join(" ") || undefined
     : undefined;
+  const week = formatWeek(workWeek(today));
   return (
     <>
       <PageHeader
-        context={formatWeek(workWeek(today))}
-        title={headline?.title ?? `${firstName(me.name)}, tu semana.`}
-        lead={home.error ? "No se pudo cargar tu semana." : lead}
+        context={who ? `${who}. ${week}` : week}
+        title={headline?.title ?? (other ? "Su semana." : `${firstName(me.name)}, tu semana.`)}
+        lead={home.error ? "No se pudo cargar la semana." : lead}
         action={
           action ? (
             <>
@@ -76,20 +90,20 @@ export function HomeScreen() {
         }
       />
       <Sheets>
-        <OnboardingReminder onboarding={me.onboarding} />
+        {other ? null : <OnboardingReminder onboarding={me.onboarding} />}
         {home.error ? (
           <Sheet title="Tus issues">
-            <LoadFailed what="tu semana" onRetry={() => void home.refetch()} />
+            <LoadFailed what="la semana" onRetry={() => void home.refetch()} />
           </Sheet>
         ) : data ? (
-          <IssuesSheet data={data} />
+          <IssuesSheet data={data} own={!other} />
         ) : (
           <Sheet title="Tus issues">
             <p className="text-graphite">Cargando…</p>
           </Sheet>
         )}
         {home.error ? null : data ? (
-          <SpendSheet spend={data.spend} today={data.today} />
+          <SpendSheet spend={data.spend} today={data.today} own={!other} />
         ) : (
           <Sheet title={`Tu gasto en ${monthName(today.month)}`}>
             <p className="text-graphite">Cargando…</p>
@@ -100,11 +114,53 @@ export function HomeScreen() {
   );
 }
 
+/** La semana de otra persona sin el rol de manager (D92), o una persona que no existe. */
+function NotYours(props: { forbidden: boolean }) {
+  return (
+    <>
+      <PageHeader
+        context="Tu trabajo"
+        title={
+          props.forbidden
+            ? "El trabajo de otra persona es para managers."
+            : "Esa persona no está en Forge."
+        }
+      />
+      <Sheet title="Acceso">
+        <EmptyState
+          message={
+            props.forbidden
+              ? "Tu cuenta no tiene el rol de manager."
+              : "Puede que el enlace esté mal copiado."
+          }
+          why={
+            props.forbidden
+              ? "Cada persona ve su semana; la de los demás, solo quien gestiona el equipo."
+              : undefined
+          }
+          action={
+            <Button asChild>
+              <Link to="/" search={{}}>
+                Ir a tu semana
+              </Link>
+            </Button>
+          }
+        />
+      </Sheet>
+    </>
+  );
+}
+
 /** Hoja «Tus issues» (visual-direction § El trazo de la issue): etiqueta | trazo | nota. */
-function IssuesSheet(props: { data: HomeDashboard }) {
-  const { data } = props;
+function IssuesSheet(props: { data: HomeDashboard; own: boolean }) {
+  const { data, own } = props;
   const items = data.issues.items;
-  const title = issuesTitle(data.issues.from, data.issues.to, data.today);
+  const title = issuesTitle(
+    data.issues.from,
+    data.issues.to,
+    data.today,
+    own ? "Tus issues" : "Issues",
+  );
   if (items.length === 0) {
     return (
       <Sheet title={title}>
@@ -112,195 +168,70 @@ function IssuesSheet(props: { data: HomeDashboard }) {
           message="Esta semana no hay issues con uso de IA."
           why="Forge las reconoce por la rama en la que trabajas. Lo que no tiene rama de una issue se reparte en Horas."
           action={
-            <Button asChild>
-              <Link to="/timesheet">Ir a Horas</Link>
-            </Button>
+            own ? (
+              <Button asChild>
+                <Link to="/timesheet">Ir a Horas</Link>
+              </Button>
+            ) : undefined
           }
         />
       </Sheet>
     );
   }
   const ax = axis(data.issues.from, data.issues.to, data.today);
-  const barsOf = bars(items, ax.days);
+  const traceItems = items.map((i) => ({ ...i, sessions: i.sessions }));
+  const barsOf = bars(traceItems, ax.days);
   const groups = [
-    { label: "Entregadas", items: items.filter((i) => i.delivered), sum: "" },
-    { label: "En curso", items: items.filter((i) => !i.delivered), sum: " hasta hoy" },
+    { label: "Entregadas", items: traceItems.filter((i) => i.delivered), sum: "" },
+    { label: "En curso", items: traceItems.filter((i) => !i.delivered), sum: " hasta hoy" },
   ].filter((g) => g.items.length > 0);
-  const pending = new Set(data.pending.unconfirmed);
+  const pending = new Set(own ? data.pending.unconfirmed : []);
+  const quiet = items.every((i) => !i.unit?.note);
   return (
-    <Sheet
-      title={title}
-      aside={
-        <span className="flex flex-wrap gap-x-4">
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-3 w-1.5 rounded-[1px] bg-ink" />
-            sesión, alta si costó más
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-3 w-1.5 rounded-[1px] bg-graphite" />
-            en curso
-          </span>
-        </span>
-      }
-    >
-      <ul aria-label="Tus issues" className="flex flex-col">
-        <li aria-hidden className={cn(TL, "@max-[760px]:hidden")}>
-          <span />
-          <span className="relative h-5">
-            {ax.labels.map((l) => (
-              <span
-                key={l.index}
-                className={cn(
-                  "type-caption absolute top-0 whitespace-nowrap",
-                  l.today ? "highlight-label text-ink" : "text-graphite",
-                )}
-                style={{ left: `${(l.index / ax.days.length) * 100}%` }}
-              >
-                {l.text}
-              </span>
-            ))}
-          </span>
-          <span />
-        </li>
+    <Sheet title={title} aside={<TraceLegend />}>
+      <TraceList label={own ? "Tus issues" : "Issues de la semana"} axis={ax}>
         {groups.map((g) => (
-          <IssueGroup key={g.label} label={g.label} sum={`${groupTotal(g.items)}${g.sum}`}>
+          <TraceGroup key={g.label} label={g.label} sum={`${groupTotal(g.items)}${g.sum}`}>
             {g.items.map((item) => (
-              <IssueRow
+              <TraceRow
                 key={item.id}
                 item={item}
+                title={item.title}
+                meta={issueMeta(item)}
+                cost={formatEuros(item.costEur)}
+                times={costTimes(item.unit)}
+                costNote={totalNote(item)}
+                note={item.unit?.note ? noteText(item.unit.note) : null}
                 bars={barsOf.get(item.id) ?? []}
-                days={ax.days}
-                weekends={ax.weekends}
+                axis={ax}
                 pending={pending}
-                today={data.today}
               />
             ))}
-          </IssueGroup>
+          </TraceGroup>
         ))}
-      </ul>
+      </TraceList>
+      {quiet ? <p className="pencil type-caption mt-4">Nada que anotar al margen.</p> : null}
     </Sheet>
   );
 }
 
-function IssueGroup(props: { label: string; sum: string; children: React.ReactNode }) {
-  return (
-    <>
-      <li className="border-b border-ink pt-4 pb-2">
-        <span className="font-strong">{props.label}</span>{" "}
-        <span className="type-caption text-graphite">{props.sum}</span>
-      </li>
-      {props.children}
-    </>
-  );
-}
-
-/** Rejilla de tres columnas del trazo (DESIGN.md › Layout): etiqueta | trazo | nota al margen. */
-const TL =
-  "grid grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(120px,200px)] @max-[760px]:grid-cols-1";
-
-const LANE = 56;
-const BASE = 14;
-const MAX_BAR = 38;
-
-function IssueRow(props: {
-  item: WeekIssue;
-  bars: readonly IssueBar[];
-  days: readonly string[];
-  weekends: readonly number[];
-  pending: ReadonlySet<string>;
-  today: string;
-}) {
-  const { item, days } = props;
-  const n = days.length;
-  const x = (i: number) => `${(i / n) * 100}%`;
-  const mid = (i: number) => `${((i + 0.5) / n) * 100}%`;
-  const base = baseline(props.bars, n, item.delivered);
-  return (
-    <li className={cn(TL, "border-b border-rule last:border-b-0")}>
-      <span className="flex min-w-0 flex-col py-3 pr-4">
-        <Link
-          to="/work-items/$id"
-          params={{ id: item.id }}
-          className="truncate no-underline hover:underline"
-        >
-          {item.title}
-        </Link>
-        <span className="type-caption mono truncate text-graphite">{issueMeta(item)}</span>
-        <span className={cn("num text-left", item.delivered ? "ink" : "pencil")}>
-          {formatEuros(item.costEur)}
-        </span>
-      </span>
-      <span className="py-3">
-        <span className="relative block" style={{ height: LANE }} aria-hidden>
-          {props.weekends.map((i) => (
-            <span
-              key={`w${i}`}
-              className="absolute top-0 bottom-0 bg-rule opacity-20"
-              style={{ left: x(i), width: `${100 / n}%` }}
-            />
-          ))}
-          {days.flatMap((d, i) =>
-            props.pending.has(d)
-              ? [
-                  <span
-                    key={`p${d}`}
-                    className="absolute top-0 bottom-0 bg-red-pencil opacity-10"
-                    style={{ left: x(i), width: `${100 / n}%` }}
-                  />,
-                ]
-              : [],
-          )}
-          {base ? (
-            <span
-              className={cn(
-                "absolute h-0.5",
-                item.delivered
-                  ? "bg-ink"
-                  : "bg-[repeating-linear-gradient(90deg,var(--graphite)_0_4px,transparent_4px_7px)]",
-              )}
-              style={{
-                bottom: BASE,
-                left: x(base.from),
-                width: `${((base.to + 1 - base.from) / n) * 100}%`,
-              }}
-            />
-          ) : null}
-          {props.bars.map((b) => (
-            <span
-              key={`${b.index}-${b.stack}`}
-              title={b.label}
-              className={cn(
-                "absolute w-1.5 rounded-[1px]",
-                item.delivered ? "bg-ink" : "bg-graphite",
-              )}
-              style={{
-                bottom: BASE + 1,
-                left: `calc(${mid(b.index)} + ${b.stack * 8 - 3}px)`,
-                height: Math.max(5, Math.round(b.height * MAX_BAR)),
-              }}
-            />
-          ))}
-        </span>
-        <span className="sr-only">
-          {props.bars.length === 1 ? "1 sesión" : `${props.bars.length} sesiones`}:{" "}
-          {props.bars.map((b) => b.label).join("; ")}
-        </span>
-      </span>
-      <span className="pencil type-caption py-3 pl-4 @max-[760px]:hidden" />
-    </li>
-  );
-}
+/** Si la issue costó más con los usos de otras personas: «de 40,10 € en total». */
+const totalNote = (item: WeekIssue): string | null => {
+  const total = item.unit?.totalCostEur;
+  if (!total || roundEuros(total) === roundEuros(item.costEur)) return null;
+  return `de ${formatEuros(total)} en total`;
+};
 
 /**
  * Hoja «Tu gasto en <mes>» (D82, visual-direction § Tu trabajo): una columna por día, el total en el
  * título, la previsión al margen y el coste de cada suscripción en una línea. Sin rojo.
  */
-function SpendSheet(props: { spend: MonthSpend; today: string }) {
+function SpendSheet(props: { spend: MonthSpend; today: string; own: boolean }) {
   const { spend } = props;
   const note = forecastNote(spend);
   if (!hasSpend(spend)) {
     return (
-      <Sheet title={spendTitle(spend)}>
+      <Sheet title={spendTitle(spend, props.own)}>
         <EmptyState
           message="Aún no hay gasto valorado este mes."
           why="Forge calcula el coste de cada uso con el precio de su suscripción."
@@ -311,7 +242,10 @@ function SpendSheet(props: { spend: MonthSpend; today: string }) {
   const cells = spendCells(spend, props.today);
   const columns = { gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` };
   return (
-    <Sheet title={spendTitle(spend)} aside={note ? <span className="pencil">{note}</span> : null}>
+    <Sheet
+      title={spendTitle(spend, props.own)}
+      aside={note ? <span className="pencil">{note}</span> : null}
+    >
       <ol aria-label="Gasto por día" className="grid h-14 items-end gap-[3px]" style={columns}>
         {cells.map((cell) => (
           <li

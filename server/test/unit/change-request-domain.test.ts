@@ -2,7 +2,7 @@
 // cuerpo del comentario de coste de la PR (D37, D59).
 import { describe, expect, it } from "vitest";
 import { ciSignals, isIntegrationBranch, reviewRounds } from "../../src/modules/catalog/index.ts";
-import { renderPrComment } from "../../src/modules/reporting/domain/pr-comment.ts";
+import { prReference, renderPrComment } from "../../src/modules/reporting/domain/pr-comment.ts";
 import { formatEur, PR_COST_MARKER } from "../../src/modules/reporting/index.ts";
 import { type Decimal, parseDecimal } from "../../src/shared/kernel/index.ts";
 
@@ -114,5 +114,59 @@ describe("comentario de coste", () => {
     expect(renderPrComment([], labels, true)).toBe(
       `${PR_COST_MARKER}\n**Coste de IA de esta PR: 0,00 €**`,
     );
+  });
+});
+
+describe("línea de referencia del comentario (D37, D91, D188)", () => {
+  const issue = (number: number, type: string | null) => ({
+    workItemId: `w${number}`,
+    repository: "github.com/hiberus/picking",
+    number,
+    type,
+  });
+  const medians = (type: string) => (type === "Feature" ? 9.8 : null);
+  const fichaUrl = (id: string) => `https://forge.test/work-items/${id}`;
+  const labels = { tool: (k: string) => k, chargeCode: () => null };
+
+  it("veces lo normal del coste de la PR frente a la mediana de su tipo, con la ficha de la primera issue", () => {
+    const reference = prReference({
+      total: d("17.64"),
+      issues: [issue(9, "Feature"), issue(4, "Feature")],
+      costMedian: medians,
+      fichaUrl,
+    });
+    expect(reference).toEqual({
+      times: expect.closeTo(1.8, 9),
+      type: "Feature",
+      url: fichaUrl("w4"),
+    });
+    const body = renderPrComment(
+      [{ toolKind: "claude_code", chargeCodeId: null, costEur: d("17.64") }],
+      labels,
+      false,
+      reference,
+    );
+    expect(body?.split("\n").at(-1)).toBe(
+      "1,8 veces lo normal de una Feature. [Ver en Forge](https://forge.test/work-items/w4)",
+    );
+  });
+
+  it.each([
+    ["sin issues de cierre", []],
+    ["con tipos distintos", [issue(1, "Feature"), issue(2, "Bug")]],
+    ["sin tipo", [issue(1, null)]],
+    ["sin 10 entregadas del tipo (sin mediana)", [issue(1, "Bug")]],
+  ])("no hay referencia %s", (_case, issues) => {
+    expect(prReference({ total: d("5"), issues, costMedian: medians, fichaUrl })).toBeNull();
+  });
+
+  it("sin la URL pública de Forge, la línea va sin enlace", () => {
+    const body = renderPrComment(
+      [{ toolKind: "claude_code", chargeCodeId: null, costEur: d("19.6") }],
+      labels,
+      false,
+      { times: 2, type: "Feature", url: null },
+    );
+    expect(body?.split("\n").at(-1)).toBe("2,0 veces lo normal de una Feature.");
   });
 });

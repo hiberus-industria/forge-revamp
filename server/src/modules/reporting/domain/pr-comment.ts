@@ -67,7 +67,7 @@ export interface PrReference {
 }
 
 /**
- * Referencia de una PR (05 § Coste por PR, D188): solo si todas sus issues de cierre son del mismo
+ * Referencia de una PR (05 § Coste por PR, D189): solo si todas sus issues de cierre son del mismo
  * tipo y ese tipo tiene lo normal del coste (al menos 10 issues entregadas, invariante 11). Veces lo
  * normal = coste de la PR ÷ mediana del coste del tipo; enlaza a la ficha de la primera issue.
  */

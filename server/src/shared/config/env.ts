@@ -19,6 +19,19 @@ const schema = z.object({
   /** Cliente público de la SPA (Authorization Code + PKCE) que anuncia `GET /v1/web/config`. */
   KEYCLOAK_WEB_CLIENT_ID: z.string().min(1).default("forge-web"),
   /**
+   * Otros clientes cuyos tokens acepta la API, separados por comas (claim `azp`); además de los
+   * de CLI y SPA. Solo en local: el cliente de tests `forge-dev-tests` del realm `forge-dev`.
+   */
+  KEYCLOAK_EXTRA_CLIENT_IDS: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== ""),
+    ),
+  /**
    * Carpeta con la SPA compilada. Sin definir, la que lleva la imagen (`/app/web`) si existe; en el
    * repo no existe y forge-api no sirve la SPA: en local la sirve Vite (D129).
    */

@@ -157,7 +157,7 @@ Claude Code 24,50 €, opencode 6,90 €
 Redmine #4821 Migrar autenticación a OIDC
 1,8 veces lo normal de una Feature. [Ver en Forge]
 ```
-Total, desglose por herramienta y tarea Redmine (D37). Si la PR lleva coste a varias tareas, una línea Redmine por tarea. La última línea (veces lo normal del coste: el de la PR frente a la mediana de su tipo, plantilla de `11-insights.md` § 8, D188) solo aparece si todas las issues de cierre son del mismo tipo, y solo con al menos 10 issues entregadas de ese tipo (D91) y enlaza a la ficha de la primera issue (con `FORGE_WEB_URL`; sin ella, sin enlace), donde están los modelos, las sesiones y el resto del detalle.
+Total, desglose por herramienta y tarea Redmine (D37). Si la PR lleva coste a varias tareas, una línea Redmine por tarea. La última línea (veces lo normal del coste: el de la PR frente a la mediana de su tipo, plantilla de `11-insights.md` § 8, D189) solo aparece si todas las issues de cierre son del mismo tipo, y solo con al menos 10 issues entregadas de ese tipo (D91) y enlaza a la ficha de la primera issue (con `FORGE_WEB_URL`; sin ella, sin enlace), donde están los modelos, las sesiones y el resto del detalle.
 Euros visibles: repos internos (D38). En los repos **públicos** no se comenta (D177). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast

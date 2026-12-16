@@ -117,7 +117,7 @@ describe("comentario de coste", () => {
   });
 });
 
-describe("línea de referencia del comentario (D37, D91, D188)", () => {
+describe("línea de referencia del comentario (D37, D91, D189)", () => {
   const issue = (number: number, type: string | null) => ({
     workItemId: `w${number}`,
     repository: "github.com/hiberus/picking",

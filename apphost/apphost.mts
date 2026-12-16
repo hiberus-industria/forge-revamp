@@ -209,6 +209,9 @@ await api
     "FORGE_GITHUB_WEBHOOK_SECRET",
     server ? server.githubWebhookSecret : (process.env.FORGE_GITHUB_WEBHOOK_SECRET ?? ""),
   );
+// La API solo acepta tokens pedidos por forge-cli o forge-web (claim `azp`). En local, también los
+// del cliente de tests del realm forge-dev (password grant de los e2e). No llega al compose.
+if (local) await api.withEnvironment("KEYCLOAK_EXTRA_CLIENT_IDS", "forge-dev-tests");
 await api
   .publishAsDockerFile(async (container: ContainerResource) => {
     await container

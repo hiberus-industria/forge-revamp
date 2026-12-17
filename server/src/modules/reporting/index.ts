@@ -30,6 +30,7 @@ import {
 } from "./application/work-units.ts";
 import { DEFAULT_THRESHOLDS, type ReadingThresholds } from "./domain/reading-rules.ts";
 import type { SweepRule } from "./domain/server-health.ts";
+import { normalsFor, typeNormals } from "./domain/work-units.ts";
 
 export type {
   ContextQuery,
@@ -157,14 +158,33 @@ export const createPrComments = (deps: {
   labels: PrCommentLabelsConfig;
   sweeps: SweepRecorder;
   clock: Clock;
-}): ((ids: readonly Id<"ChangeRequest">[] | null) => Promise<PrCommentResult>) =>
-  publishPrComments({
+  /** Fecha de lanzamiento (D179): lo normal de cada tipo cuenta las entregadas desde ella. */
+  launch?: Date | null;
+  thresholds?: ReadingThresholds;
+  /** URL pública de la SPA (`https://forge.example.com`); sin ella, la referencia va sin enlace. */
+  webUrl?: string | null;
+}): ((ids: readonly Id<"ChangeRequest">[] | null) => Promise<PrCommentResult>) => {
+  const units = postgresWorkUnitRepository(deps.db);
+  const base = deps.webUrl?.replace(/\/+$/, "") ?? null;
+  return publishPrComments({
     repository: postgresPrCommentRepository(deps.db),
     comments: deps.comments,
     labels: deps.labels,
     sweeps: deps.sweeps,
     clock: deps.clock,
+    reference: {
+      async costMedians() {
+        const normals = typeNormals(await units.workUnits(null), {
+          launch: deps.launch ?? null,
+          now: deps.clock.now(),
+          thresholds: deps.thresholds ?? DEFAULT_THRESHOLDS,
+        });
+        return (type) => normalsFor(normals, type).cost.median;
+      },
+      fichaUrl: (id) => (base ? `${base}/work-items/${id}` : null),
+    },
   });
+};
 
 /** Job `reporting.refresh` (worker): rehace las vistas materializadas si algo cambió. */
 export const createReadModelRefresh = (deps: {

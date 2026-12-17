@@ -125,8 +125,10 @@ export function AppShell(props: { children?: React.ReactNode }) {
   const { session } = useApp();
   const me = useCurrentMe();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // La semana de otra persona (`/?person=`, D92) no es el primer acceso de quien mira.
+  const other = useRouterState({ select: (s) => "person" in s.location.search });
   const { steps, dismissed } = me.onboarding;
-  if (pathname === "/" && !steps.install && !dismissed)
+  if (pathname === "/" && !other && !steps.install && !dismissed)
     return <Navigate to="/onboarding" replace />;
   return (
     <Frame>

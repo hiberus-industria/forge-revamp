@@ -9,45 +9,6 @@ import { formatMonth, madridDate, monthName } from "../locale.ts";
  */
 const thisMonth = () => formatMonth(madridDate(new Date()));
 
-export function IssuesScreen() {
-  return (
-    <>
-      <PageHeader
-        context={thisMonth()}
-        title="Aún no hay issues con uso de IA."
-        lead="Aquí estarán las issues en curso y las entregadas, cada una con su coste, sus sesiones y lo normal de su tipo."
-      />
-      <Sheet title="Issues">
-        <EmptyState
-          message="Forge todavía no ha enlazado ninguna issue de GitHub."
-          why="Las enlaza por la rama: cuando uses IA en la rama de una issue, aparecerá aquí."
-        />
-      </Sheet>
-    </>
-  );
-}
-
-export function WorkItemScreen() {
-  return (
-    <>
-      <PageHeader context="Issues" title="Esta issue aún no tiene ficha." />
-      <Sheet title="Sesiones e hitos">
-        <EmptyState
-          message="No hay sesiones ni hitos que dibujar."
-          why="La ficha se llena cuando Forge enlaza usos de IA y la PR de la issue."
-          action={
-            <Button asChild>
-              <Link to="/work-items" activeOptions={{ exact: true }}>
-                Ver las issues
-              </Link>
-            </Button>
-          }
-        />
-      </Sheet>
-    </>
-  );
-}
-
 export function TeamScreen() {
   return (
     <>

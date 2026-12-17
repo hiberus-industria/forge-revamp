@@ -196,18 +196,32 @@ export const madridDay = (instant: Date): string =>
  * Deja a la persona de prueba como recién llegada: sin usos, horas, clave ni dispositivos, con
  * Primeros pasos sin empezar y el catálogo de prueba sembrado. Devuelve su token.
  */
-export const prepare = async (): Promise<string> => {
-  const accessToken = await token();
+export const prepare = async (
+  user: { username: string; password: string } = USER,
+): Promise<string> => {
+  const accessToken = await token(user);
   const me = (await api("/v1/me", { token: accessToken })) as { id: string };
   const db = new pg.Client({ connectionString: databaseUrl() });
   await db.connect();
   try {
     await reset(db, me.id);
-    await seedCatalog(db, me.id);
+    // El catálogo es común; sus tareas se asignan en Redmine a la persona de prueba principal.
+    if (user.username === USER.username) await seedCatalog(db, me.id);
   } finally {
     await db.end();
   }
   return accessToken;
+};
+
+/** Ejecuta consultas contra la BD local (siembra y espera de los barridos del worker). */
+export const withDb = async <T>(run: (db: pg.Client) => Promise<T>): Promise<T> => {
+  const db = new pg.Client({ connectionString: databaseUrl() });
+  await db.connect();
+  try {
+    return await run(db);
+  } finally {
+    await db.end();
+  }
 };
 
 /** Da de alta un dispositivo de la persona, como `forge login`. */

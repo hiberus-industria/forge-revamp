@@ -7,7 +7,7 @@ import type {
   PrTarget,
   StoredComment,
 } from "../../application/pr-comments.ts";
-import type { PrCostRow } from "../../domain/pr-comment.ts";
+import type { ClosingIssue, PrCostRow } from "../../domain/pr-comment.ts";
 import { prComments } from "./schema.ts";
 
 type ChangeRequestId = Id<"ChangeRequest">;
@@ -82,6 +82,35 @@ export const postgresPrCommentRepository = (db: Database): PrCommentRepository =
       FROM catalog.charge_codes cc
       WHERE cc.id = ANY(${uuidList(ids)})`);
     for (const r of rows.rows) out.set(r.id, { ref: r.ref, name: r.name });
+    return out;
+  },
+
+  async closingIssues(ids) {
+    const out = new Map<ChangeRequestId, ClosingIssue[]>();
+    if (ids.length === 0) return out;
+    const rows = await db.execute<{
+      change_request_id: string;
+      work_item_id: string;
+      canonical: string;
+      number: number;
+      type: string | null;
+    }>(sql`
+      SELECT cw.change_request_id, w.id AS work_item_id, r.canonical, w.number, w.type
+      FROM catalog.change_request_work_items cw
+      JOIN catalog.work_items w ON w.id = cw.work_item_id
+      JOIN catalog.repositories r ON r.id = w.repository_id
+      WHERE cw.change_request_id = ANY(${uuidList(ids)})`);
+    for (const r of rows.rows) {
+      const id = r.change_request_id as ChangeRequestId;
+      const list = out.get(id) ?? [];
+      list.push({
+        workItemId: r.work_item_id,
+        repository: r.canonical,
+        number: Number(r.number),
+        type: r.type,
+      });
+      out.set(id, list);
+    }
     return out;
   },
 

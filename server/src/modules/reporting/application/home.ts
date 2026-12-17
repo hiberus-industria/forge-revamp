@@ -37,6 +37,8 @@ export interface HomePending {
 
 /** `GET /v1/dashboards/home` (09 § Dashboards): gasto del mes (P2.2b) y lo de P2.4b (D165). */
 export interface HomeDashboard {
+  /** De quién es la semana (un manager puede abrir la de otra persona, D92). */
+  readonly person: { readonly id: Id<"Person">; readonly name: string | null };
   /** Lunes de la semana pedida. */
   readonly week: Day;
   readonly today: Day;
@@ -99,6 +101,7 @@ export const getHomeDashboard =
       : new Map<string, UnitAnnotation>();
 
     return {
+      person: { id: personId, name: await deps.repository.personName(personId) },
       week: monday,
       today,
       pending: {

@@ -2,6 +2,8 @@ import { type SQL, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import {
   addDecimal,
+  BUSINESS_TIME_ZONE,
+  type Day,
   DECIMAL_ZERO,
   type Decimal,
   type Id,
@@ -15,6 +17,7 @@ import type {
   WorkUnitRepository,
 } from "../../application/ports.ts";
 import type { WeekIssueFacts, WeekSession, WeekTurn } from "../../domain/reading-rules.ts";
+import type { IssueSession } from "../../domain/week-issues.ts";
 import type { WorkUnit } from "../../domain/work-units.ts";
 
 const amount = (text: string | null): Decimal => {
@@ -316,18 +319,22 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
   async modelMix(workItemId) {
     const { rows } = await db.execute<{
       model_id: string | null;
+      model_name: string | null;
       effort: string | null;
       cost_eur: string | null;
       calls: number;
     }>(sql`
-      SELECT c.model_id, c.effort, sum(c.cost_eur)::text AS cost_eur, count(*)::int AS calls
+      SELECT c.model_id, m.display_name AS model_name, c.effort, sum(c.cost_eur)::text AS cost_eur,
+             count(*)::int AS calls
       FROM reporting.mv_call_stats c
+      LEFT JOIN pricing.models m ON m.id = c.model_id
       WHERE c.work_item_id = ${workItemId}::uuid
-      GROUP BY c.model_id, c.effort
+      GROUP BY c.model_id, m.display_name, c.effort
       ORDER BY sum(c.cost_eur) DESC NULLS LAST, c.model_id, c.effort`);
     return rows.map(
       (r): ModelShare => ({
         modelId: r.model_id,
+        modelName: r.model_name,
         effort: r.effort,
         costEur: amount(r.cost_eur),
         calls: r.calls,
@@ -353,6 +360,8 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
       commits: number | null;
       review_rounds: number;
       ci_red: boolean;
+      reviewed_at: string[] | null;
+      ci_red_at: string | null;
     }>(sql`
       SELECT cr.number, r.canonical AS repository, cr.title, cr.state,
              cr.created_at::text AS created_at, b.created_at::text AS branch_created_at,
@@ -367,7 +376,13 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
              coalesce((SELECT bool_or(k.conclusion IN ('failure', 'timed_out')
                                       AND k.completed_at <= coalesce(cr.merged_at, 'infinity'::timestamptz))
                        FROM catalog.change_request_checks k
-                       WHERE k.change_request_id = cr.id), false) AS ci_red
+                       WHERE k.change_request_id = cr.id), false) AS ci_red,
+             (SELECT to_json(array_agg(v.submitted_at ORDER BY v.submitted_at))
+              FROM catalog.change_request_reviews v
+              WHERE v.change_request_id = cr.id AND NOT v.by_bot) AS reviewed_at,
+             (SELECT min(k.completed_at) FROM catalog.change_request_checks k
+              WHERE k.change_request_id = cr.id AND k.conclusion IN ('failure', 'timed_out')
+                AND k.completed_at <= coalesce(cr.merged_at, 'infinity'::timestamptz))::text AS ci_red_at
       FROM catalog.change_request_work_items cw
       JOIN catalog.change_requests cr ON cr.id = cw.change_request_id
       JOIN catalog.repositories r ON r.id = cr.repository_id
@@ -392,6 +407,8 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
         commits: r.commits,
         reviewRounds: r.review_rounds,
         ciRed: r.ci_red,
+        reviewedAt: (r.reviewed_at ?? []).map((t) => new Date(t)),
+        ciRedAt: date(r.ci_red_at),
       }),
     );
   },
@@ -434,6 +451,46 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
     const { rows } = await db.execute<{ id: string; name: string }>(sql`
       SELECT id, name FROM identity.persons WHERE id IN (${uuids(ids)})`);
     return new Map(rows.map((r) => [r.id, r.name]));
+  },
+
+  async traces(ids, window, personId) {
+    if (ids.length === 0) return new Map();
+    const { rows } = await db.execute<{
+      work_item_id: string;
+      day: string;
+      cost_eur: string | null;
+      high_context: boolean;
+    }>(sql`
+      SELECT c.work_item_id,
+             min((c.occurred_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date)::text AS day,
+             sum(c.cost_eur)::text AS cost_eur, coalesce(s.high_context, false) AS high_context
+      FROM reporting.mv_call_stats c
+      LEFT JOIN reporting.mv_session_stats s ON s.root_session_id = c.root_session_id
+      WHERE c.work_item_id IN (${uuids(ids)})
+        AND c.occurred_at >= ${at(window.startsAt)} AND c.occurred_at < ${at(window.endsAt)}
+        ${personFilter(personId)}
+      GROUP BY c.work_item_id, c.root_session_id, s.high_context
+      ORDER BY 1, 2, min(c.occurred_at)`);
+    const out = new Map<string, IssueSession[]>();
+    for (const r of rows) {
+      const list = out.get(r.work_item_id) ?? [];
+      list.push({ day: r.day as Day, costEur: amount(r.cost_eur), highContext: r.high_context });
+      out.set(r.work_item_id, list);
+    }
+    return out;
+  },
+
+  async projectNames(ids) {
+    if (ids.length === 0) return new Map();
+    const { rows } = await db.execute<{ id: string; name: string }>(sql`
+      SELECT id, name FROM catalog.projects WHERE id IN (${uuids(ids)})`);
+    return new Map(rows.map((r) => [r.id, r.name]));
+  },
+
+  async labelsOf(workItemId) {
+    const { rows } = await db.execute<{ labels: string[] | null }>(sql`
+      SELECT labels FROM catalog.work_items WHERE id = ${workItemId}::uuid`);
+    return rows[0]?.labels ?? [];
   },
 
   async personsOf(ids) {

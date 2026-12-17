@@ -26,7 +26,7 @@ import {
   createPool,
   waitForSchema,
 } from "../shared/db/client.ts";
-import { type AsyncResult, ok, systemClock } from "../shared/kernel/index.ts";
+import { type AsyncResult, type Day, ok, startOfDay, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { githubConfig } from "./github.ts";
@@ -179,7 +179,15 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   await registerReportingJobs(
     boss,
     app
-      ? createPrComments({ db, comments: app.comments, labels: prCommentLabels, sweeps, clock })
+      ? createPrComments({
+          db,
+          comments: app.comments,
+          labels: prCommentLabels,
+          sweeps,
+          clock,
+          launch: config.FORGE_LAUNCH_DATE ? startOfDay(config.FORGE_LAUNCH_DATE as Day) : null,
+          webUrl: config.FORGE_WEB_URL ?? null,
+        })
       : null,
     () => createReadModelRefresh({ db, sweeps })(),
     logger,

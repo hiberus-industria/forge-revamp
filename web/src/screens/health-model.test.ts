@@ -16,7 +16,7 @@ const report = (over: Partial<HealthReport> = {}): HealthReport => ({
   counter: 0,
   versions: [],
   resyncs: [],
-  rereadableTools: ["claude_code", "copilot_cli", "opencode"],
+  rereadableTools: ["claude_code", "codex", "copilot_cli", "opencode"],
   minCliVersion: "0.3.0",
   devices: [],
   chargeCodeIssues: [],
@@ -115,6 +115,9 @@ describe("Salud: hojas", () => {
       ["Copilot CLI 1.0.9", "Sin probar", "Se lee. Falta su fixture.", false],
     ]);
     expect(upToDateLine([paused, untested, ok])).toBe("Al día: opencode 2.4.3.");
+    expect(upToDateLine([{ ...ok, toolKind: "codex", harnessVersion: "0.177.4" }])).toBe(
+      "Todas al día: Codex 0.177.4.",
+    );
   });
 
   it("relecturas: «5 de 6» y quién falta, con Forge antiguo", () => {

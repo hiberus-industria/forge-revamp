@@ -1,9 +1,11 @@
 // Aceptación de P1.3a: registro de dispositivos, heartbeat e ingesta idempotente (D56, D114, D123).
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UsageModule } from "../../src/modules/usage/index.ts";
+import { usageEventV1Schema } from "../../src/shared/contracts/usage-event.v1.gen.ts";
 import { workCalendar } from "../../src/shared/kernel/index.ts";
 import { buildTestApp, type TestApp } from "../support/app.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
@@ -184,6 +186,45 @@ describe("Ingesta (D56, D114)", () => {
     expect(rows).toEqual([{ period: "2026-12", tok_cache_write_1h: "40", has_person: true }]);
   });
 
+  it.each(["codex-desktop", "codex-copilot", "opencode-openai"])(
+    "guarda %s una sola vez con sus medidas originales",
+    async (file) => {
+      const path = new URL(`../../../contracts/examples/valid/${file}.json`, import.meta.url);
+      const example = usageEventV1Schema.parse(JSON.parse(readFileSync(path, "utf8")));
+      const batch = [{ ...example, deviceId: anaDevice }];
+      expect(await json<IngestBody>(await ingest("ana", batch))).toMatchObject({
+        accepted: 1,
+        rejected: [],
+      });
+      expect(await json<IngestBody>(await ingest("ana", batch))).toMatchObject({
+        accepted: 0,
+        duplicated: 1,
+        rejected: [],
+      });
+      const { rows } = await pool.query(
+        `SELECT e.tool_kind, e.provider_raw, s.external_id, e.tok_input, e.tok_cache_read, e.tok_cache_write_5m,
+              e.tok_output, e.tok_reasoning, e.reported_cost_usd, e.reported_credits
+         FROM usage.usage_events e JOIN usage.sessions s ON s.id = e.session_id
+        WHERE e.event_id = $1`,
+        [example.eventId],
+      );
+      expect(rows).toEqual([
+        {
+          tool_kind: example.tool.kind,
+          provider_raw: example.provider.raw,
+          external_id: example.session.externalId,
+          tok_input: String(example.tokens.input),
+          tok_cache_read: String(example.tokens.cacheRead),
+          tok_cache_write_5m: String(example.tokens.cacheWrite5m),
+          tok_output: String(example.tokens.output),
+          tok_reasoning: String(example.tokens.reasoning),
+          reported_cost_usd: example.reported.costUsd?.toString() ?? null,
+          reported_credits: null,
+        },
+      ]);
+    },
+  );
+
   it("parserRev mayor → superseded = n y solo cambian las medidas (auditado)", async () => {
     const original = [event(anaDevice), event(anaDevice)];
     await ingest("ana", original);
@@ -330,10 +371,14 @@ describe("Canales (D58)", () => {
     );
     expect(body.items).toContainEqual({ toolKind: "claude_code", provider: "*" });
     expect(body.items).toContainEqual({ toolKind: "opencode", provider: "litellm" });
+    expect(body.items).toContainEqual({ toolKind: "opencode", provider: "github-copilot" });
+    expect(body.items).toContainEqual({ toolKind: "opencode", provider: "openai" });
+    const codex = body.items.filter((item) => item.toolKind === "codex");
+    expect(codex.map((item) => item.provider).sort()).toEqual(["openai", "vscode-proxy"]);
     expect(body.items).not.toContainEqual(expect.objectContaining({ provider: "opencode-go" }));
   });
 
-  it("(claude_code, github-copilot) → Copilot y (claude_code, anthropic) → Claude Enterprise", async () => {
+  it("resuelve el canal exacto antes del comodín y deja sin asignar los proveedores ajenos", async () => {
     const code = async (tool: string, provider: string) => {
       const id = await usage.subscriptionFor(tool, provider);
       const { rows } = await pool.query("SELECT code FROM pricing.subscriptions WHERE id = $1", [
@@ -344,6 +389,10 @@ describe("Canales (D58)", () => {
     expect(await code("claude_code", "github-copilot")).toBe("copilot");
     expect(await code("claude_code", "anthropic")).toBe("claude_enterprise");
     expect(await code("opencode", "github-copilot")).toBe("copilot");
+    expect(await code("opencode", "openai")).toBe("chatgpt");
+    expect(await code("codex", "openai")).toBe("chatgpt");
+    expect(await code("codex", "vscode-proxy")).toBe("copilot");
+    expect(await usage.subscriptionFor("codex", "external")).toBeNull();
     expect(await usage.subscriptionFor("opencode", "opencode-go")).toBeNull();
   });
 });

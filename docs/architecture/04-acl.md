@@ -272,6 +272,8 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
+**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0015_codex_channels` vincula `opencode + openai` a la suscripción ChatGPT. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. La valoración usa los tokens a tarifa API incluso si la fuente reporta un coste positivo. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
+
 **Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`; revisado de nuevo en `v2.4.6`, 2026-12-08) y en una BD local v2.3.0 (solo esquema y números). Ningún lector de terceros (ccusage, opencode-usage, toktrail) lee las tablas v2.
 
 **Cambios a tener en cuenta (v2.4.6):**
@@ -341,6 +343,45 @@ ORDER BY m.time_created, m.id;
 **BD solo v1** (sin `session_v2`): `message.data` con `$.providerID`, `$.modelID`, `$.variant`, `$.tokens{…}`, `$.cost`, `$.time.completed`, `$.path.cwd`; la compactación es un `assistant` con `$.summary = true` (solo se mira el tipo JSON: en las filas `user`, `$.summary` es el resumen) o `$.mode = 'compaction'`; el turno, por el `$.role` del mensaje anterior. Si existen ambas, solo se lee v2 (importó v1 conservando los `id`). Almacenamiento JSON pre-1.2 (`<data>/storage/…`): no soportado salvo que aparezca en el equipo.
 
 ⚠️ **opencode no guarda la rama.** Se obtiene con `gitctx.branchAt(repo, time.completed)` desde el reflog (D66): exacta también en backfill y lecturas tardías.
+
+### Codex · diseño del recolector (issue #1, paquete 2)
+
+**Canales de ingesta.** La migración `0015_codex_channels` vincula `codex + openai` a ChatGPT y `codex + vscode-proxy` a Copilot. La [valoración](06-valuation.md) utiliza la tarifa API para ChatGPT y calcula créditos para Copilot. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
+
+Desplegar primero el servidor y comprobar `GET /v1/ingest/channels` antes de activar la versión del CLI con Codex. El daemon refresca la lista cada 15 minutos y conserva la anterior si falla la petición. Si ya descartó llamadas con la lista antigua, esperar a que reciba la nueva y ejecutar `forge resync --tool codex --since AAAA-MM-DD` desde el primer día afectado. Los identificadores se mantienen en la relectura.
+
+Alcance comprobado en [las sondas de Windows](../research/harness-probes.md#codex--semántica-y-lectura-concurrente-paquete-2). La interfaz de origen no forma parte de la identidad. El [adaptador Go](../../cli/internal/collect/codex) lee los rollouts JSONL de `sessions/` y `archived_sessions/`, incluidos los comprimidos con Zstandard, bajo `CODEX_HOME` o `~/.codex`.
+
+**[Chat nativo de VS Code](../research/harness-probes.md#chat-nativo-de-vs-code-con-codex-paquete-5).** Agent Host con ChatGPT comparte lector y canal con Desktop, CLI y extensión. Con destino Codex y modelos de Copilot, el proveedor del turno es `vscode-proxy`. Forge ingiere sus tokens con `reported.credits` y `reported.costUsd` nulos. El recolector de Copilot conserva sus propias reglas para los spans de chat con consumo. El nombre del modelo, la hora y los tokens no bastan para identificar una misma llamada en las dos fuentes.
+
+**Unidad e identidad.** Una llamada es un `token_usage_record` con medidas en `payload.usage`. Aplicar D110 con `eventId = hash("codex", response_id)` y el separador común. No usar la ruta, el turno ni el hilo contenedor. Si falta `response_id`, contar el registro como malformado. Las líneas `event_msg.token_count`, los acumulados de turno e hilo y la copia en `compacted.latest_token_usage_record` no producen eventos.
+
+| Metadato permitido | Traducción a UsageEvent v1 |
+|---|---|
+| `session_meta` | `tool.kind = codex`, `tool.version` desde `cli_version`, proveedor inicial desde `model_provider`. No inferir el proveedor por el modelo ni el acceso por `source`. |
+| `event_msg.thread_settings_applied` | Desde la revisión 2, actualizar el proveedor con `payload.thread_settings.model_provider_id` si es no vacío y `payload.thread_id` corresponde al dueño. Fijar `provider.raw` al recibir el primer contexto o consumo de cada turno. Conservar en el cursor el proveedor vigente y el de cada turno abierto para evitar reasignaciones al emitir llamadas pendientes. |
+| `token_usage_record` | `occurredAt` desde el `timestamp` exterior y `session.externalId` desde `payload.thread_id`. Usar `payload.model` o `turn_context.model` del mismo `turn_id`, incluso si llega después. Nunca heredar el último modelo conocido de otro turno. |
+| `usage` | `cacheRead = cached_input_tokens`, `input = input_tokens − cacheRead − cache_write_input_tokens`, `reasoning = reasoning_output_tokens`, `output = output_tokens − reasoning`. Si falta alguno de los desgloses, usar 0. La lectura y la escritura de caché juntas deben caber en la entrada. Comprobar enteros no negativos, subconjuntos y, si consta, `total_tokens = input_tokens + output_tokens`. |
+| Escritura de caché | Desde la revisión 3, si el proveedor **del turno** es `vscode-proxy`, agrupar `cache_write_input_tokens` en `cacheWrite5m` como en Copilot CLI y dejar `cacheWrite1h` en 0. La duración real se desconoce. Para los demás proveedores se mantiene D104 ante una escritura positiva sin semántica verificada. |
+| `turn_context` | Contexto de trabajo por turno con el tratamiento común de rutas y Git. Para `effort`, usar solo los valores del contrato. `xhigh` no equivale automáticamente a `max`. Sin equivalencia conocida, nulo. |
+| `session_meta.thread_source = subagent` | `session.parentExternalId` desde `source.subagent.thread_spawn.parent_thread_id` (D109). Una bifurcación (`forked_from_id`) y una revisión interna (`guardian_review`) no prueban esa relación. |
+
+**Iniciador (D89).** Primero resolver `compacted.compaction_response_id` contra el `response_id` de la llamada, que pasa a `compaction`. La marca por sí sola no acredita consumo. Para las demás llamadas de un hilo hijo usar `subagent`. En el hilo raíz, `event_msg.task_started` aporta `turn_id` y `turn_attribution.turn_trigger`. Con `composer` o `edit_user_message`, la primera llamada ordinaria del turno es `user` y las siguientes son `agent`. Una compactación inicial no consume ese primer turno. En `exec` y disparadores sin evidencia de intervención humana, dejar nulo el origen dudoso. No leer mensajes, instrucciones, historial de reemplazo ni credenciales.
+
+**Cambios de conversación y repositorio.** [Evidencia del paquete 2B](../research/harness-probes.md#codex--ciclo-de-vida-paquete-2b). La identidad de D114 incluye instante, hilo, proveedor y contexto. Si la primera versión enviada es incorrecta, repetir el mismo identificador no corrige esos campos.
+
+- Procesar **cada archivo** de ambas carpetas, incluso si hay varios para un mismo hilo tras una edición. La primera cabecera `session_meta` identifica al dueño. En `legacy` puede haber más cabeceras dentro de la copia, incluidas las de varios antecesores. En `paginated` se observan referencias al historial y registros propios. No recorrer la historia referenciada ni extraer su contenido.
+- En una bifurcación, emitir únicamente registros cuyo `thread_id` sea el del dueño. Los heredados conservan el identificador de respuesta pero tienen fechas reescritas. Ignorarlos aunque se lea primero la copia. Si solo sobrevive la copia, el diagnóstico de relectura puede contar respuestas sin original. No inventar la fecha ni recuperar llamadas borradas desde el texto. Una bifurcación no es un subagente. Sin prueba de bifurcación, una identidad de hilo inesperada requiere diagnóstico.
+- Usar el `cwd` de `turn_context` por `turn_id` y la hora original de cada respuesta. El título, el proyecto visual de Codex, la carpeta inicial y las raíces adicionales no sustituyen ese contexto. No repartir un consumo entre raíces. Sin directorio o repo verificable, conservar solo los datos disponibles. La desaparición de una ruta antes de la primera lectura puede impedir reconstruir la imputación. No reasignar al proyecto actual.
+- Aplicar `gitctx` y `BranchAt` al directorio del turno (D66). Un worktree puede empezar sin rama, cambiarla y desaparecer. No usar la rama inicial de `session_meta.git` para todas las llamadas. Si una ruta se recrea, invalidar información Git obsoleta al detectar el cambio y no inferir la rama antigua de la actual.
+- Reintentos, ediciones e interrupciones no anulan consumo ya realizado. Contar solo llamadas con medidas propias, sin estimar las ausentes. El archivado, el cambio de nombre y el borrado en origen no solicitan eliminar eventos de Forge.
+
+**Lectura mientras Codex escribe.** Las pruebas de Go reproducen el corte entre pasadas, el archivado con el descriptor abierto y los fallos de lectura. El ejecutor común confirma los eventos y el cursor en la misma transacción.
+
+- Abrir en solo lectura, sin bloqueo exclusivo. En Windows compartir lectura, escritura y borrado para permitir el archivado con el lector abierto. Verificar el comportamiento del descriptor real de Go. Mantener el tratamiento común de identidad y estado de `FileCursor`.
+- Acotar cada pasada al tamaño inicial obtenido del descriptor abierto. Procesar solo líneas con LF. No decodificar una cola parcial ni avanzar sobre ella aunque parezca JSON válido. Si el fichero se acorta durante la lectura, se pierde acceso o la descompresión falla, descartar la pasada y reintentar sin confirmar el cursor. Una sustitución obliga a empezar desde cero con el estado del parser limpio.
+- Guardar en el cursor los metadatos pendientes de una marca `compacted` o del contexto. Con el contexto disponible, la siguiente llamada del turno o la marca de compactación resuelven la anterior. También cierran las llamadas el fin de turno, el aborto, el fin de archivo comprimido validado o 30 minutos sin cambios en el archivo. Una lectura sin novedades por sí sola no cierra un turno. Una línea truncada nunca es una llamada cerrada.
+- Validar íntegramente el flujo comprimido antes de aceptar sus resultados. No trasladar un offset de texto a bytes comprimidos. Ante archivo movido, comprimido o releído, D110 mantiene la identidad.
 
 ### Kiro (fase posterior)
 

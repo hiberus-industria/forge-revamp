@@ -50,6 +50,12 @@ func NewResolver(home string, resolve HostResolver) *Resolver {
 	return &Resolver{home: home, resolve: resolve, ttl: 10 * time.Minute, now: time.Now, cache: map[string]cached{}}
 }
 
+// Fresh conserva la configuración y limita la caché a una nueva pasada.
+// Un worktree puede desaparecer y recrearse en la misma ruta entre lecturas.
+func (r *Resolver) Fresh() *Resolver {
+	return NewResolver(r.home, r.resolve)
+}
+
 // Resolve devuelve el contexto de una ruta. Si la ruta ya no existe o no es
 // un repo, Repo queda vacío y se conserva la ruta normalizada. Solo devuelve
 // error ante fallos inesperados de E/S.

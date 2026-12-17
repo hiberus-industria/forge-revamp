@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-14T10:01:00Z","type":"session_meta","payload":{"id":"thread-5","originator":"vscode_agent_host","source":"vscode","cli_version":"0.170.0","model_provider":"openai"}}
+{"timestamp":"2026-12-14T10:01:01Z","type":"event_msg","payload":{"type":"task_started","turn_id":"turn-7","turn_attribution":{"turn_trigger":null}}}
+{"timestamp":"2026-12-14T10:01:02Z","type":"turn_context","payload":{"turn_id":"turn-7","model":"gpt-6-luna","effort":"low"}}
+{"timestamp":"2026-12-14T10:01:03Z","type":"event_msg","payload":{"type":"thread_settings_applied","thread_id":"thread-5","thread_settings":{"model":"gpt-6-luna","model_provider_id":"openai"}}}
+{"timestamp":"2026-12-14T10:01:04Z","type":"token_usage_record","payload":{"thread_id":"thread-5","turn_id":"turn-7","response_id":"response-9","usage":{"input_tokens":38981,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":5,"reasoning_output_tokens":0,"total_tokens":38986}}}
+{"timestamp":"2026-12-14T10:01:05Z","type":"event_msg","payload":{"type":"token_count"}}
+{"timestamp":"2026-12-14T10:01:06Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-7"}}

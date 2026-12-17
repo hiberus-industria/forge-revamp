@@ -17,7 +17,7 @@ export const harnesses = {
   retentionDays: (toolKind: string): number | null => RETENTION_DAYS[toolKind] ?? null,
   // VS Code trunca su fichero tras leerlo: no hay nada que releer (D104).
   notRereadable: new Set(["copilot_vscode"]),
-  known: ["claude_code", "copilot_cli", "copilot_vscode", "opencode"],
+  known: ["claude_code", "codex", "copilot_cli", "copilot_vscode", "opencode"],
 } as const;
 
 /** Dos periodos de cada job (D171); los barridos de usos, 15 min (D105). */

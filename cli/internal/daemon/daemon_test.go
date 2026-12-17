@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,13 +10,17 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/collect/codex"
+	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
+	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -53,6 +58,11 @@ func (f *fakeServer) Ingest(_ context.Context, events []json.RawMessage) (api.In
 
 func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon, *sql.DB) {
 	t.Helper()
+	return setupWithEnv(t, srv, collect.Env{}, sources...)
+}
+
+func setupWithEnv(t *testing.T, srv *fakeServer, env collect.Env, sources ...collect.Collector) (*Daemon, *sql.DB) {
+	t.Helper()
 	ctx := context.Background()
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 	if err != nil {
@@ -62,12 +72,176 @@ func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon
 	if err := statedb.Set(ctx, db, DeviceIDKey, deviceID); err != nil {
 		t.Fatal(err)
 	}
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
+	d, err := New(Config{DB: db, API: srv, Ingester: srv, Env: env, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d, db
+}
+
+// Algunas sondas conservan los consumos pero omiten los finales de turno.
+// Envejecer las copias activa el cierre por inactividad del recolector.
+func codexEnv(t *testing.T) collect.Env {
+	t.Helper()
+	home := t.TempDir()
+	dest := filepath.Join(home, ".codex", "sessions")
+	if err := os.MkdirAll(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	put := func(name string, b []byte) {
+		path := filepath.Join(dest, name)
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := filepath.Join("..", "..", "..", "tools", "harness-probe", "testdata", "codex", "sessions")
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(src, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(entry.Name(), data)
+		if entry.Name() == "rollout-desktop.jsonl" {
+			// Simular un cambio a Copilot sin modificar la cabecera de OpenAI.
+			settings := `{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_id":"thread-2","thread_settings":{"model_provider_id":"vscode-proxy"}}}`
+			external := bytes.Replace(data, []byte("\n"), []byte("\n"+settings+"\n"), 1)
+			external = bytes.ReplaceAll(external, []byte("thread-2"), []byte("other-thread"))
+			external = bytes.ReplaceAll(external, []byte("response-"), []byte("external-"))
+			put("rollout-external.jsonl", external)
+		}
+	}
+	return collect.Env{UserHome: home}
+}
+
+func TestCodexChannel(t *testing.T) {
+	// Un servidor anterior solo anuncia ChatGPT. El daemon respeta esa configuración.
+	request := api.ResyncRequest{ID: "r-codex", ToolKind: "codex", Since: "2026-12-01", MinCLIVersion: "0.3.0"}
+	srv := &fakeServer{
+		channels: []api.Channel{{ToolKind: "codex", Provider: "openai"}},
+		replies:  []api.HeartbeatReply{{}, {ResyncRequests: []api.ResyncRequest{request}}},
+	}
+	d, _ := setupWithEnv(t, srv, codexEnv(t), codex.New())
+	d.version = "0.3.0"
+	d.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
+	for range 2 {
+		if err := d.Pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(srv.ingested) != 9 {
+		t.Fatalf("sent %d events, want 9", len(srv.ingested))
+	}
+	hb := srv.heartbeats[0]
+	if b := hb.Backfill; b == nil || b.Since != request.Since || b.DoneAt == nil {
+		t.Fatalf("backfill = %+v", b)
+	}
+	if len(hb.Collectors) != 1 || hb.Collectors[0].ToolKind != codex.Kind || !hb.Collectors[0].Detected || hb.Collectors[0].HarnessVersion == nil {
+		t.Fatalf("collectors = %+v", hb.Collectors)
+	}
+	// El servidor prueba la ingesta del mismo evento que sale de la cola.
+	example, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "examples", "valid", "codex-desktop.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var desktop event.UsageEvent
+	if err := json.Unmarshal(example, &desktop); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	seen := make(map[string]bool)
+	for _, raw := range srv.ingested {
+		var e event.UsageEvent
+		if err := json.Unmarshal(raw, &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Provider.Raw != "openai" || e.Tool.Kind != "codex" {
+			t.Fatal("unmapped channel sent")
+		}
+		if seen[e.EventID] {
+			t.Fatal("duplicate response")
+		}
+		seen[e.EventID] = true
+		if e.EventID == desktop.EventID {
+			found = reflect.DeepEqual(e, desktop)
+		}
+	}
+	if !found {
+		t.Fatal("Codex Desktop event does not match the shared example")
+	}
+	discarded := srv.heartbeats[len(srv.heartbeats)-1].DiscardedChannels
+	// Dos del cambio de proveedor y una con escritura de caché en Agent Host.
+	want := api.DiscardedChannel{ToolKind: "codex", ProviderRaw: "vscode-proxy", Count: 3}
+	if len(discarded) != 1 || discarded[0] != want {
+		t.Fatalf("discarded %+v", discarded)
+	}
+
+	// La relectura pedida desde Salud debe conservar los identificadores de ingesta.
+	must(t, d.Pass(t.Context()))
+	if got := srv.heartbeats[2].ResyncDone; len(got) != 1 || got[0] != request.ID {
+		t.Fatalf("resyncDone = %v", got)
+	}
+	if len(srv.ingested) != 18 {
+		t.Fatalf("sent %d events after resync, want 18", len(srv.ingested))
+	}
+	for _, raw := range srv.ingested[9:] {
+		delete(seen, eventID(raw))
+	}
+	if len(seen) != 0 {
+		t.Fatalf("missing events after resync: %v", seen)
+	}
+}
+
+func TestCodexAndCopilotChannelsStaySeparate(t *testing.T) {
+	// El nombre del modelo no identifica el canal. Esta llamada sintética
+	// de Copilot es independiente del rollout de Codex con el mismo modelo.
+	env := codexEnv(t)
+	env.ForgeHome = t.TempDir()
+	path := copilotvscode.File(env.ForgeHome)
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	span := `{"name":"chat","traceId":"trace","spanId":"span","startTime":[1797240601,0],"endTime":[1797240602,0],"attributes":{"gen_ai.response.model":"gpt-6-luna","gen_ai.usage.input_tokens":38981,"gen_ai.usage.output_tokens":5,"copilot_chat.copilot_usage_nano_aiu":100000000,"copilot_chat.chat_session_id":"native"}}`
+	must(t, os.WriteFile(path, []byte(span+"\n"), 0o600))
+	srv := &fakeServer{channels: []api.Channel{
+		{ToolKind: codex.Kind, Provider: "openai"},
+		{ToolKind: codex.Kind, Provider: "vscode-proxy"},
+		{ToolKind: copilotvscode.Kind, Provider: "*"},
+	}}
+	d, _ := setupWithEnv(t, srv, env, codex.New(), copilotvscode.New())
+	d.SetClock(func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) })
+	for range 2 {
+		must(t, d.Pass(t.Context()))
+	}
+	example, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "examples", "valid", "codex-copilot.json"))
+	must(t, err)
+	var proxy event.UsageEvent
+	must(t, json.Unmarshal(example, &proxy))
+	var found bool
+	channels := map[string]int{}
+	for _, raw := range srv.ingested {
+		var e event.UsageEvent
+		must(t, json.Unmarshal(raw, &e))
+		channels[e.Tool.Kind+"/"+e.Provider.Raw]++
+		if e.Session.ExternalID == proxy.Session.ExternalID {
+			found = reflect.DeepEqual(e, proxy)
+		}
+		if e.Tool.Kind == copilotvscode.Kind && (e.Reported.Credits == nil || *e.Reported.Credits != 0.1) {
+			t.Fatal("lost Copilot credits")
+		}
+	}
+	if !found {
+		t.Fatal("Codex through Copilot event does not match the shared example")
+	}
+	if !reflect.DeepEqual(channels, map[string]int{"codex/openai": 9, "codex/vscode-proxy": 3, "copilot_vscode/github-copilot": 1}) {
+		t.Fatal(channels)
+	}
 }
 
 func TestUnmappedChannelIsNotSentAndIsCounted(t *testing.T) {

@@ -65,13 +65,20 @@ export const workCalendar = (years: readonly WorkCalendarYear[]): WorkCalendar =
   };
 };
 
-/** La cuenta atrás al cierre de un mes (D100, D164). */
+/** La cuenta atrás al cierre de un mes (D100, D164, D196). */
 export interface CloseCountdown {
   readonly period: Period;
   /** Fecha objetivo de cierre: 2.º día laborable del mes siguiente (D100). */
   readonly target: Day;
-  /** Días naturales hasta la fecha objetivo (0 = hoy). */
-  readonly daysLeft: number;
+  /** Días naturales hasta la fecha objetivo (0 = hoy); nulo: pasó y sigue abierto («cierre pendiente»). */
+  readonly daysLeft: number | null;
+}
+
+/** Lo que la cuenta atrás necesita de los cierres reales (D192, D196). */
+export interface CloseState {
+  readonly closed: ReadonlySet<Period>;
+  /** Primer mes que se cierra (el del lanzamiento); nulo: sin límite. */
+  readonly first: Period | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -81,11 +88,15 @@ const daysFrom = (from: Day, to: Day): number =>
   );
 
 /**
- * D164: desde el día 25 del mes de hoy, o del 1 a la fecha objetivo del mes anterior, los días
- * naturales que faltan hasta la fecha objetivo de cierre. Fuera de esa ventana, `null` («cierre
- * pendiente» llega con el cierre de mes, P3.3).
+ * D164, D196: desde el día 25 del mes de hoy, los días naturales que faltan hasta su fecha objetivo
+ * de cierre; del 1 en adelante, los del mes anterior mientras siga abierto, y pasada la fecha,
+ * `daysLeft: null` («cierre pendiente»). Un mes cerrado o anterior al primero que se cierra, `null`.
  */
-export const closeCountdown = (calendar: WorkCalendar, today: Day): CloseCountdown | null => {
+export const closeCountdown = (
+  calendar: WorkCalendar,
+  today: Day,
+  state: CloseState,
+): CloseCountdown | null => {
   const period = today.slice(0, 7) as Period;
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
@@ -93,11 +104,18 @@ export const closeCountdown = (calendar: WorkCalendar, today: Day): CloseCountdo
     const index = year * 12 + (month - 1) + delta;
     return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}` as Period;
   };
+  const closable = (p: Period) =>
+    !state.closed.has(p) && (state.first === null || p >= state.first);
   const targetOf = (p: Period, next: Period): CloseCountdown | null => {
     const target = calendar.nthWorkingDay(next, 2);
     return target ? { period: p, target, daysLeft: daysFrom(today, target) } : null;
   };
-  if (Number(today.slice(8, 10)) >= 25) return targetOf(period, shift(1));
-  const previous = targetOf(shift(-1), period);
-  return previous && previous.daysLeft >= 0 ? previous : null;
+  if (Number(today.slice(8, 10)) >= 25) return closable(period) ? targetOf(period, shift(1)) : null;
+  const previous = shift(-1);
+  if (!closable(previous)) return null;
+  const countdown = targetOf(previous, period);
+  if (!countdown) return null;
+  return countdown.daysLeft !== null && countdown.daysLeft >= 0
+    ? countdown
+    : { ...countdown, daysLeft: null };
 };

@@ -16,6 +16,7 @@ import type { PricingModule } from "../modules/pricing/index.ts";
 import type { ReportingModule } from "../modules/reporting/index.ts";
 import type { TimesheetsModule } from "../modules/timesheets/index.ts";
 import type { UsageModule } from "../modules/usage/index.ts";
+import type { createPeriodClose } from "../modules/valuation/index.ts";
 import { problem } from "../shared/http/problem.ts";
 import { type RequestVariables, requestContext } from "../shared/http/request-context.ts";
 import { securityHeaders } from "../shared/http/security-headers.ts";
@@ -43,6 +44,8 @@ export interface AppDeps {
   readonly catalog: CatalogModule;
   readonly reporting: ReportingModule;
   readonly timesheets: TimesheetsModule;
+  /** `/v1/periods` (manager): cierre de mes (P3.3a). */
+  readonly periods: ReturnType<typeof createPeriodClose>["routes"];
   readonly distribution: DistributionModule;
 }
 
@@ -59,6 +62,7 @@ export const buildApp = ({
   catalog,
   reporting,
   timesheets,
+  periods,
   distribution,
 }: AppDeps): Hono<{ Variables: RequestVariables }> => {
   const app = new Hono<{ Variables: RequestVariables }>();
@@ -107,6 +111,8 @@ export const buildApp = ({
     "/projects",
     "/redmine",
     "/catalog",
+    "/periods",
+    "/reports",
   ]) {
     v1.use(path, requireManager);
     v1.use(`${path}/*`, requireManager);
@@ -118,6 +124,10 @@ export const buildApp = ({
   v1.route("/projects", catalog.routes.projects);
   v1.route("/redmine/candidates", catalog.routes.candidates);
   v1.route("/catalog/redmine-sync", catalog.routes.sync);
+  // Cierre de mes (manager, D50, D192–D196).
+  v1.route("/periods", periods);
+  // Informe de cliente (manager, D49): JSON para la vista previa y Excel.
+  v1.route("/reports", reporting.routes.reports);
   // Salud (manager, D105): el informe y las peticiones de relectura (D104, D170).
   v1.use("/admin/*", requireManager);
   v1.route("/admin/health", reporting.routes.health);

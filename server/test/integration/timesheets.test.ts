@@ -612,7 +612,8 @@ describe("contexto para la statusline (GET /me/context)", () => {
       today: "2026-12-14",
       todayEur: expect.stringMatching(/^\d+\.\d{6}$/),
       month: { period: "2026-12", totalEur: expect.stringMatching(/^\d+\.\d{6}$/) },
-      close: null,
+      // Noviembre sigue abierto pasada su fecha objetivo: «cierre pendiente» (D196).
+      close: { period: "2026-11", daysLeft: null },
     });
     expect(Array.isArray(r.body.unconfirmed)).toBe(true);
     await call("DELETE", "/v1/me/active-context");

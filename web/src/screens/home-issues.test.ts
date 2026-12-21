@@ -78,6 +78,9 @@ describe("acción principal", () => {
     expect(closeNote({ period: "2026-11", target: "2026-12-02", daysLeft: 0 })).toBe(
       "Cierre de noviembre hoy.",
     );
+    expect(closeNote({ period: "2026-11", target: "2026-12-02", daysLeft: null })).toBe(
+      "Cierre de noviembre pendiente.",
+    );
     expect(closeNote(null)).toBeNull();
   });
 });

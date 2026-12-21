@@ -212,6 +212,7 @@ export const processBatch = async (
   deps: EngineDeps,
   records: readonly UsageRecord[],
   cursor?: AttributionWrite["cursor"],
+  options: { readonly openOnly?: boolean } = {},
 ): Promise<ProcessResult> => {
   const { repository, clock } = deps;
   const current = await repository.current(records.map((r) => r.id));
@@ -230,7 +231,10 @@ export const processBatch = async (
     days.set(dayKey(personId, day), { personId, day });
   }
   if (resolved.length > 0 || cursor) {
-    await repository.apply({ resolved, ...(cursor ? { cursor } : {}) }, clock.now());
+    await repository.apply(
+      { resolved, ...(cursor ? { cursor } : {}), ...(options.openOnly ? { openOnly: true } : {}) },
+      clock.now(),
+    );
   }
   if (days.size > 0 && deps.daysChanged) await deps.daysChanged([...days.values()]);
   return { seen: records.length, written: resolved.length };
@@ -247,7 +251,7 @@ const recomputeIds = async (
   for (const batch of chunks(unique(ids), PAGE)) {
     const records = (await deps.usage.byIds(batch)).filter((r) => !closed.has(r.period));
     if (records.length === 0) continue;
-    const r = await processBatch(deps, records);
+    const r = await processBatch(deps, records, undefined, { openOnly: true });
     seen += r.seen;
     written += r.written;
   }
@@ -343,7 +347,9 @@ export const runResolve =
       const ids = await repository.unresolvedIds(afterId, PAGE);
       if (ids.length === 0) break;
       const records = (await usage.byIds(ids)).filter((r) => !closed.has(r.period));
-      if (records.length > 0) written += (await processBatch(deps, records)).written;
+      if (records.length > 0) {
+        written += (await processBatch(deps, records, undefined, { openOnly: true })).written;
+      }
       retried += ids.length;
       afterId = ids.at(-1) ?? null;
     }

@@ -1,16 +1,26 @@
 // API pública del módulo reporting (03): lecturas para los dashboards; solo lee de los demás.
 import type { Database } from "../../shared/db/client.ts";
-import type { Clock, Id, WorkCalendar } from "../../shared/kernel/index.ts";
+import {
+  type Clock,
+  type CloseState,
+  type Id,
+  type Period,
+  periodOf,
+  type WorkCalendar,
+} from "../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import type { TeamHealth } from "../identity/index.ts";
+import { clientReportRoutes } from "./adapters/in/client-report-http.ts";
 import { healthRoutes } from "./adapters/in/health-http.ts";
 import { contextRoutes, dashboardRoutes } from "./adapters/in/http.ts";
 import { workItemRoutes, workItemsDashboardRoutes } from "./adapters/in/work-units-http.ts";
+import { postgresClientReportRepository } from "./adapters/out/postgres-client-report-repository.ts";
 import { postgresHealthRepository } from "./adapters/out/postgres-health-repository.ts";
 import { postgresPrCommentRepository } from "./adapters/out/postgres-pr-comments.ts";
 import { postgresReadModels } from "./adapters/out/postgres-read-models.ts";
 import { postgresReportingRepository } from "./adapters/out/postgres-reporting-repository.ts";
 import { postgresWorkUnitRepository } from "./adapters/out/postgres-work-unit-repository.ts";
+import { getClientReport } from "./application/client-report.ts";
 import { type ContextTarget, type ContextTargetOf, getMeContext } from "./application/context.ts";
 import { type Health, health } from "./application/health.ts";
 import { getHomeDashboard } from "./application/home.ts";
@@ -81,6 +91,8 @@ export interface ReportingModule {
     readonly health: ReturnType<typeof healthRoutes>;
     /** `/v1/me/context` (statusline, toast y `forge status`). */
     readonly context: ReturnType<typeof contextRoutes>;
+    /** `/v1/reports/clients/{id}` (manager): informe de cliente (P3.3a). */
+    readonly reports: ReturnType<typeof clientReportRoutes>;
   };
   readonly health: Health;
 }
@@ -102,7 +114,14 @@ export const createReportingModule = (deps: {
   launch?: Date | null;
   /** Umbrales de las reglas de lectura (11 § 9); por defecto, los del documento. */
   thresholds?: ReadingThresholds;
+  /** Meses cerrados (periods): la cuenta atrás al cierre (D196). Sin ellos, todos abiertos. */
+  closedPeriods?: () => Promise<ReadonlySet<Period>>;
 }): ReportingModule => {
+  const launchPeriod = deps.launch ? periodOf(deps.launch) : null;
+  const closeState = async (): Promise<CloseState> => ({
+    closed: deps.closedPeriods ? await deps.closedPeriods() : new Set(),
+    first: launchPeriod,
+  });
   const repository = postgresReportingRepository(deps.db);
   const units = {
     repository: postgresWorkUnitRepository(deps.db),
@@ -116,6 +135,7 @@ export const createReportingModule = (deps: {
     repository,
     pendingDays: deps.pendingDays,
     calendar: deps.calendar,
+    closeState,
     clock: deps.clock,
     annotate: annotateWeekIssues(units),
   });
@@ -134,12 +154,14 @@ export const createReportingModule = (deps: {
       ),
       workItems: workItemRoutes(getWorkUnit(units)),
       health: healthRoutes(serverHealth),
+      reports: clientReportRoutes(getClientReport(postgresClientReportRepository(deps.db))),
       context: contextRoutes(
         getMeContext({
           repository,
           pendingDays: deps.pendingDays,
           targetOf: deps.targetOf ?? (async () => NO_TARGET),
           calendar: deps.calendar,
+          closeState,
           clock: deps.clock,
         }),
       ),

@@ -128,7 +128,7 @@ func targetSegment(c api.MeContext, today string) Segment {
 }
 
 // reminder es el recordatorio de días sin confirmar (05 § Recordatorio) y,
-// desde el día 25, la cuenta atrás al cierre (D50, D100).
+// desde el día 25, la cuenta atrás al cierre o «cierre pendiente» (D50, D100, D196).
 func reminder(c api.MeContext, today string) (Segment, bool) {
 	days := pastDays(c.Unconfirmed, today)
 	n := len(days)
@@ -140,6 +140,9 @@ func reminder(c api.MeContext, today string) (Segment, bool) {
 	case c.Close != nil && c.Close.Target >= today:
 		left := daysUntil(today, c.Close.Target)
 		text = fmt.Sprintf("◇ %s sin confirmar, %s", theme.Count(int64(n), "día", "días"), closeIn(left))
+	case c.Close != nil && c.Close.DaysLeft == nil:
+		// Pasó la fecha objetivo y el mes sigue abierto (D196).
+		text = fmt.Sprintf("◇ %s sin confirmar, cierre pendiente", theme.Count(int64(n), "día", "días"))
 	case n == 1 && days[0] == addDays(today, -1):
 		text = "◇ ayer sin confirmar"
 	default:

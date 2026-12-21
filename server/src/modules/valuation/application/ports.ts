@@ -1,4 +1,4 @@
-import type { Id } from "../../../shared/kernel/index.ts";
+import type { Id, Period } from "../../../shared/kernel/index.ts";
 import type { ChangeCursor } from "../../usage/index.ts";
 import type { Pending, PendingReason, Valuation } from "../domain/valuation.ts";
 
@@ -13,6 +13,11 @@ export interface ValuationWrite {
   readonly retried: readonly UsageEventId[];
   /** Nuevo cursor de la lista de cambios, en la misma transacción (D143). */
   readonly cursor?: ChangeCursor;
+  /**
+   * Revaloración de este mes: solo se escribe si sigue abierto, con su bloqueo compartido tomado
+   * en la transacción (D193).
+   */
+  readonly openPeriod?: Period;
 }
 
 export interface ValuationRepository {
@@ -22,8 +27,8 @@ export interface ValuationRepository {
     valuations: Map<UsageEventId, Valuation>;
     pending: Map<UsageEventId, Pending>;
   }>;
-  /** Guarda el lote en una transacción. */
-  apply(write: ValuationWrite, at: Date): Promise<void>;
+  /** Guarda el lote en una transacción; `false` si no escribió porque `openPeriod` está cerrado. */
+  apply(write: ValuationWrite, at: Date): Promise<boolean>;
   /** Usos pendientes por id, a partir de `afterId` (exclusivo). */
   pendingIds(afterId: UsageEventId | null, limit: number): Promise<UsageEventId[]>;
   pendingByReason(): Promise<Map<PendingReason, number>>;

@@ -2,6 +2,7 @@ import {
   addDecimal,
   type Clock,
   type CloseCountdown,
+  type CloseState,
   closeCountdown,
   type Day,
   DECIMAL_ZERO,
@@ -81,6 +82,8 @@ export const getMeContext =
     pendingDays: PendingDaysOf;
     targetOf: ContextTargetOf;
     calendar: WorkCalendar;
+    /** Meses cerrados y primero que se cierra: la cuenta atrás (D196). */
+    closeState: () => Promise<CloseState>;
     clock: Clock;
   }): GetMeContext =>
   async (personId, query) => {
@@ -106,6 +109,6 @@ export const getMeContext =
         .reduce((sum, c) => addDecimal(sum, c.costEur), DECIMAL_ZERO),
       month: { period, totalEur: spend.totalEur, subscriptions: spend.subscriptions },
       unconfirmed: pending.unconfirmed.map((d) => d.day),
-      close: closeCountdown(deps.calendar, today),
+      close: closeCountdown(deps.calendar, today, await deps.closeState()),
     };
   };

@@ -24,6 +24,7 @@
     "@opentelemetry/sdk-node": "^0.302.0",
     "@opentelemetry/semantic-conventions": "^1.45.0",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "hono": "^5.0.0",
     "import-in-the-middle": "^3.7.1",
     "jose": "^6.3.1",

@@ -8,6 +8,7 @@ import {
 import { useCurrentMe } from "./app-context.tsx";
 import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
+import type { ReportsSearch } from "./screens/report.tsx";
 
 /**
  * Rutas de 09 § Pantallas. Cada pantalla se carga al abrirla (lazy loading); el AppShell (menú y
@@ -99,8 +100,32 @@ const appRoutes = app.addChildren([
     component: lazyRouteComponent(() => import("./screens/timesheet.tsx"), "TimesheetScreen"),
   }),
   route("/projects", lazy("ProjectsScreen")),
-  route("/period-close", managerOnly("Cierre de mes", lazy("PeriodCloseScreen"))),
-  route("/reports", managerOnly("Informe de cliente", lazy("ReportsScreen"))),
+  route(
+    "/period-close",
+    managerOnly(
+      "Cierre de mes",
+      lazyRouteComponent(() => import("./screens/period-close.tsx"), "PeriodCloseScreen"),
+    ),
+  ),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/reports",
+    // Cliente, mes y nivel de detalle en la URL: Cierre de mes y Proyectos enlazan a uno concreto.
+    validateSearch: (search: Record<string, unknown>): ReportsSearch => {
+      const client = text(search.client);
+      const period = text(search.period);
+      const level = text(search.level);
+      return {
+        ...(client && UUID.test(client) ? { client } : {}),
+        ...(period && /^\d{4}-\d{2}$/.test(period) ? { period } : {}),
+        ...(level === "projects" || level === "tasks" || level === "prs" ? { level } : {}),
+      };
+    },
+    component: managerOnly(
+      "Informe de cliente",
+      lazyRouteComponent(() => import("./screens/report.tsx"), "ReportsScreen"),
+    ),
+  }),
   route(
     "/catalog",
     managerOnly(

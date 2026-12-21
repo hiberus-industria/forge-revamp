@@ -1344,6 +1344,8 @@ export interface components {
       warnings: {
         /** @enum {string} */
         kind: "offline" | "paused";
+        /** Format: uuid */
+        personId: string;
         personName: string;
         deviceLabel: string;
         toolKind: string | null;

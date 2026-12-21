@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { EmptyState, PageHeader, Sheet } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { formatMonth, madridDate, monthName } from "../locale.ts";
+import { formatMonth, madridDate } from "../locale.ts";
 
 /**
  * Pantallas sin datos todavía (P2.1a): cada una ya tiene su anatomía y explica qué contará y por
@@ -39,46 +39,6 @@ export function ProjectsScreen() {
         <EmptyState
           message="Este mes no hay uso de IA imputado a ningún proyecto."
           why="Los usos se imputan a tareas de Redmine por la rama de la issue o desde Horas."
-        />
-      </Sheet>
-    </>
-  );
-}
-
-export function PeriodCloseScreen() {
-  const month = monthName(madridDate(new Date()).month);
-  return (
-    <>
-      <PageHeader
-        context={thisMonth()}
-        title={`${month.charAt(0).toUpperCase()}${month.slice(1)} sigue abierto.`}
-        lead="Al cerrar el mes, sus cifras pasan a definitivas y salen los informes de cliente."
-      />
-      <Sheet title="Lo que falta para cerrar">
-        <EmptyState
-          message="Todavía no hay nada que revisar."
-          why="Aquí aparecerán los modelos sin decidir, los días sin confirmar y el total por suscripción."
-        />
-      </Sheet>
-    </>
-  );
-}
-
-export function ReportsScreen() {
-  return (
-    <>
-      <PageHeader context="Cierre de mes" title="No hay informes de cliente todavía." />
-      <Sheet title="Informe">
-        <EmptyState
-          message="Los informes salen de cerrar un mes."
-          why="Se abren desde los meses cerrados de Cierre de mes y desde cada cliente en Proyectos."
-          action={
-            <Button asChild>
-              <Link to="/period-close" activeOptions={{ exact: true }}>
-                Ir a Cierre de mes
-              </Link>
-            </Button>
-          }
         />
       </Sheet>
     </>

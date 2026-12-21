@@ -2393,11 +2393,14 @@ components:
               items:
                 type: object
                 additionalProperties: false
-                required: [kind, personName, deviceLabel, toolKind, since]
+                required: [kind, personId, personName, deviceLabel, toolKind, since]
                 properties:
                   kind:
                     type: string
                     enum: [offline, paused]
+                  personId:
+                    type: string
+                    format: uuid
                   personName:
                     type: string
                   deviceLabel:

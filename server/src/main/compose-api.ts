@@ -233,6 +233,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
             ? [
                 {
                   kind: "offline" as const,
+                  personId: d.personId,
                   personName: d.personName,
                   deviceLabel: d.label,
                   toolKind: null,
@@ -247,6 +248,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
           .filter((p) => p.since < before)
           .map((p) => ({
             kind: "paused" as const,
+            personId: p.personId,
             personName: p.personName,
             deviceLabel: p.deviceLabel,
             toolKind: v.toolKind,

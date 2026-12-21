@@ -975,6 +975,117 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/periods": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Meses de Cierre de mes (manager)
+     * @description Del mes de hoy al primero que se cierra (el del lanzamiento, D192), del más reciente al
+     *     más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
+     */
+    get: operations["listPeriods"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/periods/{period}/checklist": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checklist de cierre de un mes (manager)
+     * @description Lo que bloquea (modelos sin decidir y usos sin valorar del mes), los días con uso de cada
+     *     persona (confirmados o no, no bloquean, D50), avisos de dispositivos sin conexión y
+     *     recolectores en pausa desde antes de fin de mes (D55, D104), el total por suscripción
+     *     (del snapshot si está cerrado; si no, provisional) y los ajustes de meses anteriores que
+     *     publica este cierre (D194).
+     */
+    get: operations["getPeriodChecklist"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/periods/{period}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cerrar un mes (manager)
+     * @description Snapshot del mes, horas de Redmine congeladas y ajustes de los meses cerrados anteriores,
+     *     en una transacción con el bloqueo del mes (D193). 409 si no ha terminado, es anterior al
+     *     lanzamiento, ya está cerrado, el anterior sigue abierto o hay modelos sin decidir o usos
+     *     sin valorar (D192). Los días sin confirmar no lo impiden (D50).
+     */
+    post: operations["closePeriod"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/periods/{period}/reopen": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reabrir el último mes cerrado (manager)
+     * @description Con motivo, auditado; solo el último mes cerrado (D192). Al recerrar, versión +1.
+     */
+    post: operations["reopenPeriod"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/reports/clients/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Informe de un cliente en un mes (manager)
+     * @description Coste de IA para Hiberus por proyecto → tarea → issue (con sus PRs, sin importe propio) →
+     *     modelo, tarifa API, horas de Redmine y € de IA por hora (D49, D195). Un mes cerrado sale de
+     *     sus snapshots, con los ajustes que publicó; uno abierto es un borrador. Sin nombres de
+     *     personas. `format=xlsx` devuelve el Excel (D69).
+     */
+    get: operations["getClientReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1178,6 +1289,167 @@ export interface components {
      * @example 175.943517
      */
     Euros: string;
+    Period: string;
+    PeriodSummary: {
+      period: components["schemas"]["Period"];
+      /** @enum {string} */
+      status: "open" | "closed";
+      /** @description Versión del último snapshot (0 si nunca se cerró). */
+      snapshotVersion: number;
+      /** Format: date-time */
+      closedAt: string | null;
+      closedBy: string | null;
+      /** Format: date-time */
+      reopenedAt: string | null;
+      reopenedBy: string | null;
+      reopenReason: string | null;
+      /**
+       * Format: date
+       * @description Fecha objetivo de cierre (D100).
+       */
+      target: string | null;
+      /**
+       * @description Por qué no se puede cerrar ahora; nulo si se puede o ya está cerrado.
+       * @enum {string|null}
+       */
+      closeBlockedBy:
+        | "not_finished"
+        | "before_launch"
+        | "already_closed"
+        | "previous_open"
+        | "blocked"
+        | null;
+    };
+    PeriodChecklist: components["schemas"]["PeriodSummary"] & {
+      undecidedModels: {
+        /** Format: uuid */
+        aliasId: string;
+        raw: string;
+        toolKind: string | null;
+        uses: number;
+      }[];
+      unvalued: {
+        total: number;
+        byReason: {
+          [key: string]: number;
+        };
+      };
+      people: {
+        /** Format: uuid */
+        personId: string;
+        name: string;
+        confirmed: string[];
+        unconfirmed: string[];
+      }[];
+      warnings: {
+        /** @enum {string} */
+        kind: "offline" | "paused";
+        personName: string;
+        deviceLabel: string;
+        toolKind: string | null;
+        /** Format: date-time */
+        since: string;
+      }[];
+      subscriptions: {
+        /** Format: uuid */
+        subscriptionId: string;
+        code: string;
+        name: string;
+        /** @enum {string} */
+        unit: "credits" | "usd";
+        units: string;
+        costUsd: string;
+        costEur: components["schemas"]["Euros"];
+        events: number;
+        unpricedEvents: number;
+      }[];
+      adjustments: {
+        adjustsPeriod: components["schemas"]["Period"];
+        /** Format: uuid */
+        subscriptionId: string;
+        code: string;
+        name: string;
+        /** @enum {string} */
+        unit: "credits" | "usd";
+        costUsd: string;
+        costEur: components["schemas"]["Euros"];
+        events: number;
+      }[];
+    };
+    ReportTotals: {
+      costEur: components["schemas"]["Euros"];
+      apiCostEur: components["schemas"]["Euros"];
+      events: number;
+      /** @description Usos con modelo sin precio, a 0 € (D103). */
+      unpricedEvents: number;
+    };
+    ReportModel: components["schemas"]["ReportTotals"] & {
+      modelId: string | null;
+      name: string;
+    };
+    ReportHours: {
+      /** @description Horas de Redmine (dos decimales). */
+      hours: string;
+      /** @description Euros de IA por hora (dos decimales); nulo sin horas. */
+      eurPerHour: string | null;
+    };
+    ClientReport: {
+      client: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      };
+      period: components["schemas"]["Period"];
+      /**
+       * @description `open`: borrador; `closed`: cifras del snapshot.
+       * @enum {string}
+       */
+      status: "open" | "closed";
+      snapshotVersion: number | null;
+      /** Format: date-time */
+      closedAt: string | null;
+      totals: components["schemas"]["ReportTotals"] & components["schemas"]["ReportHours"];
+      projects: (components["schemas"]["ReportTotals"] &
+        components["schemas"]["ReportHours"] & {
+          /** Format: uuid */
+          projectId: string;
+          name: string;
+          tasks: (components["schemas"]["ReportTotals"] &
+            components["schemas"]["ReportHours"] & {
+              /** Format: uuid */
+              chargeCodeId: string | null;
+              name: string;
+              /** @description Número de la tarea en Redmine. */
+              ref: string | null;
+              workItems: (components["schemas"]["ReportTotals"] & {
+                /** Format: uuid */
+                workItemId: string;
+                repository: string;
+                number: number | null;
+                title: string;
+                /** @description PRs de la issue, del catálogo vivo y sin importe (D195). */
+                pullRequests: {
+                  number: number;
+                  title: string;
+                  state: string;
+                  repository: string;
+                }[];
+                models: components["schemas"]["ReportModel"][];
+              })[];
+              /** @description Coste de la tarea sin issue, por modelo. */
+              models: components["schemas"]["ReportModel"][];
+            })[];
+        })[];
+      /** @description Ajustes de meses anteriores que publicó este cierre (D194); vacío en un borrador. */
+      adjustments: {
+        adjustsPeriod: components["schemas"]["Period"];
+        /** Format: uuid */
+        projectId: string;
+        projectName: string;
+        costEur: components["schemas"]["Euros"];
+        apiCostEur: components["schemas"]["Euros"];
+      }[];
+    };
     HomeDashboard: {
       /** @description De quién es la semana (un manager puede abrir la de otra persona, D92). */
       person: {
@@ -1208,14 +1480,19 @@ export interface components {
         rejected: string[];
       };
       /**
-       * @description Cuenta atrás al cierre (D164): desde el día 25, días naturales hasta la fecha objetivo
-       *     (2.º laborable del mes siguiente). Nula fuera de esa ventana.
+       * @description Cuenta atrás al cierre (D164, D196): desde el día 25, días naturales hasta la fecha
+       *     objetivo (2.º laborable del mes siguiente); del día 1 en adelante, la del mes anterior
+       *     mientras siga abierto. Nula con el mes cerrado o anterior al lanzamiento (D192).
        */
       close: null | {
         period: string;
         /** Format: date */
         target: string;
-        daysLeft: number;
+        /**
+         * @description Días naturales hasta la fecha objetivo (0 = hoy). Nulo: la fecha pasó y el
+         *     mes sigue abierto («cierre pendiente», sin número, D196).
+         */
+        daysLeft: number | null;
       };
       /**
        * @description «Tus issues» (D165): entregadas en la semana (cerradas como completadas, D99) y en
@@ -2057,7 +2334,11 @@ export interface components {
         period: string;
         /** Format: date */
         target: string;
-        daysLeft: number;
+        /**
+         * @description Días naturales hasta la fecha objetivo (0 = hoy). Nulo: la fecha pasó y el
+         *     mes sigue abierto («cierre pendiente», sin número, D196).
+         */
+        daysLeft: number | null;
       };
     };
     /** @description Minutos, en múltiplos de 15. */
@@ -3940,6 +4221,148 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  listPeriods: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Los meses. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: components["schemas"]["PeriodSummary"][];
+          };
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getPeriodChecklist: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        period: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description La checklist. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PeriodChecklist"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  closePeriod: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        period: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description El mes cerrado. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PeriodSummary"];
+        };
+      };
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
+      409: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  reopenPeriod: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        period: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      /** @description El mes reabierto. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PeriodSummary"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      409: components["responses"]["Problem"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getClientReport: {
+    parameters: {
+      query: {
+        period: string;
+        format?: "json" | "xlsx";
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description El informe. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClientReport"];
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Forbidden"];
+      404: components["responses"]["Problem"];
       default: components["responses"]["Problem"];
     };
   };

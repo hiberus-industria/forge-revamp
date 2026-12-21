@@ -89,6 +89,7 @@ export const pendingAction = (
 export const closeNote = (close: HomeDashboard["close"]): string | null => {
   if (!close) return null;
   const month = monthName(Number(close.period.slice(5, 7)));
+  if (close.daysLeft === null) return `Cierre de ${month} pendiente.`;
   if (close.daysLeft === 0) return `Cierre de ${month} hoy.`;
   return `Cierre de ${month} en ${close.daysLeft === 1 ? "1 día" : `${close.daysLeft} días`}.`;
 };

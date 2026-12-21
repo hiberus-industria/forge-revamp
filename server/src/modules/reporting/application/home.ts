@@ -2,6 +2,7 @@ import {
   addDays,
   type Clock,
   type CloseCountdown,
+  type CloseState,
   closeCountdown,
   compareDecimal,
   type Day,
@@ -59,6 +60,8 @@ export const getHomeDashboard =
     repository: ReportingRepository;
     pendingDays: PendingDaysOf;
     calendar: WorkCalendar;
+    /** Meses cerrados y primero que se cierra: la cuenta atrás (D196). */
+    closeState: () => Promise<CloseState>;
     clock: Clock;
     /** Hitos, lo normal y notas de la semana (P3.4a); sin él, ninguna anotación. */
     annotate?: AnnotateWeekIssues;
@@ -110,7 +113,7 @@ export const getHomeDashboard =
         costEur: await deps.repository.costOnDays(personId, unconfirmed),
         rejected: pendingDays.rejected,
       },
-      close: closeCountdown(deps.calendar, today),
+      close: closeCountdown(deps.calendar, today, await deps.closeState()),
       issues: { window, items: items.map((i) => ({ ...i, unit: units.get(i.id) ?? null })) },
       spend: monthSpend({ period, today, costs, calendar: deps.calendar, confirmed }),
     };

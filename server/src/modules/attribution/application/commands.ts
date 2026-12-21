@@ -171,12 +171,10 @@ export const attributionCommands = (
       const result = await repository.withDayLock(
         personId,
         day,
-        async (tx): AsyncResult<number, ConfirmError> => {
+        async (tx, { periodClosed }): AsyncResult<number, ConfirmError> => {
           // Con el día bloqueado ningún lote de imputación de este día se guarda: lo leído es lo
-          // que se congela (F010). Se vuelve a mirar el mes por si se cerró mientras tanto.
-          if ((await periods.closedPeriods()).has(periodOfDay(day))) {
-            return err({ kind: "period_closed" });
-          }
+          // que se congela (F010). El mes, con su bloqueo compartido: si se cerró, no (D193).
+          if (periodClosed) return err({ kind: "period_closed" });
           const ids = await usage.idsOnDay(personId, day);
           const current = await repository.current(ids);
           if (
@@ -210,12 +208,14 @@ export const attributionCommands = (
       if ((await periods.closedPeriods()).has(periodOfDay(day))) {
         return err({ kind: "period_closed" });
       }
-      const ids = await repository.withDayLock(personId, day, async (tx) => {
+      const ids = await repository.withDayLock(personId, day, async (tx, { periodClosed }) => {
+        if (periodClosed) return null;
         const ids = await usage.idsOnDay(personId, day);
         await repository.reopenDay(tx, personId, day, ids);
         await options.within?.(tx, clock.now());
         return ids;
       });
+      if (!ids) return err({ kind: "period_closed" });
       await audit.record({
         actorPersonId: personId,
         action: "attribution.reopen_day",

@@ -1,6 +1,6 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2, y P3.3 en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2, y P3.3 (a y b) en paralelo.
 
 ## P3.1 · PR: coste y resultado
 
@@ -29,15 +29,20 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 
 ## P3.3 · Cierre mensual e informe cliente
 
-**Objetivo:** congelar el mes y generar el informe repercutible (D21, D49, D50).
-**Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes, pantallas Cierre e Informe), `07-data-model.md` (§ periods, § valuation), `DESIGN.md`, `docs/design/visual-direction.md` (§ Cierre de mes, § Informe), `11-insights.md` (§ 5, § 8).
-**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F035 (no se define qué se puede hacer con un día sin confirmar de un mes ya cerrado); F047 (carrera entre cerrar el periodo y usos o valoraciones que llegan durante el cierre); F048 (la fórmula del ajuste recoge cambios de catálogo, no fija su granularidad y diverge de D55); F049 (faltan guardas del cierre: orden de meses, mes en curso, cierre repetido y creación de la fila); F075 (el snapshot no guarda horas, PR ni usos sin precio que el informe de un mes cerrado muestra). Cada decisión se anota como nueva D en `decisions.md`.
-**Entregables:**
-- `closePeriod`/`reopenPeriod` (auditados; marcan el estado en `periods` en la misma transacción, D115; reabrir solo el último mes cerrado), checklist por persona (días confirmados, alias sin decidir, consumos sin valorar, dispositivos sin conexión y recolectores en pausa, que no bloquean, D104), `period_snapshots` versionados, ingesta tardía y medidas corregidas por `parserRev` (D56, D104) como línea "Ajustes de meses anteriores" (D55), descontando los ajustes ya publicados.
-- Comprobar que los recordatorios desde el día 25 (entregados en P2.5) pasan a «cierre pendiente» con el cierre real y desaparecen al cerrar (D50, D100). Cierre con días sin confirmar: el manager confirma que cierra con ellos como están (no bloquean, D50).
-- SPA `/period-close` (`docs/design/visual-direction.md` § Cierre de mes; la tira de días usa `GET /v1/work-calendar`, D108) y `/reports` (fuera del menú: se abre desde los meses cerrados de Cierre y desde cada cliente en Proyectos): vista previa imprimible (el navegador genera el PDF) y export Excel (`exceljs`) con desglose cliente → proyecto → tarea → work item/PR → modelo, horas y €/h IA, y la línea de usos sin precio (D103).
-**Aceptación:** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente, igual que un consumo de un mes cerrado cuyas medidas sustituye un `parserRev` mayor; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; con días sin confirmar se cierra tras la vista previa de cómo quedará el mes («Cerrar así», sin casilla), y un modelo sin decidir lo impide; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots; un modelo `unpriced` en Claude Enterprise permite cerrar y aparece como «N usos sin precio» en el Cierre y en el informe.
+**Objetivo:** congelar el mes y generar el informe repercutible (D21, D49, D50). Dividido en dos paquetes (2026-12-21): el servidor (P3.3a) y la SPA (P3.3b).
+**Decidido al empezar** (auditoría): F035 → D196, F047 → D193, F048 → D194, F049 y F074 → D192, F075 → D195.
+**Aceptación (de los dos):** tras cerrar, nuevas asignaciones, vínculos o precios no alteran importes del mes; un consumo tardío no cambia el snapshot y aparece como ajuste en el cierre siguiente, igual que un consumo de un mes cerrado cuyas medidas sustituye un `parserRev` mayor; reabrir + recerrar crea versión +1; reabrir un mes anterior al último cerrado → error; con días sin confirmar se cierra tras la vista previa de cómo quedará el mes («Cerrar así», sin casilla), y un modelo sin decidir lo impide; un segundo lote tardío del mismo mes solo publica la diferencia nueva; el Excel cuadra con la suma de snapshots; un modelo `unpriced` en Claude Enterprise permite cerrar y aparece como «N usos sin precio» en el Cierre y en el informe.
 **Fuera de alcance:** PDF generado en servidor, envío por email.
+
+### P3.3a · Cierre e informe en el servidor ✅
+
+**Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes), `07-data-model.md` (§ periods, § valuation).
+**Entregables:** migración `0015` (`period_snapshots` con `cost_usd` y `unpriced_events`, `period_snapshot_hours`); `closePeriod`/`reopenPeriod` en `valuation` con `periods.markClosed`/`markReopened` en la misma transacción y el bloqueo del mes (D193), guardas de D192, ajustes de D194; checklist por persona (días confirmados, alias sin decidir, usos sin valorar, dispositivos sin conexión y recolectores en pausa, D104); `GET/POST /v1/periods…` y `GET /v1/reports/clients/{id}?period&format=json|xlsx` (`exceljs`; Resumen, Tareas, Detalle y Ajustes); cuenta atrás con «cierre pendiente» (`daysLeft: null`, D196) en la API, `forge status`, la statusline y Tu trabajo.
+
+### P3.3b · Cierre de mes e Informe de cliente en la SPA
+
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Cierre e Informe), `DESIGN.md`, `docs/design/visual-direction.md` (§ Cierre de mes, § Informe), `11-insights.md` (§ 5, § 8), el prototipo (`docs/design/prototype/`), `contracts/openapi.yaml` (§ periods, reports).
+**Entregables:** SPA `/period-close` (`docs/design/visual-direction.md` § Cierre de mes: titular y entradilla de 11 § 5, «Cerrar <mes>» desactivado con el motivo de `closeBlockedBy`, modelos sin decidir, «Días confirmados por persona» con la tira de días de `GET /v1/work-calendar` (D108) y los avisos de 11 § 8, total por suscripción con los ajustes y los usos sin precio, vista previa «Así quedará…» con «Cerrar así» / «Esperar», meses cerrados con reapertura con motivo y enlaces a sus informes) y `/reports` (fuera del menú: desde los meses cerrados de Cierre y desde cada cliente en Proyectos; vista previa A4 imprimible, siempre en claro, con el nivel de detalle Proyectos / Tareas / Tareas, PR y modelos; «Descargar PDF» con el diálogo de impresión y «Excel»; mes abierto = borrador; sin nombres de personas). Contador de Cierre de mes en el menú si hace falta (`GET /me`).
 
 ## P3.4a · Unidad de trabajo: vistas, reglas y API
 

@@ -183,7 +183,7 @@ interface Home {
   week: string;
   today: string;
   pending: { unconfirmed: string[]; minutes: number; costEur: string; rejected: string[] };
-  close: { period: string; target: string; daysLeft: number } | null;
+  close: { period: string; target: string; daysLeft: number | null } | null;
   issues: {
     from: string;
     to: string;
@@ -296,7 +296,7 @@ describe("GET /v1/dashboards/home (Tu trabajo, D165)", () => {
     ]);
   });
 
-  it("lo pendiente de «Horas» con su coste y, fuera del día 25, sin cuenta atrás", async () => {
+  it("lo pendiente de «Horas» con su coste y, pasada la fecha objetivo, «cierre pendiente»", async () => {
     const { body } = await home(as(carla));
     expect(body.pending).toEqual({
       unconfirmed: ["2026-12-10"],
@@ -304,7 +304,8 @@ describe("GET /v1/dashboards/home (Tu trabajo, D165)", () => {
       costEur: "0.923457",
       rejected: ["2026-12-03"],
     });
-    expect(body.close).toBeNull();
+    // Pasada la fecha objetivo de noviembre (2 de diciembre) y sin cerrar: «cierre pendiente» (D196).
+    expect(body.close).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: null });
     expect((await home(as(ana))).body.issues.items).toEqual([]);
   });
 });

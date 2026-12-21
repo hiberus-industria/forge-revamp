@@ -258,7 +258,12 @@ export const runValuation = (deps: ValuationDeps) => async (): Promise<Valuation
       for (;;) {
         const records = await usage.inPeriod(period, afterId, PAGE);
         if (records.length === 0) break;
-        await repository.apply(await plan(records), clock.now());
+        // Si el mes se cerró mientras tanto, no se toca (invariante 7, D193).
+        if (
+          !(await repository.apply({ ...(await plan(records)), openPeriod: period }, clock.now()))
+        ) {
+          break;
+        }
         revalued += records.length;
         afterId = records.at(-1)?.id ?? null;
       }

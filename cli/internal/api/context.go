@@ -58,7 +58,7 @@ type MonthSpend struct {
 type CloseCountdown struct {
 	Period   string `json:"period"`
 	Target   string `json:"target"`
-	DaysLeft int    `json:"daysLeft"`
+	DaysLeft *int   `json:"daysLeft"` // nil: pasó la fecha y el mes sigue abierto (D196)
 }
 
 // MeContext es la respuesta de GET /v1/me/context.

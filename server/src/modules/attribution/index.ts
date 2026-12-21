@@ -4,6 +4,7 @@ import type { Database } from "../../shared/db/client.ts";
 import type { Clock, Period } from "../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import type { CatalogLookups } from "../catalog/index.ts";
+import type { ClosedGuard } from "../periods/index.ts";
 import type { UsageReads } from "../usage/index.ts";
 import { postgresAttributionRepository } from "./adapters/out/postgres-attribution-repository.ts";
 import { type AttributionCommands, attributionCommands } from "./application/commands.ts";
@@ -54,14 +55,17 @@ export const createAttributionModule = (deps: {
   db: Database;
   usage: Pick<UsageReads, "changedAfter" | "byIds" | "onBranches" | "idsOnDay">;
   catalog: CatalogLookups;
-  periods: { closedPeriods(): Promise<ReadonlySet<Period>> };
+  periods: { closedPeriods(): Promise<ReadonlySet<Period>>; guard?: ClosedGuard };
   audit: AuditRecorder;
   sweeps: SweepRecorder;
   clock: Clock;
   /** Días cuya imputación cambió: «Horas» rehace sus líneas (P2.4a1). */
   daysChanged?: (days: readonly PersonDay[]) => Promise<void>;
 }): AttributionModule => {
-  const engine = { ...deps, repository: postgresAttributionRepository(deps.db) };
+  const engine = {
+    ...deps,
+    repository: postgresAttributionRepository(deps.db, deps.periods.guard ?? null),
+  };
   return {
     ...attributionCommands(engine),
     sweep: runResolve(engine),

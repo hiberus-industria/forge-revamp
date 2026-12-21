@@ -36,13 +36,19 @@ import {
   type TimesheetsModule,
 } from "../modules/timesheets/index.ts";
 import { createUsageModule, type UsageHistory, type UsageModule } from "../modules/usage/index.ts";
-import { createEventCosts, createValuationReads } from "../modules/valuation/index.ts";
+import {
+  type CloseWarning,
+  createEventCosts,
+  createPeriodClose,
+  createValuationReads,
+  type PeriodClose,
+} from "../modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../shared/audit/postgres.ts";
 import type { KeyRing } from "../shared/crypto/key-ring.ts";
 import type { Database } from "../shared/db/client.ts";
 import type { RequestVariables } from "../shared/http/request-context.ts";
 import type { SpaBundle } from "../shared/http/spa.ts";
-import type { Clock, WorkCalendar } from "../shared/kernel/index.ts";
+import { type Clock, periodOf, type WorkCalendar } from "../shared/kernel/index.ts";
 import type { Logger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp, type OidcClientConfig } from "./app.ts";
@@ -96,6 +102,7 @@ export interface ApiModules {
   readonly reporting: ReportingModule;
   readonly timesheets: TimesheetsModule;
   readonly attribution: AttributionModule;
+  readonly periodClose: PeriodClose;
 }
 
 export interface ComposedApi {
@@ -107,6 +114,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
   const { db, clock, calendar, logger, signals } = ports;
   const audit = postgresAuditRecorder(db, clock);
   const sweeps = postgresSweepRecorder(db, clock);
+  const periods = createPeriodsModule({ db });
   const catalog = createCatalogModule({
     db,
     audit,
@@ -125,7 +133,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     fx: ports.fx,
     // `usage` se crea después (necesita identity, que necesita pricing): se lee al llamar.
     usage: { oldestOccurredAt: () => usage.oldestOccurredAt() },
-    closedPeriods: createPeriodsModule({ db }),
+    closedPeriods: periods,
     unvalued: createValuationReads(db),
   });
   const tracker = ports.tracker;
@@ -173,7 +181,6 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
   // «Horas» (P2.4a1): la imputación rehace las líneas de los días que cambia; timesheets confirma,
   // reabre y asigna con la imputación. Se crean en ese orden y se leen al llamar.
   const usageHistory = ports.usageHistory;
-  const periods = createPeriodsModule({ db });
   const timesheets = createTimesheetsModule({
     db,
     usage: usageHistory,
@@ -208,6 +215,46 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     team: () => identity.team.report(),
     sweepRules: SWEEP_RULES,
     launch: ports.launch,
+    closedPeriods: () => periods.closedPeriods(),
+  });
+  // Cierre de mes (P3.3a): avisos de dispositivos sin conexión y recolectores en pausa (D55, D104).
+  const periodClose = createPeriodClose({
+    db,
+    periods,
+    audit,
+    calendar,
+    clock,
+    launch: ports.launch ? periodOf(ports.launch) : null,
+    warnings: async (before) => {
+      const team = await identity.team.report();
+      const offline: CloseWarning[] = team.devices.flatMap((d) =>
+        d.problems.flatMap((p) =>
+          p.kind === "offline" && p.since < before
+            ? [
+                {
+                  kind: "offline" as const,
+                  personName: d.personName,
+                  deviceLabel: d.label,
+                  toolKind: null,
+                  since: p.since,
+                },
+              ]
+            : [],
+        ),
+      );
+      const paused: CloseWarning[] = team.versions.flatMap((v) =>
+        v.paused
+          .filter((p) => p.since < before)
+          .map((p) => ({
+            kind: "paused" as const,
+            personName: p.personName,
+            deviceLabel: p.deviceLabel,
+            toolKind: v.toolKind,
+            since: p.since,
+          })),
+      );
+      return [...offline, ...paused];
+    },
   });
   const githubWebhooks = ports.githubWebhookSecret
     ? githubWebhookRoutes({
@@ -230,10 +277,20 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     catalog,
     reporting,
     timesheets,
+    periods: periodClose.routes,
     distribution: ports.distribution,
   });
   return {
     app,
-    modules: { identity, usage, pricing, catalog, reporting, timesheets, attribution },
+    modules: {
+      identity,
+      usage,
+      pricing,
+      catalog,
+      reporting,
+      timesheets,
+      attribution,
+      periodClose: periodClose.service,
+    },
   };
 };

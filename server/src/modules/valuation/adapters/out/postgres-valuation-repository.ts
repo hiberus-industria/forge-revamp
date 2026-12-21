@@ -1,9 +1,10 @@
 import { and, asc, count, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
-import type { Database } from "../../../../shared/db/client.ts";
+import type { Database, Transaction } from "../../../../shared/db/client.ts";
 import {
   type Day,
   formatDecimal,
   type Id,
+  type Period,
   parseDecimal,
   plainDecimal,
 } from "../../../../shared/kernel/index.ts";
@@ -43,7 +44,13 @@ const toValuation = (r: Row): Valuation => ({
   fxRateDate: r.fxRateDate as Day,
 });
 
-export const postgresValuationRepository = (db: Database): ValuationRepository => ({
+/** Bloqueo compartido de los meses y los que están cerrados (periods.guard, D193). */
+type ClosedGuard = (tx: Transaction, periods: Iterable<Period>) => Promise<Set<Period>>;
+
+export const postgresValuationRepository = (
+  db: Database,
+  guard: ClosedGuard | null = null,
+): ValuationRepository => ({
   async cursor() {
     const [row] = await db.select().from(valueCursor).where(eq(valueCursor.id, 1));
     return row ? { xid: row.changeXid, id: row.usageEventId as Id<"UsageEvent"> } : null;
@@ -67,8 +74,9 @@ export const postgresValuationRepository = (db: Database): ValuationRepository =
     };
   },
 
-  async apply({ valued, pending, retried, cursor }, at) {
-    await db.transaction(async (tx) => {
+  async apply({ valued, pending, retried, cursor, openPeriod }, at) {
+    return db.transaction(async (tx) => {
+      if (openPeriod && guard && (await guard(tx, [openPeriod])).has(openPeriod)) return false;
       if (valued.length) {
         await tx
           .insert(valuations)
@@ -136,6 +144,7 @@ export const postgresValuationRepository = (db: Database): ValuationRepository =
           .where(inArray(pendingValuations.usageEventId, [...retried]));
       }
       if (cursor) await saveCursor(tx, cursor);
+      return true;
     });
   },
 

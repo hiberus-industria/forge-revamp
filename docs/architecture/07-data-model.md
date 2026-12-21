@@ -163,9 +163,10 @@ resolve_cursor(id = 1, change_xid xid8, usage_event_id)   -- D143: hasta dónde 
 ## periods
 
 ```sql
-periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at NULL, closed_by NULL, snapshot_version int DEFAULT 0,
+periods(period PRIMARY KEY /*'YYYY-MM'*/, status /*open|closed*/, closed_at NULL, closed_by NULL, snapshot_version int DEFAULT 0 /*la última*/,
         reopened_at NULL, reopened_by NULL, reopen_reason NULL)   -- mes sin fila = abierto; markClosed hace upsert. El motivo de la última reapertura lo muestra Cierre de mes
-                                               -- D115: la escribe solo el módulo periods (markClosed/reopen, que llama valuation al cerrar)
+                                               -- D115: la escribe solo el módulo periods (markClosed/markReopened, que llama valuation al cerrar, D193)
+                                               -- bloqueo advisory `period|YYYY-MM`: exclusivo al cerrar y reabrir; compartido al revalorar, recalcular y confirmar o reabrir un día (D193)
 ```
 
 ## valuation
@@ -182,9 +183,13 @@ value_cursor(id = 1, change_xid xid8, usage_event_id)                 -- D143: h
 period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de ajuste de un mes anterior*/,
         person_id, client_id, project_id, charge_code_id NULL,
         work_item_id NULL, subscription_id, model_id, tool_kind,
-        units, cost_eur, api_cost_eur, events int,
+        units, cost_usd, cost_eur, api_cost_eur NULL, events int, unpriced_events int /*D103, D195*/,
         UNIQUE NULLS NOT DISTINCT (period, snapshot_version, adjusts_period, person_id, client_id, project_id,
                charge_code_id, work_item_id, subscription_id, model_id, tool_kind))
+        -- una versión por cierre (recerrar = +1); los ajustes (D194) van en el cierre que los publica
+period_snapshot_hours(period, snapshot_version, client_id, project_id, charge_code_id NULL, hours numeric(10,2),
+        UNIQUE NULLS NOT DISTINCT (period, snapshot_version, project_id, charge_code_id))
+        -- horas de Redmine del mes por tarea congeladas al cerrar (D195), sin ajustes
 ```
 
 ## timesheets

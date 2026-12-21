@@ -109,6 +109,7 @@ export interface PeriodsPort {
 /** Dispositivo sin conexión o recolector en pausa: aviso que no bloquea (D55, D104). */
 export interface CloseWarning {
   readonly kind: "offline" | "paused";
+  readonly personId: string;
   readonly personName: string;
   readonly deviceLabel: string;
   readonly toolKind: string | null;

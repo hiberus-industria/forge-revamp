@@ -6,8 +6,8 @@ import { Button } from "./ui/button.tsx";
  * título con la conclusión, entradilla y, en la columna del margen, la acción principal) y hojas.
  */
 export function PageHeader(props: {
-  /** Línea de contexto: fecha, periodo o miga. */
-  context: string;
+  /** Línea de contexto: fecha, periodo o miga (con enlaces). */
+  context: ReactNode;
   title: string;
   lead?: string | undefined;
   /** La acción principal, si la hay: ocupa la columna de 268 px del margen. */

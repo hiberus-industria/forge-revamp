@@ -127,7 +127,7 @@ Cada pantalla abre con su conclusión (`h1`) y su matiz (entradilla). Las planti
 | Ficha | Título de la issue | «{coste} en {días} días. Una {tipo} normal cuesta {mediana} y tarda {mediana días}.» + el hecho de su nota. Sin referencia: «Aún no hay 10 {tipo} entregadas para comparar.» |
 | Equipo | El hallazgo elegido (§ 5.2) | Su consecuencia: la cifra de la segunda medida del hallazgo |
 | Proyectos | «{proyecto} usa un {%} % más de IA por hora que la media.» · con un solo proyecto: «{proyecto} usa {€} € de IA por hora de trabajo.» | Total del área: «{coste} en {horas} horas, {€/h} € por hora.» |
-| Cierre de mes | Lo que bloquea («{mes} se puede cerrar en cuanto decidas {N} modelos.») o «{mes} se puede cerrar.» | Quién tiene días sin confirmar |
+| Cierre de mes | Lo que bloquea («{mes} se puede cerrar en cuanto decidas {un modelo \| N modelos}.», «… en cuanto se valoren {N} usos.») o «{mes} se puede cerrar{, con {N días} sin confirmar}.» · todo listo: «{mes} está listo para cerrar.» · mes en curso: «{mes} se podrá cerrar a partir del 1 de {mes siguiente}.» · anterior abierto: «{mes} se podrá cerrar cuando se cierre el mes anterior.» · vista previa (D50): «Así quedará {mes} si lo cierras ahora.» · cerrado: «{mes} está cerrado.» (D197) | Quién tiene días sin confirmar («{Pablo y Javier} tienen {tres días} sin confirmar.»; con días pendientes y sin bloqueos: «Son de {…}; aún pueden confirmarlos.»). Vista previa: «Los {tres días} de {…} se quedan como están, sin horas en Redmine.» Cerrado: «{coste} de IA en {N} suscripciones. Ya puedes preparar los informes.» |
 | Catálogo | «{N} cosas esperan a que decidas para imputar bien {mes}.» · sin nada: «Nada por decidir.» | — |
 | Salud | Lo más urgente (§ 7) o «Todo llega.» | El plazo |
 | Ajustes | Lo que no funciona (§ 7) o «Todo al día.» | Qué pasa con los datos |
@@ -188,7 +188,7 @@ Salud además lista, en este orden (D105): versiones por revisar (con «Se pierd
 | Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |
 | Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, recolector en pausa (D33, D50, D104) | según D33 |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
-| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.»; dispositivo sin conexión o herramienta en pausa en el mes: aviso en grafito con enlace a Salud | — |
+| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión o herramienta en pausa desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «{herramienta} en pausa desde el {d}: llegará como ajuste.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito con enlace a Salud (D197) | — |
 | Tu gasto del mes | Previsión lineal (D82, D145: total ÷ laborables transcurridos, hoy incluido, × laborables del mes; solo el mes de hoy): «A este ritmo, {mes} acabará en {importe}.» Sin rojo | — |
 
 ## 9. Todos los umbrales

@@ -9,7 +9,20 @@ export FORGE_E2E_DATABASE_URL="$(web/e2e/database-url.sh)"
 pnpm --filter @forge/web e2e
 ```
 
+- Los e2e parten de una BD sin datos de demostración (los titulares de Equipo y Proyectos dependen de lo que haya): `node web/e2e/demo.ts --empty` la vacía.
 - `timesheet.spec.ts` (P2.4b): Horas y Tu trabajo. `onboarding.spec.ts` (P2.4c): Primeros pasos; el CLI se simula con la API (alta del dispositivo, heartbeat con `backfill` e ingesta). `health.spec.ts` (P2.4d): Salud y la relectura como `marta` (manager) y el menú sin Salud como `ana` (sin rol de manager). `work-items.spec.ts` (P3.4b): `marta` y `ana` trabajan en la misma issue; Tu trabajo de otra persona solo para managers y «Otra persona» en Issues y la ficha. `projects.spec.ts` (P3.2a): Proyectos con personas e informe para `marta` y sin ellos para `ana`. `team.spec.ts` (P3.2b): el hallazgo de Equipo y «sin referencia» con 23 issues entregadas de prueba, y la comparación entre personas solo para `marta`; al acabar borra sus issues y los usos de las dos. Espera a que el worker impute y valore y rehace las vistas de la unidad de trabajo por SQL (`reporting.refresh` corre cada 5 min).
 - El catálogo (proyecto, tareas de Redmine, repositorio e issues) va por SQL, porque en local no hay GitHub ni Redmine. Los usos entran por la API de ingesta con un dispositivo de la persona, así la imputación y la valoración corren en el worker.
 - `database-url.sh` saca la URL de la BD `forge` del contenedor de Postgres que levanta Aspire.
 - Variables: `FORGE_E2E_WEB` y `FORGE_E2E_API` si la SPA o la API no están en sus puertos de siempre.
+
+## Datos de demostración y auditoría visual
+
+```
+FORGE_LAUNCH_DATE=2026-09-01 make dev   # con meses anteriores que comparar y cerrar
+make demo                               # BORRA la BD local y siembra un equipo de 8 personas; ~1 min
+make audit                              # capturas y medidas de cada pantalla; ~2 min
+```
+
+- `demo.ts` lleva una semilla fija (cambia algo según la hora a la que se siembra, porque no hay usos en el futuro) y tiene la forma de los datos reales: títulos largos, prefijos de Redmine, nombres de equipo, ramas sin issue, modelos sin decidir y dispositivos que fallan. Solo acepta una BD en esta máquina. Los usos los imputa y valora el worker.
+- `audit.ts [estado] [anchos] [light,dark]` recorre cada pantalla y sus estados (menú, filtros abiertos, detalle desplegado) y mide desbordes, textos cortados o solapados, contraste, escala tipográfica, objetivos para el dedo y errores de consola. Las capturas quedan en `web/e2e/.audit/`. Por partes se puede lanzar a la vez: `node web/e2e/audit.ts "^team" 390,768 light`.
+- `shell.spec.ts`: la barra lateral se pliega y lo recuerda; en móvil, menú y filtros son paneles.

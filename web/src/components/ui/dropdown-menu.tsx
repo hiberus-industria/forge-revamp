@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { DropdownMenu as D } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
@@ -28,16 +28,61 @@ export function DropdownMenuContent({
   );
 }
 
+const item =
+  "flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 no-underline outline-none data-highlighted:bg-hover-veil pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:text-graphite";
+
 export function DropdownMenuItem({ className, ...props }: React.ComponentProps<typeof D.Item>) {
+  return <D.Item data-slot="dropdown-menu-item" className={cn(item, className)} {...props} />;
+}
+
+export function DropdownMenuSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof D.Separator>) {
   return (
-    <D.Item
-      data-slot="dropdown-menu-item"
-      className={cn(
-        "flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 no-underline outline-none data-highlighted:bg-hover-veil pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:text-graphite",
-        className,
-      )}
+    <D.Separator
+      data-slot="dropdown-menu-separator"
+      className={cn("-mx-1.5 my-1.5 h-px bg-rule", className)}
       {...props}
     />
+  );
+}
+
+/** Un menú dentro de otro, para elegir el valor de una preferencia. */
+export const DropdownMenuSub = D.Sub;
+
+export function DropdownMenuSubTrigger({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof D.SubTrigger>) {
+  return (
+    <D.SubTrigger
+      data-slot="dropdown-menu-sub-trigger"
+      className={cn(item, "data-[state=open]:bg-hover-veil", className)}
+      {...props}
+    >
+      {children}
+      <ChevronRight aria-hidden className="ml-auto" />
+    </D.SubTrigger>
+  );
+}
+
+export function DropdownMenuSubContent({
+  className,
+  sideOffset = 8,
+  ...props
+}: React.ComponentProps<typeof D.SubContent>) {
+  return (
+    <D.Portal>
+      <D.SubContent
+        data-slot="dropdown-menu-sub-content"
+        sideOffset={sideOffset}
+        collisionPadding={12}
+        className={cn(floating, "min-w-36 p-1.5", className)}
+        {...props}
+      />
+    </D.Portal>
   );
 }
 

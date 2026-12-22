@@ -9,8 +9,12 @@ import {
   FolderKanban,
   Library,
   LogOut,
+  Monitor,
+  Moon,
   NotebookPen,
   Settings,
+  Sun,
+  SunMoon,
   Users,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect } from "react";
@@ -22,6 +26,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.tsx";
 import {
@@ -37,6 +47,7 @@ import {
 } from "../components/ui/sidebar.tsx";
 import { Toaster } from "../components/ui/toast.tsx";
 import { TooltipProvider } from "../components/ui/tooltip.tsx";
+import { setTheme, type Theme, useTheme } from "../hooks/use-theme.ts";
 import { CommandPalette } from "./command-palette.tsx";
 import { isActive, type NavGroup, type NavItem, navigation } from "./navigation.ts";
 import { SlotsProvider } from "./slots.tsx";
@@ -96,6 +107,38 @@ const initials = (name: string): string =>
     .join("")
     .toUpperCase();
 
+const THEMES = [
+  { id: "light", label: "Claro", icon: Sun },
+  { id: "dark", label: "Oscuro", icon: Moon },
+  { id: "system", label: "Sistema", icon: Monitor },
+] as const;
+
+/** «Tema» del menú de la persona: el submenú del ejemplo de shadcn/ui (D210). */
+function ThemeMenu() {
+  const theme = useTheme();
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <SunMoon aria-hidden />
+        Tema
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuRadioGroup value={theme} onValueChange={(id) => setTheme(id as Theme)}>
+          {THEMES.map(({ id, label, icon: Icon }) => (
+            // Elegir no cierra el menú: se ve el efecto y se puede probar otro.
+            <DropdownMenuRadioItem key={id} value={id} onSelect={(e) => e.preventDefault()}>
+              <span className="flex items-center gap-2.5">
+                <Icon aria-hidden className="size-4 text-graphite" />
+                {label}
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
 function AppSidebar(props: {
   groups: readonly NavGroup[];
   name: string;
@@ -142,8 +185,14 @@ function AppSidebar(props: {
             >
               <DropdownMenuTrigger />
             </SidebarItem>
-            <DropdownMenuContent side="top" align="start">
-              <p className="type-caption truncate px-2.5 py-1.5 text-graphite">{props.email}</p>
+            {/* En el móvil, estrecho: a su lado tiene que caber el submenú. */}
+            <DropdownMenuContent side="top" align="start" className="max-w-72 max-md:w-48">
+              <p className="type-caption wrap-anywhere px-2.5 py-1.5 text-graphite">
+                {props.email}
+              </p>
+              <DropdownMenuSeparator />
+              <ThemeMenu />
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={props.onSignOut}>
                 <LogOut aria-hidden />
                 Salir

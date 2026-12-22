@@ -66,6 +66,48 @@ test("al cambiar de pantalla, la cabecera y el ancho no se mueven", async ({ pag
   }
 });
 
+test("el tema se elige en el menú de la persona y se recuerda", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await signIn(page, "/team");
+  const LIGHT = "rgb(236, 240, 232)";
+  const DARK = "rgb(20, 26, 41)";
+  const paper = page.locator("body");
+  await expect(paper).toHaveCSS("background-color", LIGHT);
+
+  const option = (name: string) => page.getByRole("menuitemradio", { name });
+  const openThemes = async () => {
+    await menu(page).getByRole("button").last().click();
+    await page.getByRole("menuitem", { name: "Tema" }).click();
+  };
+  await openThemes();
+  await expect(option("Sistema")).toBeChecked();
+  // Elegir no cierra el menú: se ve el efecto y se puede probar otro.
+  await option("Claro").click();
+  await expect(option("Claro")).toBeChecked();
+  await option("Oscuro").click();
+  await expect(option("Oscuro")).toBeChecked();
+  await expect(paper).toHaveCSS("background-color", DARK);
+
+  // Se queda al recargar, y las demás pestañas lo siguen.
+  await page.reload();
+  await expect(paper).toHaveCSS("background-color", DARK);
+  const other = await page.context().newPage();
+  await other.emulateMedia({ colorScheme: "dark" });
+  await other.goto("/team");
+  await openThemes();
+  await expect(option("Oscuro")).toBeChecked();
+  await option("Claro").click();
+  await expect(other.locator("body")).toHaveCSS("background-color", LIGHT);
+
+  // «Sistema» vuelve a seguir al sistema.
+  await option("Sistema").click();
+  await expect(other.locator("body")).toHaveCSS("background-color", DARK);
+  await expect(paper).toHaveCSS("background-color", LIGHT);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(paper).toHaveCSS("background-color", DARK);
+});
+
 test("Ctrl K lleva a cualquier pantalla", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, "/team");

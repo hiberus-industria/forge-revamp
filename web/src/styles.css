@@ -1,7 +1,8 @@
 /*
  * Tema de Forge: «Lápiz y tinta» (DESIGN.md, docs/design/tokens.md). Los valores de color son los
  * del frontmatter de DESIGN.md; los nombres shadcn siguen su «Iteration Guide». Claro y oscuro al
- * mismo nivel, según el sistema. Referencia de medidas: docs/design/prototype/forge.css.
+ * mismo nivel, según el sistema o lo que elija la persona (D210). Referencia de medidas:
+ * docs/design/prototype/forge.css.
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -9,26 +10,24 @@
 /* Recursive con todos sus ejes (wght, CASL, MONO, slnt, CRSV), autoalojada. */
 @import "@fontsource-variable/recursive/full.css";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 :root {
-  color-scheme: light;
-  /* Tokens de Forge */
-  --paper: #ecf0e8;
-  --sheet: #f8faf6;
-  --ink: #1c2541;
-  --on-ink: #f8faf6;
-  --graphite: #5e6672;
-  --red-pencil: #b23a2a;
-  --highlighter: #e9dd62;
-  --highlighter-soft: rgba(233, 221, 98, 0.28);
-  --rule: #d3dacd;
+  color-scheme: light dark;
+  /* Tokens de Forge: en claro y, de noche, «plano azul», la misma hoja. */
+  --paper: light-dark(#ecf0e8, #141a29);
+  --sheet: light-dark(#f8faf6, #1b2335);
+  --ink: light-dark(#1c2541, #e4e9e0);
+  --on-ink: light-dark(#f8faf6, #141a29);
+  --graphite: light-dark(#5e6672, #9aa3b2);
+  --red-pencil: light-dark(#b23a2a, #f08a72);
+  --highlighter: light-dark(#e9dd62, rgba(217, 204, 90, 0.38));
+  --highlighter-soft: light-dark(rgba(233, 221, 98, 0.28), rgba(217, 204, 90, 0.1));
+  --rule: light-dark(#d3dacd, #2c3650);
   /* El lápiz cuando dibuja: más oscuro que el grafito del texto secundario. */
-  --pencil-ink: #46506a;
+  --pencil-ink: light-dark(#46506a, #b4bdce);
   /* Velo de las filas pulsables al pasar por encima (sin token en DESIGN.md: Known Gaps). */
-  --hover-veil: rgba(28, 37, 65, 0.04);
+  --hover-veil: light-dark(rgba(28, 37, 65, 0.04), rgba(255, 255, 255, 0.04));
   /* Pista de las barras y fondo de los controles agrupados. */
-  --track: #e2e7dd;
+  --track: light-dark(#e2e7dd, #283249);
 
   /* Variables de shadcn/ui */
   --background: var(--paper);
@@ -44,7 +43,7 @@
   --muted: var(--sheet);
   --muted-foreground: var(--graphite);
   --accent: var(--highlighter);
-  --accent-foreground: #1c2541;
+  --accent-foreground: var(--ink);
   --destructive: var(--red-pencil);
   --border: var(--rule);
   --input: var(--rule);
@@ -52,24 +51,12 @@
   --radius: 4px;
 }
 
-@media (prefers-color-scheme: dark) {
-  /* «Plano azul»: la misma hoja de noche. */
-  :root {
-    color-scheme: dark;
-    --paper: #141a29;
-    --sheet: #1b2335;
-    --ink: #e4e9e0;
-    --on-ink: #141a29;
-    --graphite: #9aa3b2;
-    --red-pencil: #f08a72;
-    --highlighter: rgba(217, 204, 90, 0.38);
-    --highlighter-soft: rgba(217, 204, 90, 0.1);
-    --rule: #2c3650;
-    --pencil-ink: #b4bdce;
-    --hover-veil: rgba(255, 255, 255, 0.04);
-    --track: #283249;
-    --accent-foreground: var(--ink);
-  }
+/* La elección de la persona (`public/theme.js`, D210) manda sobre el sistema. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -214,7 +201,8 @@
   background: repeating-linear-gradient(135deg, var(--pencil-ink) 0 1.3px, transparent 1.3px 3.2px);
   box-shadow: inset 0 0 0 1px var(--pencil-ink);
 }
-/* El informe de cliente es papel: siempre la paleta clara, también con la app en oscuro (DESIGN.md). */
+/* El informe de cliente es papel: siempre la paleta clara, también con la app en oscuro (DESIGN.md).
+   Con sus valores: al compilar, `light-dark()` se resuelve en `:root` y no cambia aquí dentro. */
 @utility report-paper {
   color-scheme: light;
   --paper: #ecf0e8;

@@ -40,18 +40,6 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/phases/README.md` | Plan por fases y paquetes. |
 | `docs/progress.md` | Estado vivo del proyecto (actualízalo siempre). |
 
-## Estructura del repo
-
-```
-apphost/    TypeScript: AppHost de Aspire (topología local y de publicación, D129)
-cli/        Go: CLI + daemon + TUI (Bubble Tea) + recolectores (ACL de harnesses)
-server/     TypeScript: API + worker (monolito modular hexagonal)
-web/        TypeScript: SPA React
-contracts/  Contratos compartidos: usage-event.v1.schema.json, openapi.yaml
-deploy/     compose generado por Aspire (deploy/compose/), config Keycloak, guía de despliegue
-docs/       Documentación
-```
-
 ## Reglas no negociables
 
 - **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`, `integrations/`) y en el CLI (`cli/internal/collect/`, `cli/internal/harnesscfg/`).

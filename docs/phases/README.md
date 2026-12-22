@@ -47,7 +47,6 @@ Si al empezar un paquete se ve que no cabe en una sesión: hacer la parte que de
 ## Reglas de sesión (recordatorio)
 
 1. Empieza leyendo `AGENTS.md`, lo que `AGENTS.md` pide de `docs/progress.md` y el paquete. Nada más salvo lo listado en **Lee**.
-2. Antes de escribir código, escribe en `docs/progress.md` el plan corto del paquete (3-7 pasos).
-3. Termina con tests en verde, `progress.md` actualizado y un commit.
-4. Las dudas no resueltas se anotan; no se amplía el alcance.
-5. Usa modelos más ligeros para tareas mecánicas (scaffolding, CRUD, estilos) y el más capaz para dominio, atribución y valoración.
+2. Termina con tests en verde, `progress.md` actualizado y un commit.
+3. Las dudas no resueltas se anotan; no se amplía el alcance.
+4. Usa modelos más ligeros para tareas mecánicas (scaffolding, CRUD, estilos) y el más capaz para dominio, atribución y valoración.

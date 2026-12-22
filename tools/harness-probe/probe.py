@@ -977,6 +977,57 @@ def opencode_otel_plugin():
     check("no viaja el texto del mensaje", "responde solo" not in "".join(rx.raw).lower())
 
 
+def opencode_otel_total():
+    """Sin plugin: OTel nativo para cada llamada y, para la compactación, el total de session.get menos lo recibido.
+    El receptor muere antes de cada turno (puerto en manos de launchd) y el total se pide también con el servicio parado."""
+    w, rx = workspace(), LaunchdReceiver()
+    env, title = oc_isolated(rx), f"forge-probe-total-{int(time.time())}-{os.getpid()}"
+    run = lambda *x: sh(["opencode", "run", *CHEAP["opencode"], *x], w, env)
+    get = lambda i, *x: (lambda d: d.get("data") or d)(json.loads(sh(["opencode", "api", *x, "session.get", "--param", f"sessionID={i}"], w, env)))
+    killed = []
+    try:
+        run("--auto", "--title", title, SUBAGENT_PROMPT)
+        db = snapshot_db(OPENCODE_DB)
+        sid = db.execute("select id from session_v2 where title = ?", (title,)).fetchone()[0]
+        sids = [sid, *(r[0] for r in db.execute("select id from session_v2 where parent_id = ?", (sid,)))]
+        time.sleep(6)
+        killed.append(rx.kill())
+        sh(["opencode", "api", "session.compact", "--param", f"sessionID={sid}", "-d", "{}"], w, env)
+        sh(["opencode", "api", "POST", f"/api/experimental/session/{sid}/wait"], w, env)
+        for n in ("dos", "tres"):
+            time.sleep(6)
+            killed.append(rx.kill())
+            run("-s", sid, f"Responde solo: {n}")
+        live = {i: get(i) for i in sids}
+        killed.append(rx.kill())
+    finally:
+        sh(["opencode", "service", "stop"], w, env)
+        time.sleep(2)
+        rx.close()
+    db = snapshot_db(OPENCODE_DB)
+    steps = Counter({k: n for k, n in oc_rows(sids).items()})
+    comp = db.execute("select json_extract(data,'$.tokens.input'), json_extract(data,'$.tokens.output') + json_extract(data,'$.tokens.reasoning'), round(json_extract(data,'$.cost'), 8) "
+                      "from session_message where session_id = ? and type = 'compaction'", (sid,)).fetchall()
+    steps -= Counter((sid, *c) for c in comp)
+    spans = oc_spans(rx, sids)
+    print("   muertes provocadas:", killed)
+    check("OTel nativo: llega cada llamada aunque el receptor muera", len(steps) >= 5 and not steps - spans, f"{sum((steps & spans).values())} de {sum(steps.values())}")
+
+    def rest(infos):
+        out = {}
+        for i, d in infos.items():
+            mine, t = [k for k in spans.elements() if k[0] == i], d["tokens"]
+            out[i] = (t["input"] - sum(k[1] for k in mine), t["output"] + t["reasoning"] - sum(k[2] for k in mine), round(d["cost"] - sum(k[3] for k in mine), 8))
+        return out
+
+    r = rest(live)
+    print("   compactación en la BD:", comp, "· total menos OTel:", list(r.values()))
+    check("total de session.get − OTel = compactación (tokens y coste); cero en el subagente", len(comp) == 1 and r[sid] == comp[0] and all(v == (0, 0, 0) for i, v in r.items() if i != sid))
+    check("el total se puede pedir con el servicio parado (`opencode api --standalone`)", rest({i: get(i, "--standalone") for i in sids}) == r)
+    check("un span marca cuándo compactó", any(n == "SessionCompaction.compact" for _, n, _ in rx.items))
+    check("session.get trae la carpeta", w in json.dumps(live[sid].get("location")))
+
+
 SCENARIOS = {
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
@@ -996,6 +1047,7 @@ SCENARIOS = {
     ("opencode", "otel"): opencode_otel,
     ("opencode", "otel-gap"): opencode_otel_gap,
     ("opencode", "otel-plugin"): opencode_otel_plugin,
+    ("opencode", "otel-total"): opencode_otel_total,
 }
 VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
 

@@ -45,11 +45,11 @@
 | Issue #3 Estabilidad de los tests | ✅ | 2026-12-16 | Rama `test/3-stable-tests`. Pool con `on("error")`; un Postgres por ejecución con base plantilla; cada test aislado y en orden aleatorio; `buildTestApp` sobre `composeApi`; relojes fijos en Go y D187; CI comprueba los parámetros del release y corre `go test -race` |
 
 Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
-| Interfaz: replanteamiento desde los primitivos | 🔎 | 2026-12-22 | D207 a D210. Rama `feat/ui-polish`, en la PR 17: pendiente de que el usuario la vea. Primitivos sobre shadcn (barra lateral, filtros, listas, tablas, paneles, ayudas), todas las pantallas rehechas y `DESIGN.md` nuevo. `make demo` (un equipo de 8 personas con cuatro meses de trabajo) y `make audit` (cada pantalla en 7 anchos, claro y oscuro). Servidor: corregido el contador «sin enviar a Redmine» de Tu trabajo, que sumaba las horas de todo el equipo |
+| Interfaz: replanteamiento desde los primitivos | ✅ | 2026-12-22 | D207 a D210. PR 17, publicada como `server-v0.26.0` (2026-12-22) tras verla el usuario en local; falta la aceptación en producción. Primitivos sobre shadcn (barra lateral, filtros, listas, tablas, paneles, ayudas), todas las pantallas rehechas y `DESIGN.md` nuevo. `make demo` (un equipo de 8 personas con cuatro meses de trabajo) y `make audit` (cada pantalla en 7 anchos, claro y oscuro). Servidor: corregido el contador «sin enviar a Redmine» de Tu trabajo, que sumaba las horas de todo el equipo |
 
 ## Sesión en curso
 
-- **Interfaz (D207), en `feat/ui-polish`**: falta el visto bueno del usuario sobre la aplicación en local (`FORGE_LAUNCH_DATE=2026-09-01 make dev` y `make demo`). Después, PR, publicar y revisarla con los datos de producción: títulos, proyectos y equipos reales son los que rompieron la anterior.
+- **Interfaz (D207 a D210)** publicada el 2026-12-22 (`server-v0.26.0`, sin versión nueva del CLI). Falta aceptarla en producción, con datos reales: títulos, proyectos y equipos reales son los que rompieron la anterior.
 - Ninguna abierta. P3.3a y P3.3b publicadas el 2026-12-21 (`server-v0.24.0`, `cli-v0.5.0`). En producción, el primer mes que se cierra es diciembre de 2026 (`FORGE_LAUNCH_DATE` = 2026-12-15, D192); noviembre y anteriores no salen en Cierre de mes.
 - Pendiente de ver en producción cuando algún tipo llegue a 10 issues entregadas: banda de lo normal, «N veces lo normal» y la línea de referencia del comentario de la PR (cubiertos por tests y e2e).
 - P3.2a y P3.2b publicadas el 2026-12-22 (`server-v0.25.0`), junto con `cli-v0.5.1` (identidad de ficheros recreados), y aceptadas en producción el mismo día. `FORGE_MIN_CLI_VERSION=0.5.1`: los CLI instalados se actualizan solos.

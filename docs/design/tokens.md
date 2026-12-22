@@ -90,9 +90,9 @@ La implementación de referencia de estos valores es `prototype/forge.css`.
 - Corte a **760 px de ancho del contenedor** (`container-type: inline-size` en la raíz y `@container (max-width: 760px)`), no del viewport.
 - La navegación pasa a ser una barra fija de una línea con desplazamiento horizontal y `mask-image: linear-gradient(90deg, #000 82%, transparent)`.
 
-## Para shadcn/ui (P2.1a)
+## Para shadcn/ui
 
-Correspondencia propuesta con las variables del tema:
+Correspondencia con las variables del tema (`web/src/styles.css`). El modo oscuro sigue al sistema: no hay clase `.dark` ni selector.
 
 ```css
 :root {
@@ -112,21 +112,23 @@ Correspondencia propuesta con las variables del tema:
   --ring: #1C2541;
   --radius: 4px;
 }
-.dark {
-  --background: #141A29;
-  --card: #1B2335;
-  --popover: #1B2335;
-  --foreground: #E4E9E0;
-  --card-foreground: #E4E9E0;
-  --primary: #E4E9E0;
-  --primary-foreground: #141A29;
-  --muted-foreground: #9AA3B2;
-  --destructive: #F08A72;
-  --accent: rgba(217, 204, 90, .38);
-  --accent-foreground: #E4E9E0;
-  --border: #2C3650;
-  --input: #2C3650;
-  --ring: #E4E9E0;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #141A29;
+    --card: #1B2335;
+    --popover: #1B2335;
+    --foreground: #E4E9E0;
+    --card-foreground: #E4E9E0;
+    --primary: #E4E9E0;
+    --primary-foreground: #141A29;
+    --muted-foreground: #9AA3B2;
+    --destructive: #F08A72;
+    --accent: rgba(217, 204, 90, .38);
+    --accent-foreground: #E4E9E0;
+    --border: #2C3650;
+    --input: #2C3650;
+    --ring: #E4E9E0;
+  }
 }
 ```
 

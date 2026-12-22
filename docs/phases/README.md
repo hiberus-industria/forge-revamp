@@ -1,6 +1,6 @@
 # Plan de implementación por fases
 
-**3 fases, 30 paquetes** (D69, D102, D105). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
+**3 fases** (D69, D102, D105). Cada paquete cabe en **una sesión de IA**: contexto acotado, entregable verificable y tests. Cada fase termina en algo **usable**.
 
 | Fase | Resultado usable | Paquetes |
 |---|---|---|
@@ -46,7 +46,7 @@ Si al empezar un paquete se ve que no cabe en una sesión: hacer la parte que de
 
 ## Reglas de sesión (recordatorio)
 
-1. Empieza leyendo `AGENTS.md`, `docs/progress.md` y el paquete. Nada más salvo lo listado en **Lee**.
+1. Empieza leyendo `AGENTS.md`, lo que `AGENTS.md` pide de `docs/progress.md` y el paquete. Nada más salvo lo listado en **Lee**.
 2. Antes de escribir código, escribe en `docs/progress.md` el plan corto del paquete (3-7 pasos).
 3. Termina con tests en verde, `progress.md` actualizado y un commit.
 4. Las dudas no resueltas se anotan; no se amplía el alcance.

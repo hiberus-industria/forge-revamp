@@ -2,7 +2,7 @@
 
 Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2 (a y b), y P3.3 (a y b) en paralelo.
 
-## P3.1 · PR: coste y resultado
+## P3.1 · PR: coste y resultado ✅
 
 **Objetivo:** publicar el coste de cada PR, enlazarla con sus issues y su tarea, y guardar sus señales de resultado (D38, D46, D47, D75, D83, D90).
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ coste por PR), `07-data-model.md` (§ catalog, § reporting, § vistas de lectura), ADR-10.
@@ -47,12 +47,12 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Lee:** `AGENTS.md`, `06-valuation.md` (§ cierre de periodo), `03-domain.md` (invariante 7), `09-api-spa.md` (§ periodos, informes), `07-data-model.md` (§ periods, § valuation).
 **Entregables:** migración `0015` (`period_snapshots` con `cost_usd` y `unpriced_events`, `period_snapshot_hours`); `closePeriod`/`reopenPeriod` en `valuation` con `periods.markClosed`/`markReopened` en la misma transacción y el bloqueo del mes (D193), guardas de D192, ajustes de D194; checklist por persona (días confirmados, alias sin decidir, usos sin valorar, dispositivos sin conexión y recolectores en pausa, D104); `GET/POST /v1/periods…` y `GET /v1/reports/clients/{id}?period&format=json|xlsx` (`exceljs`; Resumen, Tareas, Detalle y Ajustes); cuenta atrás con «cierre pendiente» (`daysLeft: null`, D196) en la API, `forge status`, la statusline y Tu trabajo.
 
-### P3.3b · Cierre de mes e Informe de cliente en la SPA
+### P3.3b · Cierre de mes e Informe de cliente en la SPA ✅
 
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Cierre e Informe), `DESIGN.md`, `docs/design/visual-direction.md` (§ Cierre de mes, § Informe), `11-insights.md` (§ 5, § 8), el prototipo (`docs/design/prototype/`), `contracts/openapi.yaml` (§ periods, reports).
 **Entregables:** SPA `/period-close` (`docs/design/visual-direction.md` § Cierre de mes: titular y entradilla de 11 § 5, «Cerrar <mes>» desactivado con el motivo de `closeBlockedBy`, modelos sin decidir, «Días confirmados por persona» con la tira de días de `GET /v1/work-calendar` (D108) y los avisos de 11 § 8, total por suscripción con los ajustes y los usos sin precio, vista previa «Así quedará…» con «Cerrar así» / «Esperar», meses cerrados con reapertura con motivo y enlaces a sus informes) y `/reports` (fuera del menú: desde los meses cerrados de Cierre y desde cada cliente en Proyectos; vista previa A4 imprimible, siempre en claro, con el nivel de detalle Proyectos / Tareas / Tareas, PR y modelos; «Descargar PDF» con el diálogo de impresión y «Excel»; mes abierto = borrador; sin nombres de personas). Contador de Cierre de mes en el menú si hace falta (`GET /me`).
 
-## P3.4a · Unidad de trabajo: vistas, reglas y API
+## P3.4a · Unidad de trabajo: vistas, reglas y API ✅
 
 **Objetivo:** que cada issue cuente cuánto costó, cómo se trabajó y qué salió, y calcular las notas de la semana (D88, D89, D91, D92, D106).
 **Lee:** `AGENTS.md`, `01-vision.md` (§ objetivo), `03-domain.md` (§ contrato, invariante 11), `07-data-model.md` (§ vistas de lectura), `09-api-spa.md` (§ unidad de trabajo, dashboards; pantallas Tu trabajo, Issues y Ficha de la issue; notas de la semana), `11-insights.md` (§ 1–5, § 9, § 10).
@@ -63,7 +63,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Aceptación:** tests: una sesión con turnos `user`, subagentes y una compactación da los recuentos correctos en `mv_session_stats`; una sesión con 2 llamadas con el contexto ≥ 70 % no es de contexto alto y con 3 sí; un uso de Copilot CLI sin `contextLimit` toma el último visto en VS Code para el mismo modelo; la ficha de una issue suma el coste de sus usos y muestra rondas, CI y etapas de su PR; con 9 issues del tipo no hay mediana y con 10 sí; una issue cerrada `not_planned` no cuenta como entregada y una entregada sin PR mergeada cuenta en el coste pero no en el ciclo ni en las rondas (D99); cada regla con un caso que la dispara y otro que no.
 **Fuera de alcance:** SPA, lo descartado en D94.
 
-## P3.4b · Unidad de trabajo: Issues, ficha y Tu trabajo en la SPA
+## P3.4b · Unidad de trabajo: Issues, ficha y Tu trabajo en la SPA ✅
 
 **Objetivo:** enseñar la unidad de trabajo en la SPA y en el comentario de la PR.
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ Pantallas (Tu trabajo, Issues y Ficha de la issue), § Notas de la semana), `DESIGN.md`, `docs/design/visual-direction.md` (§ el trazo de la issue, Tu trabajo, Issues, Ficha de la issue), `11-insights.md` (§ 4, § 5, § 8), `05-attribution.md` (§ coste por PR).

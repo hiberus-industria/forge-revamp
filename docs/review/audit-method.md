@@ -14,7 +14,7 @@ Se vuelve a ejecutar antes de cada fase (`python3 tools/doc-audit/extract.py` y 
 
 ## Alcance
 
-`AGENTS.md`, `DESIGN.md`, todo `docs/**/*.md` y, del prototipo, `docs/design/prototype/README.md` y las pantallas `*.dc.html` en modo claro (las `*Night` son la misma pantalla en oscuro y solo se comprueban en la extracción de textos). Los contratos (`contracts/`) aún no existen.
+`AGENTS.md`, `DESIGN.md`, todo `docs/**/*.md` y, del prototipo, `docs/design/prototype/README.md` y las pantallas `*.dc.html` en modo claro (las `*Night` son la misma pantalla en oscuro y solo se comprueban en la extracción de textos). De `contracts/`, `extract.py` solo recorre `contracts/README.md`; el schema y `openapi.yaml` quedan fuera.
 
 ## Fase 0 · Inventario
 

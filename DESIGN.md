@@ -126,7 +126,7 @@ Forge es un **cuaderno de trabajo**, un libro de obra. Cada cifra está **a láp
 
 ## Typography
 
-Una sola familia, **Recursive** (variable, OFL), autoalojada. Se instala con `@fontsource-variable/recursive`; comprueba que esa versión incluye los ejes `CASL` y `MONO`. Si no los trae, sirve el fichero variable completo desde `web/public/fonts`.
+Una sola familia, **Recursive** (variable, OFL), autoalojada. Se carga con `@fontsource-variable/recursive/full.css`, que trae los ejes `CASL` y `MONO`.
 
 | Uso | Ajuste |
 |---|---|
@@ -190,7 +190,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 | Confirmación | Línea con `highlighter-soft` que usa el mismo verbo que el botón («Confirmar día» → «Día confirmado») |
 | Tira del mes | 31 celdas: tinta, rayado, hueco o en blanco según los patrones. El día de hoy se marca con el subrayador en su número |
 | Barra con referencia | Barra en tinta sobre pista `rule`, con una raya vertical para la media o lo normal (mediana). Escala común cuando se comparan filas |
-| Trazo de la issue | Sesiones como barras (altura según coste; rojo desde el 70 % de contexto), hitos bajo la línea base (PR y revisiones, CI en rojo, merge), banda gris con lo normal de su tipo. Ver `visual-direction.md` |
+| Trazo de la issue | Sesiones como barras (altura según coste; rojo si es una sesión con contexto alto: 3 o más llamadas con el contexto ≥ 70 %, D106), hitos bajo la línea base (PR y revisiones, CI en rojo, merge), banda gris con lo normal de su tipo. Ver `visual-direction.md` |
 | Vista previa imprimible | Hoja A4 (794 px) siempre en claro; `@media print` deja solo la hoja |
 
 ## Motion
@@ -235,7 +235,7 @@ Ninguna. Sin sombras ni degradados decorativos. Las capas se separan por tono (`
 
 ## Iteration Guide (shadcn/ui en P2.1a)
 
-1. Estilo base: **`lyra`** (radio de 0–4 px, aristas limpias, sin elevación). Después, subir la altura de los controles a 44 px y cambiar todas a la vez.
+1. Estilo base: **`lyra`** (radio de 0–4 px, aristas limpias, sin elevación). Los controles miden 40 px; 44 px (`lg`) solo la acción principal de la cabecera o del pie de una hoja, y las pestañas.
 2. Pasar los colores a las variables del tema. Los hex se quedan en hex.
 
 | Token | Variable shadcn |

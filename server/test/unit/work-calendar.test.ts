@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { loadWorkCalendar, parseWorkCalendarYear } from "../../src/shared/config/work-calendar.ts";
 import {
+  type CloseState,
   closeCountdown,
   type Day,
   daysBetween,
@@ -76,11 +77,13 @@ reduced: []
   });
 });
 
-describe("closeCountdown (D164)", () => {
-  const at = (today: string) => closeCountdown(calendar, day(today));
+describe("closeCountdown (D164, D196)", () => {
+  const open = { closed: new Set<Period>(), first: null };
+  const at = (today: string, state: CloseState = open) =>
+    closeCountdown(calendar, day(today), state);
 
   it("desde el día 25, días naturales hasta el 2.º laborable del mes siguiente", () => {
-    expect(at("2026-11-24")).toBeNull();
+    expect(at("2026-11-24", { closed: new Set(["2026-10" as Period]), first: null })).toBeNull();
     expect(at("2026-11-25")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: 7 });
     expect(at("2026-11-30")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: 2 });
   });
@@ -88,7 +91,20 @@ describe("closeCountdown (D164)", () => {
   it("del día 1 a la fecha objetivo cuenta el mes anterior; el mismo día, 0", () => {
     expect(at("2026-12-01")?.daysLeft).toBe(1);
     expect(at("2026-12-02")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: 0 });
-    expect(at("2026-12-03")).toBeNull();
+  });
+
+  it("pasada la fecha y con el mes abierto, «cierre pendiente» sin número hasta cerrarlo", () => {
+    expect(at("2026-12-03")).toEqual({ period: "2026-11", target: "2026-12-02", daysLeft: null });
+    expect(at("2026-12-20")?.daysLeft).toBeNull();
+    const closed = { closed: new Set(["2026-11" as Period]), first: null };
+    expect(at("2026-12-03", closed)).toBeNull();
+    expect(at("2026-12-01", closed)).toBeNull();
+  });
+
+  it("un mes anterior al primero que se cierra (el del lanzamiento) no tiene cuenta atrás", () => {
+    const launch = { closed: new Set<Period>(), first: "2026-12" as Period };
+    expect(at("2026-12-01", launch)).toBeNull();
+    expect(at("2026-12-25", launch)?.period).toBe("2026-12");
   });
 
   it("cruza el año: diciembre cierra el 2.º laborable de enero (sin fichero, regla general)", () => {

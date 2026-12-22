@@ -136,6 +136,12 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
     return byItem;
   },
 
+  async personName(personId) {
+    const { rows } = await db.execute<{ name: string }>(sql`
+      SELECT name FROM identity.persons WHERE id = ${personId}`);
+    return rows[0]?.name ?? null;
+  },
+
   async costOnDays(personId, days) {
     if (days.length === 0) return DECIMAL_ZERO;
     const { rows } = await db.execute<{ cost_eur: string | null }>(sql`

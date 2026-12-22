@@ -47,9 +47,19 @@ func TestUnresolvedAndYesterday(t *testing.T) {
 func TestCloseCountdownFromThe25th(t *testing.T) {
 	at := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
 	c := api.MeContext{Today: "2026-12-28", Target: resolved("4821"), TodayEUR: "1.5", Unconfirmed: []string{"2026-12-23", "2026-12-24"},
-		Close: &api.CloseCountdown{Period: "2026-12", Target: "2026-12-31", DaysLeft: 3}}
+		Close: &api.CloseCountdown{Period: "2026-12", Target: "2026-12-31", DaysLeft: ptr(3)}}
 	got := Line(Compose(Facts{Cache: cacheWith(picking, c), Query: picking}, at).Segments)
 	if got != "◆ #4821 hoy 1,50 €  ◇ 2 días sin confirmar, cierre en 3 días" {
+		t.Fatalf("line = %q", got)
+	}
+}
+
+func TestClosePendingAfterTheTarget(t *testing.T) {
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	c := api.MeContext{Today: "2026-12-10", Target: resolved("4821"), TodayEUR: "1.5", Unconfirmed: []string{"2026-11-27", "2026-12-09"},
+		Close: &api.CloseCountdown{Period: "2026-11", Target: "2026-12-02"}}
+	got := Line(Compose(Facts{Cache: cacheWith(picking, c), Query: picking}, at).Segments)
+	if got != "◆ #4821 hoy 1,50 €  ◇ 2 días sin confirmar, cierre pendiente" {
 		t.Fatalf("line = %q", got)
 	}
 }

@@ -1,5 +1,5 @@
 {
-  "id": "406a7161-85bf-46ea-886a-19852620710f",
+  "id": "c89c0bf3-dc58-4865-b806-4f7246afbf54",
   "prevId": "dbab6107-d7d4-4c97-8db5-de59e455f654",
   "version": "7",
   "dialect": "postgresql",
@@ -2878,13 +2878,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "use_api_price": {
-          "name": "use_api_price",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -2902,10 +2895,6 @@
         "subscriptions_unit_check": {
           "name": "subscriptions_unit_check",
           "value": "\"pricing\".\"subscriptions\".\"unit\" IN ('credits', 'usd')"
-        },
-        "subscriptions_api_price_check": {
-          "name": "subscriptions_api_price_check",
-          "value": "NOT \"pricing\".\"subscriptions\".\"use_api_price\" OR (\"pricing\".\"subscriptions\".\"unit\" = 'usd' AND \"pricing\".\"subscriptions\".\"fallback_price_provider\" IS NULL)"
         }
       },
       "isRLSEnabled": false
@@ -3724,6 +3713,210 @@
           "value": "\"valuation\".\"pending_valuations\".\"reason\" IN ('no_subscription', 'model_pending', 'no_price', 'no_unit_price', 'no_fx')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "valuation.period_snapshot_hours": {
+      "name": "period_snapshot_hours",
+      "schema": "valuation",
+      "columns": {
+        "period": {
+          "name": "period",
+          "type": "char(7)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot_version": {
+          "name": "snapshot_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hours": {
+          "name": "hours",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "period_snapshot_hours_row_unique": {
+          "name": "period_snapshot_hours_row_unique",
+          "nullsNotDistinct": true,
+          "columns": ["period", "snapshot_version", "project_id", "charge_code_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "valuation.period_snapshots": {
+      "name": "period_snapshots",
+      "schema": "valuation",
+      "columns": {
+        "period": {
+          "name": "period",
+          "type": "char(7)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot_version": {
+          "name": "snapshot_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "adjusts_period": {
+          "name": "adjusts_period",
+          "type": "char(7)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_code_id": {
+          "name": "charge_code_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "subscription_id": {
+          "name": "subscription_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model_id": {
+          "name": "model_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tool_kind": {
+          "name": "tool_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "units": {
+          "name": "units",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_eur": {
+          "name": "cost_eur",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "api_cost_eur": {
+          "name": "api_cost_eur",
+          "type": "numeric(18, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "events": {
+          "name": "events",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unpriced_events": {
+          "name": "unpriced_events",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "period_snapshots_adjusts_idx": {
+          "name": "period_snapshots_adjusts_idx",
+          "columns": [
+            {
+              "expression": "adjusts_period",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "period_snapshots_row_unique": {
+          "name": "period_snapshots_row_unique",
+          "nullsNotDistinct": true,
+          "columns": [
+            "period",
+            "snapshot_version",
+            "adjusts_period",
+            "person_id",
+            "client_id",
+            "project_id",
+            "charge_code_id",
+            "work_item_id",
+            "subscription_id",
+            "model_id",
+            "tool_kind"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "valuation.valuations": {

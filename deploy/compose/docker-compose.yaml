@@ -57,6 +57,8 @@ services:
       TZ: "UTC"
       LOG_LEVEL: "info"
       SCHEMA_WAIT_SECONDS: "300"
+      FORGE_LAUNCH_DATE: "2026-12-15"
+      FORGE_WEB_URL: "${WEB_URL}"
       FORGE_GITHUB_ORG: "hiberus-industria"
       FORGE_GITHUB_APP_ID: "${GITHUB_APP_ID}"
       FORGE_GITHUB_APP_PRIVATE_KEY: "${GITHUB_APP_PRIVATE_KEY}"

@@ -1,7 +1,7 @@
 import { and, asc, count, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database, Transaction } from "../../../../shared/db/client.ts";
 import { lockKeys } from "../../../../shared/db/locks.ts";
-import { type Day, type Id, newId } from "../../../../shared/kernel/index.ts";
+import { type Day, type Id, newId, type Period } from "../../../../shared/kernel/index.ts";
 import type { ChangeCursor } from "../../../usage/index.ts";
 import {
   type AttributionRepository,
@@ -62,7 +62,13 @@ const saveCursor = async (tx: Transaction, cursor: ChangeCursor): Promise<void> 
     });
 };
 
-export const postgresAttributionRepository = (db: Database): AttributionRepository => ({
+/** Bloqueo compartido de los meses y los que están cerrados (periods.guard, D193). */
+type ClosedGuard = (tx: Transaction, periods: Iterable<Period>) => Promise<Set<Period>>;
+
+export const postgresAttributionRepository = (
+  db: Database,
+  guard: ClosedGuard | null = null,
+): AttributionRepository => ({
   async cursor() {
     const [row] = await db.select().from(resolveCursor).where(eq(resolveCursor.id, 1));
     return row ? { xid: row.changeXid, id: row.usageEventId as Id<"UsageEvent"> } : null;
@@ -86,8 +92,16 @@ export const postgresAttributionRepository = (db: Database): AttributionReposito
     );
   },
 
-  async apply({ resolved, cursor }, at) {
+  async apply({ resolved: all, cursor, openOnly }, at) {
     await db.transaction(async (tx) => {
+      let resolved = all;
+      if (openOnly && guard && resolved.length) {
+        const closed = await guard(
+          tx,
+          resolved.map((r) => r.day.slice(0, 7) as Period),
+        );
+        resolved = resolved.filter((r) => !closed.has(r.day.slice(0, 7) as Period));
+      }
       if (resolved.length) {
         // Bloqueo compartido de cada persona-día: confirmar o reabrir (exclusivo) espera a este lote
         // y este lote a ellos, así el día confirmado se lee ya resuelto (F010).
@@ -242,7 +256,10 @@ export const postgresAttributionRepository = (db: Database): AttributionReposito
   withDayLock: (personId, day, fn) =>
     db.transaction(async (tx) => {
       await lockKeys(tx, [dayLockKey(personId, day)], "exclusive");
-      return fn(tx);
+      // El mes del día, compartido: cerrarlo espera a esta orden, y esta lo ve cerrado (D193).
+      const period = day.slice(0, 7) as Period;
+      const closed = guard ? (await guard(tx, [period])).has(period) : false;
+      return fn(tx, { periodClosed: closed });
     }),
 
   async confirmDay(tx, personId, day, ids, at) {

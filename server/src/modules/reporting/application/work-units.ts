@@ -8,6 +8,7 @@ import {
   dayOf,
   err,
   type Id,
+  minDay,
   nextPeriod,
   ok,
   type Period,
@@ -22,6 +23,7 @@ import {
   type Note,
   type ReadingThresholds,
 } from "../domain/reading-rules.ts";
+import type { IssueSession } from "../domain/week-issues.ts";
 import {
   compareUnit,
   type MeasureKey,
@@ -219,13 +221,26 @@ export interface WorkItemRow extends UnitAnnotation {
   readonly sessions: number;
   readonly highContextSessions: number;
   readonly persons: readonly UnitPerson[];
+  /** Sesiones dentro del calendario (de quien mira, en «Mías»): el trazo de la fila. */
+  readonly trace: readonly IssueSession[];
 }
 
 export interface WorkItemsList {
   readonly from: Period;
   readonly to: Period;
+  readonly today: Day;
+  /**
+   * Calendario común del trazo: del lunes de la semana del día 1 del periodo a su último día o a
+   * hoy, lo que llegue antes.
+   */
+  readonly calendar: { readonly from: Day; readonly to: Day };
   readonly inProgress: number;
   readonly delivered: number;
+  /** Tipos y proyectos del periodo y del ámbito, sin los filtros de tipo y proyecto (la barra). */
+  readonly facets: {
+    readonly types: readonly (string | null)[];
+    readonly projects: readonly { readonly id: string; readonly name: string }[];
+  };
   readonly items: readonly WorkItemRow[];
 }
 
@@ -274,10 +289,8 @@ export const getWorkItems =
     const used = await deps.repository.usedIn(window, scopePerson);
     const myCosts = await deps.repository.personCosts(viewer.personId, null);
 
-    const listed = all.filter((u) => {
+    const inPeriod = all.filter((u) => {
       if (scopePerson && !myCosts.has(u.workItemId)) return false;
-      if (query.type !== undefined && (u.type ?? "") !== query.type) return false;
-      if (query.projectId !== undefined && u.projectId !== query.projectId) return false;
       const closed = u.closedAt;
       const deliveredIn =
         isDelivered(u, deps.config.launch) &&
@@ -286,7 +299,32 @@ export const getWorkItems =
         closed < window.endsAt;
       return deliveredIn || (u.state === "open" && used.has(u.workItemId));
     });
+    const listed = inPeriod.filter(
+      (u) =>
+        (query.type === undefined || (u.type ?? "") === query.type) &&
+        (query.projectId === undefined || u.projectId === query.projectId),
+    );
     const ids = listed.map((u) => u.workItemId);
+    const today = dayOf(now);
+    const lastDay = dayOf(new Date(window.endsAt.getTime() - 1));
+    const calendar = { from: mondayOf(`${query.from}-01` as Day), to: minDay(lastDay, today) };
+    const traces = await deps.repository.traces(
+      ids,
+      { startsAt: startOfDay(calendar.from), endsAt: startOfDay(addDays(calendar.to, 1)) },
+      scopePerson,
+    );
+    const projectIds = [
+      ...new Set(inPeriod.flatMap((u) => (u.projectId === null ? [] : [u.projectId]))),
+    ];
+    const projectNames = await deps.repository.projectNames(projectIds);
+    const facets = {
+      types: [...new Set(inPeriod.map((u) => u.type))].sort((a, b) =>
+        a === null ? 1 : b === null ? -1 : a.localeCompare(b, "es"),
+      ),
+      projects: [...projectNames]
+        .map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, "es")),
+    };
     const annotations = annotateUnits(listed, normals, now, t);
     const notes = await notesOf(deps.repository, ids, { personId: scopePerson, week: null }, t);
     const persons = await personsView(deps.repository, ids, viewer);
@@ -310,6 +348,7 @@ export const getWorkItems =
           sessions: u.sessions,
           highContextSessions: u.highContextSessions,
           persons: persons.get(u.workItemId) ?? [],
+          trace: traces.get(u.workItemId) ?? [],
         };
       })
       .sort((a, b) => compareDecimal(b.totalCostEur, a.totalCostEur));
@@ -317,8 +356,11 @@ export const getWorkItems =
     return {
       from: query.from,
       to: query.to,
+      today,
+      calendar,
       inProgress: items.length - delivered,
       delivered,
+      facets,
       items,
     };
   };
@@ -330,7 +372,9 @@ export interface FichaSession extends Omit<UnitSession, "personId"> {
 }
 
 export interface WorkUnitSheet {
+  readonly today: Day;
   readonly unit: WorkUnit;
+  readonly labels: readonly string[];
   readonly delivered: boolean;
   readonly placement: UnitPlacement | null;
   readonly measures: Record<MeasureKey, Measured>;
@@ -377,7 +421,9 @@ export const getWorkUnit =
       (id === viewer.personId ? { id, name: null, me: true } : { id: null, name: null, me: false });
     const notes = await notesOf(deps.repository, [workItemId], { personId: null, week: null }, t);
     return ok({
+      today: dayOf(now),
       unit,
+      labels: await deps.repository.labelsOf(workItemId),
       delivered: isDelivered(unit, deps.config.launch),
       placement: await deps.repository.placement(workItemId),
       measures,

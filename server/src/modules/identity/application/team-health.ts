@@ -34,6 +34,7 @@ const RECENT_RESYNCS = 20;
 export interface PausedDevice {
   readonly deviceId: DeviceId;
   readonly deviceLabel: string;
+  readonly personId: string;
   readonly personName: string;
   readonly since: Date;
   /** Días que quedan antes de que el harness borre lo no leído; nulo si no borra (D105). */
@@ -70,6 +71,7 @@ export interface ProblemDevice {
   readonly deviceId: DeviceId;
   readonly label: string;
   readonly os: DeviceOs;
+  readonly personId: string;
   readonly personName: string;
   readonly lastSeenAt: Date | null;
   readonly problems: readonly DeviceProblem[];
@@ -160,6 +162,7 @@ const versionsOf = (
         paused.push({
           deviceId: device.id,
           deviceLabel: device.label,
+          personId: device.personId,
           personName,
           since,
           daysLeft:
@@ -266,6 +269,7 @@ export const teamHealth = (deps: {
             deviceId: entry.device.id,
             label: entry.device.label,
             os: entry.device.os,
+            personId: entry.device.personId,
             personName: entry.personName,
             lastSeenAt: entry.status?.at ?? null,
             problems: problemsOf(entry, team, now, calendar, deps.minCliVersion),

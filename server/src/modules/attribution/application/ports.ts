@@ -31,6 +31,11 @@ export interface AttributionWrite {
   }[];
   /** Nuevo cursor de la lista de cambios, en la misma transacción (D143). */
   readonly cursor?: ChangeCursor;
+  /**
+   * Recálculo (no son usos nuevos): no se escribe en los meses cerrados, mirados con su bloqueo
+   * compartido dentro de la transacción (D193).
+   */
+  readonly openOnly?: boolean;
 }
 
 export interface AttributionRepository {
@@ -68,9 +73,14 @@ export interface AttributionRepository {
   ): Promise<void>;
   /**
    * Ejecuta `fn` en una transacción con el bloqueo exclusivo del día: mientras tanto ningún lote de
-   * imputación de ese día se guarda (esperan a que termine, F010).
+   * imputación de ese día se guarda (esperan a que termine, F010). Toma también el bloqueo
+   * compartido del mes y dice si está cerrado (D193).
    */
-  withDayLock<T>(personId: PersonId, day: Day, fn: (tx: Transaction) => Promise<T>): Promise<T>;
+  withDayLock<T>(
+    personId: PersonId,
+    day: Day,
+    fn: (tx: Transaction, state: { readonly periodClosed: boolean }) => Promise<T>,
+  ): Promise<T>;
   /** Registra el día y congela las imputaciones de estos usos (D70). Dentro de `withDayLock`. */
   confirmDay(
     tx: Transaction,

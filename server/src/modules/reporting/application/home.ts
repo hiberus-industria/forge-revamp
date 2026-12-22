@@ -2,6 +2,7 @@ import {
   addDays,
   type Clock,
   type CloseCountdown,
+  type CloseState,
   closeCountdown,
   compareDecimal,
   type Day,
@@ -37,6 +38,8 @@ export interface HomePending {
 
 /** `GET /v1/dashboards/home` (09 § Dashboards): gasto del mes (P2.2b) y lo de P2.4b (D165). */
 export interface HomeDashboard {
+  /** De quién es la semana (un manager puede abrir la de otra persona, D92). */
+  readonly person: { readonly id: Id<"Person">; readonly name: string | null };
   /** Lunes de la semana pedida. */
   readonly week: Day;
   readonly today: Day;
@@ -57,6 +60,8 @@ export const getHomeDashboard =
     repository: ReportingRepository;
     pendingDays: PendingDaysOf;
     calendar: WorkCalendar;
+    /** Meses cerrados y primero que se cierra: la cuenta atrás (D196). */
+    closeState: () => Promise<CloseState>;
     clock: Clock;
     /** Hitos, lo normal y notas de la semana (P3.4a); sin él, ninguna anotación. */
     annotate?: AnnotateWeekIssues;
@@ -99,6 +104,7 @@ export const getHomeDashboard =
       : new Map<string, UnitAnnotation>();
 
     return {
+      person: { id: personId, name: await deps.repository.personName(personId) },
       week: monday,
       today,
       pending: {
@@ -107,7 +113,7 @@ export const getHomeDashboard =
         costEur: await deps.repository.costOnDays(personId, unconfirmed),
         rejected: pendingDays.rejected,
       },
-      close: closeCountdown(deps.calendar, today),
+      close: closeCountdown(deps.calendar, today, await deps.closeState()),
       issues: { window, items: items.map((i) => ({ ...i, unit: units.get(i.id) ?? null })) },
       spend: monthSpend({ period, today, costs, calendar: deps.calendar, confirmed }),
     };

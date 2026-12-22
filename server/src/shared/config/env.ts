@@ -119,6 +119,11 @@ const schema = z.object({
     (v) => (v === "" ? undefined : v),
     z.string().min(1).optional(),
   ),
+  /**
+   * URL pública de la SPA (`https://forge.example.com`): el comentario de la PR enlaza a la ficha de
+   * la issue (P3.4b). Vacía = la línea de referencia va sin enlace.
+   */
+  FORGE_WEB_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** Segundos que el worker espera a que forge-api aplique las migraciones (D125). */
   SCHEMA_WAIT_SECONDS: z.coerce.number().int().positive().default(300),
 });

@@ -110,8 +110,15 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1797412082113,
-      "tag": "0015_codex_channels",
+      "when": 1797834902937,
+      "tag": "0015_period_close",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797869603746,
+      "tag": "0016_codex_channels",
       "breakpoints": true
     }
   ]

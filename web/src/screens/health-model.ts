@@ -221,7 +221,7 @@ const JOBS: Record<string, string> = {
 
 export const jobName = (job: string): string => JOBS[job] ?? job;
 
-const REASONS: Record<string, [string, string]> = {
+export const REASONS: Record<string, [string, string]> = {
   no_subscription: ["sin suscripción", "sin suscripción"],
   no_price: ["sin precio", "sin precio"],
   no_unit_price: ["sin precio por crédito", "sin precio por crédito"],

@@ -173,12 +173,15 @@ func spendRows(th theme.Theme, c api.MeContext, at, now time.Time) []row {
 		rows = append(rows, row{"Sin confirmar", th.Error.Render(theme.IconPending+" "+theme.Count(int64(n), "día", "días")) + th.Muted.Render(" · forge timesheet")})
 	}
 	if c.Close != nil {
-		left := "hoy"
-		switch {
-		case c.Close.DaysLeft == 1:
+		left := "pendiente"
+		switch d := c.Close.DaysLeft; {
+		case d == nil:
+		case *d == 0:
+			left = "hoy"
+		case *d == 1:
 			left = "mañana"
-		case c.Close.DaysLeft > 1:
-			left = "en " + theme.Count(int64(c.Close.DaysLeft), "día", "días")
+		default:
+			left = "en " + theme.Count(int64(*d), "día", "días")
 		}
 		rows = append(rows, row{"Cierre " + c.Close.Period, th.Text.Render(left + " (" + c.Close.Target + ")")})
 	}

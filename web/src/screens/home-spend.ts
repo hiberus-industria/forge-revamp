@@ -55,11 +55,12 @@ export const hasSpend = (spend: MonthSpend): boolean =>
   spend.days.some((d) => Number(d.costEur) > 0);
 
 /** «Tu gasto en diciembre, 175,94 €» (visual-direction § Tu trabajo). */
-export const spendTitle = (spend: MonthSpend): string => {
+export const spendTitle = (spend: MonthSpend, own = true): string => {
   const month = monthName(Number(spend.period.slice(5, 7)));
+  const what = own ? "Tu gasto" : "Gasto";
   return hasSpend(spend)
-    ? `Tu gasto en ${month}, ${formatEuros(spend.totalEur)}`
-    : `Tu gasto en ${month}`;
+    ? `${what} en ${month}, ${formatEuros(spend.totalEur)}`
+    : `${what} en ${month}`;
 };
 
 /** 11-insights § Tu gasto del mes: «A este ritmo, {mes} acabará en {importe}.» Sin rojo. */

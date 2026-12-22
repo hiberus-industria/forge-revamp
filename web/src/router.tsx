@@ -8,6 +8,7 @@ import {
 import { useCurrentMe } from "./app-context.tsx";
 import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
+import type { ReportsSearch } from "./screens/report.tsx";
 
 /**
  * Rutas de 09 § Pantallas. Cada pantalla se carga al abrirla (lazy loading); el AppShell (menú y
@@ -52,13 +53,41 @@ const onboarding = createRoute({
 const route = <TPath extends string>(path: TPath, component: RouteComponent) =>
   createRoute({ getParentRoute: () => app, path, component });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
 const appRoutes = app.addChildren([
+  createRoute({
+    getParentRoute: () => app,
+    path: "/",
+    // `?person=<id>`: la semana de otra persona, solo para managers (D92).
+    validateSearch: (search: Record<string, unknown>): { person?: string } => {
+      const person = text(search.person);
+      return person && UUID.test(person) ? { person } : {};
+    },
+    component: lazyRouteComponent(() => import("./screens/home.tsx"), "HomeScreen"),
+  }),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/work-items",
+    // Filtros de Issues en la URL: Mías / Todo el equipo, tipo («» = Sin tipo) y proyecto.
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { scope?: "team"; type?: string; project?: string } => {
+      const type = text(search.type);
+      const project = text(search.project);
+      return {
+        ...(search.scope === "team" ? { scope: "team" as const } : {}),
+        ...(type !== undefined ? { type } : {}),
+        ...(project && UUID.test(project) ? { project } : {}),
+      };
+    },
+    component: lazyRouteComponent(() => import("./screens/issues.tsx"), "IssuesScreen"),
+  }),
   route(
-    "/",
-    lazyRouteComponent(() => import("./screens/home.tsx"), "HomeScreen"),
+    "/work-items/$id",
+    lazyRouteComponent(() => import("./screens/work-item.tsx"), "WorkItemScreen"),
   ),
-  route("/work-items", lazy("IssuesScreen")),
-  route("/work-items/$id", lazy("WorkItemScreen")),
   route("/team", lazy("TeamScreen")),
   createRoute({
     getParentRoute: () => app,
@@ -71,8 +100,32 @@ const appRoutes = app.addChildren([
     component: lazyRouteComponent(() => import("./screens/timesheet.tsx"), "TimesheetScreen"),
   }),
   route("/projects", lazy("ProjectsScreen")),
-  route("/period-close", managerOnly("Cierre de mes", lazy("PeriodCloseScreen"))),
-  route("/reports", managerOnly("Informe de cliente", lazy("ReportsScreen"))),
+  route(
+    "/period-close",
+    managerOnly(
+      "Cierre de mes",
+      lazyRouteComponent(() => import("./screens/period-close.tsx"), "PeriodCloseScreen"),
+    ),
+  ),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/reports",
+    // Cliente, mes y nivel de detalle en la URL: Cierre de mes y Proyectos enlazan a uno concreto.
+    validateSearch: (search: Record<string, unknown>): ReportsSearch => {
+      const client = text(search.client);
+      const period = text(search.period);
+      const level = text(search.level);
+      return {
+        ...(client && UUID.test(client) ? { client } : {}),
+        ...(period && /^\d{4}-\d{2}$/.test(period) ? { period } : {}),
+        ...(level === "projects" || level === "tasks" || level === "prs" ? { level } : {}),
+      };
+    },
+    component: managerOnly(
+      "Informe de cliente",
+      lazyRouteComponent(() => import("./screens/report.tsx"), "ReportsScreen"),
+    ),
+  }),
   route(
     "/catalog",
     managerOnly(

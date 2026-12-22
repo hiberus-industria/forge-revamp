@@ -27,9 +27,10 @@ const unbroken = (text: string): ReactNode =>
   );
 
 /**
- * Cabecera, igual en todas las pantallas: en la barra, el nombre de la pantalla (lo pone el marco),
- * de qué periodo o de qué detalle y lo que se puede hacer; en la página, el titular y una línea
- * debajo. La línea ocupa su sitio aunque no haya nada que decir: lo que sigue no cambia de altura.
+ * Cabecera, igual en todas las pantallas. La barra dice dónde se está: el nombre de la pantalla (lo
+ * pone el marco), de qué detalle y de qué periodo. En la página, el titular, una línea debajo y, a la
+ * derecha, lo que se puede hacer con lo que nombra. La línea ocupa su sitio aunque no haya nada que
+ * decir y los botones no suman alto: lo que sigue empieza siempre a la misma altura.
  */
 export function PageHeader(props: {
   /** De qué periodo, junto al nombre de la pantalla. */
@@ -58,13 +59,20 @@ export function PageHeader(props: {
             {props.context}
           </span>
         ) : null}
-        {props.actions ? (
-          <span className="ml-auto flex flex-none items-center gap-2">{props.actions}</span>
-        ) : null}
       </InSlot>
-      <header>
+      {/* Con poco ancho, el titular rodea los botones y sigue por debajo a toda la línea. */}
+      <header className="gap-x-4 @xl:grid @xl:grid-cols-[minmax(0,1fr)_auto]">
+        {props.actions ? (
+          <div className="flex items-center gap-2 @max-xl:float-right @max-xl:-mt-3.5 @max-xl:-mb-0.5 @max-xl:ml-3 @xl:col-start-2 @xl:row-span-2 @xl:row-start-1 @xl:self-center">
+            {props.actions}
+          </div>
+        ) : null}
         <h1
-          className="type-headline text-pretty break-words @4xl:line-clamp-1"
+          className={cn(
+            "type-headline text-pretty break-words @xl:col-start-1",
+            // El nombre de un detalle se lee entero: no sale en ningún otro sitio.
+            props.crumb ? "@4xl:line-clamp-2" : "@4xl:line-clamp-1",
+          )}
           title={title ?? undefined}
         >
           {title === null ? (
@@ -77,7 +85,7 @@ export function PageHeader(props: {
           )}
         </h1>
         <p
-          className="mt-0.5 min-h-[22px] text-pretty text-graphite @4xl:line-clamp-1"
+          className="mt-0.5 min-h-[22px] text-pretty text-graphite @xl:col-start-1 @4xl:line-clamp-1"
           title={props.lead ?? undefined}
         >
           {props.lead}

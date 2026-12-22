@@ -39,9 +39,16 @@ test("la barra se pliega con el botón o con Ctrl B y se queda como estaba", asy
 test("al cambiar de pantalla, la cabecera y el ancho no se mueven", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, "/");
-  const frames = new Set<string>();
+  // Con acciones al lado, el titular es más estrecho; el bloque entero no cambia.
+  const frame = () =>
+    page.locator("main header").evaluate((header) => {
+      const r = header.getBoundingClientRect();
+      const h1 = getComputedStyle(header.querySelector("h1") as HTMLElement);
+      return [r.left, r.right, r.top, r.bottom, h1.fontSize].join(" ");
+    });
+  await expect(page.locator("main [data-sheet]").first()).toBeVisible();
+  const first = await frame();
   for (const name of [
-    "Tu trabajo",
     "Issues",
     "Equipo",
     "Horas",
@@ -51,16 +58,12 @@ test("al cambiar de pantalla, la cabecera y el ancho no se mueven", async ({ pag
     "Salud",
     "Ajustes",
   ]) {
-    await menu(page).getByRole("link", { name }).click();
+    const link = menu(page).getByRole("link", { name });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
     await expect(page.locator("main [data-sheet]").first()).toBeVisible();
-    frames.add(
-      await page.locator("h1").evaluate((h1) => {
-        const r = h1.getBoundingClientRect();
-        return [r.left, r.right, r.top, getComputedStyle(h1).fontSize].join(" ");
-      }),
-    );
+    await expect.poll(frame, { message: name }).toBe(first);
   }
-  expect([...frames]).toHaveLength(1);
 });
 
 test("Ctrl K lleva a cualquier pantalla", async ({ page }) => {

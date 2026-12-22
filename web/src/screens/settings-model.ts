@@ -175,8 +175,8 @@ export const settingsHeadline = (
     const c = paused.s.collectors[0];
     const tool = c ? toolName(c.toolKind) : "una herramienta";
     return {
-      title: `Forge no lee ${tool} en tu ${paused.d.label}${c?.since ? ` desde el ${shortDay(c.since)}` : ""}.`,
-      lead: `Lo que uses se queda guardado en ${tool} y llegará cuando actualices Forge.`,
+      title: `Forge no lee ${tool} en tu ${paused.d.label}.`,
+      lead: `${c?.since ? `Desde el ${shortDay(c.since)}. ` : ""}Lo que uses se queda guardado en ${tool} y llegará cuando actualices Forge.`,
       tab: "devices",
     };
   }

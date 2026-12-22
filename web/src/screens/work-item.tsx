@@ -6,6 +6,7 @@ import { ApiError, unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { INKS, REST_INK } from "../components/inks.ts";
 import { Columns, Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
+import { Breadcrumb } from "../components/ui/breadcrumb.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
 import { isManager } from "../layout/navigation.ts";
@@ -37,14 +38,14 @@ import {
 } from "./work-item-model.ts";
 import { noteText } from "./work-unit-text.ts";
 
-const Crumb = (props: { children?: ReactNode }) => (
-  <>
+const Crumb = (props: { children?: ReactNode }) => {
+  const parent = (
     <Link to="/work-items" className="link">
       Issues
     </Link>
-    {props.children ? <> / {props.children}</> : null}
-  </>
-);
+  );
+  return props.children ? <Breadcrumb parent={parent}>{props.children}</Breadcrumb> : parent;
+};
 
 /**
  * Ficha de la issue (D91, visual-direction § Ficha de la issue): sus sesiones y sus hitos y, al

@@ -8,8 +8,8 @@ import { Button } from "../components/ui/button.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx";
 import { cn } from "../lib/utils.ts";
 import { madridDate, monthName } from "../locale.ts";
-import { ClientsSection, NEW_CLIENT_INPUT } from "./catalog-clients.tsx";
-import { type CandidateOutcome, CandidateRow, DecisionRows, ModelRow } from "./catalog-decide.tsx";
+import { ClientsSection } from "./catalog-clients.tsx";
+import { type CandidateOutcome, CandidateQueue, ModelQueue } from "./catalog-decide.tsx";
 import {
   type Candidate,
   catalogHeadline,
@@ -72,7 +72,6 @@ export function CatalogScreen() {
     models: aliases.data ? openAliases : 0,
   });
   const activeClients = (clients.data ?? []).filter((c) => !c.archived);
-  const onlyInternal = clients.data !== undefined && activeClients.every((c) => c.internal);
 
   const requestSync = useMutation({
     mutationFn: async () => unwrap(await api.POST("/v1/catalog/redmine-sync")),
@@ -90,15 +89,6 @@ export function CatalogScreen() {
     const timer = setTimeout(() => setSync(null), Math.max(0, left));
     return () => clearTimeout(timer);
   }, [sync, lastSyncAt, queryClient]);
-
-  const goToNewClient = () => {
-    setTab("clients");
-    requestAnimationFrame(() => {
-      const input = document.getElementById(NEW_CLIENT_INPUT);
-      input?.scrollIntoView({ block: "center" });
-      input?.focus();
-    });
-  };
 
   const waiting = openProjects + openAliases;
   // Lo decidido en esta visita sigue en su pestaña aunque ya no quede nada por decidir.
@@ -163,51 +153,21 @@ export function CatalogScreen() {
             </Section>
           )}
           {aliasRows.length > 0 ? (
-            <Section
-              flush
+            <ModelQueue
               title="Modelos que Forge no reconoce"
-              aside={
-                openAliases > 0 ? (
-                  <span className="text-red-pencil">Impiden cerrar {month}</span>
-                ) : null
-              }
-            >
-              <DecisionRows label="Modelos que Forge no reconoce">
-                {aliasRows.map((alias) => (
-                  <ModelRow
-                    key={alias.id}
-                    alias={alias}
-                    onDecided={(next) => setDecidedAliases((m) => new Map(m).set(next.id, next))}
-                  />
-                ))}
-              </DecisionRows>
-            </Section>
+              note={<span className="text-red-pencil">Impiden cerrar {month}</span>}
+              rows={aliasRows}
+              onDecided={(next) => setDecidedAliases((m) => new Map(m).set(next.id, next))}
+            />
           ) : null}
           {projectRows.length > 0 ? (
-            <Section
-              flush
+            <CandidateQueue
               title="Proyectos de Redmine sin cliente"
-              aside={
-                openProjects > 0 && onlyInternal ? (
-                  <Button variant="link" className="type-caption" onClick={goToNewClient}>
-                    Añadir un cliente
-                  </Button>
-                ) : null
-              }
-            >
-              <DecisionRows label="Proyectos de Redmine sin cliente">
-                {projectRows.map((c) => (
-                  <CandidateRow
-                    key={c.redmineProjectId}
-                    candidate={c}
-                    clients={activeClients}
-                    outcome={outcomes.get(c.redmineProjectId)}
-                    onOutcome={(o) => setOutcome(c, o)}
-                    keep
-                  />
-                ))}
-              </DecisionRows>
-            </Section>
+              rows={projectRows}
+              clients={activeClients}
+              outcomes={outcomes}
+              onOutcome={setOutcome}
+            />
           ) : null}
         </TabsContent>
         <TabsContent value="clients">
@@ -217,10 +177,7 @@ export function CatalogScreen() {
           <ProjectsSection
             candidates={candidateList}
             outcomes={outcomes}
-            onOutcome={(id, o) => {
-              const c = candidateList.find((x) => x.redmineProjectId === id);
-              if (c) setOutcome(c, o);
-            }}
+            onOutcome={setOutcome}
             justAdded={
               new Set([...outcomes].flatMap(([id, o]) => (o.kind === "assigned" ? [id] : [])))
             }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   areaNote,
+  averageCell,
   hoursCell,
   type ProjectSpend,
   type ProjectsDashboard,
@@ -18,6 +19,17 @@ import {
   taskLabel,
   toolsLine,
 } from "./projects-model.ts";
+
+describe("frente a la media", () => {
+  it("con su signo; sin horas, una raya", () => {
+    expect([0.673, -0.2, 0.001, null].map((n) => averageCell(n))).toEqual([
+      "+67\u00a0%",
+      "−20\u00a0%",
+      "igual",
+      "—",
+    ]);
+  });
+});
 
 /** Intl y los textos usan espacios duros entre cifra y unidad. */
 const plain = (s: string | null) => s?.replaceAll("\u00a0", " ") ?? null;

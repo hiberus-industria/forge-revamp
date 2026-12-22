@@ -22,6 +22,14 @@ test("la barra se pliega con el botón o con Ctrl B y se queda como estaba", asy
   await expect(menu(page)).toHaveAttribute("data-state", "collapsed");
   // Plegada, cada sección se sigue llamando igual.
   await expect(menu(page).getByRole("link", { name: "Equipo" })).toBeVisible();
+  // Y nada se sale: ni la barra ni la página se desplazan en horizontal.
+  const spills = await menu(page).evaluate((nav) =>
+    [nav, ...nav.querySelectorAll("*")].some(
+      (el) =>
+        /(auto|scroll)/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1,
+    ),
+  );
+  expect(spills).toBe(false);
   await page.reload();
   await expect(menu(page)).toHaveAttribute("data-state", "collapsed");
   await page.keyboard.press("Control+b");

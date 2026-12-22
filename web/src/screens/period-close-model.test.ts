@@ -14,7 +14,6 @@ import {
   pickPeriod,
   shortNames,
   subscriptionRows,
-  subscriptionsTitle,
   warningText,
 } from "./period-close-model.ts";
 
@@ -184,10 +183,6 @@ describe("periodHeadline", () => {
       title: "Diciembre está cerrado.",
       lead: "2.583,59\u00a0€ de IA en dos suscripciones. Ya puedes preparar los informes.",
     });
-    expect(subscriptionsTitle(c)).toBe("Diciembre, 2.583,59\u00a0€ en dos suscripciones");
-    expect(subscriptionsTitle({ ...c, status: "open" })).toBe(
-      "Diciembre, de momento 2.583,59\u00a0€ en dos suscripciones",
-    );
   });
 });
 

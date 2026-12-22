@@ -350,26 +350,14 @@ export const normalRows = (d: TeamDashboard): TypicalRow[] =>
       : [],
   );
 
-/** «4 días y 1 ronda de revisión.»; sin revisiones, «4 días, sin revisión.»; sin PR, nada. */
-export const typicalSummary = (t: Typical): string | null => {
-  if (t.durationDays === null || t.reviewRounds === null) return null;
-  const d = Math.round(t.durationDays);
-  const days = d === 0 ? "Menos de un día" : d === 1 ? "1\u00a0día" : `${d}\u00a0días`;
-  return t.reviewRounds === 0
-    ? `${days}, sin revisión.`
-    : `${days} y ${roundsText(t.reviewRounds)}.`;
-};
+/** Días y rondas de una issue típica, cada una en su columna; sin PR, una raya. */
+export const typicalFigures = (t: Typical): readonly (readonly [string, string])[] => [
+  ["Días", t.durationDays === null ? "—" : formatNumber(Math.max(1, Math.round(t.durationDays)))],
+  ["Rondas", t.reviewRounds === null ? "—" : formatNumber(t.reviewRounds)],
+];
 
 /** «Migrar autenticación, picking #142». */
 export const typicalRef = (t: Typical): string => `${t.title}, ${issueRef(t)}`;
-
-// ---- Cuánto falta para comparar: lo primero que ve el equipo.
-
-/** «Faltan 6.», «Falta una.». */
-export const missingText = (t: Pick<TeamType, "delivered">, minSample: number): string => {
-  const n = Math.max(0, minSample - t.delivered);
-  return n === 1 ? "Falta una." : `Faltan ${n}.`;
-};
 
 // ---- Las vistas (11 § 5.1): por tipo, modelo y esfuerzo, y por herramienta.
 

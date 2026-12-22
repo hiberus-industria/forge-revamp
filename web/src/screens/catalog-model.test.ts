@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   aliasAnswer,
   aliasNote,
-  aliasOptions,
   type Candidate,
   type Client,
   candidateMeta,
   catalogHeadline,
-  formatDayWithWeekday,
   formatIsoDay,
   formatUsd,
   isOpenCandidate,
@@ -162,9 +160,6 @@ describe("Catálogo", () => {
 
   it("fechas en español", () => {
     expect(formatIsoDay("2026-06-01")).toBe("1 de junio de 2026");
-    expect(formatDayWithWeekday({ year: 2026, month: 12, day: 11 })).toBe(
-      "viernes 11 de diciembre",
-    );
   });
 
   it("precio y origen de cada suscripción", () => {
@@ -182,22 +177,6 @@ describe("Catálogo", () => {
     expect(subscriptionPrice({ ...claude, fallbackPriceProvider: "tensorx" })).toBe(
       "Lo que reporta la herramienta o la tarifa de tensorx",
     );
-  });
-
-  it("la sugerencia va la primera y explicada; sin ella, se dice", () => {
-    expect(aliasOptions(pending).map((o) => o.label)).toEqual([
-      "Elige modelo…",
-      "Sin precio",
-      "Otro modelo…",
-    ]);
-    const suggested = {
-      ...pending,
-      suggestion: { id: "openai/gpt-5.3-codex", displayName: "GPT-5.3 Codex" },
-    };
-    expect(aliasOptions(suggested)[1]).toEqual({
-      value: "openai/gpt-5.3-codex",
-      label: "Parece GPT-5.3 Codex",
-    });
   });
 
   it("la respuesta en tinta cuando está decidido", () => {

@@ -18,6 +18,9 @@ const decimal = new Intl.NumberFormat("es-ES", {
 /** «3,2 veces lo normal» (un decimal, 11 § 1). */
 export const timesNormal = (times: number): string => `${decimal.format(times)} veces lo normal`;
 
+/** «3,2×», en una columna que ya dice «Normal». */
+export const timesShort = (times: number): string => `${decimal.format(times)}×`;
+
 const count = (n: number, one: string, many: string): string => (n === 1 ? one : `${n} ${many}`);
 
 const HOUR = 3_600_000;
@@ -84,7 +87,3 @@ export const personLabel = (persons: readonly UnitPerson[]): string => {
     ? (named[0] ?? "")
     : `${named.slice(0, -1).join(", ")} y ${named.at(-1)}`;
 };
-
-/** «31,40 €» y, si costó más del doble de lo normal (R5), «3,2 veces lo normal» en rojo. */
-export const costTimes = (unit: { timesNormal: number | null; expensive: boolean } | null) =>
-  unit?.expensive && unit.timesNormal !== null ? timesNormal(unit.timesNormal) : null;

@@ -20,7 +20,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Field, Input } from "../components/ui/input.tsx";
 import { cn } from "../lib/utils.ts";
 import { formatDayTitle, formatEuros, formatNumber } from "../locale.ts";
-import { DecisionRows, ModelRow } from "./catalog-decide.tsx";
+import { ModelQueue } from "./catalog-decide.tsx";
 import type { ModelAlias } from "./catalog-model.ts";
 import { problemText, useClients } from "./catalog-queries.ts";
 import { REASONS } from "./health-model.ts";
@@ -301,7 +301,7 @@ function ReopenSection(props: { period: string; onDone: () => Promise<void> }) {
 }
 
 /**
- * Modelos sin decidir del mes (bloquean, D192): la misma fila de decisión que en Catálogo. Lo
+ * Modelos sin decidir del mes (bloquean, D192): la misma lista que en Catálogo. Lo
  * decidido en esta visita se queda en su sitio, subrayado.
  */
 function ModelsSection(props: { checklist: PeriodChecklist }) {
@@ -323,34 +323,23 @@ function ModelsSection(props: { checklist: PeriodChecklist }) {
     .map((id) => decided.get(id) ?? aliases.data?.find((a) => a.id === id))
     .filter((a): a is ModelAlias => !!a);
   const open = pending.filter((id) => !decided.has(id)).length;
-  return (
-    <Section
-      flush
-      title={
-        open === 0
-          ? "Modelos decididos"
-          : `${open} ${open === 1 ? "modelo sin decidir" : "modelos sin decidir"}`
-      }
-    >
-      {aliases.error ? (
-        <div className={cn(INSET, "pb-3")}>
-          <LoadFailed what="los modelos" onRetry={() => void aliases.refetch()} />
-        </div>
-      ) : (
-        <DecisionRows label="Modelos sin decidir">
-          {rows.map((alias) => (
-            <ModelRow
-              key={alias.id}
-              alias={alias}
-              onDecided={(next) => {
-                setDecided((m) => new Map(m).set(next.id, next));
-                void queryClient.invalidateQueries({ queryKey: PERIODS });
-              }}
-            />
-          ))}
-        </DecisionRows>
-      )}
+  const title =
+    open === 0
+      ? "Modelos decididos"
+      : `${open} ${open === 1 ? "modelo sin decidir" : "modelos sin decidir"}`;
+  return aliases.error ? (
+    <Section title={title}>
+      <LoadFailed what="los modelos" onRetry={() => void aliases.refetch()} />
     </Section>
+  ) : (
+    <ModelQueue
+      title={title}
+      rows={rows}
+      onDecided={(next) => {
+        setDecided((m) => new Map(m).set(next.id, next));
+        void queryClient.invalidateQueries({ queryKey: PERIODS });
+      }}
+    />
   );
 }
 
@@ -467,18 +456,26 @@ function PersonLine(props: { row: PersonRow; index: number; animate: boolean }) 
   return (
     <ListRow selected={row.selected} className="items-center py-2.5">
       <span className="min-w-0">
-        {row.name}
-        {row.notes.map((n) => (
+        <span className="block truncate" title={row.name}>
+          {row.name}
+        </span>
+        {row.notes.length > 0 ? (
           <span
-            key={n.text}
-            className={cn(
-              "type-caption block text-pretty",
-              n.tone === "red" ? "text-red-pencil" : n.tone === "ink" ? undefined : "text-graphite",
-            )}
+            title={row.notes.map((n) => n.text).join(" ")}
+            className="type-caption block truncate text-graphite"
           >
-            {n.text}
+            {row.notes.map((n) => (
+              <span
+                key={n.text}
+                className={
+                  n.tone === "red" ? "text-red-pencil" : n.tone === "ink" ? "text-ink" : undefined
+                }
+              >
+                {n.text}{" "}
+              </span>
+            ))}
           </span>
-        ))}
+        ) : null}
       </span>
       <span
         role="img"

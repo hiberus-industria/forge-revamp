@@ -56,14 +56,14 @@ function Help(props: { trigger: ComponentProps<typeof T.Trigger>; children: Reac
 }
 
 /** Qué significa una cifra, sin ocupar sitio en la página. */
-export function Hint(props: { label: string; children: ReactNode }) {
+export function Hint(props: { label: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <Help
       trigger={{
         "aria-label": props.label,
         className:
           "relative -my-1 inline-flex size-6 cursor-help items-center justify-center rounded-sm align-middle text-graphite before:absolute before:-inset-1 pointer-coarse:before:-inset-2.5 hover:text-ink",
-        children: <Info aria-hidden className="size-3.5" />,
+        children: props.icon ?? <Info aria-hidden className="size-3.5" />,
       }}
     >
       {props.children}

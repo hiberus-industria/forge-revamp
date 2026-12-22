@@ -4,6 +4,7 @@ import * as React from "react";
 import { useMedia } from "@/hooks/use-media";
 import { cn } from "@/lib/utils";
 import { Button } from "./button.tsx";
+import { Kbd } from "./kbd.tsx";
 import { Sheet, SheetContent } from "./sheet.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.tsx";
 
@@ -101,16 +102,25 @@ export function SidebarTrigger({ className }: { className?: string }) {
   const { open, isMobile, toggle } = useSidebar();
   const label = isMobile ? "Abrir el menú" : open ? "Plegar el menú" : "Desplegar el menú";
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={isMobile ? undefined : `${label} (Ctrl B)`}
-      onClick={toggle}
-      className={cn("text-graphite hover:text-ink", className)}
-    >
-      <PanelLeft aria-hidden />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          onClick={toggle}
+          className={cn("text-graphite hover:text-ink", className)}
+        >
+          <PanelLeft aria-hidden />
+        </Button>
+      </TooltipTrigger>
+      {isMobile ? null : (
+        <TooltipContent side="right" className="flex items-center gap-2">
+          {label}
+          <Kbd>Ctrl B</Kbd>
+        </TooltipContent>
+      )}
+    </Tooltip>
   );
 }
 
@@ -126,7 +136,10 @@ export const SidebarHeader = ({ className, ...props }: React.ComponentProps<"div
 
 export const SidebarContent = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
-    className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2.5 py-2", className)}
+    className={cn(
+      "flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-2.5 py-2",
+      className,
+    )}
     {...props}
   />
 );
@@ -139,8 +152,13 @@ export function SidebarGroup(props: { label?: string | null; children: React.Rea
   return (
     <div>
       {props.label ? (
-        <div className="type-caption flex h-7 items-center px-2 text-graphite group-data-[state=collapsed]:invisible">
-          {props.label}
+        // Plegada no cabe: queda una raya, y el nombre solo para quien no la ve.
+        <div className="type-caption flex h-7 items-center px-2 text-graphite">
+          <span className="group-data-[state=collapsed]:sr-only">{props.label}</span>
+          <span
+            aria-hidden
+            className="hidden h-px w-full bg-rule group-data-[state=collapsed]:block"
+          />
         </div>
       ) : null}
       <ul className="flex flex-col gap-0.5">{props.children}</ul>

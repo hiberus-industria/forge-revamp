@@ -6,7 +6,7 @@ import { useApp, useCurrentMe } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { INKS, REST_INK } from "../components/inks.ts";
 import { relativeTraces } from "../components/issue-trace.ts";
-import { TraceLane, TraceLegend, TraceLine, TraceList } from "../components/issue-trace.tsx";
+import { Num, TraceLane, TraceLegend, TraceLine, TraceList } from "../components/issue-trace.tsx";
 import {
   Columns,
   Empty,
@@ -47,9 +47,9 @@ import {
   toolTable,
   typeMatrix,
   typeName,
+  typicalFigures,
   typicalPair,
   typicalRef,
-  typicalSummary,
 } from "./team-model.ts";
 import { toolName } from "./timesheet-model.ts";
 
@@ -239,7 +239,7 @@ function TypicalSection(props: { title: string; rows: readonly TypicalRow[] }) {
         />
       }
     >
-      <TraceList label={props.title} axis={traces.axis}>
+      <TraceList label={props.title} axis={traces.axis} numbers={["Días", "Rondas"]}>
         {props.rows.map((r) => {
           const trace = traces.rows.get(r.issue.id);
           return (
@@ -255,8 +255,12 @@ function TypicalSection(props: { title: string; rows: readonly TypicalRow[] }) {
                 </Link>
               }
               meta={typicalRef(r.issue)}
-              note={typicalSummary(r.issue)}
-              figure={<span className="num block font-strong">{formatEuros(r.issue.costEur)}</span>}
+              numbers={typicalFigures(r.issue).map(([name, value]) => (
+                <Num key={name} name={name}>
+                  {value}
+                </Num>
+              ))}
+              cost={<span className="font-strong">{formatEuros(r.issue.costEur)}</span>}
               lane={
                 <TraceLane
                   axis={traces.axis}

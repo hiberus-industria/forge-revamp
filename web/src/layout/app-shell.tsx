@@ -33,6 +33,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "../components/ui/sidebar.tsx";
+import { Toaster } from "../components/ui/toast.tsx";
 import { TooltipProvider } from "../components/ui/tooltip.tsx";
 import { isActive, type NavGroup, type NavItem, navigation } from "./navigation.ts";
 
@@ -164,6 +165,7 @@ export function Frame(props: { children: ReactNode }) {
   return (
     <TooltipProvider delayDuration={250}>
       <SidebarProvider>{props.children}</SidebarProvider>
+      <Toaster />
     </TooltipProvider>
   );
 }
@@ -172,7 +174,7 @@ export function Frame(props: { children: ReactNode }) {
 export function Main(props: { children: ReactNode }) {
   return (
     <main className="min-w-0 flex-1 print:p-0">
-      <div className="@container mx-auto w-full max-w-[1264px] px-4 pt-5 pb-12 md:px-8 md:pt-8 print:max-w-none print:p-0">
+      <div className="@container mx-auto w-full max-w-[1424px] px-4 pt-5 pb-12 md:px-8 md:pt-8 print:max-w-none print:p-0">
         <div className="flex flex-col gap-6">{props.children}</div>
       </div>
     </main>

@@ -39,7 +39,7 @@ test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", a
   await form.getByLabel("Qué se arregla").fill("Prueba e2e de relectura");
   await form.getByRole("button", { name: "Pedir" }).click();
 
-  await expect(page.getByText("Relectura pedida.")).toBeVisible();
+  await expect(page.getByText(/^Relectura pedida\./).first()).toBeVisible();
   const row = page
     .getByRole("list", { name: "Relecturas" })
     .getByRole("listitem")

@@ -1,5 +1,5 @@
 // Catálogo › Clientes (D86, visual-direction § Catálogo): son de Forge, Redmine no interviene.
-// Alta por nombre en la cabecera, «Renombrar» en línea, «Archivar» solo sin proyectos y «Recuperar».
+// Alta por nombre en la cabecera; en el menú de cada uno, «Renombrar», «Archivar» (solo sin proyectos) o «Recuperar».
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { unwrap } from "../api/client.ts";
@@ -7,13 +7,13 @@ import { useApp } from "../app-context.tsx";
 import { INSET, LoadFailed, Section } from "../components/page.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Input } from "../components/ui/input.tsx";
+import { Dialog, DialogClose, DialogContent } from "../components/ui/dialog.tsx";
+import { Field, Input } from "../components/ui/input.tsx";
 import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
+import { toast } from "../components/ui/toast.tsx";
 import { cn } from "../lib/utils.ts";
 import { type Client, sortClients } from "./catalog-model.ts";
 import { problemText, refreshCatalog, statusOf, useClients } from "./catalog-queries.ts";
-
-export const NEW_CLIENT_INPUT = "catalog-new-client";
 
 const nameError = (error: unknown): string => {
   switch (statusOf(error)) {
@@ -64,16 +64,17 @@ function ClientRow(props: { client: Client; justAdded: boolean }) {
   const { api } = useApp();
   const queryClient = useQueryClient();
   const { client } = props;
-  const id = useId();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(client.name);
-  const change = useMutation({
-    mutationFn: async (body: { name?: string; archived?: boolean }) =>
-      unwrap(await api.PATCH("/v1/clients/{id}", { params: { path: { id: client.id } }, body })),
-    onSuccess: () => {
-      setEditing(false);
-      void refreshCatalog(queryClient);
-    },
+  const [renaming, setRenaming] = useState(false);
+  const archive = useMutation({
+    mutationFn: async (archived: boolean) =>
+      unwrap(
+        await api.PATCH("/v1/clients/{id}", {
+          params: { path: { id: client.id } },
+          body: { archived },
+        }),
+      ),
+    onSuccess: () => refreshCatalog(queryClient),
+    onError: (error) => toast(problemText(error, "No se pudo guardar. Prueba otra vez."), true),
   });
   const note = client.internal
     ? "interno"
@@ -82,86 +83,96 @@ function ClientRow(props: { client: Client; justAdded: boolean }) {
       : props.justAdded
         ? "recién añadido"
         : "";
-
   return (
     <TableRow selected={props.justAdded} className={cn(client.archived && "text-graphite")}>
-      <TableCell colSpan={editing ? 3 : 1}>
-        {editing ? (
-          <form
-            className="flex w-full flex-wrap items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (name.trim() === client.name) return setEditing(false);
-              change.mutate({ name });
-            }}
-          >
-            <Input
-              id={`${id}-name`}
-              aria-label={`Nombre de ${client.name}`}
-              value={name}
-              autoComplete="off"
-              autoFocus
-              aria-invalid={!!change.error}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setEditing(false);
-              }}
-              className="max-w-[420px] flex-[1_1_200px]"
-            />
-            <Button type="submit" disabled={change.isPending}>
-              Guardar
-            </Button>
-            <Button variant="ghost" onClick={() => setEditing(false)}>
-              Cancelar
-            </Button>
-            {change.error ? (
-              <span role="alert" className="type-caption basis-full text-red-pencil">
-                {nameError(change.error)}
-              </span>
-            ) : null}
-          </form>
-        ) : (
-          <>
-            {client.name}
-            {note ? <span className="type-caption text-graphite"> {note}</span> : null}
-            {change.error ? (
-              <span role="alert" className="type-caption block text-red-pencil">
-                {problemText(change.error, "No se pudo guardar. Prueba otra vez.")}
-              </span>
-            ) : null}
-          </>
-        )}
+      <TableCell>
+        {client.name}
+        {note ? <span className="type-caption text-graphite"> {note}</span> : null}
       </TableCell>
-      {editing ? null : (
-        <>
-          <TableCell num wide>
-            {client.projects}
-          </TableCell>
-          <TableCell className="w-px py-0 align-middle">
-            <RowMenu
-              of={client.name}
-              actions={
-                client.archived
-                  ? [{ label: "Recuperar", run: () => change.mutate({ archived: false }) }]
-                  : [
-                      {
-                        label: "Renombrar",
-                        run: () => {
-                          change.reset();
-                          setName(client.name);
-                          setEditing(true);
-                        },
-                      },
-                      ...(!client.internal && client.projects === 0
-                        ? [{ label: "Archivar", run: () => change.mutate({ archived: true }) }]
-                        : []),
-                    ]
-              }
-            />
-          </TableCell>
-        </>
-      )}
+      <TableCell num wide>
+        {client.projects}
+      </TableCell>
+      <TableCell className="w-px py-0 align-middle">
+        <RowMenu
+          of={client.name}
+          actions={
+            client.archived
+              ? [{ label: "Recuperar", run: () => archive.mutate(false) }]
+              : [
+                  { label: "Renombrar…", run: () => setRenaming(true) },
+                  ...(!client.internal && client.projects === 0
+                    ? [{ label: "Archivar", run: () => archive.mutate(true) }]
+                    : []),
+                ]
+          }
+        />
+        <Dialog open={renaming} onOpenChange={setRenaming}>
+          <RenameDialog client={client} onDone={() => setRenaming(false)} />
+        </Dialog>
+      </TableCell>
     </TableRow>
+  );
+}
+
+function RenameDialog(props: { client: Client; onDone: () => void }) {
+  const { api } = useApp();
+  const queryClient = useQueryClient();
+  const { client } = props;
+  const id = useId();
+  const [name, setName] = useState(client.name);
+  const rename = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.PATCH("/v1/clients/{id}", {
+          params: { path: { id: client.id } },
+          body: { name },
+        }),
+      ),
+    onSuccess: () => {
+      props.onDone();
+      void refreshCatalog(queryClient);
+    },
+  });
+  return (
+    <DialogContent
+      title="Renombrar el cliente"
+      footer={
+        <>
+          <DialogClose asChild>
+            <Button variant="ghost">Cancelar</Button>
+          </DialogClose>
+          <Button
+            variant="primary"
+            type="submit"
+            form={`${id}-form`}
+            disabled={rename.isPending || name.trim() === "" || name.trim() === client.name}
+          >
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={`${id}-form`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          rename.mutate();
+        }}
+      >
+        <Field label="Nombre" htmlFor={id} error={rename.error ? nameError(rename.error) : null}>
+          <Input
+            id={id}
+            value={name}
+            autoComplete="off"
+            aria-invalid={!!rename.error}
+            onChange={(e) => {
+              setName(e.target.value);
+              rename.reset();
+            }}
+          />
+        </Field>
+      </form>
+    </DialogContent>
   );
 }
 
@@ -199,7 +210,6 @@ function NewClientForm(props: { onAdded: (id: string) => void }) {
         </p>
       ) : null}
       <Input
-        id={NEW_CLIENT_INPUT}
         aria-label="Cliente nuevo"
         value={name}
         autoComplete="off"

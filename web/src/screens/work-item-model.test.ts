@@ -3,7 +3,6 @@ import {
   issueGroups,
   issuesContext,
   issuesTitle,
-  rowMeta,
   type WorkItemRow,
   type WorkItemsList,
 } from "./issues-model.ts";
@@ -298,13 +297,9 @@ describe("Issues (11 § 5, D92)", () => {
     expect(issuesTitle(list([]))).toBe("Sin issues este mes");
   });
 
-  it("en «Mías», su parte; en «Todo el equipo», el coste y la persona («Otra persona»)", () => {
+  it("en «Mías», la suma de su parte; las entregadas, aparte", () => {
     const [ongoing] = issueGroups(list(items), "mine");
     expect(ongoing?.sum).toBe("30,00\u00a0€");
     expect(issueGroups(list(items), "team")[1]?.label).toBe("Entregadas");
-    expect(rowMeta(row(), "mine")).toBe("forge #56, Feature");
-    expect(rowMeta(row({ persons: [{ id: null, name: null, me: false }] }), "team")).toBe(
-      "Otra persona, forge #56, Feature",
-    );
   });
 });

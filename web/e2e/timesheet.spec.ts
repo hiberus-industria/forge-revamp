@@ -31,9 +31,17 @@ const weekday = (iso: string) =>
   );
 const dayNumber = (iso: string) => Number(iso.slice(8, 10));
 
+const mark = (page: Page, group: string) =>
+  page.getByRole("checkbox", { name: `Marcar ${group}`, exact: true });
+
+/** Deja marcado solo ese grupo y lo asigna con la única acción de la lista. */
 const assign = async (page: Page, group: string, search: string, option: RegExp) => {
+  for (const box of await page.getByRole("checkbox", { name: /^Marcar (?!todo)/ }).all()) {
+    if (await box.isChecked()) await box.click();
+  }
+  await mark(page, group).click();
   await page.getByRole("button", { name: `Asignar ${group} a una tarea o issue` }).click();
-  await page.getByRole("combobox", { name: "Busca por número o título" }).fill(search);
+  await page.getByRole("combobox", { name: "Tareas e issues" }).fill(search);
   await page.getByRole("option", { name: option }).click();
 };
 
@@ -48,7 +56,9 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   // Un uso con issue y tarea aparece ya en la línea de su tarea.
   await page.goto(`/timesheet?day=${yesterday}`);
   await untilVisible(page, task);
-  await expect(page.getByText(`Por la issue #${CATALOG.issueWithTask.number}`)).toBeVisible();
+  await expect(
+    page.getByText(`Issue #${CATALOG.issueWithTask.number}`, { exact: true }),
+  ).toBeVisible();
 
   // Una issue con el campo «Redmine» que no vale sale en «Sin tarea» con su aviso (D67).
   await expect(
@@ -69,7 +79,9 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   await expect(page.getByText("2 llamadas")).toBeVisible();
   await assign(page, "main", CATALOG.reports.number, new RegExp(`^${reports}`));
   await expect(page.getByText(reports, { exact: true })).toBeVisible();
-  await expect(page.getByText("Asignado a mano")).toBeVisible();
+  await expect(page.getByText("A mano", { exact: true })).toBeVisible();
+  // Al responder, queda marcado lo siguiente.
+  await expect(mark(page, `${CATALOG.issueClosedTask.number}-informes`)).toBeChecked();
   await assign(
     page,
     `${CATALOG.issueClosedTask.number}-informes`,

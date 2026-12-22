@@ -52,7 +52,10 @@ const states = async (): Promise<State[]> => {
       .getByRole("button", { name: /^(Filtros|Tipo|Cliente)/ })
       .first()
       .click();
-    await page.locator("[role=option], [data-slot=sheet-content] select").first().waitFor();
+    await page
+      .locator("[role=option], [role=menuitemradio], [data-slot=sheet-content] select")
+      .first()
+      .waitFor();
   };
   /** En el móvil, el menú es un panel; con sitio, la barra se pliega y se despliega. */
   const toggleMenu = async (page: Page) => {
@@ -83,10 +86,7 @@ const states = async (): Promise<State[]> => {
       name: "timesheet-picker",
       path: `/timesheet?day=${day(0)}`,
       act: async (page) => {
-        await page
-          .getByRole("button", { name: /^Asignar .* a una tarea o issue$/ })
-          .last()
-          .click();
+        await page.getByRole("button", { name: /^Asignar .* a una tarea o issue$/ }).click();
         await page.getByRole("option").first().waitFor();
       },
     },
@@ -95,8 +95,8 @@ const states = async (): Promise<State[]> => {
       name: "projects-open",
       path: "/projects",
       act: async (page) => {
-        await page.locator("main button[aria-expanded]").first().click();
-        await page.getByRole("heading", { name: "Por tarea de Redmine" }).waitFor();
+        await page.locator("main button[aria-pressed]").nth(1).click();
+        await page.getByRole("heading", { name: "Por tarea de Redmine" }).first().waitFor();
       },
     },
     { name: "projects-quarter", path: "/projects?period=quarter&mode=api" },
@@ -106,7 +106,35 @@ const states = async (): Promise<State[]> => {
     { name: "catalog", path: "/catalog" },
     { name: "catalog-projects", path: "/catalog", act: tab("Proyectos") },
     { name: "catalog-subs", path: "/catalog", act: tab("Suscripciones") },
+    {
+      name: "catalog-picker",
+      path: "/catalog",
+      act: async (page) => {
+        await page.getByRole("button", { name: /^Asignar .* a un cliente$/ }).click();
+        await page.getByRole("option").first().waitFor();
+      },
+    },
+    {
+      name: "catalog-dialog",
+      path: "/catalog",
+      act: async (page) => {
+        await tab("Proyectos")(page);
+        await page
+          .getByRole("button", { name: /^Acciones de/ })
+          .first()
+          .click();
+        await page.getByRole("menuitem", { name: "Archivar…" }).click();
+        await page.getByRole("alertdialog").waitFor();
+      },
+    },
     { name: "health", path: "/health" },
+    {
+      name: "health-open",
+      path: "/health",
+      act: async (page) => {
+        await page.locator("main button[aria-pressed]").nth(1).click();
+      },
+    },
     { name: "settings-account", path: "/settings?tab=account" },
     { name: "settings-devices", path: "/settings?tab=devices" },
     { name: "settings-privacy", path: "/settings?tab=privacy" },
@@ -151,20 +179,25 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
       continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    // Lo que recorta un antepasado (line-clamp, overflow) no se ve: no cuenta.
-    let clip: DOMRect | null = null;
+    // Lo que recorta un antepasado (line-clamp, truncate, overflow) no se ve: no cuenta.
+    let rects = [...range.getClientRects()];
     for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
-      if (getComputedStyle(p).overflowY !== "visible") {
-        clip = p.getBoundingClientRect();
-        break;
-      }
+      const o = getComputedStyle(p);
+      if (o.overflowX === "visible" && o.overflowY === "visible") continue;
+      const c = p.getBoundingClientRect();
+      rects = rects
+        .map((r) => {
+          const left = Math.max(r.left, c.left);
+          const top = Math.max(r.top, c.top);
+          return new DOMRect(
+            left,
+            top,
+            Math.min(r.right, c.right) - left,
+            Math.min(r.bottom, c.bottom) - top,
+          );
+        })
+        .filter((r) => r.width > 1 && r.height > 3);
     }
-    const rects = [...range.getClientRects()].filter(
-      (r) =>
-        r.width > 1 &&
-        r.height > 1 &&
-        (!clip || (r.top < clip.bottom - 2 && r.bottom > clip.top + 2)),
-    );
     if (rects.length > 0) texts.push({ el, text: short(text), rects });
   }
 
@@ -211,6 +244,15 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
       }
     }
   }
+  // Una caja que se desplaza en horizontal sin querer (las pestañas que no caben, sí).
+  for (const el of document.querySelectorAll("body *")) {
+    if (
+      /(auto|scroll)/.test(getComputedStyle(el).overflowX) &&
+      el.scrollWidth > el.clientWidth + 1 &&
+      !el.matches("[role=tablist], pre")
+    )
+      add("scroll-x", `${el.tagName.toLowerCase()} +${el.scrollWidth - el.clientWidth} px`);
+  }
   // Solapes entre textos de elementos distintos.
   const boxes = texts.flatMap((t) => t.rects.map((r) => ({ t, r })));
   const reported = new Set<string>();
@@ -223,8 +265,12 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
       const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (w > 2 && h > 5) {
         if (a.t.el.contains(b.t.el) || b.t.el.contains(a.t.el)) continue;
-        const pa = a.t.el.closest("[data-radix-popper-content-wrapper], [role=dialog], nav");
-        const pb = b.t.el.closest("[data-radix-popper-content-wrapper], [role=dialog], nav");
+        const pa = a.t.el.closest(
+          "[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog], nav",
+        );
+        const pb = b.t.el.closest(
+          "[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog], nav",
+        );
         if (pa !== pb) continue;
         const key = `${a.t.text}|${b.t.text}`;
         if (!reported.has(key)) add("text-overlap", `«${a.t.text}» y «${b.t.text}»`);
@@ -287,6 +333,8 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
     const name = short(el.getAttribute("aria-label") ?? el.textContent ?? el.tagName);
     // Un enlace estirado con `::after` se pulsa en toda su fila.
     if (inline || getComputedStyle(el, "::after").position === "absolute") continue;
+    // Igual con una casilla cuyo halo cubre la fila.
+    if (halo.position === "absolute" && getComputedStyle(el).position === "static") continue;
     if (r.height + extra < 24 || r.width + extra < 24)
       add("target-min", `${Math.round(r.width)}×${Math.round(r.height)} «${name}»`);
     else if (mobile && r.height + extra < 40)
@@ -394,7 +442,7 @@ const main = async () => {
         for (const f of await page.evaluate(measure, mobile)) note(f.rule, f.detail);
         await page.screenshot({
           path: join(OUT, `${state.name}.${id}.png`),
-          fullPage: !/picker|filters|^menu/.test(state.name),
+          fullPage: !/picker|filters|dialog|open|^menu/.test(state.name),
         });
       } catch (error) {
         note("failed", (error as Error).message.split("\n")[0]?.slice(0, 200) ?? "");

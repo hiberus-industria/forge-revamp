@@ -1,8 +1,23 @@
 import { ChevronDown, ListFilter, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { cn } from "../lib/utils.ts";
-import { type Option, OptionList } from "./option-list.tsx";
 import { Button } from "./ui/button.tsx";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandStatus,
+  matches,
+} from "./ui/command.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.tsx";
 import { Field } from "./ui/input.tsx";
 import { NativeSelect } from "./ui/native-select.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
@@ -104,22 +119,34 @@ function FacetField(props: { facet: FacetSpec }) {
   );
 }
 
-/** Con más opciones que esto, la lista lleva búsqueda. */
+/** Con más opciones que esto, se elige escribiendo. */
 const SEARCH_FROM = 8;
+const ALL = "*";
 
+/**
+ * Un filtro: con pocas opciones, un menú; con muchas, una lista donde escribir. Elegido, dice su
+ * valor y se quita con la ✕.
+ */
 function Facet(props: { facet: FacetSpec }) {
   const { facet: f } = props;
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const options = optionsOf(f);
   const picked = options.find((o) => o.value === f.value);
-  const needle = query.trim().toLocaleLowerCase("es");
-  const shown: Option[] = [
-    ...(needle ? [] : [{ key: "*", title: f.all }]),
-    ...options
-      .filter((o) => o.label.toLocaleLowerCase("es").includes(needle))
-      .map((o) => ({ key: o.value, title: o.label })),
-  ];
+  const pick = (value: string) => f.onChange(value === ALL ? undefined : value);
+  const many = options.length >= SEARCH_FROM;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={`${f.label}: ${picked?.label ?? f.all}`}
+      className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-3"
+    >
+      {picked ? (
+        <span className="truncate font-strong">{picked.label}</span>
+      ) : (
+        <span>{f.label}</span>
+      )}
+      {picked ? null : <ChevronDown aria-hidden className="size-4 text-graphite" />}
+    </button>
+  );
   return (
     <div
       className={cn(
@@ -129,46 +156,25 @@ function Facet(props: { facet: FacetSpec }) {
           : "shadow-[inset_0_0_0_1px_var(--rule)] hover:shadow-[inset_0_0_0_1px_var(--graphite)]",
       )}
     >
-      <Popover
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          setQuery("");
-        }}
-      >
-        <PopoverTrigger
-          aria-label={`${f.label}: ${picked?.label ?? f.all}`}
-          className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-3"
-        >
-          {picked ? (
-            <span className="truncate font-strong">{picked.label}</span>
-          ) : (
-            <span>{f.label}</span>
-          )}
-          {picked ? null : <ChevronDown aria-hidden className="size-4 text-graphite" />}
-        </PopoverTrigger>
-        <PopoverContent>
-          <OptionList
-            label={f.label}
-            selected={f.value ?? "*"}
-            sections={[{ options: shown }]}
-            status={shown.length === 0 ? "Nada coincide." : undefined}
-            {...(options.length >= SEARCH_FROM
-              ? {
-                  search: {
-                    placeholder: `Buscar ${f.label.toLowerCase()}`,
-                    value: query,
-                    set: setQuery,
-                  },
-                }
-              : {})}
-            onPick={(o) => {
-              setOpen(false);
-              f.onChange(o.key === "*" ? undefined : o.key);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
+      {many ? (
+        <FacetSearch facet={f} options={options} onPick={pick}>
+          {trigger}
+        </FacetSearch>
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-w-80">
+            <DropdownMenuRadioGroup value={f.value ?? ALL} onValueChange={pick}>
+              <DropdownMenuRadioItem value={ALL}>{f.all}</DropdownMenuRadioItem>
+              {options.map((o) => (
+                <DropdownMenuRadioItem key={o.value} value={o.value}>
+                  {o.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {picked ? (
         <button
           type="button"
@@ -180,5 +186,46 @@ function Facet(props: { facet: FacetSpec }) {
         </button>
       ) : null}
     </div>
+  );
+}
+
+function FacetSearch(props: {
+  facet: FacetSpec;
+  options: readonly { readonly value: string; readonly label: string }[];
+  onPick: (value: string) => void;
+  children: ReactNode;
+}) {
+  const { facet: f } = props;
+  const [open, setOpen] = useState(false);
+  const item = (value: string, label: string) => (
+    <CommandItem
+      key={value}
+      value={value}
+      keywords={[label]}
+      checked={(f.value ?? ALL) === value}
+      onSelect={() => {
+        setOpen(false);
+        props.onPick(value);
+      }}
+    >
+      <span className="line-clamp-2">{label}</span>
+    </CommandItem>
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{props.children}</PopoverTrigger>
+      <PopoverContent>
+        <Command label={f.label} filter={matches}>
+          <CommandInput autoFocus placeholder={`Buscar ${f.label.toLowerCase()}`} />
+          <CommandList label={f.label}>
+            <CommandEmpty>
+              <CommandStatus>Nada coincide.</CommandStatus>
+            </CommandEmpty>
+            {item(ALL, f.all)}
+            {props.options.map((o) => item(o.value, o.label))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -5,7 +5,6 @@ import {
   type Finding,
   findingBars,
   findingNote,
-  missingText,
   mixTable,
   normalRows,
   personTable,
@@ -20,8 +19,8 @@ import {
   teamTitle,
   toolTable,
   typeMatrix,
+  typicalFigures,
   typicalPair,
-  typicalSummary,
 } from "./team-model.ts";
 
 /** Las cifras llevan espacios duros; en los textos esperados se escriben normales. */
@@ -226,8 +225,6 @@ describe("sin hallazgo y sin referencia", () => {
     expect(lead({ types: [short("Feature", 2), short("Bug", 2), short(null, 1)] })).toBe(
       "Los tipos que más se acercan son Feature y Bug, con 2.",
     );
-    expect(missingText({ delivered: 4 }, 10)).toBe("Faltan 6.");
-    expect(missingText({ delivered: 9 }, 10)).toBe("Falta una.");
   });
 
   it("sin entregas, con y sin filtros", () => {
@@ -305,12 +302,11 @@ describe("trazos típicos", () => {
     expect(rows.map((r) => [r.label, r.sub])).toEqual([["Feature", "12 entregadas"]]);
   });
 
-  it("el resumen es el de esa issue", () => {
-    const text = (o: Partial<Typical>) => plain(typicalSummary(typical(o)));
-    expect(text({})).toBe("4 días y 1 ronda de revisión.");
-    expect(text({ durationDays: 1.2, reviewRounds: 3 })).toBe("1 día y 3 rondas de revisión.");
-    expect(text({ durationDays: 0.2, reviewRounds: 0 })).toBe("Menos de un día, sin revisión.");
-    expect(typicalSummary(typical({ durationDays: null, reviewRounds: null }))).toBeNull();
+  it("los días y las rondas son los de esa issue", () => {
+    const figures = (o: Partial<Typical>) => typicalFigures(typical(o)).map(([, v]) => v);
+    expect(figures({})).toEqual(["4", "1"]);
+    expect(figures({ durationDays: 0.2, reviewRounds: 0 })).toEqual(["1", "0"]);
+    expect(figures({ durationDays: null, reviewRounds: null })).toEqual(["—", "—"]);
   });
 });
 

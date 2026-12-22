@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp, useMe } from "../app-context.tsx";
+import { CopyField } from "../components/copy-field.tsx";
 import { DayBars } from "../components/day-bars.tsx";
 import { Empty, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -263,7 +263,6 @@ function InstallStep(props: {
   onNext: () => void;
 }) {
   const [os, setOs] = useState<InstallOs>(() => defaultOs(navigator.userAgent));
-  const [copied, setCopied] = useState(false);
   const command = installCommand(os, window.location.origin);
   const connected = connectedDevices(props.devices);
   const tools = [
@@ -286,25 +285,11 @@ function InstallStep(props: {
             { id: "unix", label: "macOS, Linux y WSL" },
             { id: "windows", label: "Windows" },
           ]}
-          onChange={(id) => {
-            setOs(id);
-            setCopied(false);
-          }}
+          onChange={setOs}
         />
       }
     >
-      <div className="flex flex-wrap items-center gap-3 rounded-md bg-paper p-3">
-        <code className="mono min-w-0 flex-[1_1_240px] break-all">{command}</code>
-        <Button
-          onClick={() => {
-            void navigator.clipboard?.writeText(command).catch(() => {});
-            setCopied(true);
-          }}
-        >
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-          {copied ? "Copiado" : "Copiar"}
-        </Button>
-      </div>
+      <CopyField command={command} />
       {ready ? (
         <div role="status" className="mt-4">
           <p className="font-strong">{connectedText(connected)}</p>

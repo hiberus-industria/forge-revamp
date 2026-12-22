@@ -123,7 +123,7 @@ describe("semana y días", () => {
 
 describe("líneas y grupos", () => {
   it("de dónde viene cada línea", () => {
-    expect(lineOrigins(line())).toBe("Por la issue #56");
+    expect(lineOrigins(line())).toBe("Issue #56");
     const manual = line({
       origins: [
         {
@@ -144,12 +144,12 @@ describe("líneas y grupos", () => {
         },
       ],
     });
-    expect(lineOrigins(manual)).toBe("Asignado a mano; Con forge use");
+    expect(lineOrigins(manual)).toBe("A mano; forge use");
   });
 
   it("grupos «Sin tarea» por rama, carpeta o sin carpeta", () => {
     expect(groupLabel(group())).toBe("main");
-    expect(groupDetail(group())).toBe("picking, opencode, 2 llamadas");
+    expect(groupDetail(group())).toBe("picking, opencode");
     expect(
       groupLabel(group({ kind: "folder", branch: null, repository: null, path: "~/Descargas" })),
     ).toBe("~/Descargas");

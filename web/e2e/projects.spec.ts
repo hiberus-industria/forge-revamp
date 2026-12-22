@@ -95,6 +95,23 @@ test("un manager ve el detalle por persona y el enlace al informe", async ({ pag
   await expect(page).toHaveURL(new RegExp(`/work-items/${CATALOG.issueWithTask.id}$`));
 });
 
+test("en el móvil, el detalle se abre en un panel y se cierra", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/projects");
+  await page.locator("#username").fill(USER.username);
+  await page.locator("#password").fill(USER.password);
+  await page.locator("#kc-login").click();
+  await page.locator("h1").first().waitFor();
+  await page.goto("/projects");
+  const panel = page.getByRole("dialog", { name: PROJECT });
+  await expect(page.getByRole("button", { name: PROJECT })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: PROJECT }).click();
+  await expect(panel.getByRole("heading", { name: "Por tarea de Redmine" })).toBeVisible();
+  await panel.getByRole("button", { name: "Cerrar" }).click();
+  await expect(panel).toHaveCount(0);
+});
+
 test("sin rol de manager, el agregado sin personas ni informe", async ({ page }) => {
   await open(page, NON_MANAGER);
   await expect(page.getByRole("heading", { name: "Por tarea de Redmine" })).toBeVisible();

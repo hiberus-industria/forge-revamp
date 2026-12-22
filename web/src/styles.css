@@ -107,6 +107,9 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /* Página en la que una lista enseña todas sus columnas con el detalle al lado (1100 px). */
+  --container-beside: 68.75rem;
+
   /* 6 px en hojas y paneles, 4 px en controles y 2 px en barras y celdas. */
   --radius-sm: 2px;
   --radius-md: 4px;

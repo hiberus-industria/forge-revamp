@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Keyboard, Minus, Plus, Undo2 } from "lucide-react";
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { AssignPicker } from "../components/assign-picker.tsx";
@@ -12,17 +12,21 @@ import {
   INSET,
   LoadFailed,
   Loading,
-  Notice,
   PageHeader,
   Section,
 } from "../components/page.tsx";
+import { actionLabel, Queue, QueueRow, SelectAll, useSelection } from "../components/queue.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Kbd } from "../components/ui/kbd.tsx";
+import { toast } from "../components/ui/toast.tsx";
+import { Hint, Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { cn } from "../lib/utils.ts";
 import {
   addIsoDays,
   formatDayTitle,
   formatEuros,
   formatMinutes,
+  formatNumber,
   formatWeek,
   type IsoDay,
   isoDay,
@@ -170,15 +174,13 @@ function DayView(props: {
   const [drafts, setDrafts] = useState<ReadonlyMap<string, number>>(new Map());
   /** La fila de los atajos; ninguna hasta que se usa el teclado. */
   const [row, setRow] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [justConfirmed, setJustConfirmed] = useState(false);
 
-  // Al cambiar de día se olvidan los borradores, la fila y los avisos.
+  // Al cambiar de día se olvidan los borradores y la fila.
   // biome-ignore lint/correctness/useExhaustiveDependencies: se reinicia solo al cambiar de día.
   useEffect(() => {
     setDrafts(new Map());
     setRow(null);
-    setNotice(null);
     setJustConfirmed(false);
   }, [props.day]);
 
@@ -190,7 +192,7 @@ function DayView(props: {
       setDrafts(new Map());
       await query.refetch();
     }
-    setNotice({ text: problemText(error, fallback), error: true });
+    toast(problemText(error, fallback), true);
   };
 
   const draftsRef = useRef(drafts);
@@ -247,12 +249,13 @@ function DayView(props: {
     },
     onSuccess: (next, input) => {
       put(next);
-      setNotice({
-        text: input.option.warning
-          ? `Asignado a ${input.option.title}, pero sigue «Sin tarea»: ${input.option.warning}.`
-          : `Asignado a ${input.option.title}.`,
-        error: !!input.option.warning,
-      });
+      const { title, warning } = input.option;
+      toast(
+        warning
+          ? `Asignado a ${title}, pero sigue «Sin tarea»: ${warning}.`
+          : `Asignado a ${title}.`,
+        !!warning,
+      );
       void refreshAfterChange(queryClient);
     },
     onError: (error) => onFailure(error, "No se pudo asignar."),
@@ -268,10 +271,7 @@ function DayView(props: {
       ),
     onSuccess: (next) => {
       put(next);
-      setNotice({
-        text: "Asignación deshecha.",
-        error: false,
-      });
+      toast("Asignación deshecha.");
       void refreshAfterChange(queryClient);
     },
     onError: (error) => onFailure(error, "No se pudo deshacer."),
@@ -291,7 +291,6 @@ function DayView(props: {
     onSuccess: (next) => {
       put(next);
       setJustConfirmed(true);
-      setNotice(null);
       void refreshAfterChange(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["redmine-key"] });
     },
@@ -308,10 +307,7 @@ function DayView(props: {
     onSuccess: (next) => {
       put(next);
       setJustConfirmed(false);
-      setNotice({
-        text: "Día reabierto. Lo enviado sigue en Redmine hasta que vuelvas a confirmar.",
-        error: false,
-      });
+      toast("Día reabierto. Lo enviado sigue en Redmine hasta que vuelvas a confirmar.");
       void refreshAfterChange(queryClient);
     },
     onError: (error) => onFailure(error, "No se pudo reabrir el día."),
@@ -321,7 +317,6 @@ function DayView(props: {
   const editable = !!data && data.status === "open" && !data.periodClosed;
   const adjust = (line: Line | undefined, delta: number) => {
     if (!line || !editable) return;
-    setNotice(null);
     setDrafts((m) => new Map(m).set(line.id, Math.max(0, Math.min(1440, minutesOf(line) + delta))));
   };
   const confirmable = !!data && canConfirm(data) && !confirm.isPending;
@@ -420,7 +415,14 @@ function DayView(props: {
         <Section
           flush
           title={dayHeadline(data, total)}
-          aside={data.uses > 0 ? `${formatEuros(cost)} en IA` : undefined}
+          aside={
+            data.uses > 0 ? (
+              <>
+                {formatEuros(cost)} en IA
+                {editable ? <Shortcuts /> : null}
+              </>
+            ) : undefined
+          }
         >
           {data.uses === 0 ? (
             <div className={cn(INSET, "pb-3")}>
@@ -436,12 +438,13 @@ function DayView(props: {
             <>
               <List
                 label="Horas del día"
-                columns="minmax(0, 1fr) max-content max-content"
+                columns="minmax(0, 1fr) max-content max-content max-content"
                 mobile="minmax(0, 1fr) max-content"
               >
                 {data.lines.length > 0 ? (
                   <ListHead>
                     <span>Tarea</span>
+                    <span>Origen</span>
                     <span className={editable ? "text-center" : "num"}>Horas</span>
                     <span className="num">Coste</span>
                   </ListHead>
@@ -467,11 +470,11 @@ function DayView(props: {
                   groups={groups}
                   editable={editable}
                   busy={busy}
-                  assigning={assign.isPending}
-                  onAssign={(group, option) => assign.mutate({ groupKey: group.key, option })}
-                  onAssignAll={(option) =>
-                    assign.mutate({
-                      usageEventIds: groups.flatMap((g) => g.usageEventIds),
+                  onAssign={(picked, option) =>
+                    assign.mutateAsync({
+                      ...(picked.length === 1
+                        ? { groupKey: picked[0]?.key ?? "" }
+                        : { usageEventIds: picked.flatMap((g) => g.usageEventIds) }),
                       option,
                     })
                   }
@@ -510,11 +513,6 @@ function DayView(props: {
                   </Button>
                 )}
               </div>
-              {notice ? (
-                <div className={cn(INSET, "pb-3")}>
-                  <Notice bad={notice.error}>{notice.text}</Notice>
-                </div>
-              ) : null}
             </>
           )}
         </Section>
@@ -558,46 +556,52 @@ function LineRow(props: {
   const pen = cn("pen", props.confirmed ? "ink" : "pencil");
   const delay = { transitionDelay: props.animate ? `${props.index * 110}ms` : "0ms" };
   return (
-    <ListRow className="items-center" selected={props.selected}>
-      <span className="min-w-0 @max-xl:col-span-full">
-        <span className="block font-strong break-words">
-          {code ? chargeCodeTitle(code) : "Tarea desconocida"}
+    <ListRow selected={props.selected} className="items-center">
+      <span className="min-w-0">
+        <span
+          className="block truncate font-strong"
+          title={code ? chargeCodeTitle(code) : undefined}
+        >
+          {code ? chargeCodeTitle(code) : "Sin tarea"}
         </span>
         {code ? (
-          <span className="type-caption block text-graphite">
+          <span
+            className="type-caption block truncate text-graphite"
+            title={`${code.projectName}, ${code.clientName}`}
+          >
             {code.projectName}, {code.clientName}
           </span>
         ) : null}
-        <span className="type-caption block text-graphite">
-          {lineOrigins(line)}
-          {props.onUndo ? (
-            <>
-              {" "}
+      </span>
+      <span className="type-caption flex items-center gap-1 text-graphite @max-xl:order-2 @max-xl:justify-self-end">
+        {exportNote ? (
+          <span className="flex items-center text-red-pencil">
+            No enviada <Hint label="Por qué">{exportNote}</Hint>
+          </span>
+        ) : (
+          lineOrigins(line)
+        )}
+        {props.onUndo ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button
-                variant="link"
-                className="type-caption"
+                variant="ghost"
+                size="icon"
+                aria-label="Deshacer la asignación"
                 disabled={props.busy}
                 onClick={props.onUndo}
+                className="-my-2 -mr-2"
               >
-                Deshacer
+                <Undo2 aria-hidden />
               </Button>
-            </>
-          ) : null}
-        </span>
-        {exportNote ? (
-          <span
-            className={cn(
-              "type-caption block",
-              line.export?.status === "failed" ? "text-red-pencil" : "text-graphite",
-            )}
-          >
-            {exportNote}
-          </span>
+            </TooltipTrigger>
+            <TooltipContent>Deshacer la asignación</TooltipContent>
+          </Tooltip>
         ) : null}
       </span>
       <span
         className={cn(
-          "justify-self-start @xl:justify-self-auto",
+          "@max-xl:order-1 @max-xl:justify-self-start",
           props.editable && "flex items-center rounded-md shadow-[inset_0_0_0_1px_var(--rule)]",
         )}
       >
@@ -644,60 +648,99 @@ function LineRow(props: {
   );
 }
 
+/** Los atajos del teclado, a mano sin ocupar sitio. */
+const SHORTCUTS: readonly (readonly [string, readonly string[]])[] = [
+  ["Cambiar de fila", ["j", "k"]],
+  ["Quitar o añadir 15 min", ["−", "+"]],
+  ["Confirmar el día", ["Ctrl", "↵"]],
+];
+const Shortcuts = () => (
+  <span className="pointer-coarse:hidden">
+    <Hint label="Atajos de teclado" icon={<Keyboard aria-hidden className="size-4" />}>
+      <span className="grid grid-cols-[max-content_max-content] items-center gap-x-4 gap-y-1.5 py-0.5">
+        {SHORTCUTS.map(([what, keys]) => (
+          <Fragment key={what}>
+            <span>{what}</span>
+            <span className="flex gap-1">
+              {keys.map((k) => (
+                <Kbd key={k}>{k}</Kbd>
+              ))}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </Hint>
+  </span>
+);
+
+/**
+ * Lo que no llegó por rama (D85). Se marca qué y se asigna una vez, con una sola acción; al asignar,
+ * queda marcado lo siguiente.
+ */
 function UnassignedRows(props: {
   groups: readonly Group[];
   editable: boolean;
   busy: boolean;
-  assigning: boolean;
-  onAssign: (group: Group, option: TargetOption) => void;
-  onAssignAll: (option: TargetOption) => void;
+  onAssign: (picked: readonly Group[], option: TargetOption) => Promise<unknown>;
 }) {
   const { groups, editable } = props;
+  const selection = useSelection(groups.map((g) => g.key));
+  const picked = groups.filter((g) => selection.keys.has(g.key));
   return (
-    <List
+    <Queue
       label="Usos sin tarea"
-      columns="minmax(0, 1fr) minmax(0, 260px) max-content"
+      columns="minmax(0, 1fr) max-content max-content"
       mobile="minmax(0, 1fr) max-content"
     >
       <ListGroup>
-        <span className="self-center text-red-pencil">Sin tarea</span>
-        {editable && groups.length > 1 ? (
-          <span className="font-normal @max-xl:col-span-full">
-            <AssignPicker
-              label="Asignar todo a…"
-              ariaLabel={`Asignar los ${groups.length} grupos sin tarea a una tarea o issue`}
-              busy={props.assigning}
-              disabled={props.busy}
-              onPick={props.onAssignAll}
-            />
-          </span>
-        ) : null}
-      </ListGroup>
-      {groups.map((g) => (
-        <ListRow key={g.key} className="items-center">
-          <span className="min-w-0">
-            <span className="block break-words">{groupLabel(g)}</span>
-            <span className="type-caption block text-graphite">{groupDetail(g)}</span>
-            {g.workItems.map((w) => (
-              <span key={w.id} className="type-caption block text-red-pencil">
-                {capital(chargeCodeWarning(w))}.
-              </span>
-            ))}
-          </span>
+        <span className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 @xl:gap-x-6">
+          {editable ? <SelectAll selection={selection} count={groups.length} /> : null}
+          <span className="min-w-0 flex-1 text-red-pencil">Sin tarea</span>
           {editable ? (
-            <span className="min-w-0 @max-xl:order-1 @max-xl:col-span-full">
-              <AssignPicker
-                label="Asignar a…"
-                ariaLabel={`Asignar ${groupLabel(g)} a una tarea o issue`}
-                disabled={props.busy}
-                onPick={(option) => props.onAssign(g, option)}
-              />
-            </span>
+            <AssignPicker
+              label={actionLabel("Asignar", selection, groups.length)}
+              ariaLabel={`Asignar ${picked.map(groupLabel).join(", ")} a una tarea o issue`}
+              disabled={props.busy || picked.length === 0}
+              onPick={(option) =>
+                void props.onAssign(picked, option).then(selection.next, () => undefined)
+              }
+            />
           ) : null}
-          <span className="num pencil @xl:col-start-3">{formatEuros(g.costEur)}</span>
-        </ListRow>
-      ))}
-    </List>
+        </span>
+      </ListGroup>
+      {groups.map((g) => {
+        const warning = g.workItems.map((w) => `${capital(chargeCodeWarning(w))}.`).join(" ");
+        const under = warning || groupDetail(g);
+        return (
+          <QueueRow
+            key={g.key}
+            id={g.key}
+            name={`Marcar ${groupLabel(g)}`}
+            selection={selection}
+            done={!editable}
+          >
+            <span className="min-w-0">
+              <span className="block truncate" title={groupLabel(g)}>
+                {groupLabel(g)}
+              </span>
+              <span
+                title={under}
+                className={cn(
+                  "type-caption block truncate",
+                  warning ? "text-red-pencil" : "text-graphite",
+                )}
+              >
+                {under}
+              </span>
+            </span>
+            <span className="type-caption num text-graphite @max-xl:hidden">
+              {g.uses === 1 ? "1 llamada" : `${formatNumber(g.uses)} llamadas`}
+            </span>
+            <span className="num pencil">{formatEuros(g.costEur)}</span>
+          </QueueRow>
+        );
+      })}
+    </Queue>
   );
 }
 

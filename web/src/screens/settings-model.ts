@@ -96,15 +96,9 @@ export const deviceStateText = (s: DeviceState): string => {
   }
 };
 
-/** Debajo del nombre: «Windows. Forge 0.4.1. Última señal hace 3 min.» */
-export const deviceMeta = (d: Device, now: Date): string => {
-  const parts = [osName(d.os)];
-  if (d.status) {
-    parts.push(`Forge ${d.status.cliVersion}`);
-    parts.push(`Última señal ${ago(d.status.at, now)}`);
-  }
-  return `${parts.join(". ")}.`;
-};
+/** Debajo del nombre: «Windows, Forge 0.4.1». */
+export const deviceMeta = (d: Device): string =>
+  d.status ? `${osName(d.os)}, Forge ${d.status.cliVersion}` : osName(d.os);
 
 export const ago = (iso: string, now: Date): string => {
   const minutes = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));

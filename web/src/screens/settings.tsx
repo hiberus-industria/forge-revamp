@@ -1,13 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
+import { CopyField } from "../components/copy-field.tsx";
 import { List, ListRow } from "../components/list.tsx";
 import {
+  DetailBlock,
+  DetailRow,
   Empty,
   INSET,
+  ListDetail,
   LoadFailed,
   Loading,
   Notice,
@@ -16,13 +20,17 @@ import {
   Status,
 } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from "../components/ui/dialog.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx";
+import { toast } from "../components/ui/toast.tsx";
 import { isManager } from "../layout/navigation.ts";
 import { cn } from "../lib/utils.ts";
 import { formatLongDay, formatNumber, formatTime, isoDay, madridDate } from "../locale.ts";
 import { problemText } from "./catalog-queries.ts";
+import { type InstallOs, installCommand } from "./onboarding-model.ts";
 import { KEY_QUERY, RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
 import {
+  ago,
   collectorName,
   collectorSource,
   collectorState,
@@ -111,7 +119,7 @@ export function SettingsScreen() {
         <TabsContent value="account" className={STACK}>
           <AccountTab />
         </TabsContent>
-        <TabsContent value="devices" className={STACK}>
+        <TabsContent value="devices">
           <DevicesTab
             devices={devices.data}
             now={now}
@@ -303,93 +311,183 @@ function DevicesTab(props: {
   failed: boolean;
   onRetry: () => void;
 }) {
-  const devices = props.devices ?? [];
-  const [adding, setAdding] = useState(false);
-  // Sin tocar nada, se despliega el primero con un problema (también si la lista llega después).
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
-  const open =
-    chosen === undefined
-      ? (devices.find((d) => isProblem(deviceState(d, props.now)))?.id ?? null)
-      : chosen;
-  const [removed, setRemoved] = useState<string | null>(null);
-  const origin = window.location.origin;
-  const none = props.devices !== undefined && devices.length === 0;
-  return (
-    <Section
-      flush
-      title="Tus dispositivos"
-      aside={
-        none ? null : (
-          <Button onClick={() => setAdding((a) => !a)}>
-            {adding ? null : <Plus aria-hidden />}
-            {adding ? "Cerrar" : "Añadir"}
-          </Button>
-        )
-      }
-    >
-      {adding || none ? (
-        <div className={cn(INSET, "pb-4")}>
-          <div className="flex flex-col gap-3 rounded-md bg-paper p-4">
-            <Command where="macOS, Linux y WSL">curl -fsSL {origin}/install.sh | bash</Command>
-            <Command where="Windows, en PowerShell">irm {origin}/install.ps1 | iex</Command>
-          </div>
-        </div>
-      ) : null}
-      {props.failed ? (
-        <div className={cn(INSET, "pb-3")}>
+  const { devices, now } = props;
+  const [chosen, setChosen] = useState<string | null>(null);
+  if (props.failed || !devices) {
+    return (
+      <Section title="Tus dispositivos">
+        {props.failed ? (
           <LoadFailed what="tus dispositivos" onRetry={props.onRetry} />
-        </div>
-      ) : props.devices === undefined ? (
-        <div className={cn(INSET, "pb-3")}>
+        ) : (
           <Loading />
-        </div>
-      ) : (
-        <ul aria-label="Tus dispositivos">
-          {devices.map((d) => (
-            <DeviceItem
-              key={d.id}
-              device={d}
-              devices={devices}
-              now={props.now}
-              open={open === d.id}
-              onToggle={() => setChosen(open === d.id ? null : d.id)}
-              onRemoved={() => setRemoved(d.label)}
-            />
-          ))}
-        </ul>
-      )}
-      {removed ? (
-        <div className={cn(INSET, "pt-3 pb-3")}>
-          <Notice>{removed} quitado.</Notice>
-        </div>
-      ) : null}
-    </Section>
+        )}
+      </Section>
+    );
+  }
+  if (devices.length === 0) {
+    return (
+      <Section title="Instala Forge">
+        <InstallCommands />
+      </Section>
+    );
+  }
+  // Sin elegir, el primero con un problema.
+  const shown =
+    devices.find((d) => d.id === chosen) ??
+    devices.find((d) => isProblem(deviceState(d, now))) ??
+    devices[0];
+  return (
+    <ListDetail
+      detail={
+        shown
+          ? {
+              key: shown.id,
+              title: shown.label,
+              context: deviceMeta(shown),
+              body: <DeviceDetail device={shown} devices={devices} now={now} />,
+            }
+          : null
+      }
+      open={chosen !== null}
+      onClose={() => setChosen(null)}
+    >
+      <Section
+        flush
+        title="Tus dispositivos"
+        aside={
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus aria-hidden />
+                Añadir
+              </Button>
+            </DialogTrigger>
+            <DialogContent
+              title="Añadir un dispositivo"
+              description="Pega el comando en una terminal del equipo nuevo."
+              className="w-[min(560px,calc(100vw-32px))]"
+            >
+              <InstallCommands />
+            </DialogContent>
+          </Dialog>
+        }
+      >
+        <List label="Tus dispositivos" columns="minmax(0, 1fr) max-content minmax(0, max-content)">
+          {devices.map((d) => {
+            const state = deviceState(d, now);
+            const offline = state.kind === "offline" || state.kind === "covered";
+            return (
+              <ListRow
+                key={d.id}
+                interactive
+                selected={d.id === shown?.id}
+                className={cn("items-center", d.id !== chosen && "@max-4xl:bg-transparent")}
+              >
+                <span className="min-w-0">
+                  <button
+                    type="button"
+                    aria-pressed={d.id === chosen}
+                    title={d.label}
+                    onClick={() => setChosen(d.id)}
+                    className="block max-w-full cursor-pointer truncate text-left font-strong after:absolute after:inset-0"
+                  >
+                    {d.label}
+                  </button>
+                  <span className="type-caption block truncate text-graphite @max-xl:hidden">
+                    {deviceMeta(d)}
+                  </span>
+                </span>
+                <span className="type-caption text-graphite @max-beside:hidden">
+                  {d.status ? `Última señal ${ago(d.status.at, now)}` : ""}
+                </span>
+                <Status tone={isProblem(state) ? "bad" : offline ? "quiet" : "good"}>
+                  <span className="line-clamp-2">{deviceStateText(state)}</span>
+                </Status>
+              </ListRow>
+            );
+          })}
+        </List>
+      </Section>
+    </ListDetail>
   );
 }
 
-function Command(props: { where: string; children: ReactNode }) {
+const INSTALL: readonly (readonly [string, InstallOs])[] = [
+  ["macOS, Linux y WSL", "unix"],
+  ["Windows, en PowerShell", "windows"],
+];
+const InstallCommands = () => (
+  <div className="flex flex-col gap-4">
+    {INSTALL.map(([where, os]) => (
+      <div key={os}>
+        <p className="type-caption mb-1.5 text-graphite">{where}</p>
+        <CopyField command={installCommand(os, window.location.origin)} />
+      </div>
+    ))}
+  </div>
+);
+
+/** Qué le pasa, qué lee y quitarlo. */
+function DeviceDetail(props: { device: Device; devices: readonly Device[]; now: Date }) {
+  const { device } = props;
+  const state = deviceState(device, props.now);
+  const collectors = (device.status?.collectors ?? []).filter((c) => c.detected);
+  const offline = state.kind === "offline" || state.kind === "covered";
+  const other = offline ? otherSending(props.devices, device.id) : null;
+  const discarded = (device.status?.discardedChannels ?? []).some((c) => c.count > 0);
   return (
-    <div>
-      <span className="type-caption block text-graphite">{props.where}</span>
-      <code className="mono break-all">{props.children}</code>
+    <div className="flex flex-col gap-5">
+      {offline ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-pretty">
+            {other ? `Tu ${other.label} sí envía. ` : ""}Si está encendido, compruébalo en él con:
+          </p>
+          <CopyField command="forge doctor" />
+        </div>
+      ) : null}
+      {state.kind === "paused"
+        ? state.collectors.map((c) => (
+            <p key={c.toolKind} className="text-pretty">
+              {pausedNote(c)}
+            </p>
+          ))
+        : null}
+      <DetailBlock title="Herramientas">
+        {collectors.length > 0 ? (
+          collectors.map((c) => {
+            const s = collectorState(c);
+            return (
+              <DetailRow
+                key={c.toolKind}
+                label={<span title={collectorSource(c.toolKind)}>{collectorName(c)}</span>}
+                value={
+                  <Status tone={s.problem ? "bad" : c.state === "ok" ? "good" : "quiet"}>
+                    {s.text}
+                  </Status>
+                }
+              />
+            );
+          })
+        ) : (
+          <li className="py-2 text-graphite">
+            {device.status
+              ? "No ha encontrado ninguna herramienta de IA."
+              : "Aún no ha enviado su primera señal."}
+          </li>
+        )}
+      </DetailBlock>
+      {discarded ? (
+        <p className="type-caption text-pretty text-graphite">{discardedNote(device)}</p>
+      ) : null}
+      <RemoveDevice device={device} />
     </div>
   );
 }
 
-function DeviceItem(props: {
-  device: Device;
-  devices: readonly Device[];
-  now: Date;
-  open: boolean;
-  onToggle: () => void;
-  onRemoved: () => void;
-}) {
+function RemoveDevice(props: { device: Device }) {
   const { api } = useApp();
   const queryClient = useQueryClient();
-  const { device, now } = props;
-  const state = deviceState(device, now);
-  const problem = isProblem(state);
-  const [askRemove, setAskRemove] = useState(false);
+  const { device } = props;
   const remove = useMutation({
     mutationFn: async () => {
       const result = await api.DELETE("/v1/me/devices/{id}", {
@@ -398,117 +496,36 @@ function DeviceItem(props: {
       if (!result.response.ok) unwrap(result);
     },
     onSuccess: async () => {
-      props.onRemoved();
+      toast(`${device.label} quitado.`);
       await Promise.all(
         [DEVICES_QUERY, ["me"]].map((queryKey) =>
           queryClient.invalidateQueries({ queryKey: [...queryKey] }),
         ),
       );
     },
+    onError: (error) => toast(problemText(error, "No se pudo quitar el dispositivo."), true),
   });
-  const collectors = (device.status?.collectors ?? []).filter((c) => c.detected);
-  const offline = state.kind === "offline" || state.kind === "covered";
-  const other = offline ? otherSending(props.devices, device.id) : null;
-  const panelId = `device-${device.id}`;
   return (
-    <li className="border-b border-rule last:border-b-0">
-      <button
-        type="button"
-        aria-expanded={props.open}
-        aria-controls={panelId}
-        onClick={props.onToggle}
-        className={cn(
-          INSET,
-          "flex w-full cursor-pointer items-center gap-3 py-3 text-left hover:bg-hover-veil",
-        )}
-      >
-        <ChevronRight
-          aria-hidden
-          className={cn("size-4 flex-none text-graphite", props.open && "rotate-90")}
-        />
-        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6">
-          <span className="min-w-0">
-            <span className="block font-strong break-words">{device.label}</span>
-            <span className="type-caption block text-graphite">{deviceMeta(device, now)}</span>
-          </span>
-          <Status tone={problem ? "bad" : offline ? "quiet" : "good"}>
-            {deviceStateText(state)}
-          </Status>
-        </span>
-      </button>
-      {props.open ? (
-        <div id={panelId} className={cn(INSET, "pb-4")}>
-          <div className="flex flex-col gap-4 rounded-md bg-paper p-4">
-            {offline ? (
-              <p>
-                Si está encendido, ejecuta <code className="mono">forge doctor</code> en él.
-                {other ? ` Tu ${other.label} sí envía.` : ""}
-              </p>
-            ) : null}
-            {state.kind === "paused"
-              ? state.collectors.map((c) => (
-                  <p key={c.toolKind} className="text-pretty">
-                    {pausedNote(c)}
-                  </p>
-                ))
-              : null}
-            {collectors.length > 0 ? (
-              <ul aria-label={`Herramientas de ${device.label}`} className="flex flex-col gap-1.5">
-                {collectors.map((c) => {
-                  const s = collectorState(c);
-                  return (
-                    <li
-                      key={c.toolKind}
-                      className="flex flex-wrap items-baseline justify-between gap-x-6"
-                    >
-                      <span title={collectorSource(c.toolKind)}>{collectorName(c)}</span>
-                      <Status tone={s.problem ? "bad" : c.state === "ok" ? "good" : "quiet"}>
-                        {s.text}
-                      </Status>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-graphite">
-                {device.status
-                  ? "No ha encontrado ninguna herramienta de IA."
-                  : "Aún no ha enviado su primera señal."}
-              </p>
-            )}
-            {(device.status?.discardedChannels ?? []).some((c) => c.count > 0) ? (
-              <p className="type-caption text-graphite">{discardedNote(device)}</p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              {askRemove ? (
-                <>
-                  <span className="type-caption basis-full text-graphite">
-                    Su uso pendiente se perderá. Lo ya recibido se queda.
-                  </span>
-                  <Button
-                    variant="danger"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate()}
-                  >
-                    Quitar dispositivo
-                  </Button>
-                  <Button variant="ghost" onClick={() => setAskRemove(false)}>
-                    Mantener
-                  </Button>
-                  {remove.error ? (
-                    <span role="alert" className="type-caption basis-full text-red-pencil">
-                      {problemText(remove.error, "No se pudo quitar el dispositivo.")}
-                    </span>
-                  ) : null}
-                </>
-              ) : (
-                <Button onClick={() => setAskRemove(true)}>Quitar dispositivo</Button>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </li>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button className="self-start">Quitar dispositivo</Button>
+      </DialogTrigger>
+      <DialogContent
+        alert
+        title={`Quitar ${device.label}`}
+        description="Deja de enviar y su uso pendiente se pierde. Lo ya recibido se queda."
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button variant="ghost">Cancelar</Button>
+            </DialogClose>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+              Quitar dispositivo
+            </Button>
+          </>
+        }
+      />
+    </Dialog>
   );
 }
 
@@ -622,9 +639,7 @@ function PrivacyTab() {
         }
       >
         {raw ? (
-          <div className={cn(INSET, "pb-3")}>
-            <pre className="mono type-caption overflow-x-auto rounded-md bg-paper p-4">{RAW}</pre>
-          </div>
+          <pre className={cn(INSET, "mono type-caption overflow-x-auto pb-3")}>{RAW}</pre>
         ) : (
           <List label="Campos de un uso" columns="max-content minmax(0, 1fr) minmax(0, 1.2fr)">
             {FIELDS.map(([field, value, note]) => (

@@ -3,8 +3,7 @@
 import type { components } from "../api/schema.gen.ts";
 import type { TraceItem } from "../components/issue-trace.ts";
 import { formatEuro, monthName } from "../locale.ts";
-import { issueMeta } from "./home-issues.ts";
-import { personLabel, sumEuros } from "./work-unit-text.ts";
+import { sumEuros } from "./work-unit-text.ts";
 
 export type WorkItemsList = components["schemas"]["WorkItemsList"];
 export type WorkItemRow = WorkItemsList["items"][number];
@@ -68,14 +67,6 @@ export const issueGroups = (list: WorkItemsList, scope: Scope) => {
 /** En «Mías», la parte de quien mira (D180); en «Todo el equipo», el coste de la issue. */
 export const cost = (row: WorkItemRow, scope: Scope): string =>
   scope === "mine" && row.myCostEur !== null ? row.myCostEur : row.costEur;
-
-/** «Tú, picking #142, Feature» en «Todo el equipo»; en «Mías», sin la persona. */
-export const rowMeta = (row: WorkItemRow, scope: Scope): string => {
-  const meta = issueMeta(row);
-  if (scope === "mine") return meta;
-  const who = personLabel(row.persons);
-  return who ? `${who}, ${meta}` : meta;
-};
 
 /** «Sin tipo» para el tipo vacío (D93). */
 export const typeLabel = (type: string | null): string => type ?? "Sin tipo";

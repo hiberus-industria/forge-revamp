@@ -6,6 +6,7 @@ import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
+import { Breadcrumb } from "../components/ui/breadcrumb.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { NativeSelect } from "../components/ui/native-select.tsx";
 import { Segmented } from "../components/ui/segmented.tsx";
@@ -44,12 +45,15 @@ export interface ReportsSearch {
 }
 
 const CONTEXT = (
-  <>
-    <Link to="/period-close" className="link">
-      Cierre de mes
-    </Link>{" "}
-    / Informe de cliente
-  </>
+  <Breadcrumb
+    parent={
+      <Link to="/period-close" className="link">
+        Cierre de mes
+      </Link>
+    }
+  >
+    Informe de cliente
+  </Breadcrumb>
 );
 
 /**

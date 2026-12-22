@@ -33,6 +33,8 @@ const TOOLS: Record<string, string> = {
 };
 
 /** Nombre de la herramienta para la UI; las desconocidas, tal cual. */
+const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+
 export const toolName = (kind: string): string => TOOLS[kind] ?? kind;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -81,21 +83,20 @@ export const keyState = (key: RedmineKey | null | undefined, status: number | nu
   return key.invalid ? "invalid" : "ok";
 };
 
-/** De dónde viene una línea (D71): la issue, `forge use` o asignado a mano. */
+/** De dónde viene una línea (D71), en su columna: la issue, `forge use` o a mano. */
 export const originText = (o: Origin): string => {
-  const issue = o.workItem ? `la issue #${o.workItem.number}` : null;
+  const issue = o.workItem ? `issue #${o.workItem.number}` : null;
   switch (o.source) {
     case "work_item":
-      return issue ? `Por ${issue}` : "Por su issue";
+      return issue ? capital(issue) : "Su issue";
     case "active_context":
-      return issue ? `Con forge use, ${issue}` : "Con forge use";
+      return issue ? `forge use, ${issue}` : "forge use";
     case "manual":
-      return issue ? `Asignado a mano, ${issue}` : "Asignado a mano";
+      return issue ? `A mano, ${issue}` : "A mano";
   }
 };
 
-export const lineOrigins = (line: Line): string =>
-  line.origins.length === 0 ? "" : line.origins.map(originText).join("; ");
+export const lineOrigins = (line: Line): string => line.origins.map(originText).join("; ");
 
 /** Usos asignados a mano de la línea: si hay, se puede deshacer (D158). */
 export const hasManual = (line: Line): boolean =>
@@ -125,11 +126,10 @@ export const groupLabel = (g: Group): string => {
   return "Sin carpeta";
 };
 
-/** Debajo del nombre: «picking, opencode, 14 llamadas». */
+/** Debajo del nombre: «picking, opencode». */
 export const groupDetail = (g: Group): string => {
   const where = g.kind === "branch" && g.repository ? `${repoName(g.repository)}, ` : "";
-  const tools = g.tools.map((t) => toolName(t.toolKind)).join(" y ");
-  return `${where}${tools}, ${plural(g.uses, "llamada", "llamadas")}`;
+  return `${where}${g.tools.map((t) => toolName(t.toolKind)).join(" y ")}`;
 };
 
 const CHARGE_CODE_ERRORS: Record<NonNullable<WorkItemLabel["chargeCodeError"]>, string> = {

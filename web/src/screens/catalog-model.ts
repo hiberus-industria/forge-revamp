@@ -1,6 +1,6 @@
 // Textos y formatos de Catálogo (P2.1b): sin React, para probarlos solos.
 import type { components } from "../api/schema.gen.ts";
-import { type CivilDate, madridDate, monthName } from "../locale.ts";
+import { madridDate, monthName } from "../locale.ts";
 
 export type ModelAlias = components["schemas"]["ModelAlias"];
 export type Subscription = components["schemas"]["Subscription"];
@@ -125,14 +125,6 @@ export const formatIsoDay = (iso: string): string => {
   return `${day} de ${monthName(month ?? 1)} de ${year}`;
 };
 
-const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-
-/** «viernes 11 de diciembre». */
-export const formatDayWithWeekday = (d: CivilDate): string => {
-  const weekday = WEEKDAYS[new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()] ?? "";
-  return `${weekday} ${d.day} de ${monthName(d.month)}`;
-};
-
 /** El precio de la suscripción, en una línea (visual-direction § Catálogo › Suscripciones). */
 export const subscriptionPrice = (s: Subscription): string => {
   if (s.unit === "credits") {
@@ -173,19 +165,3 @@ export const aliasNote = (alias: ModelAlias): string => {
 /** La respuesta en tinta, en el sitio del `select`. */
 export const aliasAnswer = (alias: ModelAlias): string =>
   alias.status === "unpriced" ? "Sin precio" : (alias.model?.displayName ?? "");
-
-export const UNPRICED = "__unpriced";
-export const SEARCH = "__search";
-
-/** Opciones del `select` de un modelo por decidir: la sugerencia preseleccionada y a lápiz. */
-export const aliasOptions = (alias: ModelAlias): { value: string; label: string }[] => [
-  {
-    value: "",
-    label: "Elige modelo…",
-  },
-  ...(alias.suggestion
-    ? [{ value: alias.suggestion.id, label: `Parece ${alias.suggestion.displayName}` }]
-    : []),
-  { value: UNPRICED, label: "Sin precio" },
-  { value: SEARCH, label: "Otro modelo…" },
-];

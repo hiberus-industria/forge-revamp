@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import { MessageSquareText } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
+import { timesShort } from "../screens/work-unit-text.ts";
 import {
   type Axis,
   type Bar,
@@ -11,18 +13,19 @@ import {
   type TraceItem,
 } from "./issue-trace.ts";
 import { List, ListGroup, ListHead, ListRow } from "./list.tsx";
-import { Hint } from "./ui/tooltip.tsx";
+import { Hint, Term } from "./ui/tooltip.tsx";
 
 /** Alto del trazo y de lo que va bajo su línea base, en px. */
-const LANE = 44;
-const BASE = 8;
+const LANE = 40;
+const BASE = 7;
 
 /**
  * Leyenda: solo lo que sale en el dibujo y no se explica solo. Qué es cada barra, en la ayuda.
  */
 export function TraceLegend(props: { high: boolean; normal: boolean }) {
   return (
-    <>
+    // En móvil no hay calendario que explicar.
+    <span className="flex flex-wrap items-center gap-x-4 gap-y-1 @max-xl:hidden">
       {props.high ? (
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="h-3 w-1.5 rounded-[1px] bg-red-pencil" />
@@ -41,7 +44,7 @@ export function TraceLegend(props: { high: boolean; normal: boolean }) {
           punto es el merge.
         </Hint>
       </span>
-    </>
+    </span>
   );
 }
 
@@ -75,31 +78,78 @@ export function AxisLabels(props: { labels: Axis["labels"]; days: number }) {
   );
 }
 
-/** Lista de trazos sobre un calendario común; en móvil, el calendario debajo de cada título. */
-export function TraceList(props: { label: string; axis: Axis; children: ReactNode }) {
+/** Los nombres de las columnas de cifras: las de en medio solo salen en una página ancha. */
+const WIDE = "@max-4xl:hidden";
+
+/**
+ * Lista de trazos sobre un calendario común. Cada dato en su columna y dos líneas por fila como
+ * mucho: lo que haya que explicar está en el detalle. En móvil quedan el título, sus datos y el coste.
+ */
+export function TraceList(props: {
+  label: string;
+  axis: Axis;
+  /** Con de quién es, en su columna. */
+  who?: boolean;
+  /** Columnas de cifras entre el trazo y el coste. */
+  numbers?: readonly ReactNode[];
+  /** Con cuántas veces lo normal cuesta. */
+  times?: boolean;
+  children: ReactNode;
+}) {
+  const numbers = props.numbers ?? [];
+  const columns = [
+    "minmax(0, 1fr)",
+    ...(props.who ? ["minmax(0, 150px)"] : []),
+    "minmax(140px, 22%)",
+    ...numbers.map(() => "max-content"),
+    "max-content",
+    ...(props.times ? ["max-content"] : []),
+  ];
   return (
     <List
       label={props.label}
-      columns="minmax(0, 1fr) minmax(180px, 34%) max-content"
-      medium="minmax(0, 1fr) minmax(0, 26%) max-content"
+      columns={columns.join(" ")}
+      medium="minmax(0, 1fr) minmax(0, 28%) max-content"
       mobile="minmax(0, 1fr) max-content"
     >
-      <ListHead keep>
-        <span className="col-span-full @xl:col-span-1 @xl:col-start-2">
-          <AxisLabels labels={props.axis.labels} days={props.axis.days.length} />
-        </span>
+      <ListHead>
+        <span>Issue</span>
+        {props.who ? <span className={WIDE}>Quién</span> : null}
+        <AxisLabels labels={props.axis.labels} days={props.axis.days.length} />
+        {numbers.map((head, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: columnas fijas.
+          <span key={i} className={cn("num", WIDE)}>
+            {head}
+          </span>
+        ))}
+        <span className="num">Coste</span>
+        {props.times ? (
+          <span className={cn("num", WIDE)}>
+            <Term hint="Cuántas veces la mediana de las issues entregadas de su tipo. En rojo, más del doble.">
+              Normal
+            </Term>
+          </span>
+        ) : null}
       </ListHead>
       {props.children}
     </List>
   );
 }
 
-export function TraceGroup(props: { label: string; sum: string; children: ReactNode }) {
+export function TraceGroup(props: {
+  label: string;
+  sum: string;
+  /** La lista lleva la columna de lo normal, detrás del coste. */
+  times?: boolean;
+  children: ReactNode;
+}) {
   return (
     <>
       <ListGroup>
         <span>{props.label}</span>
-        <span className="num col-start-2 @xl:col-start-3">{props.sum}</span>
+        <span className={cn("num col-start-[-2]", props.times && "@4xl:col-start-[-3]")}>
+          {props.sum}
+        </span>
       </ListGroup>
       {props.children}
     </>
@@ -110,12 +160,13 @@ export interface TraceRowProps {
   readonly item: TraceItem;
   readonly title: string;
   readonly meta: string;
+  /** De quién es («Tú y Ana Usuaria»): su columna o, si no cabe, delante de los datos. */
+  readonly who?: string | null;
   /** El coste como se ve («31,40 €»). */
   readonly cost: string;
-  /** «3,2 veces lo normal» en rojo (R5), si lo es. */
-  readonly times: string | null;
-  /** Línea secundaria bajo el coste («de 40,10 € en total»). */
+  /** Bajo el coste («de 40,10 €»), si otras personas gastaron en ella. */
   readonly costNote?: string | null;
+  /** Lo que hay que saber de ella, tras un icono: la explicación entera está en su ficha. */
   readonly note: string | null;
   readonly bars: readonly Bar[];
   readonly axis: Axis;
@@ -124,31 +175,46 @@ export interface TraceRowProps {
 /** Una issue con su trazo (visual-direction § El trazo de la issue); toda la fila abre su ficha. */
 export function TraceRow(props: TraceRowProps) {
   const { item, axis } = props;
+  const high = item.sessions.filter((s) => s.highContext).length;
+  const times = item.unit?.timesNormal ?? null;
   return (
     <TraceLine
       head={
         <Link
           to="/work-items/$id"
           params={{ id: item.id }}
-          className="font-strong text-pretty break-words no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
+          title={props.title}
+          className="truncate font-strong no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
         >
           {props.title}
         </Link>
       }
-      meta={props.meta}
       note={props.note}
-      figure={
-        <>
-          <span className={cn("num block font-strong", !item.delivered && "pencil")}>
-            {props.cost}
+      meta={props.meta}
+      who={props.who}
+      numbers={[
+        <Num key="sessions" name="Sesiones">
+          {high > 0 ? (
+            <>
+              <span className="text-red-pencil">{high}</span>
+              <span className="sr-only"> por encima del 70 % de contexto, de </span>
+              <span aria-hidden className="text-graphite">
+                /
+              </span>
+            </>
+          ) : null}
+          {item.sessions.length}
+        </Num>,
+      ]}
+      cost={<span className={cn("font-strong", !item.delivered && "pencil")}>{props.cost}</span>}
+      costNote={props.costNote}
+      times={
+        times === null ? null : (
+          <span className={item.unit?.expensive ? "text-red-pencil" : "text-graphite"}>
+            {timesShort(times)}
+            <span className="sr-only"> lo normal</span>
           </span>
-          {props.times ? (
-            <span className="type-caption num block text-red-pencil">{props.times}</span>
-          ) : null}
-          {props.costNote ? (
-            <span className="type-caption num block text-graphite">{props.costNote}</span>
-          ) : null}
-        </>
+        )
       }
       lane={
         <TraceLane
@@ -163,32 +229,81 @@ export function TraceRow(props: TraceRowProps) {
   );
 }
 
-/** La fila de una lista de trazos: título, datos y nota; calendario; cifra. */
+/** Las columnas de cifras de una lista de issues. */
+export const ISSUE_NUMBERS: readonly ReactNode[] = [
+  <Term
+    key="sessions"
+    hint="En rojo, las que tuvieron 3 o más llamadas por encima del 70 % de contexto."
+  >
+    Sesiones
+  </Term>,
+];
+
+/** Una cifra de una columna, con su nombre para quien no ve la cabecera. */
+export function Num(props: { name: string; red?: boolean; children: ReactNode }) {
+  return (
+    <span className={props.red ? "text-red-pencil" : undefined}>
+      <span className="sr-only">{props.name}: </span>
+      {props.children}
+    </span>
+  );
+}
+
+/** La fila de una lista de trazos: qué es, de quién, su calendario y sus cifras. */
 export function TraceLine(props: {
   head: ReactNode;
   meta: string;
+  who?: string | null | undefined;
   note?: string | null;
-  figure: ReactNode;
+  numbers?: readonly ReactNode[];
+  cost: ReactNode;
+  costNote?: string | null | undefined;
+  /** `undefined`: la lista no lleva esa columna. */
+  times?: ReactNode | undefined;
   lane: ReactNode;
 }) {
+  const { who, times, costNote } = props;
+  const meta = who ? `${who}, ${props.meta}` : props.meta;
   return (
-    <ListRow interactive className="items-start">
-      {/* En móvil sus piezas son filas de la rejilla: el título, a todo el ancho. */}
-      <span className="contents min-w-0 @xl:block">
-        <span className="col-span-full block">{props.head}</span>
-        <span className="type-caption block break-words text-graphite">{props.meta}</span>
-        {props.note ? (
-          <span className="handwritten type-caption order-1 col-span-full block text-pretty">
-            {props.note}
+    <ListRow interactive className="items-center">
+      <span className="min-w-0">
+        <span className="flex min-w-0 items-center gap-1.5">
+          {props.head}
+          {props.note ? (
+            <span className="relative z-10 flex flex-none">
+              <Hint label="Qué pasó" icon={<MessageSquareText aria-hidden className="size-3.5" />}>
+                {props.note}
+              </Hint>
+            </span>
+          ) : null}
+        </span>
+        <span className="type-caption block truncate text-graphite" title={meta}>
+          {who ? <span className="@4xl:hidden">{who}, </span> : null}
+          {props.meta}
+        </span>
+      </span>
+      {who === undefined ? null : (
+        <span className={cn("truncate", WIDE)} title={who ?? undefined}>
+          {who}
+        </span>
+      )}
+      <span className="min-w-0 @max-xl:hidden">{props.lane}</span>
+      {(props.numbers ?? []).map((n, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: columnas fijas.
+        <span key={i} className={cn("num", WIDE)}>
+          {n}
+        </span>
+      ))}
+      <span className="num">
+        <span className="block">{props.cost}</span>
+        {times ? <span className="type-caption block @4xl:hidden">{times}</span> : null}
+        {costNote ? (
+          <span className={cn("type-caption block text-graphite", times && "@max-4xl:hidden")}>
+            {costNote}
           </span>
         ) : null}
       </span>
-      <span className="col-start-2 row-start-2 @xl:col-start-3 @xl:row-start-1">
-        {props.figure}
-      </span>
-      <span className="col-span-full min-w-0 @xl:col-span-1 @xl:col-start-2 @xl:row-start-1">
-        {props.lane}
-      </span>
+      {times === undefined ? null : <span className={cn("num", WIDE)}>{times ?? "—"}</span>}
     </ListRow>
   );
 }

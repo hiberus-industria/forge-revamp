@@ -119,6 +119,13 @@ export const hoursCell = (hours: string): string =>
 export const rateCell = (eurPerHour: string | null): string =>
   eurPerHour === null ? "sin horas" : formatEuros(eurPerHour);
 
+/** Frente a la media del área: «+84 %», «−40 %», «igual»; sin horas, una raya. */
+export const averageCell = (overAverage: number | null): string => {
+  if (overAverage === null) return "—";
+  const n = Math.round(overAverage * 100);
+  return n === 0 ? "igual" : `${n > 0 ? "+" : "−"}${Math.abs(n)}\u00a0%`;
+};
+
 /**
  * Nota del total del área si hay proyectos sin horas: la parte que entra en la media, para que la
  * división cuadre.

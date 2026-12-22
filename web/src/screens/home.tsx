@@ -3,7 +3,13 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { DayBars } from "../components/day-bars.tsx";
-import { TraceGroup, TraceLegend, TraceList, TraceRow } from "../components/issue-trace.tsx";
+import {
+  ISSUE_NUMBERS,
+  TraceGroup,
+  TraceLegend,
+  TraceList,
+  TraceRow,
+} from "../components/issue-trace.tsx";
 import {
   CallToAction,
   Columns,
@@ -37,7 +43,7 @@ import {
 } from "./home-issues.ts";
 import { forecastNote, hasSpend, type MonthSpend, spendBars, spendTitle } from "./home-spend.ts";
 import { type Onboarding, reminder } from "./onboarding-model.ts";
-import { costTimes, noteFact } from "./work-unit-text.ts";
+import { noteText } from "./work-unit-text.ts";
 
 /** El nombre de pila; el nombre completo va en la navegación. */
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name;
@@ -205,9 +211,14 @@ function IssuesSection(props: { data: HomeDashboard; own: boolean }) {
         />
       }
     >
-      <TraceList label={own ? "Tus issues" : "Issues de la semana"} axis={ax}>
+      <TraceList
+        label={own ? "Tus issues" : "Issues de la semana"}
+        axis={ax}
+        numbers={ISSUE_NUMBERS}
+        times
+      >
         {groups.map((g) => (
-          <TraceGroup key={g.label} label={g.label} sum={groupTotal(g.items)}>
+          <TraceGroup key={g.label} label={g.label} sum={groupTotal(g.items)} times>
             {g.items.map((item) => (
               <TraceRow
                 key={item.id}
@@ -215,9 +226,8 @@ function IssuesSection(props: { data: HomeDashboard; own: boolean }) {
                 title={item.title}
                 meta={issueMeta(item)}
                 cost={formatEuros(item.costEur)}
-                times={costTimes(item.unit)}
                 costNote={totalNote(item)}
-                note={item.unit?.note ? noteFact(item.unit.note) : null}
+                note={item.unit?.note ? noteText(item.unit.note) : null}
                 bars={barsOf.get(item.id) ?? []}
                 axis={ax}
               />
@@ -229,11 +239,11 @@ function IssuesSection(props: { data: HomeDashboard; own: boolean }) {
   );
 }
 
-/** Si la issue costó más con los usos de otras personas: «de 40,10 € en total». */
+/** Si la issue costó más con los usos de otras personas: «de 40,10 €». */
 const totalNote = (item: WeekIssue): string | null => {
   const total = item.unit?.totalCostEur;
   if (!total || roundEuros(total) === roundEuros(item.costEur)) return null;
-  return `de ${formatEuros(total)} en total`;
+  return `de ${formatEuros(total)}`;
 };
 
 /** El gasto del mes (D82): el total, su previsión, un día por columna y lo de cada suscripción. */

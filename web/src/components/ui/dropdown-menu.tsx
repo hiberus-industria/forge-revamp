@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { DropdownMenu as D } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
@@ -37,5 +38,29 @@ export function DropdownMenuItem({ className, ...props }: React.ComponentProps<t
       )}
       {...props}
     />
+  );
+}
+
+export const DropdownMenuRadioGroup = D.RadioGroup;
+
+export function DropdownMenuRadioItem({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof D.RadioItem>) {
+  return (
+    <D.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      className={cn(
+        "flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 outline-none data-highlighted:bg-hover-veil pointer-coarse:min-h-11",
+        className,
+      )}
+      {...props}
+    >
+      <span className="min-w-0 flex-1">{children}</span>
+      <D.ItemIndicator>
+        <Check aria-hidden className="size-4" />
+      </D.ItemIndicator>
+    </D.RadioItem>
   );
 }

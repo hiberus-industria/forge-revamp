@@ -4,23 +4,29 @@ import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { axis, bars } from "../components/issue-trace.ts";
-import { TraceGroup, TraceLegend, TraceList, TraceRow } from "../components/issue-trace.tsx";
+import {
+  ISSUE_NUMBERS,
+  TraceGroup,
+  TraceLegend,
+  TraceList,
+  TraceRow,
+} from "../components/issue-trace.tsx";
 import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Segmented } from "../components/ui/segmented.tsx";
 import { formatEuros } from "../locale.ts";
+import { issueMeta } from "./home-issues.ts";
 import {
   cost,
   issueGroups,
   issuesContext,
   issuesTitle,
-  rowMeta,
   type Scope,
   traceItem,
   typeLabel,
   type WorkItemsList,
 } from "./issues-model.ts";
-import { costTimes, noteFact } from "./work-unit-text.ts";
+import { noteText, personLabel } from "./work-unit-text.ts";
 
 /** Filtros de Issues en la URL (router.tsx): `scope`, `type` («» = Sin tipo) y `project`. */
 interface IssuesSearch {
@@ -172,23 +178,23 @@ function IssuesSection(props: {
         />
       }
     >
-      <TraceList label="Issues" axis={ax}>
+      <TraceList label="Issues" axis={ax} who={scope === "team"} numbers={ISSUE_NUMBERS} times>
         {issueGroups(data, scope).map((g) => (
-          <TraceGroup key={g.label} label={g.label} sum={g.sum}>
+          <TraceGroup key={g.label} label={g.label} sum={g.sum} times>
             {g.items.map((row) => (
               <TraceRow
                 key={row.id}
                 item={byId.get(row.id) ?? traceItem(row)}
                 title={row.title}
-                meta={rowMeta(row, scope)}
+                meta={issueMeta(row)}
+                {...(scope === "team" ? { who: personLabel(row.persons) } : {})}
                 cost={formatEuros(cost(row, scope))}
-                times={costTimes(row)}
                 costNote={
                   scope === "mine" && row.myCostEur !== null && row.myCostEur !== row.costEur
-                    ? `de ${formatEuros(row.costEur)} en total`
+                    ? `de ${formatEuros(row.costEur)}`
                     : null
                 }
-                note={row.note ? noteFact(row.note) : null}
+                note={row.note ? noteText(row.note) : null}
                 bars={barsOf.get(row.id) ?? []}
                 axis={ax}
               />

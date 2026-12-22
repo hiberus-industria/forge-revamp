@@ -416,14 +416,6 @@ const subscriptionCount = (c: PeriodChecklist): string => {
   return `${COUNT_WORDS[n] ?? formatNumber(n)} ${n === 1 ? "suscripción" : "suscripciones"}`;
 };
 
-/** «Diciembre, de momento 2.743,90 € en tres suscripciones» (definitivo: sin «de momento»). */
-export const subscriptionsTitle = (c: PeriodChecklist): string => {
-  const month = capital(periodMonthName(c.period));
-  if (c.subscriptions.length === 0) return `${month}, sin uso de IA`;
-  const lead = c.status === "closed" ? `${month}, ` : `${month}, de momento `;
-  return `${lead}${formatEuros(subscriptionsTotal(c))} en ${subscriptionCount(c)}`;
-};
-
 export interface SubscriptionRow {
   readonly key: string;
   readonly name: string;

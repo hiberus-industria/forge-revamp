@@ -163,7 +163,7 @@ test("un manager ve el hallazgo, las vistas y la comparación entre personas", a
   // Los filtros van en la URL; por persona quedan sus 10 y ya no hay con qué comparar.
   const pickPerson = async (option: string | RegExp) => {
     await page.getByRole("button", { name: /^Persona: / }).click();
-    await page.getByRole("option", { name: option }).click();
+    await page.getByRole("menuitemradio", { name: option }).click();
   };
   await pickPerson(/^Marta/);
   await expect(page).toHaveURL(new RegExp(`person=${marta.id}`));

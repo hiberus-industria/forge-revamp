@@ -8,6 +8,7 @@ import {
 import { useCurrentMe } from "./app-context.tsx";
 import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
+import type { ProjectsSearch } from "./screens/projects.tsx";
 import type { ReportsSearch } from "./screens/report.tsx";
 
 /**
@@ -99,7 +100,22 @@ const appRoutes = app.addChildren([
         : {},
     component: lazyRouteComponent(() => import("./screens/timesheet.tsx"), "TimesheetScreen"),
   }),
-  route("/projects", lazy("ProjectsScreen")),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/projects",
+    // Periodo, cifra y proyecto abierto en la URL; sin ellos, el mes en curso, coste y el primero.
+    validateSearch: (search: Record<string, unknown>): ProjectsSearch => {
+      const project = text(search.project);
+      return {
+        ...(search.period === "previous" || search.period === "quarter"
+          ? { period: search.period }
+          : {}),
+        ...(search.mode === "api" ? { mode: "api" as const } : {}),
+        ...(project && UUID.test(project) ? { project } : {}),
+      };
+    },
+    component: lazyRouteComponent(() => import("./screens/projects.tsx"), "ProjectsScreen"),
+  }),
   route(
     "/period-close",
     managerOnly(

@@ -193,7 +193,7 @@ Sin confirmar.
 
 - Contexto «Proyectos del área, diciembre (abierto)». El `h1` es el hallazgo, calculado («Gemelo digital de planta usa un 56 % más de IA por hora que la media.»); la entradilla da el total del área.
 - Barra de filtros: periodo (mes, mes anterior, últimos 3 meses) y Coste / Tarifa API.
-- **«Proyectos por cliente, de más a menos IA por hora»**: grupos por cliente con su total y el enlace a su último informe; cada proyecto con su gasto y horas, su IA por hora (gasto en IA ÷ horas de Redmine) como cifra principal, el gasto diario del periodo sobre el mismo eje que Tu trabajo («hoy» marcado, el futuro en blanco) y una nota al margen solo si cumple una de sus dos reglas: variación de la IA por hora ≥ 25 % frente al periodo anterior o una tarea con ≥ 50 % del gasto (`architecture/11-insights.md` § 6). Al pie, la fila total del área y la definición de la métrica en una línea.
+- **«Proyectos por cliente, de más a menos IA por hora»**: grupos por cliente con su total y, solo para managers, el enlace a su último informe (D198); cada proyecto con su gasto y horas, su IA por hora (gasto en IA ÷ horas de Redmine) como cifra principal, el gasto diario del periodo sobre el mismo eje que Tu trabajo («hoy» marcado, el futuro en blanco) y una nota al margen solo si cumple una de sus dos reglas: variación de la IA por hora ≥ 25 % frente al periodo anterior o una tarea con ≥ 50 % del gasto (`architecture/11-insights.md` § 6). Al pie, «Sin imputar» si hay gasto sin tarea (D199), la fila total del área y la definición de la métrica en una línea. En 3 meses, una barra por semana.
 - No es un gráfico que haya que aprender a leer (se descartó un nomograma): una lista ordenada con su definición.
 - Mes abierto: cifras y barras en grafito y a lápiz; periodo cerrado: tinta. En rojo, solo la IA por hora más de un 30 % sobre la media.
 - Al pulsar un proyecto, su hoja de detalle: una frase con cifras y una lectura, **Por tarea de Redmine**, **Issues con más gasto** con el reparto por herramienta (sin nombres, D59; cada una abre su ficha) y, solo para managers, **Por persona** (D10).
@@ -226,7 +226,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - **«Por decidir»**, primero, agrupado como cualquier tabla: «Proyectos de Redmine sin cliente» (con su importe) y «Modelos que Forge no reconoce» (cabecera de grupo en rojo, «Impiden cerrar diciembre.»). Todas las filas tienen la misma forma, en una línea y en la rejilla de tres columnas:
   - qué es (nombre; debajo, «Redmine #412, 3 miembros» o la herramienta);
   - la respuesta: un `select` y «Asignar» (secundario: la acción principal de la pantalla no está aquí). Los clientes, en el de proyectos; los modelos conocidos y «Sin precio», en el de modelos;
-  - el efecto al margen, a lápiz («96,40 € sin cliente.», «41 usos sin valorar.»).
+  - el efecto al margen, a lápiz («41 usos sin valorar.»).
 - La **sugerencia** viene preseleccionada y a lápiz («Parece GPT-5.3 Codex (OpenAI)»): asignarla es un clic. Sin sugerencia, el `select` dice «Ninguno se parece. Elige…» y «Asignar» está desactivado hasta elegir.
 - Al asignar, la fila pasa a tinta en su sitio, subrayada un momento: la respuesta en lugar del `select` y la consecuencia al margen («Ya se puede imputar en Horas.», «Se valora a su precio.», «Sus usos quedan sin coste.»).
 - **«El catálogo»**, como título de sección, con la hora de la última sincronización con Redmine y «Sincronizar» a la derecha, y tres pestañas unidas a su hoja:

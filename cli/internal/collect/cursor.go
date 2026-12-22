@@ -29,8 +29,9 @@ type FileCursor struct {
 	Offset int64 `json:"offset"`
 	// Size es el tamaño del fichero al leerlo.
 	Size int64 `json:"size"`
-	// ID es la identidad del fichero (dispositivo e inodo, o volumen e índice
-	// en Windows). Si cambia, es otro fichero con el mismo nombre.
+	// ID es la identidad del fichero (dispositivo, inodo y fecha de creación, o
+	// volumen e índice en Windows). Si cambia, es otro fichero con el mismo
+	// nombre.
 	ID string `json:"id"`
 	// State es estado propio del parser que debe sobrevivir entre pasadas
 	// (p. ej. un mensaje de la persona leído cuya respuesta aún no se ha

@@ -270,9 +270,11 @@ func TestRecreatedDatabaseIsReadFromScratch(t *testing.T) {
 		s := newSource(t, "handwritten.sql")
 		_, cur := s.collect(collect.Cursor{}, time.Time{})
 		must(t, s.db.Close())
-		for _, suffix := range []string{"", "-wal", "-shm"} {
+		for _, suffix := range []string{"-wal", "-shm"} {
 			_ = os.Remove(s.path + suffix)
 		}
+		// La nueva se crea con la vieja aún en su sitio: son dos ficheros
+		// distintos seguro. El inodo reutilizado lo prueba collect.FileIdentity.
 		fresh := newSource(t, "handwritten.sql")
 		must(t, fresh.db.Close())
 		must(t, os.Rename(fresh.path, s.path))

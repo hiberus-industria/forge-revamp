@@ -2,7 +2,7 @@
 // entradilla, hallazgos, trazos típicos y las filas de las cinco vistas. Qué es un hallazgo, qué va en
 // rojo y qué no tiene referencia ya viene de la API; aquí solo se rellenan las plantillas.
 import type { components } from "../api/schema.gen.ts";
-import { type CivilDate, formatEuro, formatEuros, formatNumber, monthName } from "../locale.ts";
+import { type CivilDate, formatEuro, formatNumber, monthName } from "../locale.ts";
 import { capital, issueRef, rangeName, shift } from "./projects-model.ts";
 import { toolName } from "./timesheet-model.ts";
 
@@ -350,29 +350,16 @@ export const normalRows = (d: TeamDashboard): TypicalRow[] =>
       : [],
   );
 
-/** «9,80 €, 4 días y 1 ronda de revisión.»; sin revisiones, «…, sin revisión.»; sin PR, el coste. */
-export const typicalSummary = (t: Typical): string => {
-  const cost = formatEuros(t.costEur);
-  if (t.durationDays === null || t.reviewRounds === null) return `${cost}.`;
-  const d = Math.round(t.durationDays);
-  const days = d === 0 ? "menos de un día" : d === 1 ? "1\u00a0día" : `${d}\u00a0días`;
-  return t.reviewRounds === 0
-    ? `${cost}, ${days}, sin revisión.`
-    : `${cost}, ${days} y ${roundsText(t.reviewRounds)}.`;
-};
+/** Días y rondas de una issue típica, cada una en su columna; sin PR, una raya. */
+export const typicalFigures = (t: Typical): readonly (readonly [string, string])[] => [
+  ["Días", t.durationDays === null ? "—" : formatNumber(Math.max(1, Math.round(t.durationDays)))],
+  ["Rondas", t.reviewRounds === null ? "—" : formatNumber(t.reviewRounds)],
+];
 
 /** «Migrar autenticación, picking #142». */
 export const typicalRef = (t: Typical): string => `${t.title}, ${issueRef(t)}`;
 
-// ---- Cuánto falta para comparar: lo primero que ve el equipo.
-
-/** «Faltan 6.», «Falta una.». */
-export const missingText = (t: Pick<TeamType, "delivered">, minSample: number): string => {
-  const n = Math.max(0, minSample - t.delivered);
-  return n === 1 ? "Falta una." : `Faltan ${n}.`;
-};
-
-// ---- Las cinco vistas (11 § 5.1).
+// ---- Las vistas (11 § 5.1): por tipo, modelo y esfuerzo, y por herramienta.
 
 export const NO_REFERENCE = "sin referencia";
 
@@ -389,11 +376,12 @@ const of = (n: Normal, format: (v: number) => string): Cell =>
   cell(n.median === null ? null : format(n.median));
 const share = (s: Share): Cell => cell(s.share === null ? null : pct(s.share), s.red);
 
-/** «+9 %», «−18 %», «igual». */
-const change = (t: Trend): Cell => {
-  if (t.change === null) return cell(null);
+/** «+9 % frente a jul–sep», «igual que en noviembre»; nulo sin periodo comparable (D201). */
+const change = (t: Trend, previous: Range | null): { text: string; red: boolean } | null => {
+  if (t.change === null || previous === null) return null;
   const n = Math.round(Math.abs(t.change) * 100);
-  return cell(n === 0 ? "igual" : `${t.change > 0 ? "+" : "−"}${n}\u00a0%`, t.rise);
+  const text = n === 0 ? "igual" : `${t.change > 0 ? "+" : "−"}${n}\u00a0%`;
+  return { text: `${text} frente a ${shortRange(previous)}`, red: t.rise };
 };
 
 export interface Row {
@@ -409,85 +397,108 @@ export interface Table {
   readonly note: string;
 }
 
-/** Lo que dicen las vistas 2 a 4 de los tipos que no están. */
-const absent = (d: TeamDashboard): string => {
-  const names = d.types.filter((t) => !t.reference).map((t) => typeName(t.type));
-  if (names.length === 0) return "";
-  return ` ${list(names)}, sin referencia: ${names.length === 1 ? "tiene" : "tienen"} menos de ${d.minSample} entregadas.`;
-};
-
 const withReference = (d: TeamDashboard): TeamType[] => d.types.filter((t) => t.reference);
-const typeRow = (t: TeamType, cells: Cell[]): Row => ({
-  key: typeName(t.type),
-  label: typeName(t.type),
-  sub: null,
-  cells,
-});
 
-/** Vista 1: también con los tipos sin referencia y lo que les falta. */
-export const costTable = (d: TeamDashboard): Table => {
-  const versus = d.previous ? `Frente a ${shortRange(d.previous)}` : null;
+/** Una medida (fila) con la cifra de cada tipo (columna) y, al lado, qué mide. */
+export interface MatrixRow {
+  readonly label: string;
+  readonly note: string;
+  readonly cells: readonly (Cell & {
+    /** Lo que cambia frente al periodo anterior. */
+    readonly change: { readonly text: string; readonly red: boolean } | null;
+  })[];
+}
+
+/** Las vistas 1 a 3 en una sola tabla: los tipos con referencia, en columnas. */
+export interface Matrix {
+  readonly types: readonly { readonly key: string; readonly label: string; readonly sub: string }[];
+  readonly groups: readonly { readonly title: string; readonly rows: readonly MatrixRow[] }[];
+  /** «Aún sin referencia: Task, 8 de 10; Sin tipo, 1 de 10.» */
+  readonly missing: string | null;
+}
+
+export const typeMatrix = (d: TeamDashboard): Matrix => {
+  const types = withReference(d);
+  const row = (
+    label: string,
+    note: string,
+    value: (t: TeamType) => Cell,
+    trend?: (t: TeamType) => Trend,
+  ): MatrixRow => ({
+    label,
+    note,
+    cells: types.map((t) => ({
+      ...value(t),
+      change: trend ? change(trend(t), d.previous) : null,
+    })),
+  });
+  const short = d.types.filter((t) => !t.reference);
   return {
-    title: "Coste y ciclo",
-    head: versus
-      ? ["Tipo", "Coste mediano", versus, "Ciclo", versus]
-      : ["Tipo", "Coste mediano", "Ciclo"],
-    rows: d.types.map((t) => {
-      const cost = of(t.costEur, formatEuro);
-      const days = of(t.durationDays, daysText);
-      return {
-        ...typeRow(
-          t,
-          versus ? [cost, change(t.costEur), days, change(t.durationDays)] : [cost, days],
-        ),
-        sub: t.reference
-          ? deliveredText(t.delivered, t.type)
-          : `${deliveredText(t.delivered, t.type)}, hacen falta ${d.minSample}`,
-      };
-    }),
-    note: "Medianas de las issues entregadas en el periodo. El ciclo va de la rama creada al merge.",
+    types: types.map((t) => ({
+      key: typeName(t.type),
+      label: typeName(t.type),
+      sub: deliveredText(t.delivered, t.type),
+    })),
+    groups: [
+      {
+        title: "Coste y ciclo",
+        rows: [
+          row(
+            "Coste mediano",
+            "Lo que cuesta en IA la issue de en medio.",
+            (t) => of(t.costEur, formatEuro),
+            (t) => t.costEur,
+          ),
+          row(
+            "Ciclo",
+            "De la rama creada al merge.",
+            (t) => of(t.durationDays, daysText),
+            (t) => t.durationDays,
+          ),
+        ],
+      },
+      {
+        title: "Qué salió",
+        rows: [
+          row("Rondas de revisión", "Commits distintos revisados por personas, sin bots.", (t) =>
+            of(t.reviewRounds, figure),
+          ),
+          row("CI en rojo", "PR con el CI en rojo antes del merge.", (t) => share(t.ciRed)),
+          row("PR sin merge", "PR cerradas sin integrar.", (t) => share(t.closedUnmerged)),
+          row("Reabiertas", "Issues reabiertas tras cerrarse.", (t) => share(t.reopened)),
+        ],
+      },
+      {
+        title: "Cómo se trabajó",
+        rows: [
+          row("Contexto máximo", "El pico de sus sesiones, sobre el límite del modelo.", (t) =>
+            of(t.peakContextPct, (v) => pct(v / 100)),
+          ),
+          row(
+            "Sesiones con contexto alto",
+            "En total: 3 o más llamadas por encima del 70\u00a0%.",
+            (t) =>
+              cell(t.highContextSessions === null ? null : formatNumber(t.highContextSessions)),
+          ),
+          row("Compactaciones", "Veces que hubo que resumir la conversación.", (t) =>
+            of(t.compactions, figure),
+          ),
+          row("Turnos", "Mensajes de la persona.", (t) => of(t.userTurns, figure)),
+          row("Coste en subagentes", "Parte del coste que no es del hilo principal.", (t) =>
+            of(t.subagentShare, pct),
+          ),
+          row("Caché", "Contexto que ya estaba leído.", (t) => of(t.cacheRate, pct)),
+        ],
+      },
+    ],
+    missing:
+      short.length === 0
+        ? null
+        : `Aún sin referencia: ${short
+            .map((t) => `${typeName(t.type)}, ${t.delivered} de ${d.minSample}`)
+            .join("; ")}.`,
   };
 };
-
-/** Vista 2. */
-export const outcomeTable = (d: TeamDashboard): Table => ({
-  title: "Qué salió",
-  head: ["Tipo", "Rondas", "CI en rojo", "Sin merge", "Reabiertas"],
-  rows: withReference(d).map((t) =>
-    typeRow(t, [
-      of(t.reviewRounds, figure),
-      share(t.ciRed),
-      share(t.closedUnmerged),
-      share(t.reopened),
-    ]),
-  ),
-  note: `Las rondas son commits distintos revisados por personas; los bots no cuentan. CI en rojo y sin merge, sobre las PRs; reabiertas, sobre las issues.${absent(d)}`,
-});
-
-/** Vista 3. */
-export const workTable = (d: TeamDashboard): Table => ({
-  title: "Cómo se trabajó",
-  head: [
-    "Tipo",
-    "Contexto máximo",
-    "Sesiones con contexto alto",
-    "Compactaciones",
-    "Turnos",
-    "Subagentes",
-    "Caché",
-  ],
-  rows: withReference(d).map((t) =>
-    typeRow(t, [
-      of(t.peakContextPct, (v) => pct(v / 100)),
-      cell(t.highContextSessions === null ? null : formatNumber(t.highContextSessions)),
-      of(t.compactions, figure),
-      of(t.userTurns, figure),
-      of(t.subagentShare, pct),
-      of(t.cacheRate, pct),
-    ]),
-  ),
-  note: `Medianas por issue, menos las sesiones con contexto alto, que son el total del periodo: 3 o más llamadas por encima del 70 % del límite del modelo. Los subagentes, en parte del coste; la caché, lo leído de caché sobre el contexto.${absent(d)}`,
-});
 
 /** Vista 5. */
 export const toolTable = (d: TeamDashboard): Table | null => {
@@ -520,10 +531,10 @@ const toolSub = (t: TeamTool, minSample: number): string => {
 // ---- Vista 4: reparto del coste por modelo y esfuerzo.
 
 const HIGH: ReadonlySet<string> = new Set(["high", "max"]);
-const MAX_PARTS = 3;
+const MAX_PARTS = 4;
 
 export interface MixTable {
-  /** Como mucho cuatro partes: las tres de más coste y «Otros». */
+  /** Las cuatro partes de más coste y «Otros». */
   readonly legend: readonly string[];
   readonly hasRest: boolean;
   readonly rows: readonly {
@@ -551,7 +562,7 @@ export const mixTable = (d: TeamDashboard): MixTable => {
     totals.set(partLabel(m), (totals.get(partLabel(m)) ?? 0) + m.share);
   }
   const ranked = [...totals].sort((a, b) => b[1] - a[1]).map(([label]) => label);
-  // Con cuatro partes justas no hace falta «Otros»: la cuarta va con su nombre.
+  // Una sola parte de más no se agrupa en «Otros»: va con su nombre.
   const named = ranked.length === MAX_PARTS + 1 ? ranked : ranked.slice(0, MAX_PARTS);
   const hasRest = ranked.length > named.length;
   const legend = hasRest ? [...named, "Otros"] : named;
@@ -577,7 +588,7 @@ export const mixTable = (d: TeamDashboard): MixTable => {
           .join("; "),
       };
     }),
-    note: `El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato (versiones antiguas, parte de Copilot en VS Code) van aparte.${absent(d)}`,
+    note: "El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato (versiones antiguas, parte de Copilot en VS Code) van aparte.",
   };
 };
 
@@ -585,33 +596,38 @@ export const mixTable = (d: TeamDashboard): MixTable => {
 
 export const personTable = (
   persons: NonNullable<TeamDashboard["persons"]>,
-  minSample: number,
-): Table => ({
+): Table & {
+  /** Quien aún no llega a la muestra: cuántas lleva, sin cifras. */
+  readonly short: readonly { readonly id: string; readonly name: string; readonly n: number }[];
+} => ({
   title: `${persons.type} por persona`,
+  short: persons.rows
+    .filter((p) => !p.reference)
+    .map((p) => ({ id: p.id, name: p.name, n: p.delivered })),
   head: [
     "Persona",
     "Coste mediano",
     "Días",
     "Rondas",
     "Sesiones con contexto alto",
-    "Coste en esfuerzo máximo",
+    "En esfuerzo máximo",
   ],
-  rows: persons.rows.map((p) => ({
-    key: p.id,
-    label: p.name,
-    sub: p.reference
-      ? issuesText(p.delivered)
-      : `${issuesText(p.delivered)}, hacen falta ${minSample}`,
-    cells: [
-      cell(p.medianCostEur === null ? null : formatEuro(p.medianCostEur), p.highCost),
-      of(p.durationDays, figure),
-      of(p.reviewRounds, figure),
-      cell(
-        p.highContextSessions === null ? null : formatNumber(p.highContextSessions),
-        p.manyHighContext,
-      ),
-      cell(p.maxEffortShare === null ? null : pct(p.maxEffortShare)),
-    ],
-  })),
+  rows: persons.rows
+    .filter((p) => p.reference)
+    .map((p) => ({
+      key: p.id,
+      label: p.name,
+      sub: issuesText(p.delivered),
+      cells: [
+        cell(p.medianCostEur === null ? null : formatEuro(p.medianCostEur), p.highCost),
+        of(p.durationDays, figure),
+        of(p.reviewRounds, figure),
+        cell(
+          p.highContextSessions === null ? null : formatNumber(p.highContextSessions),
+          p.manyHighContext,
+        ),
+        cell(p.maxEffortShare === null ? null : pct(p.maxEffortShare)),
+      ],
+    })),
   note: "Cada issue es de la persona que más gastó en ella, con su coste total. Las sesiones y el esfuerzo son solo de sus usos.",
 });

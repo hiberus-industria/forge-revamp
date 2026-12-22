@@ -6,7 +6,6 @@ import {
   closeNote,
   homeHeadline,
   issueMeta,
-  issuesTitle,
   pendingAction,
   type WeekIssue,
 } from "./home-issues.ts";
@@ -27,48 +26,68 @@ const issue = (over: Partial<WeekIssue> = {}): WeekIssue => ({
 
 describe("titular de Tu trabajo (11 § 5)", () => {
   it("entregas, en curso o nada", () => {
-    expect(
-      homeHeadline([issue({ delivered: true }), issue({ id: "i2", costEur: "2.004" })]),
-    ).toEqual({
-      title: "Entregaste una issue por 31,40 €.",
-      lead: "Y llevas 2,00 € en una issue en curso.",
-    });
-    expect(homeHeadline([issue(), issue({ id: "i2" })]).title).toBe(
-      "Llevas 62,80 € en 2 issues en curso.",
+    expect(homeHeadline([issue({ delivered: true }), issue({ id: "i2", costEur: "2.004" })])).toBe(
+      "Entregaste una issue por 31,40\u00a0€",
     );
-    expect(homeHeadline([]).title).toBe("Nada esta semana.");
+    expect(homeHeadline([issue(), issue({ id: "i2" })])).toBe(
+      "Llevas 62,80\u00a0€ en 2 issues en curso",
+    );
+    expect(homeHeadline([])).toBe("Nada esta semana");
+  });
+
+  it("la semana de otra persona habla de ella", () => {
+    expect(homeHeadline([issue({ delivered: true })], "Ana")).toBe(
+      "Ana entregó una issue por 31,40\u00a0€",
+    );
   });
 });
 
 describe("acción principal", () => {
   it("confirmar el día pendiente más antiguo, con lo que queda sin enviar", () => {
     expect(
-      pendingAction({
-        unconfirmed: ["2026-12-17"],
-        minutes: 450,
-        costEur: "12.700000",
-        rejected: [],
-      }),
+      pendingAction(
+        {
+          unconfirmed: ["2026-12-17"],
+          minutes: 450,
+          costEur: "12.700000",
+          rejected: [],
+        },
+        "2026-12-18",
+      ),
     ).toEqual({
       day: "2026-12-17",
-      label: "Confirmar el jueves 17",
-      note: "7\u00a0h\u00a030 y 12,70 € sin enviar a Redmine.",
+      label: "Confirmar el jueves\u00a017",
+      figure: "7\u00a0h\u00a030",
+      note: "sin confirmar",
     });
     expect(
-      pendingAction({
-        unconfirmed: ["2026-12-15", "2026-12-17"],
-        minutes: 60,
-        costEur: "1",
-        rejected: [],
-      })?.note,
-    ).toBe("2 días sin confirmar: 1\u00a0h\u00a000 y 1,00 € sin enviar a Redmine.");
+      pendingAction(
+        {
+          unconfirmed: ["2026-12-15", "2026-12-17"],
+          minutes: 60,
+          costEur: "1",
+          rejected: [],
+        },
+        "2026-12-18",
+      )?.note,
+    ).toBe("sin confirmar en 2 días");
+  });
+
+  it("un día de otro mes, con su mes", () => {
+    const pending = { unconfirmed: ["2026-11-03"], minutes: 60, costEur: "1", rejected: [] };
+    expect(pendingAction(pending, "2026-12-18")?.label).toBe("Confirmar el 3 de noviembre");
   });
 
   it("sin días sin confirmar, revisar un envío rechazado; si no, nada", () => {
     expect(
-      pendingAction({ unconfirmed: [], minutes: 0, costEur: "0", rejected: ["2026-12-15"] })?.label,
-    ).toBe("Revisar el martes 15");
-    expect(pendingAction({ unconfirmed: [], minutes: 0, costEur: "0", rejected: [] })).toBeNull();
+      pendingAction(
+        { unconfirmed: [], minutes: 0, costEur: "0", rejected: ["2026-12-15"] },
+        "2026-12-18",
+      )?.label,
+    ).toBe("Revisar el martes\u00a015");
+    expect(
+      pendingAction({ unconfirmed: [], minutes: 0, costEur: "0", rejected: [] }, "2026-12-18"),
+    ).toBeNull();
   });
 
   it("cuenta atrás al cierre (D164)", () => {
@@ -90,11 +109,8 @@ describe("el trazo", () => {
 
   it("calendario común con los lunes y hoy en el eje", () => {
     expect(ax.days).toHaveLength(19);
-    expect(ax.labels.map((l) => l.text)).toEqual(["30 nov", "lun 7", "lun 14", "hoy"]);
+    expect(ax.labels.map((l) => l.text)).toEqual(["30 nov", "7 dic", "hoy"]);
     expect(ax.weekends).toEqual([5, 6, 12, 13]);
-    expect(issuesTitle("2026-11-30", "2026-12-18", "2026-12-18")).toBe(
-      "Tus issues, del 30 de noviembre a hoy",
-    );
   });
 
   it("barras con escala común y apiladas en el mismo día", () => {
@@ -123,7 +139,7 @@ describe("eje", () => {
   it("un lunes pegado a hoy no tapa su etiqueta", () => {
     expect(axis("2026-11-30", "2026-12-15", "2026-12-15").labels.map((l) => l.text)).toEqual([
       "30 nov",
-      "lun 7",
+      "7 dic",
       "hoy",
     ]);
   });

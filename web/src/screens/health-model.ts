@@ -2,14 +2,14 @@
 // sin React.
 import type { components } from "../api/schema.gen.ts";
 import {
-  formatLongDay,
   formatNumber,
+  formatWeekdayDay,
   isoDay,
   madridDate,
   monthName,
   parseIsoDay,
 } from "../locale.ts";
-import { ago } from "./settings-model.ts";
+import { ago, osName } from "./settings-model.ts";
 import { repoName, toolName } from "./timesheet-model.ts";
 
 export type HealthReport = components["schemas"]["HealthReport"];
@@ -19,7 +19,14 @@ export type ProblemDevice = HealthReport["devices"][number];
 export type ChargeCodeIssue = HealthReport["chargeCodeIssues"][number];
 export type ServerHealth = components["schemas"]["ServerHealth"];
 
-/** Una fila de la rejilla de tres columnas: qué es · su estado · la nota al margen. */
+/** Un dato del detalle: qué es, con algo debajo, y su valor. */
+export interface Fact {
+  readonly label: string;
+  readonly sub?: string;
+  readonly value?: string;
+}
+
+/** Una fila: qué es y su estado. La nota y los datos (qué pasa y qué hacer), en su detalle. */
 export interface Row {
   readonly key: string;
   readonly name: string;
@@ -29,6 +36,9 @@ export interface Row {
   readonly problem: boolean;
   readonly note: string;
   readonly noteProblem?: boolean;
+  readonly facts?: readonly Fact[];
+  /** Un comando que lo arregla o dice qué falla. */
+  readonly command?: string;
   /** La nota enlaza a otra pantalla (Catálogo, la ficha de la issue). */
   readonly link?:
     | { readonly to: "/catalog" }
@@ -48,11 +58,7 @@ const listOf = (names: readonly string[]): string => {
 };
 
 /** «martes 15». */
-const shortDay = (iso: string): string =>
-  formatLongDay(isoDay(madridDate(new Date(iso))))
-    .split(" ")
-    .slice(0, 2)
-    .join(" ");
+const shortDay = (iso: string): string => formatWeekdayDay(isoDay(madridDate(new Date(iso))));
 
 /** «20 nov». */
 const shortDate = (day: string): string => {
@@ -70,7 +76,14 @@ const daysLeftOf = (v: HarnessVersion): number | null => {
   return left.length ? Math.min(...left) : null;
 };
 
-/** Las versiones en pausa o sin probar; las demás van en una línea debajo. */
+const versionFacts = (v: HarnessVersion): Fact[] => [
+  ...(v.testedMax ? [{ label: "Última versión probada", value: v.testedMax }] : []),
+  ...(v.malformed > 0
+    ? [{ label: "Registros descartados", value: formatNumber(v.malformed) }]
+    : []),
+];
+
+/** Las versiones en pausa o sin probar; las demás van en una línea aparte. */
 export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
   versions
     .filter((v) => v.state !== "ok")
@@ -83,7 +96,8 @@ export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
           meta: plural(v.devices, "dispositivo", "dispositivos"),
           state: "Sin probar",
           problem: false,
-          note: "Se lee. Falta su fixture.",
+          note: "Se lee, aún sin comprobar.",
+          facts: versionFacts(v),
         };
       }
       const since = v.paused.map((p) => p.since).sort()[0];
@@ -101,6 +115,14 @@ export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
               ? "Ya puede haber datos perdidos."
               : `Se pierde en ${plural(left ?? v.retentionDays, "día", "días")}.`,
         noteProblem: v.retentionDays !== null,
+        facts: [
+          ...v.paused.map((p) => ({
+            label: p.deviceLabel,
+            sub: p.personName,
+            value: `desde el ${madridDate(new Date(p.since)).day}`,
+          })),
+          ...versionFacts(v),
+        ],
       };
     });
 
@@ -116,24 +138,23 @@ export const upToDateLine = (versions: readonly HarnessVersion[]): string | null
 export const resyncRow = (r: ResyncProgress, now: Date): Row => {
   const what = `${r.toolVersion ? `${toolName(r.toolKind)} ${r.toolVersion}` : toolName(r.toolKind)}, desde el ${shortDate(r.since)}`;
   const finished = r.total > 0 && r.done === r.total;
-  const missing = r.missing.map(
-    (m) =>
-      `${m.deviceLabel} de ${m.personName}${m.state === "old_cli" ? " (Forge antiguo, no la ejecuta)" : ""}`,
-  );
   return {
     key: r.id,
     name: what,
-    meta: `${r.requestedBy}, ${ago(r.requestedAt, now)}: ${r.reason}`,
+    meta: r.reason,
     state: r.total === 0 ? "Sin dispositivos" : finished ? "Hecha" : `${r.done} de ${r.total}`,
     problem: false,
-    note: finished
-      ? ""
-      : missing.length === 0
-        ? ""
-        : r.done === 0 && r.missing.every((m) => m.state === "pending" && !m.deliveredAt)
-          ? "Llega con el próximo envío."
-          : `Falta${missing.length === 1 ? "" : "n"}: ${listOf(missing)}.`,
-    noteProblem: r.missing.some((m) => m.state === "old_cli"),
+    note: `${r.reason.replace(/[.\s]+$/, "")}. La pidió ${r.requestedBy} ${ago(r.requestedAt, now)}.`,
+    facts: r.missing.map((m) => ({
+      label: m.deviceLabel,
+      sub: m.personName,
+      value:
+        m.state === "old_cli"
+          ? "Forge antiguo, no la ejecuta"
+          : m.deliveredAt
+            ? "En marcha"
+            : "Con su próximo envío",
+    })),
   };
 };
 
@@ -143,22 +164,32 @@ const VSCODE_CHECKS = new Set(["vscode.settings", "vscode.server_env", "vscode.t
 
 type DeviceProblem = ProblemDevice["problems"][number];
 
-const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem): Row => {
-  const base = { key: `${d.id}|${p.kind}`, name: d.label, meta: d.personName };
+const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem, now: Date): Row => {
+  const base = {
+    key: `${d.id}|${p.kind}`,
+    name: d.label,
+    meta: d.personName,
+    facts: [
+      { label: "Sistema", value: osName(d.os) },
+      ...(d.lastSeenAt ? [{ label: "Última señal", value: ago(d.lastSeenAt, now) }] : []),
+    ],
+  };
   switch (p.kind) {
     case "offline":
       return {
         ...base,
         state: `Sin conexión desde el ${shortDay(p.since)}`,
         problem: true,
-        note: "Lo que use en él llegará cuando vuelva. Si está encendido, que ejecute forge doctor.",
+        note: "Lo que use en él llegará cuando vuelva. Si está encendido, que lo compruebe con:",
+        command: "forge doctor",
       };
     case "old_cli":
       return {
         ...base,
         state: `Forge ${p.cliVersion}, por debajo del mínimo`,
         problem: true,
-        note: "No recibe relecturas.",
+        note: "No recibe relecturas. Se actualiza con:",
+        command: "forge update",
       };
     case "doctor": {
       const vscode = p.checks.some((c) => VSCODE_CHECKS.has(c));
@@ -166,7 +197,10 @@ const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem): Row => {
         ...base,
         state: vscode ? "VS Code sin configurar" : "forge doctor falla",
         problem: true,
-        note: vscode ? "No llega su Copilot de VS Code." : `Falla: ${p.checks.join(", ")}.`,
+        note: vscode
+          ? "No llega su Copilot de VS Code. Se repara con:"
+          : `Falla: ${p.checks.join(", ")}. El detalle, con:`,
+        command: vscode ? "forge doctor --fix" : "forge doctor",
       };
     }
     case "discarded": {
@@ -182,8 +216,8 @@ const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem): Row => {
 };
 
 /** Una fila por problema de cada dispositivo. */
-export const deviceRows = (devices: readonly ProblemDevice[]): Row[] =>
-  devices.flatMap((d) => d.problems.map((p) => deviceProblemRow(d, p)));
+export const deviceRows = (devices: readonly ProblemDevice[], now: Date): Row[] =>
+  devices.flatMap((d) => d.problems.map((p) => deviceProblemRow(d, p, now)));
 
 // ---- Issues con una tarea de Redmine que no vale (D67, D153)
 
@@ -200,7 +234,7 @@ export const chargeCodeRow = (i: ChargeCodeIssue): Row => ({
   meta: i.title,
   state: CHARGE_CODE_ERRORS[i.error](i.chargeCodeRef ? `La tarea #${i.chargeCodeRef}` : "Su tarea"),
   problem: true,
-  note: "Sus usos no se imputan a ninguna tarea.",
+  note: "Su uso de IA no llega a ninguna tarea hasta que se corrija su campo «Redmine» en GitHub.",
   link: { to: "/work-items/$id", id: i.workItemId },
 });
 
@@ -217,6 +251,7 @@ const JOBS: Record<string, string> = {
   "timesheets.exportPending": "Envío pendiente de horas",
   "attribution.recompute": "Reimputación",
   "reporting.prComment": "Comentario de coste en las PRs",
+  "reporting.refresh": "Cifras de Equipo y Proyectos",
 };
 
 export const jobName = (job: string): string => JOBS[job] ?? job;

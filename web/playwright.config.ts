@@ -12,6 +12,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: process.env.FORGE_E2E_WEB ?? "http://localhost:5173",
+    // Un clic que no encuentra su sitio falla pronto, no al acabar el tiempo del test.
+    actionTimeout: 15_000,
     locale: "es-ES",
     timezoneId: "Europe/Madrid",
     trace: "retain-on-failure",

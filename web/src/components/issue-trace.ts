@@ -43,16 +43,17 @@ export const axis = (from: IsoDay, to: IsoDay, today: IsoDay): Axis => {
     return [
       {
         index,
-        text: index === 0 ? `${c.day} ${monthName(c.month).slice(0, 3)}` : `lun ${c.day}`,
+        text: `${c.day} ${monthName(c.month).slice(0, 3)}`,
         today: false,
       },
     ];
   });
   const weekends = days.flatMap((d, i) => (weekdayIndex(d) >= 5 ? [i] : []));
-  // Un lunes a menos de tres días de «hoy» se montaría sobre su etiqueta: manda «hoy».
+  // Un lunes cerca de «hoy» se montaría sobre su etiqueta: manda «hoy».
   const todayAt = labels.find((l) => l.today)?.index;
+  const apart = Math.ceil(days.length / 4);
   const readable = labels.filter(
-    (l) => l.today || todayAt === undefined || Math.abs(l.index - todayAt) >= 3,
+    (l) => l.today || todayAt === undefined || Math.abs(l.index - todayAt) >= apart,
   );
   return { days, labels: readable, weekends };
 };
@@ -187,6 +188,8 @@ export interface RelativeTraces {
 
 const DAY_MS = 86_400_000;
 const MIN_DAYS = 8;
+/** Etiquetas que caben en el calendario más estrecho. */
+const MAX_LABELS = 4;
 
 /** Issues distintas sobre el mismo eje: cada una empieza el día 1, con una escala de coste común. */
 export const relativeTraces = (items: readonly RelativeItem[]): RelativeTraces => {
@@ -208,7 +211,7 @@ export const relativeTraces = (items: readonly RelativeItem[]): RelativeTraces =
   });
   const n = Math.max(MIN_DAYS, ...moved.map((m) => m.last));
   const days = Array.from({ length: n }, (_, i) => String(i + 1));
-  const step = Math.ceil(n / MIN_DAYS);
+  const step = Math.ceil(n / MAX_LABELS);
   const labels = days.flatMap((d, index) =>
     index % step === 0 ? [{ index, text: `día ${d}`, today: false }] : [],
   );

@@ -26,6 +26,10 @@ export type AmountMode = ProjectsDashboard["mode"];
 export type PeriodFilter = "month" | "previous" | "quarter";
 
 export const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+/** A partir del doble, un % ya no se lee: «8946 %» es «90 veces». */
+const TIMES_FROM = 1;
+const times = (ratio: number): string =>
+  `${ratio >= 10 ? formatNumber(Math.round(ratio)) : formatNumber(Math.round(ratio * 10) / 10)} veces`;
 const pct = (share: number): string => `${Math.round(Math.abs(share) * 100)}\u00a0%`;
 const monthOf = (period: string): string => monthName(Number(period.slice(5, 7)));
 
@@ -58,9 +62,17 @@ export const periodOptions = (today: CivilDate): { id: PeriodFilter; label: stri
 export const rangeName = (r: { from: string; to: string }): string =>
   r.from === r.to ? monthOf(r.from) : `de ${monthOf(r.from)} a ${monthOf(r.to)}`;
 
-/** Línea de contexto: «Proyectos del área, diciembre (abierto)». */
+/** Línea de contexto: «Diciembre, mes abierto». */
 export const projectsContext = (d: Pick<ProjectsDashboard, "from" | "to" | "status">): string =>
-  `Proyectos del área, ${rangeName(d)}${d.status === "open" ? " (abierto)" : ""}`;
+  `${capital(rangeName(d))}${d.status === "open" ? ", mes abierto" : ""}`;
+
+/** Un nombre largo de Redmine, recortado por palabras: el titular cabe en una línea. */
+const TITLE_NAME = 48;
+const shorten = (name: string): string => {
+  if (name.length <= TITLE_NAME) return name;
+  const cut = name.slice(0, TITLE_NAME);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[\s:,./-]+$/, "")}…`;
+};
 
 const allProjects = (d: ProjectsDashboard): ProjectSpend[] => d.clients.flatMap((c) => c.projects);
 const withHours = (d: ProjectsDashboard): ProjectSpend[] =>
@@ -80,13 +92,16 @@ export const projectsTitle = (d: ProjectsDashboard): string => {
       ? "Ningún proyecto tiene gasto: falta imputarlo."
       : "Aún no hay gasto por proyecto.";
   }
-  const [top, ...rest] = withHours(d);
+  const [first, ...rest] = withHours(d);
+  const top = first ? { ...first, name: shorten(first.name) } : undefined;
   if (!top || top.eurPerHour === null) {
     const n = allProjects(d).length;
     return `${formatEuros(d.area.amountEur)} ${kind(d.mode)} en ${n === 1 ? "un proyecto" : `${n} proyectos`}, sin horas en Redmine.`;
   }
   if (rest.length > 0 && top.overAverage !== null && Math.round(top.overAverage * 100) > 0) {
-    return `${top.name} usa un ${pct(top.overAverage)} más de IA por hora que la media.`;
+    return top.overAverage >= TIMES_FROM
+      ? `${top.name} usa ${times(1 + top.overAverage)} la IA por hora de la media.`
+      : `${top.name} usa un ${pct(top.overAverage)} más de IA por hora que la media.`;
   }
   return `${top.name} usa ${formatEuros(top.eurPerHour)} de IA por hora de trabajo.`;
 };
@@ -105,27 +120,29 @@ export const projectsLead = (d: ProjectsDashboard): string | null => {
   return `${when}, el área ${verb} ${formatEuros(amountWithHoursEur)} ${kind(d.mode)} en ${hoursText(hours)} horas: ${formatEuros(eurPerHour)} por hora.${apart}`;
 };
 
-/** «512,30 € en 205 h»; sin horas, solo el importe. */
-export const amountLine = (r: { amountEur: string; hours: string }): string =>
-  Number(r.hours) > 0
-    ? `${formatEuros(r.amountEur)} en ${hoursText(r.hours)}\u00a0h`
-    : formatEuros(r.amountEur);
+/** Horas de una fila: «205 h» o, sin ellas, una raya. */
+export const hoursCell = (hours: string): string =>
+  Number(hours) > 0 ? `${hoursText(hours)}\u00a0h` : "—";
 
-/**
- * Total del área. Si hay proyectos sin horas, dice aparte la parte que entra en la media, para que la
- * división cuadre: «1.725,65 €, de ellos 1.676,75 € en 1.051 h».
- */
-export const areaLine = ({ area }: Pick<ProjectsDashboard, "area">): string => {
-  const { amountEur, amountWithHoursEur, hours } = area;
-  if (Number(hours) === 0 || roundEuros(amountEur) === roundEuros(amountWithHoursEur)) {
-    return amountLine(area);
-  }
-  return `${formatEuros(amountEur)}, de ellos ${amountLine({ amountEur: amountWithHoursEur, hours })}`;
+/** La cifra principal: «2,50 €» o «sin horas». */
+export const rateCell = (eurPerHour: string | null): string =>
+  eurPerHour === null ? "sin horas" : formatEuros(eurPerHour);
+
+/** Frente a la media del área: «+84 %», «−40 %», «igual»; sin horas, una raya. */
+export const averageCell = (overAverage: number | null): string => {
+  if (overAverage === null) return "—";
+  const n = Math.round(overAverage * 100);
+  return n === 0 ? "igual" : `${n > 0 ? "+" : "−"}${Math.abs(n)}\u00a0%`;
 };
 
-/** La cifra principal: «2,50 € por hora» o «sin horas». */
-export const rateLine = (eurPerHour: string | null): string =>
-  eurPerHour === null ? "sin horas" : `${formatEuros(eurPerHour)} por hora`;
+/**
+ * Nota del total del área si hay proyectos sin horas: la parte que entra en la media, para que la
+ * división cuadre.
+ */
+export const areaNote = ({ area }: Pick<ProjectsDashboard, "area">): string | null =>
+  Number(area.hours) === 0 || roundEuros(area.amountEur) === roundEuros(area.amountWithHoursEur)
+    ? null
+    : `La media cuenta ${formatEuros(area.amountWithHoursEur)}: los proyectos con horas.`;
 
 /** «#5120 Modelo de simulación» o «Sin tarea». */
 export const taskLabel = (t: { ref: string | null; name: string | null }): string =>
@@ -150,29 +167,15 @@ export const projectNote = (notes: readonly ProjectNote[]): string | null => {
   for (const n of notes) {
     if (n.rule === "variation") {
       const { change, previous } = n.facts;
-      variation = `${change > 0 ? "Sube" : "Baja"} un ${pct(change)} desde ${previousName(previous)}.`;
+      variation =
+        change >= TIMES_FROM
+          ? `Sube a ${times(1 + change)} lo de ${previousName(previous)}.`
+          : `${change > 0 ? "Sube" : "Baja"} un ${pct(change)} desde ${previousName(previous)}.`;
     } else {
       share = concentration(n, variation === null);
     }
   }
   return [variation, share].filter((t) => t !== null).join(" ") || null;
-};
-
-/** Frase del detalle (11 § 6): sus cifras frente a la media y, si se cumple, P2 como lectura. */
-export const projectSentence = (p: ProjectSpend, d: ProjectsDashboard): string => {
-  const note = p.notes.find((n) => n.rule === "concentration");
-  const reading = note ? ` ${concentration(note, true)}` : "";
-  if (p.eurPerHour === null) {
-    return `${formatEuros(p.amountEur)} ${kind(d.mode)}, sin horas en Redmine.${reading}`;
-  }
-  const over = p.overAverage === null ? 0 : Math.round(p.overAverage * 100);
-  const compared =
-    withHours(d).length < 2 || p.overAverage === null
-      ? ""
-      : over === 0
-        ? ", igual que la media"
-        : `, un ${pct(p.overAverage)} ${over > 0 ? "más" : "menos"} que la media`;
-  return `${formatEuros(p.amountEur)} ${kind(d.mode)} en ${hoursText(p.hours)} horas: ${formatEuros(p.eurPerHour)} por hora${compared}.${reading}`;
 };
 
 /** «gemelo-planta #212». */
@@ -194,15 +197,6 @@ export const reportLabel = (report: NonNullable<ProjectsDashboard["report"]>): s
 /** Tareas con algo que enseñar: gasto u horas. */
 export const visibleTasks = (p: ProjectSpend): ProjectTask[] =>
   p.tasks.filter((t) => Number(t.amountEur) > 0 || Number(t.hours) > 0);
-
-/** El proyecto de la URL o, si no está en el periodo, el primero (el del titular). */
-export const selectedProject = (
-  d: ProjectsDashboard,
-  id: string | undefined,
-): { client: string; project: ProjectSpend } | null => {
-  const all = d.clients.flatMap((c) => c.projects.map((project) => ({ client: c.name, project })));
-  return all.find((x) => x.project.id === id) ?? all[0] ?? null;
-};
 
 // ── La tira del gasto ────────────────────────────────────────────────────────────────────────
 
@@ -249,6 +243,29 @@ export const stripAmounts = (s: Strip, days: ProjectSpend["days"]): number[] => 
 /** La columna más alta de todos los proyectos: las tiras comparten escala. */
 export const stripMax = (d: ProjectsDashboard, s: Strip): number =>
   Math.max(0, ...allProjects(d).flatMap((p) => stripAmounts(s, p.days)));
+
+/** Su ficha: el proyecto y su cliente; nulo si no tiene uso en el periodo. */
+export const findProject = (d: ProjectsDashboard, id: string) => {
+  for (const client of d.clients) {
+    const project = client.projects.find((p) => p.id === id);
+    if (project) return { client, project };
+  }
+  return null;
+};
+
+/** «Un 67 % más que la media del área, 0,23 €.»; nulo sin horas con las que comparar. */
+export const averageText = (d: ProjectsDashboard, p: ProjectSpend): string | null => {
+  if (p.overAverage === null || d.area.eurPerHour === null) return null;
+  const n = Math.round(Math.abs(p.overAverage) * 100);
+  const than = `la media del área, ${formatEuros(d.area.eurPerHour)}.`;
+  return n === 0
+    ? `Igual que ${than}`
+    : `Un ${n}\u00a0% ${p.overAverage > 0 ? "más" : "menos"} que ${than}`;
+};
+
+/** Qué parte es de un total: «67 %». */
+export const partOf = (amount: string, total: string): string =>
+  Number(total) > 0 ? pct(Number(amount) / Number(total)) : "—";
 
 /** Lo que la tira dice a quien no la ve: «5 días con gasto; el mayor, 40,10 € el jueves 17.». */
 export const stripText = (days: ProjectSpend["days"]): string => {

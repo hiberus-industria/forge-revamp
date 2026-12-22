@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { ApiError, createApi } from "./api/client.ts";
 import { AppContextProvider } from "./app-context.tsx";
 import { type SessionError, startSession } from "./auth/session.ts";
+import { Button } from "./components/ui/button.tsx";
 import { router } from "./router.tsx";
 
 const rootElement = document.getElementById("root");
@@ -19,17 +20,14 @@ function SignInFailed(props: { error: SessionError }) {
       ? "El servidor de Forge no responde. Prueba de nuevo en un momento."
       : "Keycloak no ha completado el acceso. Vuelve a intentarlo.";
   return (
-    <main className="max-w-[760px] px-14 pt-10 pb-16">
-      <p className="type-caption mb-2 text-graphite">Forge</p>
-      <h1 className="type-display">No se ha podido entrar.</h1>
-      <p className="type-lead mt-3">{why}</p>
-      <p className="mt-8">
-        <a
-          href="/"
-          className="inline-flex h-10 items-center rounded-md px-4 font-strong no-underline shadow-[inset_0_0_0_1px_var(--rule)]"
-        >
-          Volver a entrar
-        </a>
+    <main className="mx-auto flex min-h-svh max-w-[520px] flex-col justify-center px-6 py-16">
+      <p className="type-brand">forge</p>
+      <h1 className="type-headline mt-6">No se ha podido entrar</h1>
+      <p className="mt-1.5 text-graphite">{why}</p>
+      <p className="mt-5">
+        <Button asChild variant="primary">
+          <a href="/">Volver a entrar</a>
+        </Button>
       </p>
     </main>
   );

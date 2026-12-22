@@ -1,40 +1,54 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
-import { INKS } from "../components/inks.ts";
-import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
+import { INKS, REST_INK } from "../components/inks.ts";
+import {
+  Columns,
+  Empty,
+  INSET,
+  LoadFailed,
+  Loading,
+  PageHeader,
+  Section,
+} from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
 import { isManager } from "../layout/navigation.ts";
 import { cn } from "../lib/utils.ts";
-import { formatEuros, formatNumber, type IsoDay, parseIsoDay, weekdayIndex } from "../locale.ts";
+import {
+  formatEuros,
+  formatNumber,
+  formatShortWeekdayDay,
+  type IsoDay,
+  parseIsoDay,
+  weekdayIndex,
+} from "../locale.ts";
 import { toolName } from "./timesheet-model.ts";
 import {
   type Chart,
   type ChartEvent,
   chart as chartOf,
-  chartTitle,
-  crumb,
+  contextText,
+  effortText,
   githubUrl,
-  hoursFigure,
-  MEASURE_FORMAT,
-  type Measured,
-  measureBar,
-  modelLabel,
-  normalText,
+  measureRows,
+  modelCosts,
+  placement,
   prSize,
   sessionCalls,
   sessionDay,
-  sheetLead,
-  sheetMeta,
+  sheetContext,
+  sheetName,
   type WorkUnitSheet,
 } from "./work-item-model.ts";
-import { noteText, timesNormal } from "./work-unit-text.ts";
+import { noteText } from "./work-unit-text.ts";
 
 /**
- * Ficha de la issue (D91, visual-direction § Ficha de la issue): cuánto costó, cómo se trabajó y qué
- * salió, frente a lo normal de su tipo. La columna Persona y los nombres, solo para managers (D92).
+ * Ficha de la issue (D91, visual-direction § Ficha de la issue): sus sesiones y sus hitos y, al
+ * lado, cómo queda frente a una normal de su tipo. Los nombres, solo para managers (D92).
  */
 export function WorkItemScreen() {
   const { api } = useApp();
@@ -46,14 +60,30 @@ export function WorkItemScreen() {
       unwrap(await api.GET("/v1/work-items/{id}/unit", { params: { path: { id } } })),
   });
   const [selected, setSelected] = useState<string | null>(null);
-  if (unit.error instanceof ApiError && unit.error.status === 404) return <NotFound />;
+  if (unit.error instanceof ApiError && unit.error.status === 404) {
+    return (
+      <>
+        <PageHeader title="Esta issue no está en Forge" />
+        <Section title="Sesiones">
+          <Empty
+            message="Las issues entran cuando se usa IA en su rama."
+            action={
+              <Button asChild>
+                <Link to="/work-items">Ver las issues</Link>
+              </Button>
+            }
+          />
+        </Section>
+      </>
+    );
+  }
   if (unit.error) {
     return (
       <>
-        <PageHeader context="Issues" title="No se pudo cargar la issue." />
-        <Sheet title="Sesiones e hitos">
-          <LoadFailed what="la ficha" onRetry={() => void unit.refetch()} />
-        </Sheet>
+        <PageHeader title="No se pudo cargar la issue" />
+        <Section title="Sesiones">
+          <LoadFailed what="los datos de la issue" onRetry={() => void unit.refetch()} />
+        </Section>
       </>
     );
   }
@@ -61,524 +91,364 @@ export function WorkItemScreen() {
   if (!sheet) {
     return (
       <>
-        <PageHeader context="Issues" title="Cargando la issue…" />
-        <Sheet title="Sesiones e hitos">
-          <p className="text-graphite">Cargando…</p>
-        </Sheet>
+        <PageHeader title={null} />
+        <Section title="Sesiones">
+          <Loading />
+        </Section>
       </>
     );
   }
   const chart = chartOf(sheet);
-  const current = selected ?? sheet.sessions.find((s) => s.highContext)?.id ?? null;
+  const github = (
+    <Button asChild>
+      <a href={githubUrl(sheet)} target="_blank" rel="noreferrer">
+        <ExternalLink aria-hidden />
+        <span className="max-md:sr-only">Ver en GitHub</span>
+      </a>
+    </Button>
+  );
   return (
     <>
-      <PageHeader context={crumb(sheet)} title={sheet.title} lead={sheetLead(sheet)} />
-      <p className="type-caption -mt-5 mb-8 flex flex-wrap gap-x-4 gap-y-1 text-graphite">
-        {sheetMeta(sheet).map((m) => (
-          <span key={m}>{m}</span>
-        ))}
-        <a href={githubUrl(sheet)} target="_blank" rel="noreferrer" className="text-ink">
-          Ver en GitHub
-        </a>
-      </p>
-      <Sheets>
+      <PageHeader
+        crumb={sheetName(sheet)}
+        title={sheet.title}
+        lead={sheetContext(sheet)}
+        actions={github}
+      />
+      <Columns
+        aside={
+          <>
+            <VersusSection sheet={sheet} />
+            <ModelsSection sheet={sheet} />
+            <FactsSection sheet={sheet} />
+          </>
+        }
+      >
         {chart ? (
-          <ChartSheet sheet={sheet} chart={chart} selected={current} onSelect={setSelected} />
-        ) : (
-          <Sheet title="Sesiones e hitos">
-            <EmptyState
-              message="No hay sesiones ni hitos que dibujar."
-              why="La ficha se llena cuando Forge enlaza usos de IA y la PR de la issue."
-            />
-          </Sheet>
-        )}
-        <VersusSheet sheet={sheet} />
-        <SessionsSheet
+          <ChartSection sheet={sheet} chart={chart} selected={selected} onSelect={setSelected} />
+        ) : null}
+        <SessionsSection
           sheet={sheet}
           manager={isManager(me)}
-          selected={current}
+          selected={selected}
           onSelect={setSelected}
         />
-      </Sheets>
+      </Columns>
     </>
   );
 }
 
-function NotFound() {
-  return (
-    <>
-      <PageHeader context="Issues" title="Esta issue no está en Forge." />
-      <Sheet title="Sesiones e hitos">
-        <EmptyState
-          message="Forge no tiene usos de IA ni PR de esta issue."
-          why="Las issues entran cuando se usa IA en su rama. Puede que el enlace esté mal copiado."
-          action={
-            <Button asChild>
-              <Link to="/work-items">Ver las issues</Link>
-            </Button>
-          }
-        />
-      </Sheet>
-    </>
-  );
-}
+const CHART = 132;
 
-const CHART = 220;
-const BASE = 72;
-const MAX_BAR = 130;
+/** Las piezas de un hito: hueco (PR lista), raya (revisión), cuadro rojo (CI) y punto (merge). */
+const GLYPH: Record<ChartEvent["kind"], string> = {
+  ready: "size-2.5 rounded-full shadow-[inset_0_0_0_2px_var(--ink)]",
+  review: "h-2.5 w-0.5 bg-ink",
+  ci: "size-2 bg-red-pencil",
+  merge: "size-2.5 rounded-full bg-ink",
+};
 
-/** «Sesiones e hitos»: el trazo grande, un día por columna, con la nota de la semana al margen. */
-function ChartSheet(props: {
+/**
+ * Un día por columna y una barra por sesión, que se elige aquí o en la tabla. Los hitos se marcan
+ * bajo su día y se leen en la lista de debajo: así no se montan unos sobre otros.
+ */
+function ChartSection(props: {
   sheet: WorkUnitSheet;
   chart: Chart;
   selected: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
 }) {
   const { chart, sheet } = props;
   const n = chart.days.length;
-  const x = (i: number) => `${(i / n) * 100}%`;
-  const mid = (i: number) => `${((i + 0.5) / n) * 100}%`;
-  const done = sheet.state !== "open";
-  const every = n > 21 ? 7 : n > 10 ? 2 : 1;
+  const columns = { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` };
+  const every = Math.ceil(n / 12);
+  const open = sheet.state === "open";
   return (
-    <Sheet title={chartTitle(chart)}>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(180px,240px)] gap-x-8 @max-[760px]:grid-cols-1">
-        <div className="min-w-0">
-          <div aria-hidden className="relative h-7 border-b border-rule">
-            {chart.days.map((d, i) =>
-              i % every === 0 ? (
-                <span
-                  key={d}
-                  className="type-caption absolute bottom-1 -translate-x-1/2 whitespace-nowrap text-graphite"
-                  style={{ left: mid(i) }}
-                >
-                  <span className="@max-[760px]:hidden">{dayShort(d)} </span>
-                  {parseIsoDay(d).day}
-                </span>
-              ) : null,
+    <Section
+      title="Día a día"
+      aside={
+        chart.bars.some((b) => b.highContext) ? (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="h-3 w-1.5 rounded-[1px] bg-red-pencil" />
+            contexto por encima del 70&nbsp;%
+          </span>
+        ) : null
+      }
+    >
+      <div data-chart className="grid" style={{ ...columns, height: CHART }}>
+        {chart.days.map((d, i) => (
+          <div
+            key={d}
+            className={cn(
+              "flex items-end justify-center gap-0.5 border-b-2 border-ink px-px @xl:gap-[3px] @xl:px-1",
+              weekdayIndex(d) >= 5 && "bg-track/50",
             )}
+          >
+            {chart.bars
+              .filter((b) => b.index === i)
+              .map((b) => {
+                const on = props.selected === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    title={b.label}
+                    aria-label={`Sesión del ${b.label}${b.highContext ? ", contexto por encima del 70 %" : ""}`}
+                    aria-pressed={on}
+                    onClick={() => props.onSelect(on ? null : b.id)}
+                    className={cn(
+                      "flex h-full max-w-4 min-w-0 flex-1 cursor-pointer items-end rounded-t-[2px]",
+                      on ? "bg-highlighter" : "hover:bg-hover-veil",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "block w-full rounded-t-[2px]",
+                        b.highContext ? "bg-red-pencil" : open ? "hatch-fine" : "bg-ink",
+                      )}
+                      style={{ height: Math.max(4, Math.round(b.height * (CHART - 4))) }}
+                    />
+                  </button>
+                );
+              })}
           </div>
-          <div className="relative" style={{ height: CHART }}>
-            {chart.days.map((d, i) =>
-              weekdayIndex(d) >= 5 ? (
-                <span
-                  key={`w${d}`}
-                  aria-hidden
-                  className="absolute top-0 bg-rule opacity-20"
-                  style={{ left: x(i), width: `${100 / n}%`, bottom: BASE }}
-                />
-              ) : null,
-            )}
-            {chart.band ? (
-              <>
-                <span
-                  aria-hidden
-                  className="absolute h-[18px] rounded-[2px] bg-graphite/20"
-                  style={{
-                    bottom: BASE - 8,
-                    left: x(chart.band.from),
-                    width: `${((chart.band.to + 1 - chart.band.from) / n) * 100}%`,
-                  }}
-                />
-                <span
-                  className="pencil type-caption absolute -translate-x-full whitespace-nowrap @max-[760px]:hidden"
-                  style={{ bottom: BASE - 32, left: x(chart.band.to + 1) }}
-                >
-                  lo normal
-                </span>
-              </>
-            ) : null}
-            <span
-              aria-hidden
-              className={cn(
-                "absolute left-0 h-0.5",
-                done
-                  ? "bg-ink"
-                  : "bg-[repeating-linear-gradient(90deg,var(--graphite)_0_4px,transparent_4px_7px)]",
-              )}
-              style={{ bottom: BASE, width: x(chart.end + 1) }}
-            />
-            {chart.bars.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                aria-label={`Sesión del ${b.label}${b.highContext ? ", contexto por encima del 70 %" : ""}`}
-                aria-pressed={props.selected === b.id}
-                onClick={() => props.onSelect(b.id)}
-                className={cn(
-                  "absolute w-4 cursor-pointer rounded-[2px] p-0",
-                  b.highContext ? "bg-red-pencil" : done ? "bg-ink" : "bg-graphite",
-                  props.selected === b.id &&
-                    "shadow-[0_0_0_3px_var(--sheet),0_0_0_6px_var(--highlighter)]",
-                )}
-                style={{
-                  bottom: BASE + 1,
-                  left: `calc(${mid(b.index)} + ${b.stack * 22 - 8}px)`,
-                  height: Math.max(8, Math.round(b.height * MAX_BAR)),
-                }}
-              />
-            ))}
-            {eventsByDay(chart.events).map((list) =>
-              list.map((e, k) => (
-                <EventMark key={`${e.index}-${e.label}`} event={e} row={k} mid={mid(e.index)} />
-              )),
-            )}
-          </div>
-        </div>
-        <p className="pencil type-caption pt-9 @max-[760px]:pt-2">
-          {sheet.note ? noteText(sheet.note) : null}
-        </p>
+        ))}
       </div>
-    </Sheet>
+      <div aria-hidden className="type-tick grid text-center text-graphite" style={columns}>
+        {chart.days.map((d, i) => (
+          <span key={d} className="flex min-w-0 flex-col items-center">
+            <span className="flex h-4 items-center gap-1">
+              {chart.events
+                .filter((e) => e.index === i)
+                .map((e) => (
+                  <span key={e.kind + e.label} className={cn("block flex-none", GLYPH[e.kind])} />
+                ))}
+            </span>
+            <span className="flex h-4 justify-center whitespace-nowrap">
+              {i % every === 0 ? <DayTick day={d} first={i === 0} /> : null}
+            </span>
+          </span>
+        ))}
+      </div>
+      {chart.events.length > 0 ? (
+        <ul aria-label="Hitos" className="type-caption mt-3 flex flex-wrap gap-x-5 gap-y-1">
+          {chart.events.map((e) => (
+            <li key={`${e.kind}${e.index}${e.label}`} className="flex items-center gap-2">
+              <span aria-hidden className={cn("block flex-none", GLYPH[e.kind])} />
+              <span className={e.kind === "ci" ? "text-red-pencil" : undefined}>
+                {e.label}, {e.when}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {sheet.note ? (
+        <p className="handwritten type-caption mt-3 text-pretty">{noteText(sheet.note)}</p>
+      ) : null}
+    </Section>
   );
 }
 
-const DAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
-const dayShort = (d: IsoDay): string => DAYS[weekdayIndex(d)] ?? "";
-
-/** Los hitos de cada día, para rotularlos uno debajo de otro. */
-const eventsByDay = (events: readonly ChartEvent[]): ChartEvent[][] => {
-  const byDay = new Map<number, ChartEvent[]>();
-  for (const e of events) byDay.set(e.index, [...(byDay.get(e.index) ?? []), e]);
-  return [...byDay.values()];
-};
-
-/** Un hito bajo la línea base, rotulado (PR lista, revisiones, CI en rojo y merge). */
-function EventMark(props: { event: ChartEvent; row: number; mid: string }) {
-  const { kind, label } = props.event;
-  const glyph =
-    kind === "merge" ? (
-      <span
-        className="absolute size-3.5 rounded-full bg-ink"
-        style={{ bottom: BASE - 6, left: `calc(${props.mid} + 14px)` }}
-      />
-    ) : kind === "ci" ? (
-      <span
-        className="absolute size-2 bg-red-pencil"
-        style={{ bottom: BASE - 14, left: `calc(${props.mid} - 4px)` }}
-      />
-    ) : (
-      <span
-        className={cn("absolute h-2.5 w-0.5", kind === "ready" ? "bg-ink" : "bg-graphite")}
-        style={{ bottom: BASE - 12, left: `calc(${props.mid} - 1px)` }}
-      />
-    );
+const MONTHS = "ene feb mar abr may jun jul ago sep oct nov dic".split(" ");
+/** El número del día; el primero, con su mes. */
+function DayTick(props: { day: IsoDay; first: boolean }) {
+  const d = parseIsoDay(props.day);
   return (
     <>
-      {glyph}
-      <span
-        className={cn(
-          "pencil type-caption absolute whitespace-nowrap @max-[760px]:hidden",
-          kind === "ci" && "text-red-pencil",
-        )}
-        style={{ top: CHART - BASE + 14 + props.row * 20, left: `calc(${props.mid} - 4px)` }}
-      >
-        {label}
-      </span>
+      {d.day}
+      {props.first ? <span className="hidden @xl:inline">&nbsp;{MONTHS[d.month - 1]}</span> : null}
     </>
   );
 }
 
-/** «Frente a una Feature normal»: cuatro cifras grandes y, después, cómo se trabajó y qué salió. */
-function VersusSheet(props: { sheet: WorkUnitSheet }) {
+/** «Frente a una Feature normal»: cada medida y la de una issue normal de su tipo. */
+function VersusSection(props: { sheet: WorkUnitSheet }) {
   const { sheet } = props;
-  const m = sheet.measures;
-  const reference = sheet.type !== null && m.cost.normal.median !== null;
-  const hours = hoursFigure(sheet.hours);
-  const figures: { label: string; value: string; sub: string; red: boolean }[] = [
-    {
-      label: "Coste de IA",
-      value: formatEuros(sheet.costEur),
-      sub:
-        sheet.expensive && sheet.timesNormal !== null
-          ? `${normalText("cost", m.cost)}, ${timesNormal(sheet.timesNormal)}`
-          : normalText("cost", m.cost),
-      red: m.cost.red,
-    },
-    {
-      label: "De la rama al merge",
-      value:
-        m.durationDays.value === null
-          ? "Sin merge"
-          : MEASURE_FORMAT.durationDays(m.durationDays.value),
-      sub: normalText("durationDays", m.durationDays),
-      red: m.durationDays.red,
-    },
-    {
-      label: "Rondas de revisión",
-      value:
-        m.reviewRounds.value === null ? "—" : MEASURE_FORMAT.reviewRounds(m.reviewRounds.value),
-      sub: normalText("reviewRounds", m.reviewRounds),
-      red: m.reviewRounds.red,
-    },
-    { label: "Horas en Redmine", ...hours },
-  ];
-  const mix = sheet.models;
-  const total = mix.reduce((a, x) => a + Number(x.costEur), 0);
+  const rows = measureRows(sheet);
+  const sample = sheet.measures.cost.normal;
+  const reference = sheet.type !== null && sample.median !== null;
   return (
-    <Sheet title={reference ? `Frente a una ${sheet.type} normal` : "Cómo se trabajó y qué salió"}>
+    <Section flush title={reference ? `Frente a una ${sheet.type} normal` : "Sus cifras"}>
+      <Table aria-label="Medidas">
+        {reference ? (
+          <thead className="sr-only">
+            <tr>
+              <TableHead>Medida</TableHead>
+              <TableHead>Esta issue</TableHead>
+              <TableHead>Lo normal</TableHead>
+            </tr>
+          </thead>
+        ) : null}
+        <tbody>
+          {rows.map((r) => (
+            <TableRow key={r.key}>
+              <TableCell className="py-2">{r.label}</TableCell>
+              <TableCell num className={cn("py-2 font-strong", r.red && "text-red-pencil")}>
+                {r.value}
+              </TableCell>
+              {reference ? (
+                <TableCell num className="py-2 pl-0 text-graphite">
+                  {r.normal ?? "—"}
+                </TableCell>
+              ) : null}
+            </TableRow>
+          ))}
+        </tbody>
+      </Table>
       {reference ? null : (
-        <div className="mb-6">
-          {sheet.type ? (
-            <EmptyState
-              message="Aún no hay con qué comparar esta issue."
-              why={`El equipo lleva ${m.cost.normal.sample} ${sheet.type} entregadas; hacen falta 10.`}
-            />
-          ) : (
-            <EmptyState
-              message="Esta issue no tiene tipo."
-              why="Ponle tipo en GitHub y Forge la comparará con las de su tipo."
-              action={
-                <Button asChild>
-                  <a href={githubUrl(sheet)} target="_blank" rel="noreferrer">
-                    Abrir la issue en GitHub
-                  </a>
-                </Button>
-              }
-            />
-          )}
-        </div>
+        <p className={cn(INSET, "type-caption pt-3 pb-5 text-graphite")}>
+          {sheet.type
+            ? `Se comparará cuando haya 10 ${sheet.type} entregadas; van ${sample.sample}.`
+            : "Ponle tipo en GitHub y Forge la comparará con las de su tipo."}
+        </p>
       )}
-      <div className="mb-6 flex flex-wrap gap-x-10 gap-y-6">
-        {figures.map((f) => (
-          <div key={f.label} className="flex min-w-0 flex-[1_1_160px] flex-col">
-            <span className="type-caption text-graphite">{f.label}</span>
-            <span className={cn("type-figure num text-left", f.red && "text-red-pencil")}>
-              {f.value}
-            </span>
-            <span className="type-caption text-graphite">{f.sub}</span>
+    </Section>
+  );
+}
+
+/** En qué modelos se fue el coste, y con qué esfuerzo. */
+function ModelsSection(props: { sheet: WorkUnitSheet }) {
+  const models = modelCosts(props.sheet.models);
+  if (models.length === 0) return null;
+  const ink = (key: string, i: number) => (key === "*" ? REST_INK : (INKS[i] ?? REST_INK));
+  return (
+    <Section title="Modelos">
+      <span aria-hidden className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-[2px]">
+        {models.map((m, i) => (
+          <span
+            key={m.key}
+            className="h-full min-w-0.5"
+            style={{ width: `${m.share * 100}%`, background: ink(m.key, i) }}
+          />
+        ))}
+      </span>
+      <ul className="mt-2.5 flex flex-col gap-1">
+        {models.map((m, i) => (
+          <li key={m.key} className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="size-2.5 flex-none rounded-[2px]"
+              style={{ background: ink(m.key, i) }}
+            />
+            <span className="min-w-0 flex-1 truncate">{m.name}</span>
+            <span className="num text-graphite">{Math.round(m.share * 100)}&nbsp;%</span>
+          </li>
+        ))}
+      </ul>
+      <p className="type-caption mt-3 text-graphite">Esfuerzo: {effortText(props.sheet.models)}</p>
+    </Section>
+  );
+}
+
+/** Qué salió y a dónde se imputa. */
+function FactsSection(props: { sheet: WorkUnitSheet }) {
+  const { sheet } = props;
+  const { outcome } = sheet;
+  const facts: { label: string; value: ReactNode }[] = [
+    ...placement(sheet),
+    ...sheet.changeRequests.map((cr) => ({ label: `PR #${cr.number}`, value: prSize(cr) })),
+    ...(outcome.ciRed
+      ? [{ label: "CI", value: <span className="text-red-pencil">En rojo antes del merge</span> }]
+      : []),
+    ...(outcome.reopenings > 0
+      ? [
+          {
+            label: "Reabierta",
+            value: `${outcome.reopenings} ${outcome.reopenings === 1 ? "vez" : "veces"}`,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Section title="Datos">
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
+        {facts.map((f) => (
+          <div key={f.label} className="contents">
+            <dt className="text-graphite">{f.label}</dt>
+            <dd className="m-0 text-pretty break-words">{f.value}</dd>
           </div>
         ))}
-      </div>
-      <table className="w-full border-collapse text-left [&_tbody:last-child_tr:last-child>*]:border-b-0">
-        <caption className="sr-only">Cómo se trabajó y qué salió</caption>
-        <tbody>
-          <FactGroup label="Cómo se trabajó" />
-          <MeasureRow label="Contexto máximo" k="peakContextPct" m={m.peakContextPct} />
-          <MeasureRow label="Turnos de la persona" k="userTurns" m={m.userTurns} />
-          <FactRow label="Modelo y esfuerzo">
-            {mix.length === 0 ? (
-              <span className="text-graphite">Sin datos</span>
-            ) : (
-              <span className="flex w-full flex-col gap-2">
-                <span aria-hidden className="flex h-2 w-full overflow-hidden rounded-[2px] bg-rule">
-                  {mix.map((x, i) => (
-                    <span
-                      key={`${x.modelId}-${x.effort}`}
-                      className="h-full"
-                      style={{
-                        width: `${total > 0 ? (Number(x.costEur) / total) * 100 : 0}%`,
-                        background: INKS[Math.min(i, INKS.length - 1)],
-                      }}
-                    />
-                  ))}
-                </span>
-                <span className="type-caption flex flex-wrap gap-x-4 text-graphite">
-                  {mix.map((x) => (
-                    <span key={`${x.modelId}-${x.effort}`}>
-                      {modelLabel(x)} <span className="num ink">{formatEuros(x.costEur)}</span>
-                    </span>
-                  ))}
-                </span>
-              </span>
-            )}
-          </FactRow>
-          <MeasureRow label="Caché" k="cacheRate" m={m.cacheRate} />
-          <MeasureRow label="Subagentes" k="subagentShare" m={m.subagentShare} />
-          <FactRow label="Compactaciones">
-            <span className="num">{formatNumber(sheet.work.compactions)}</span>
-          </FactRow>
-        </tbody>
-        <tbody>
-          <FactGroup label="Qué salió" />
-          {sheet.changeRequests.length === 0 ? (
-            <FactRow label="Pull request">
-              <span className="text-graphite">Sin PR</span>
-            </FactRow>
-          ) : (
-            sheet.changeRequests.map((cr) => (
-              <FactRow
-                key={`${cr.repository}#${cr.number}`}
-                label="Pull request"
-                sub={`${cr.repository.split("/").pop()} #${cr.number}`}
-              >
-                <span className="num text-left">{prSize(cr)}</span>
-              </FactRow>
-            ))
-          )}
-          <MeasureRow label="De lista a merge" k="readyToMergeHours" m={m.readyToMergeHours} />
-          <FactRow label="CI en rojo antes del merge">
-            <span className={sheet.outcome.ciRed ? "text-red-pencil" : undefined}>
-              {sheet.outcome.ciRed ? "Sí" : "No"}
-            </span>
-          </FactRow>
-          <FactRow label="Reabierta">
-            {sheet.outcome.reopenings === 0
-              ? "No"
-              : `${sheet.outcome.reopenings} ${sheet.outcome.reopenings === 1 ? "vez" : "veces"}`}
-          </FactRow>
-        </tbody>
-      </table>
-    </Sheet>
+      </dl>
+    </Section>
   );
 }
 
-function FactGroup(props: { label: string }) {
-  return (
-    <tr>
-      <th scope="colgroup" colSpan={3} className="border-b border-ink pt-4 pb-2 font-strong">
-        {props.label}
-      </th>
-    </tr>
-  );
-}
-
-const FACT = "border-b border-rule py-3.5 pr-4 align-middle last:pr-0";
-
-function FactRow(props: { label: string; sub?: string; normal?: string; children: ReactNode }) {
-  return (
-    <tr className="@max-[760px]:flex @max-[760px]:flex-col">
-      <th
-        scope="row"
-        className={cn(
-          FACT,
-          "w-[220px] font-normal @max-[760px]:w-auto @max-[760px]:border-b-0 @max-[760px]:pb-1",
-        )}
-      >
-        <span className="flex flex-col">
-          {props.label}
-          {props.sub ? <span className="type-caption mono text-graphite">{props.sub}</span> : null}
-        </span>
-      </th>
-      <td className={cn(FACT, "@max-[760px]:border-b-0 @max-[760px]:py-1")}>
-        <span className="flex min-w-0 items-center gap-4">{props.children}</span>
-      </td>
-      <td
-        className={cn(
-          FACT,
-          "type-caption num w-[140px] text-graphite @max-[760px]:w-auto @max-[760px]:pt-1 @max-[760px]:text-left",
-        )}
-      >
-        {props.normal ?? ""}
-      </td>
-    </tr>
-  );
-}
-
-/** Una medida con su barra y una raya en lo normal; en rojo solo lo que pasa el umbral (11 § 3). */
-function MeasureRow(props: { label: string; k: keyof WorkUnitSheet["measures"]; m: Measured }) {
-  const { m, k } = props;
-  const bar = measureBar(m);
-  return (
-    <FactRow label={props.label} normal={normalText(k, m, "normal")}>
-      <span className={cn("num w-24 flex-none text-left font-strong", m.red && "text-red-pencil")}>
-        {m.value === null ? "—" : MEASURE_FORMAT[k](m.value)}
-      </span>
-      {bar ? (
-        <span aria-hidden className="relative h-2 min-w-[60px] flex-1 rounded-[2px] bg-rule">
-          <span
-            className={cn(
-              "absolute inset-y-0 left-0 rounded-[2px]",
-              m.red ? "bg-red-pencil" : "bg-ink",
-            )}
-            style={{ width: `${bar.value * 100}%` }}
-          />
-          <span
-            className="absolute -top-1 -bottom-1 w-0.5 bg-graphite"
-            style={{ left: `${bar.normal * 100}%` }}
-          />
-        </span>
-      ) : null}
-    </FactRow>
-  );
-}
-
-/** «Sesiones»: tabla por día, sincronizada con el trazo; la Persona solo para managers. */
-function SessionsSheet(props: {
+/** Las sesiones por día, sincronizadas con el dibujo; la persona solo para managers. */
+function SessionsSection(props: {
   sheet: WorkUnitSheet;
   manager: boolean;
   selected: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
 }) {
   const { sheet, manager } = props;
   const sessions = sheet.sessions;
   if (sessions.length === 0) {
     return (
-      <Sheet title="Sesiones">
-        <EmptyState message="Aún no hay sesiones de IA en esta issue." />
-      </Sheet>
+      <Section title="Sesiones">
+        <Empty message="Aún no hay sesiones de IA en esta issue." />
+      </Section>
     );
   }
-  const CELL = "border-b border-rule py-3.5 pr-4 align-baseline last:pr-0";
-  const SECONDARY = "@max-[760px]:hidden";
+  // Si todas son de la misma persona, en móvil no se repite en cada fila.
+  const several = new Set(sessions.map((s) => s.person.name)).size > 1;
   return (
-    <Sheet title="Sesiones">
-      <table className="w-full border-collapse text-left [&_tbody_tr:last-child>td]:border-b-0">
-        <thead className="type-caption text-graphite">
+    <Section flush title={sessions.length === 1 ? "Una sesión" : `${sessions.length} sesiones`}>
+      <Table aria-label="Sesiones">
+        <thead>
           <tr>
-            <th scope="col" className={cn(CELL, "py-2 font-normal")}>
-              Día
-            </th>
-            {manager ? (
-              <th scope="col" className={cn(CELL, SECONDARY, "py-2 font-normal")}>
-                Persona
-              </th>
-            ) : null}
-            <th scope="col" className={cn(CELL, "py-2 font-normal")}>
-              Herramienta
-            </th>
-            <th scope="col" className={cn(CELL, SECONDARY, "num py-2 font-normal")}>
-              Turnos
-            </th>
-            <th scope="col" className={cn(CELL, SECONDARY, "num py-2 font-normal")}>
+            <TableHead>Día</TableHead>
+            {manager ? <TableHead wide>Persona</TableHead> : null}
+            <TableHead>Herramienta</TableHead>
+            <TableHead num wide>
+              Llamadas
+            </TableHead>
+            <TableHead num wide>
               Contexto
-            </th>
-            <th scope="col" className={cn(CELL, "num py-2 font-normal")}>
-              Coste
-            </th>
+            </TableHead>
+            <TableHead num>Coste</TableHead>
           </tr>
         </thead>
         <tbody>
           {sessions.map((s, i) => {
             const on = props.selected === s.id;
+            const who = s.person.me ? "Tú" : (s.person.name ?? "Otra persona");
             return (
-              <tr key={s.id} className={cn(on && "bg-highlighter-soft")}>
-                <td className={cn(CELL, "type-caption whitespace-nowrap text-graphite")}>
-                  {sessionDay(sessions, i)}
-                </td>
-                {manager ? (
-                  <td className={cn(CELL, SECONDARY, "type-caption text-graphite")}>
-                    {s.person.me ? "Tú" : (s.person.name ?? "Otra persona")}
-                  </td>
-                ) : null}
-                <td className={CELL}>
+              <TableRow key={s.id} selected={on} className="relative">
+                <TableCell className="whitespace-nowrap text-graphite">
+                  <span className="@max-xl:hidden">{sessionDay(sessions, i)}</span>
+                  <span className="@xl:hidden">
+                    {sessionDay(sessions, i, formatShortWeekdayDay)}
+                  </span>
+                </TableCell>
+                {manager ? <TableCell wide>{who}</TableCell> : null}
+                <TableCell>
                   <button
                     type="button"
                     aria-pressed={on}
-                    onClick={() => props.onSelect(s.id)}
-                    className="flex cursor-pointer flex-col text-left"
+                    onClick={() => props.onSelect(on ? null : s.id)}
+                    className="cursor-pointer text-left after:absolute after:inset-0"
                   >
                     {toolName(s.toolKind)}
-                    <span className="type-caption text-graphite">{sessionCalls(s)}</span>
                   </button>
-                </td>
-                <td className={cn(CELL, SECONDARY, "num")}>{formatNumber(s.userTurns)}</td>
-                <td
-                  className={cn(
-                    CELL,
-                    SECONDARY,
-                    "num",
-                    s.highContext ? "font-strong text-red-pencil" : "text-graphite",
-                  )}
-                >
-                  {s.peakContextPct === null ? "—" : `${Math.round(s.peakContextPct)}\u00a0%`}
-                </td>
-                <td className={cn(CELL, "num")}>{formatEuros(s.issueCostEur)}</td>
-              </tr>
+                  <span className="type-caption block text-graphite @xl:hidden">
+                    {manager && several ? `${who}, ` : ""}
+                    {sessionCalls(s)}, contexto {contextText(s)}
+                  </span>
+                </TableCell>
+                <TableCell num wide>
+                  {formatNumber(s.issueCalls)}
+                </TableCell>
+                <TableCell num wide className={cn(s.highContext && "font-strong text-red-pencil")}>
+                  {contextText(s)}
+                </TableCell>
+                <TableCell num className="font-strong">
+                  {formatEuros(s.issueCostEur)}
+                </TableCell>
+              </TableRow>
             );
           })}
         </tbody>
-      </table>
-    </Sheet>
+      </Table>
+    </Section>
   );
 }

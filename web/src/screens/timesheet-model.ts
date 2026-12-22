@@ -8,7 +8,6 @@ import {
   type IsoDay,
   mondayOf,
   parseIsoDay,
-  weekdayIndex,
   weekdayName,
 } from "../locale.ts";
 
@@ -34,6 +33,8 @@ const TOOLS: Record<string, string> = {
 };
 
 /** Nombre de la herramienta para la UI; las desconocidas, tal cual. */
+const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+
 export const toolName = (kind: string): string => TOOLS[kind] ?? kind;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -46,34 +47,6 @@ export const chargeCodeTitle = (c: ChargeCodeLabel): string =>
   c.number ? `#${c.number} ${c.name}` : c.name;
 
 /**
- * Las pestañas de la semana: de lunes a viernes y, si tienen uso, el sábado y el domingo
- * (la revisión no depende del calendario laboral, 05 § Recordatorio).
- */
-export const weekTabs = (monday: IsoDay, days: readonly DaySummary[]): IsoDay[] => {
-  const uses = new Map(days.map((d) => [d.day, d.uses]));
-  return Array.from({ length: 7 }, (_, i) => addIsoDays(monday, i)).filter(
-    (day, i) => i < 5 || (uses.get(day) ?? 0) > 0,
-  );
-};
-
-/** Lo que dice la pestaña bajo el día: ✓, «sin confirmar», «envío fallido» o nada. */
-export const tabMark = (
-  d: DaySummary | undefined,
-  today: IsoDay,
-): { text: string; short: string; pending: boolean } | null => {
-  if (!d) return null;
-  if (d.status === "confirmed") {
-    return d.export === "failed"
-      ? { text: "envío fallido", short: "•", pending: true }
-      : { text: "✓", short: "✓", pending: false };
-  }
-  if (d.status === "open") {
-    return { text: "sin confirmar", short: "•", pending: d.day < today || d.unresolved > 0 };
-  }
-  return null;
-};
-
-/**
  * El día que abre la pantalla sin `?day`: el más antiguo de la semana sin confirmar y ya pasado;
  * si no hay, hoy.
  */
@@ -82,20 +55,21 @@ export const defaultDay = (today: IsoDay, days: readonly DaySummary[]): IsoDay =
 
 /** Bajo el título: el estado del día en palabras (un estado confirmado cambia también el texto). */
 export const dayStatus = (day: TimesheetDay, key: KeyState): string => {
-  if (day.status === "open") return day.periodClosed ? "Mes cerrado." : "Sin confirmar.";
+  if (day.uses === 0) return "Sin uso de IA";
+  if (day.status === "open") return day.periodClosed ? "Mes cerrado" : "Sin confirmar";
   switch (day.export) {
     case "sent":
-      return "Confirmado y enviado a Redmine.";
+      return "Confirmado y enviado a Redmine";
     case "failed":
-      return "Confirmado. Redmine no aceptó parte de las horas.";
+      return "Confirmado, pero Redmine no aceptó parte de las horas";
     case "pending":
       return key === "ok"
-        ? "Confirmado. Enviando a Redmine…"
+        ? "Confirmado, enviando a Redmine…"
         : key === "unavailable"
-          ? "Confirmado. Este servidor de Forge no envía horas a Redmine."
-          : "Confirmado. Las horas esperan a tu clave de Redmine.";
+          ? "Confirmado"
+          : "Confirmado, a la espera de tu clave de Redmine";
     case "none":
-      return "Confirmado.";
+      return "Confirmado";
   }
 };
 
@@ -109,21 +83,20 @@ export const keyState = (key: RedmineKey | null | undefined, status: number | nu
   return key.invalid ? "invalid" : "ok";
 };
 
-/** De dónde viene una línea (D71): la issue, `forge use` o asignado a mano. */
+/** De dónde viene una línea (D71), en su columna: la issue, `forge use` o a mano. */
 export const originText = (o: Origin): string => {
-  const issue = o.workItem ? `la issue #${o.workItem.number}` : null;
+  const issue = o.workItem ? `issue #${o.workItem.number}` : null;
   switch (o.source) {
     case "work_item":
-      return issue ? `Por ${issue}` : "Por su issue";
+      return issue ? capital(issue) : "Su issue";
     case "active_context":
-      return issue ? `Con forge use, ${issue}` : "Con forge use";
+      return issue ? `forge use, ${issue}` : "forge use";
     case "manual":
-      return issue ? `Asignado a mano, ${issue}` : "Asignado a mano";
+      return issue ? `A mano, ${issue}` : "A mano";
   }
 };
 
-export const lineOrigins = (line: Line): string =>
-  line.origins.length === 0 ? "" : line.origins.map(originText).join("; ");
+export const lineOrigins = (line: Line): string => line.origins.map(originText).join("; ");
 
 /** Usos asignados a mano de la línea: si hay, se puede deshacer (D158). */
 export const hasManual = (line: Line): boolean =>
@@ -153,11 +126,10 @@ export const groupLabel = (g: Group): string => {
   return "Sin carpeta";
 };
 
-/** Debajo del nombre: «picking, opencode, 14 llamadas». */
+/** Debajo del nombre: «picking, opencode». */
 export const groupDetail = (g: Group): string => {
   const where = g.kind === "branch" && g.repository ? `${repoName(g.repository)}, ` : "";
-  const tools = g.tools.map((t) => toolName(t.toolKind)).join(" y ");
-  return `${where}${tools}, ${plural(g.uses, "llamada", "llamadas")}`;
+  return `${where}${g.tools.map((t) => toolName(t.toolKind)).join(" y ")}`;
 };
 
 const CHARGE_CODE_ERRORS: Record<NonNullable<WorkItemLabel["chargeCodeError"]>, string> = {
@@ -200,6 +172,18 @@ export const workdayNote = (day: TimesheetDay, minutes: number): string => {
   return `Jornada completa.${tracker}`;
 };
 
+/** La jornada en una barra (0–1): lo de Forge, lo que ya está en Redmine y dónde acaba la jornada. */
+export const workdayBar = (
+  day: TimesheetDay,
+  minutes: number,
+): { forge: number; tracker: number; goal: number } | null => {
+  const goal = day.workday.hours * 60;
+  if (goal === 0) return null;
+  const tracker = day.workday.trackerHours * 60;
+  const scale = Math.max(goal, minutes + tracker);
+  return { forge: minutes / scale, tracker: tracker / scale, goal: goal / scale };
+};
+
 /** Pie de un día confirmado: lo enviado o lo que falta (el mismo verbo que el botón). */
 export const confirmedNote = (day: TimesheetDay, key: KeyState): string => {
   const total = formatMinutes(day.lines.reduce((s, l) => s + l.minutes, 0));
@@ -237,7 +221,7 @@ export const lateNote = (day: TimesheetDay): string | null => {
   return `${uses === 1 ? "Hay 1 uso nuevo" : `Hay ${uses} usos nuevos`} desde que confirmaste. No cambian las horas enviadas: reabre el día si quieres repartirlos.`;
 };
 
-// ---- Tira del mes
+// ---- El mes
 
 export type MonthCellKind = "confirmed" | "failed" | "pending" | "idle" | "off" | "future";
 
@@ -302,9 +286,6 @@ export const monthRange = (iso: IsoDay): { from: IsoDay; to: IsoDay } => {
     d.month === 12 ? `${d.year + 1}-01-01` : `${d.year}-${String(d.month + 1).padStart(2, "0")}-01`;
   return { from, to: addIsoDays(next, -1) };
 };
-
-/** Si el día es fin de semana (para la etiqueta corta de la pestaña). */
-export const isWeekend = (iso: IsoDay): boolean => weekdayIndex(iso) >= 5;
 
 // ---- Selector de «Asignar»
 

@@ -31,9 +31,17 @@ const weekday = (iso: string) =>
   );
 const dayNumber = (iso: string) => Number(iso.slice(8, 10));
 
+const mark = (page: Page, group: string) =>
+  page.getByRole("checkbox", { name: `Marcar ${group}`, exact: true });
+
+/** Marca solo ese grupo y lo asigna desde la barra de lo marcado. */
 const assign = async (page: Page, group: string, search: string, option: RegExp) => {
+  for (const box of await page.getByRole("checkbox", { name: /^Marcar (?!todo)/ }).all()) {
+    if (await box.isChecked()) await box.click();
+  }
+  await mark(page, group).click();
   await page.getByRole("button", { name: `Asignar ${group} a una tarea o issue` }).click();
-  await page.getByRole("combobox", { name: "Busca por número o título" }).fill(search);
+  await page.getByRole("combobox", { name: "Tareas e issues" }).fill(search);
   await page.getByRole("option", { name: option }).click();
 };
 
@@ -48,7 +56,9 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   // Un uso con issue y tarea aparece ya en la línea de su tarea.
   await page.goto(`/timesheet?day=${yesterday}`);
   await untilVisible(page, task);
-  await expect(page.getByText(`Por la issue #${CATALOG.issueWithTask.number}`)).toBeVisible();
+  await expect(
+    page.getByText(`Issue #${CATALOG.issueWithTask.number}`, { exact: true }),
+  ).toBeVisible();
 
   // Una issue con el campo «Redmine» que no vale sale en «Sin tarea» con su aviso (D67).
   await expect(
@@ -59,7 +69,7 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   await expect(page.getByRole("link", { name: /Horas\s*1 día/ })).toBeVisible({ timeout: 70_000 });
   await page.getByRole("link", { name: "Tu trabajo" }).click();
   const action = page.getByRole("link", {
-    name: `Confirmar el ${weekday(yesterday)} ${dayNumber(yesterday)}`,
+    name: new RegExp(`^Confirmar el ${weekday(yesterday)}\\s${dayNumber(yesterday)}$`),
   });
   await expect(action).toBeVisible();
   await action.click();
@@ -69,7 +79,9 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   await expect(page.getByText("2 llamadas")).toBeVisible();
   await assign(page, "main", CATALOG.reports.number, new RegExp(`^${reports}`));
   await expect(page.getByText(reports, { exact: true })).toBeVisible();
-  await expect(page.getByText("Asignado a mano")).toBeVisible();
+  await expect(page.getByText("A mano", { exact: true })).toBeVisible();
+  // Al terminar no queda nada marcado: la barra se va.
+  await expect(page.getByRole("toolbar", { name: "Acciones de lo marcado" })).toHaveCount(0);
   await assign(
     page,
     `${CATALOG.issueClosedTask.number}-informes`,
@@ -90,9 +102,7 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   // Al día siguiente, un uso en ese mismo repo vuelve a salir «Sin tarea» (no se recuerda, D85)…
   await page.goto(`/timesheet?day=${today}`);
   await untilVisible(page, "Sin tarea");
-  await expect(
-    page.getByRole("button", { name: "Asignar main a una tarea o issue" }),
-  ).toBeVisible();
+  await mark(page, "main").click();
 
   // …y la tarea recién usada sale la primera en el selector.
   await page.getByRole("button", { name: "Asignar main a una tarea o issue" }).click();

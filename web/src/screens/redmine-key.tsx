@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { cn } from "../lib/utils.ts";
+import { Field, Input } from "../components/ui/input.tsx";
 import { problemText } from "./catalog-queries.ts";
 import { type KeyState, keyState, type RedmineKey } from "./timesheet-model.ts";
 
@@ -65,25 +65,27 @@ export function RedmineKeyForm(props: {
   const hint = save.error
     ? saveError(save.error)
     : value && !wellFormed
-      ? "Tiene 40 caracteres, solo números y letras de la a a la f. Revisa que la has copiado entera."
-      : "La encuentras en Redmine › Mi cuenta › Clave de acceso a la API. Se guarda cifrada.";
+      ? "Son 40 caracteres, números y letras de la a a la f."
+      : "En Redmine, Mi cuenta. Se guarda cifrada.";
   const bad = !!save.error || (!!value && !wellFormed);
   return (
     <form
-      className="flex flex-wrap items-end gap-x-3 gap-y-2"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (wellFormed && !save.isPending) save.mutate();
       }}
     >
-      <label
+      <Field
+        label="Clave de acceso a la API"
         htmlFor={id}
-        className="type-caption flex min-w-0 flex-[1_1_320px] flex-col gap-1 text-graphite"
+        error={bad ? hint : null}
+        hint={hint}
+        className="max-w-[440px]"
       >
-        Clave de acceso a la API
-        <input
+        <Input
           id={id}
-          className="mono h-10 min-w-0 rounded-md bg-paper px-3 text-ink shadow-[inset_0_0_0_1px_var(--rule)]"
+          className="mono"
           autoComplete="off"
           spellCheck={false}
           placeholder="40 caracteres"
@@ -95,22 +97,17 @@ export function RedmineKeyForm(props: {
             save.reset();
           }}
         />
-      </label>
-      <Button type="submit" variant="primary" disabled={!wellFormed || save.isPending}>
-        {save.isPending ? "Comprobando…" : "Guardar clave"}
-      </Button>
-      {props.onCancel ? (
-        <Button type="button" onClick={props.onCancel}>
-          Cancelar
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" disabled={!wellFormed || save.isPending}>
+          {save.isPending ? "Comprobando…" : "Guardar clave"}
         </Button>
-      ) : null}
-      <p
-        id={`${id}-hint`}
-        aria-live="polite"
-        className={cn("type-caption basis-full", bad ? "text-red-pencil" : "text-graphite")}
-      >
-        {hint}
-      </p>
+        {props.onCancel ? (
+          <Button variant="ghost" onClick={props.onCancel}>
+            Cancelar
+          </Button>
+        ) : null}
+      </div>
     </form>
   );
 }

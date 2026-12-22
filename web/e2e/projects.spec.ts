@@ -73,22 +73,23 @@ const open = async (page: Page, user: { username: string; password: string }) =>
   await page.locator("#kc-login").click();
   await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible();
   await page.goto("/projects");
-  await expect(page.getByRole("button", { name: PROJECT })).toBeVisible();
+  await expect(page.getByRole("link", { name: PROJECT })).toBeVisible();
 };
 
 test("un manager ve el detalle por persona y el enlace al informe", async ({ page }) => {
   await open(page, USER);
-  const row = page.getByRole("listitem").filter({ hasText: PROJECT }).last();
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: PROJECT }) });
   await expect(row).toContainText("2 h");
-  await expect(row).toContainText("por hora");
   await expect(page.getByText("Sin imputar")).toBeVisible();
+
+  // Los filtros van en la URL y pasan a la ficha.
+  await page.getByRole("radio", { name: "Tarifa API" }).click();
+  await expect(page).toHaveURL(/mode=api/);
+  await page.getByRole("link", { name: PROJECT }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${CATALOG.project}\\?mode=api$`));
+  await expect(page.getByRole("heading", { level: 1, name: PROJECT })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Por persona" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^(Informe|Borrador) de / })).toBeVisible();
-
-  // Los filtros van en la URL.
-  await page.getByRole("button", { name: "Tarifa API" }).click();
-  await expect(page).toHaveURL(/mode=api/);
-  await expect(page.getByRole("columnheader", { name: "Tarifa API" })).toBeVisible();
 
   await page.getByRole("link", { name: /Pantalla de login/ }).click();
   await expect(page).toHaveURL(new RegExp(`/work-items/${CATALOG.issueWithTask.id}$`));
@@ -96,6 +97,7 @@ test("un manager ve el detalle por persona y el enlace al informe", async ({ pag
 
 test("sin rol de manager, el agregado sin personas ni informe", async ({ page }) => {
   await open(page, NON_MANAGER);
+  await page.getByRole("link", { name: PROJECT }).click();
   await expect(page.getByRole("heading", { name: "Por tarea de Redmine" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Por persona" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^(Informe|Borrador) de / })).toHaveCount(0);

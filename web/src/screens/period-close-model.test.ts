@@ -14,7 +14,6 @@ import {
   pickPeriod,
   shortNames,
   subscriptionRows,
-  subscriptionsTitle,
   warningText,
 } from "./period-close-model.ts";
 
@@ -105,7 +104,7 @@ describe("periodHeadline", () => {
       title: "Diciembre se puede cerrar en cuanto decidas un modelo.",
       lead: "Pablo y Javier tienen tres días sin confirmar.",
     });
-    expect(closeNote(c, false)).toBe("Primero, el modelo de abajo.");
+    expect(closeNote(c, false)).toBe("Primero, decide el modelo pendiente.");
     expect(canClose(c)).toBe(false);
   });
 
@@ -117,7 +116,7 @@ describe("periodHeadline", () => {
     expect(periodHeadline(c, false).title).toBe(
       "Diciembre se puede cerrar en cuanto se valoren 3 usos.",
     );
-    expect(closeNote(c, false)).toBe("Primero, los usos sin valorar de abajo.");
+    expect(closeNote(c, false)).toBe("Primero, hay que valorar todos los usos.");
   });
 
   it("con días sin confirmar, se puede cerrar y antes enseña cómo queda (D50)", () => {
@@ -184,10 +183,6 @@ describe("periodHeadline", () => {
       title: "Diciembre está cerrado.",
       lead: "2.583,59\u00a0€ de IA en dos suscripciones. Ya puedes preparar los informes.",
     });
-    expect(subscriptionsTitle(c)).toBe("Diciembre, 2.583,59\u00a0€ en dos suscripciones");
-    expect(subscriptionsTitle({ ...c, status: "open" })).toBe(
-      "Diciembre, de momento 2.583,59\u00a0€ en dos suscripciones",
-    );
   });
 });
 

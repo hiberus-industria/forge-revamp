@@ -176,7 +176,7 @@ export const periodHeadline = (
   }
   return {
     title: `${month} está listo para cerrar.`,
-    lead: "Todo confirmado y valorado. Al cerrar, sus cifras pasan a ser definitivas.",
+    lead: "Todo está confirmado y valorado.",
   };
 };
 
@@ -192,8 +192,10 @@ export const closeNote = (c: PeriodChecklist, armed: boolean): string => {
     case "blocked": {
       const b = blockers(c);
       if (b.models > 0)
-        return b.models === 1 ? "Primero, el modelo de abajo." : "Primero, los modelos de abajo.";
-      return "Primero, los usos sin valorar de abajo.";
+        return b.models === 1
+          ? "Primero, decide el modelo pendiente."
+          : "Primero, decide los modelos pendientes.";
+      return "Primero, hay que valorar todos los usos.";
     }
     default:
       break;
@@ -412,14 +414,6 @@ const COUNT_WORDS = ["", "una", "dos", "tres", "cuatro", "cinco"];
 const subscriptionCount = (c: PeriodChecklist): string => {
   const n = c.subscriptions.length;
   return `${COUNT_WORDS[n] ?? formatNumber(n)} ${n === 1 ? "suscripción" : "suscripciones"}`;
-};
-
-/** «Diciembre, de momento 2.743,90 € en tres suscripciones» (definitivo: sin «de momento»). */
-export const subscriptionsTitle = (c: PeriodChecklist): string => {
-  const month = capital(periodMonthName(c.period));
-  if (c.subscriptions.length === 0) return `${month}, sin uso de IA`;
-  const lead = c.status === "closed" ? `${month}, ` : `${month}, de momento `;
-  return `${lead}${formatEuros(subscriptionsTotal(c))} en ${subscriptionCount(c)}`;
 };
 
 export interface SubscriptionRow {

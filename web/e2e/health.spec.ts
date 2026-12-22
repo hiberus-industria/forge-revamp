@@ -39,12 +39,8 @@ test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", a
   await form.getByLabel("Qué se arregla").fill("Prueba e2e de relectura");
   await form.getByRole("button", { name: "Pedir" }).click();
 
-  await expect(page.getByText("Relectura pedida.")).toBeVisible();
-  const row = page
-    .getByRole("list", { name: "Relecturas" })
-    .getByRole("listitem")
-    .filter({ hasText: "Prueba e2e de relectura" })
-    .first();
+  await expect(page.getByText(/^Relectura pedida\./).first()).toBeVisible();
+  const row = page.getByRole("button").filter({ hasText: "Prueba e2e de relectura" }).first();
   await expect(row).toContainText("Claude Code 2.1.341, desde el 1");
   await expect(row).toContainText(/0 de [1-9]\d*/);
 });
@@ -59,6 +55,6 @@ test("sin rol de manager, Salud no está en el menú y la ruta lo explica", asyn
   await expect(nav.getByRole("link", { name: "Proyectos" })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Salud/ })).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Salud es para managers." }),
+    page.getByRole("heading", { level: 1, name: "Salud es para managers" }),
   ).toBeVisible();
 });

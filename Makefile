@@ -2,7 +2,7 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev dev-login dev-status cli-windows gen check-gen publish check-publish check-release-params test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev demo audit dev-login dev-status cli-windows gen check-gen publish check-publish check-release-params test test-ts test-go lint lint-ts lint-go format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
@@ -12,6 +12,8 @@ help:
 	@echo "make lint       biome, tsc, redocly, golangci-lint"
 	@echo "make format     formatea TS/JSON y Go"
 	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, SPA, daemon y dashboard"
+	@echo "make demo       borra la BD local y siembra un equipo de prueba (con make dev en marcha)"
+	@echo "make audit      captura y mide cada pantalla de la SPA (con make dev y make demo)"
 	@echo "make dev-login  forge login del daemon de desarrollo contra la API local (con make dev en marcha)"
 	@echo "make dev-status forge status del daemon de desarrollo"
 	@echo "make cli-windows  compila forge.exe y forge-daemon.exe en cli/dist/windows (pruebas manuales; las releases, P1.7)"
@@ -30,6 +32,14 @@ install:
 # (D130) y la SPA con Vite en http://localhost:5173 (reenvía /v1 a la API). Ctrl+C lo para todo.
 dev:
 	aspire run
+
+# Datos de demostración y auditoría visual de la SPA (web/e2e/README.md). `demo` BORRA la BD local. Con
+# historia de varios meses: FORGE_LAUNCH_DATE=2026-09-01 make dev.
+demo:
+	FORGE_E2E_DATABASE_URL="$$(web/e2e/database-url.sh)" node --no-warnings web/e2e/demo.ts
+
+audit:
+	node --no-warnings web/e2e/audit.ts
 
 # Artefactos de despliegue del servidor Hetzner, generados desde apphost/apphost.mts (D129).
 # El daemon que lanza Aspire usa el centro .forge-dev/ (no ~/forge) y la API local (P1.3b2).

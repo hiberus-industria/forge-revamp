@@ -40,10 +40,12 @@ const DEV_ENCRYPTION_KEYS = "dev:Zm9yZ2UtZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktMzI=";
 const GITHUB_ORG = "hiberus-industria";
 // Fecha de lanzamiento (D179): una issue entregada es la cerrada como completada desde ella.
 // Es el despliegue al equipo tras P2.5; la misma en local para ver lo que verá el equipo.
-const LAUNCH_DATE = "2026-12-15";
+const RELEASE_LAUNCH_DATE = "2026-12-15";
 
 const builder = await createBuilder();
 const isRun = await builder.executionContext().isRunMode();
+/** En local se puede adelantar (`FORGE_LAUNCH_DATE=2026-09-01 make dev`) para ver meses con historia. */
+const LAUNCH_DATE = (isRun && process.env.FORGE_LAUNCH_DATE) || RELEASE_LAUNCH_DATE;
 
 // ── Destino de publicación: Docker Compose en el servidor ─────────────────────────────────────
 const hetzner = await builder

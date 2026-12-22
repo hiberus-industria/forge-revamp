@@ -1,35 +1,41 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
-import { Chip, Select, Toolbar } from "../components/filters.tsx";
+import { FilterBar } from "../components/filters.tsx";
 import { INKS, REST_INK } from "../components/inks.ts";
 import { relativeTraces } from "../components/issue-trace.ts";
-import { TL, TraceLane, TraceLegend, TraceList } from "../components/issue-trace.tsx";
-import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
+import { Num, TraceLane, TraceLegend, TraceLine, TraceList } from "../components/issue-trace.tsx";
+import {
+  Columns,
+  Empty,
+  INSET,
+  LoadFailed,
+  Loading,
+  PageHeader,
+  Section,
+} from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Segmented } from "../components/ui/segmented.tsx";
+import { Table, TableCell, TableGroup, TableHead, TableRow } from "../components/ui/table.tsx";
+import { Hint, Term } from "../components/ui/tooltip.tsx";
 import { isManager } from "../layout/navigation.ts";
 import { cn } from "../lib/utils.ts";
-import { madridDate } from "../locale.ts";
+import { formatEuros, madridDate } from "../locale.ts";
 import {
   byMonth,
   type Cell,
-  costTable,
-  deliveredText,
+  type Table as Figures,
   type Finding,
   type FindingBar,
   findingBars,
   findingNote,
   findingTitle,
   hasReference,
-  missingText,
   mixTable,
-  NO_REFERENCE,
   normalRows,
-  outcomeTable,
   personTable,
-  type Table,
   type TeamDashboard,
   type TeamPeriod,
   type TypicalRow,
@@ -39,11 +45,11 @@ import {
   teamPeriodQuery,
   teamTitle,
   toolTable,
+  typeMatrix,
   typeName,
+  typicalFigures,
   typicalPair,
   typicalRef,
-  typicalSummary,
-  workTable,
 } from "./team-model.ts";
 import { toolName } from "./timesheet-model.ts";
 
@@ -57,9 +63,9 @@ export interface TeamSearch {
 }
 
 /**
- * Equipo (D91, D93; visual-direction § Equipo), para la retro: el hallazgo del periodo, los trazos
- * que lo prueban, lo normal de cada tipo y las cinco vistas. Las comparaciones entre personas llegan
- * solo a los managers (D92): la API no se las da al resto.
+ * Equipo (D91, D93; visual-direction § Equipo), para la retro: el hallazgo del periodo con los
+ * trazos que lo prueban, las cifras por tipo, herramienta y persona y, al lado, los demás hallazgos.
+ * Las comparaciones entre personas llegan solo a los managers (D92): la API no se las da al resto.
  */
 export function TeamScreen() {
   const { api } = useApp();
@@ -97,243 +103,203 @@ export function TeamScreen() {
   const data = dashboard.data;
   const filtered = client !== undefined || tool !== undefined || person !== undefined;
   const facets = data?.facets;
+  const clear = () => navigate(search.period ? { period: search.period } : {});
   return (
     <>
       <PageHeader
-        context={data ? teamContext(data) : "Equipo"}
-        title={data ? teamTitle(data, filtered) : "Equipo"}
-        lead={dashboard.error ? "No se pudo cargar Equipo." : data ? teamLead(data) : undefined}
+        context={data ? teamContext(data) : null}
+        title={
+          data
+            ? teamTitle(data, filtered)
+            : dashboard.error
+              ? "No se pudieron leer las cifras"
+              : null
+        }
+        lead={data ? teamLead(data) : null}
       />
-      <Toolbar>
-        <fieldset aria-label="Periodo" className="flex gap-2">
-          {teamPeriodOptions(today).map((o) => (
-            <Chip
-              key={o.id}
-              on={filter === o.id}
-              onClick={() => navigate({ ...search, period: o.id === "quarter" ? undefined : o.id })}
-            >
-              {o.label}
-            </Chip>
-          ))}
-        </fieldset>
-        <FacetSelect
-          label="Cliente"
-          all="Todos los clientes"
-          missing="Cliente sin entregas"
-          value={client}
-          options={(facets?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))}
-          onChange={(v) => navigate({ ...search, client: v })}
+      <FilterBar
+        onClear={clear}
+        facets={[
+          {
+            label: "Cliente",
+            all: "Todos los clientes",
+            missing: "Cliente sin entregas",
+            value: client,
+            options: (facets?.clients ?? []).map((c) => ({ value: c.id, label: c.name })),
+            onChange: (v) => navigate({ ...search, client: v }),
+          },
+          {
+            label: "Herramienta",
+            all: "Todas las herramientas",
+            missing: tool ? toolName(tool) : "",
+            value: tool,
+            options: (facets?.toolKinds ?? []).map((t) => ({ value: t, label: toolName(t) })),
+            onChange: (v) => navigate({ ...search, tool: v }),
+          },
+          ...(manager
+            ? [
+                {
+                  label: "Persona",
+                  all: "Todo el equipo",
+                  missing: "Persona sin entregas",
+                  value: person,
+                  options: (facets?.persons ?? []).map((p) => ({ value: p.id, label: p.name })),
+                  onChange: (v: string | undefined) => navigate({ ...search, person: v }),
+                },
+              ]
+            : []),
+        ]}
+      >
+        <Segmented
+          label="Periodo"
+          value={filter}
+          options={teamPeriodOptions(today)}
+          onChange={(id) => navigate({ ...search, period: id === "quarter" ? undefined : id })}
         />
-        <FacetSelect
-          label="Herramienta"
-          all="Todas las herramientas"
-          missing={tool ? toolName(tool) : ""}
-          value={tool}
-          options={(facets?.toolKinds ?? []).map((t) => ({ value: t, label: toolName(t) }))}
-          onChange={(v) => navigate({ ...search, tool: v })}
-        />
-        {manager ? (
-          <FacetSelect
-            label="Persona"
-            all="Todo el equipo"
-            missing="Persona sin entregas"
-            value={person}
-            options={(facets?.persons ?? []).map((p) => ({ value: p.id, label: p.name }))}
-            onChange={(v) => navigate({ ...search, person: v })}
-          />
-        ) : null}
-      </Toolbar>
+      </FilterBar>
       {dashboard.error ? (
-        <Sheet title="Equipo">
+        <Section title="Equipo">
           <LoadFailed what="las cifras del equipo" onRetry={() => void dashboard.refetch()} />
-        </Sheet>
+        </Section>
       ) : !data ? (
-        <Sheet title="Equipo">
-          <p className="text-graphite">Cargando…</p>
-        </Sheet>
+        <Section title="Equipo">
+          <Loading />
+        </Section>
       ) : data.delivered === 0 ? (
-        <NothingDelivered
-          filtered={filtered}
-          onClear={() => navigate(search.period ? { period: search.period } : {})}
-        />
+        <Section title={filtered ? "Nada con estos filtros" : "Mientras tanto"}>
+          <Empty
+            message={
+              filtered
+                ? "Quita alguno para ver las demás issues entregadas."
+                : "Lo que está en curso se sigue en Issues."
+            }
+            action={
+              filtered ? (
+                <Button onClick={clear}>Limpiar los filtros</Button>
+              ) : (
+                <Button asChild>
+                  <Link to="/work-items" search={{ scope: "team" }}>
+                    Ver las del equipo
+                  </Link>
+                </Button>
+              )
+            }
+          />
+        </Section>
       ) : (
-        <TeamSheets data={data} />
+        <TeamFigures data={data} />
       )}
     </>
   );
 }
 
-/** Un filtro de la barra: «todos» y lo que hay entregado en el periodo. */
-function FacetSelect(props: {
-  label: string;
-  all: string;
-  /** Cómo se dice un valor de la URL que no está en el periodo. */
-  missing: string;
-  value: string | undefined;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string | undefined) => void;
-}) {
-  const { value, options } = props;
-  const known = value === undefined || options.some((o) => o.value === value);
-  return (
-    <Select
-      className="@max-[760px]:basis-52!"
-      label={props.label}
-      value={value ?? "*"}
-      onChange={(v) => props.onChange(v === "*" ? undefined : v)}
-      options={[
-        { value: "*", label: props.all },
-        ...options,
-        ...(known || value === undefined ? [] : [{ value, label: props.missing }]),
-      ]}
-    />
-  );
-}
-
-function NothingDelivered(props: { filtered: boolean; onClear: () => void }) {
-  return (
-    <Sheet title="Las cifras">
-      {props.filtered ? (
-        <EmptyState
-          message="Sin issues entregadas con estos filtros, no hay nada que comparar."
-          why="Prueba con otro periodo o quita los filtros."
-          action={<Button onClick={props.onClear}>Quitar los filtros</Button>}
-        />
-      ) : (
-        <EmptyState
-          message="Sin issues entregadas, no hay nada que comparar."
-          why="Coste y ciclo, qué salió, cómo se trabajó, modelo y esfuerzo, y por herramienta: todo sale de las issues entregadas."
-        />
-      )}
-    </Sheet>
-  );
-}
-
-function TeamSheets(props: { data: TeamDashboard }) {
+/** Lo que hay que enseñar: los trazos, las cifras y, al lado, los demás hallazgos y los modelos. */
+function TeamFigures(props: { data: TeamDashboard }) {
   const { data } = props;
   const pair = typicalPair(data);
   const normal = normalRows(data);
-  const others = data.findings.slice(1);
-  const reference = hasReference(data);
   const tools = toolTable(data);
-  return (
+  const reference = hasReference(data);
+  const others = data.findings.slice(1);
+  const aside =
+    others.length > 0 || reference ? (
+      <>
+        {others.map((f) => (
+          <FindingSection key={f.rule} finding={f} data={data} />
+        ))}
+        {reference ? <MixSection data={data} /> : null}
+      </>
+    ) : null;
+  const main = (
     <>
-      <Sheets>
-        {pair ? <TypicalSheet title={pair.title} rows={pair.rows} /> : null}
-        {others.length > 0 ? (
-          <div
-            className={cn(
-              "grid gap-6 @max-[760px]:grid-cols-1",
-              others.length > 1 && "grid-cols-2",
-            )}
-          >
-            {others.map((f) => (
-              <FindingSheet key={f.rule} finding={f} data={data} />
-            ))}
-          </div>
-        ) : null}
-        {normal.length > 0 ? (
-          <TypicalSheet title="Cómo es una issue normal de cada tipo" rows={normal} />
-        ) : null}
-        {reference ? null : <MissingSheet data={data} />}
-      </Sheets>
-      {reference || tools || data.persons?.rows.length ? (
-        <>
-          <h2 className="type-figure mt-12 mb-4">Las cifras</h2>
-          <Sheets>
-            {reference ? (
-              <>
-                <FiguresSheet table={costTable(data)} data={data} />
-                <FiguresSheet table={outcomeTable(data)} data={data} />
-                <FiguresSheet table={workTable(data)} data={data} />
-                <MixSheet data={data} />
-              </>
-            ) : null}
-            {tools ? <FiguresSheet table={tools} data={data} /> : null}
-            {data.persons?.rows.length ? (
-              <FiguresSheet
-                table={personTable(data.persons, data.minSample)}
-                data={data}
-                link={(id, name) => (
-                  <Link to="/" search={{ person: id }} className="underline-offset-3 underline">
-                    {name}
-                  </Link>
-                )}
-              />
-            ) : null}
-          </Sheets>
-        </>
+      {pair ? (
+        <TypicalSection title={pair.title} rows={pair.rows} />
+      ) : normal.length > 0 ? (
+        <TypicalSection title="Una issue normal de cada tipo" rows={normal} />
+      ) : null}
+      {reference ? <TypesSection data={data} /> : <MissingSection data={data} />}
+      {tools ? (
+        <Section flush title={tools.title} aside={<Hint label="Qué cuenta">{tools.note}</Hint>}>
+          <FiguresTable table={tools} />
+        </Section>
+      ) : null}
+      {data.persons?.rows.length ? (
+        <PersonsSection persons={data.persons} minSample={data.minSample} />
       ) : null}
     </>
   );
+  return aside ? <Columns aside={aside}>{main}</Columns> : main;
 }
 
-/** Provisional (algún mes abierto) a lápiz; definitivo, en tinta. */
-const figureClass = (d: TeamDashboard, red = false): string => {
-  if (red) return d.status === "open" ? "pencil-red" : "text-red-pencil";
-  return d.status === "open" ? "pencil" : "ink";
-};
-
-function SheetNote(props: { children: ReactNode }) {
-  return (
-    <p className="pencil type-caption mt-4 max-w-[760px] whitespace-pre-line">{props.children}</p>
-  );
-}
-
-/** Issues típicas sobre un eje relativo, «día 1 … día 8» (11 § 5.3). */
-function TypicalSheet(props: { title: string; rows: readonly TypicalRow[] }) {
+/** Issues típicas sobre un eje relativo, «día 1 … día 8» (11 § 5.3); cada una abre su ficha. */
+function TypicalSection(props: { title: string; rows: readonly TypicalRow[] }) {
   const traces = relativeTraces(props.rows.map((r) => r.issue));
   return (
-    <Sheet title={props.title} aside={<TraceLegend band={false} />}>
-      <TraceList label={props.title} axis={traces.axis}>
+    <Section
+      flush
+      title={props.title}
+      aside={
+        <TraceLegend
+          high={props.rows.some((r) => r.issue.sessions.some((s) => s.highContext))}
+          normal={false}
+        />
+      }
+    >
+      <TraceList label={props.title} axis={traces.axis} numbers={["Días", "Rondas"]}>
         {props.rows.map((r) => {
           const trace = traces.rows.get(r.issue.id);
           return (
-            <li key={r.key} className={cn(TL, "border-b border-rule last:border-b-0")}>
-              <span className="flex min-w-0 flex-col py-3 pr-4">
-                <span className="font-strong">{r.label}</span>
-                <span className="type-caption text-graphite">{r.sub}</span>
+            <TraceLine
+              key={r.key}
+              head={
                 <Link
                   to="/work-items/$id"
                   params={{ id: r.issue.id }}
-                  className="type-caption truncate text-graphite no-underline hover:underline"
+                  title={r.label}
+                  className="truncate no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
                 >
-                  {typicalRef(r.issue)}
+                  {r.label}
                 </Link>
-              </span>
-              <TraceLane
-                axis={traces.axis}
-                bars={trace?.bars ?? []}
-                marks={trace?.marks ?? []}
-                delivered
-              />
-              <span className="pencil type-caption py-3 pl-4 @max-[760px]:pt-0 @max-[760px]:pl-0">
-                {typicalSummary(r.issue)}
-              </span>
-            </li>
+              }
+              meta={typicalRef(r.issue)}
+              numbers={typicalFigures(r.issue).map(([name, value]) => (
+                <Num key={name} name={name}>
+                  {value}
+                </Num>
+              ))}
+              cost={<span className="font-strong">{formatEuros(r.issue.costEur)}</span>}
+              lane={
+                <TraceLane
+                  axis={traces.axis}
+                  bars={trace?.bars ?? []}
+                  marks={trace?.marks ?? []}
+                  delivered
+                />
+              }
+            />
           );
         })}
       </TraceList>
-    </Sheet>
+    </Section>
   );
 }
 
-function FindingSheet(props: { finding: Finding; data: TeamDashboard }) {
+function FindingSection(props: { finding: Finding; data: TeamDashboard }) {
   const { finding: f, data } = props;
+  const bars = findingBars(f, data);
   return (
-    <Sheet title={findingTitle(f, data)}>
-      {byMonth(f) ? (
-        <MonthColumns bars={findingBars(f, data)} data={data} />
-      ) : (
-        <GroupBars bars={findingBars(f, data)} data={data} />
-      )}
-      <SheetNote>{findingNote(f)}</SheetNote>
-    </Sheet>
+    <Section title={findingTitle(f, data)}>
+      {byMonth(f) ? <MonthColumns bars={bars} /> : <GroupBars bars={bars} />}
+      <p className="type-caption mt-3 text-pretty text-graphite">{findingNote(f)}</p>
+    </Section>
   );
 }
 
-/** Una columna por mes: las del periodo, en tinta; las del anterior, en grafito. */
-function MonthColumns(props: { bars: readonly FindingBar[]; data: TeamDashboard }) {
+/** El grupo del que habla el título, en tinta; el otro, en gris. */
+const barInk = (strong: boolean): string => (strong ? "bg-ink" : "bg-graphite/50");
+
+/** Una columna por mes: las del periodo, en tinta; las del anterior, en gris. */
+function MonthColumns(props: { bars: readonly FindingBar[] }) {
   return (
     <ul
       className="grid items-end gap-2"
@@ -342,18 +308,13 @@ function MonthColumns(props: { bars: readonly FindingBar[]; data: TeamDashboard 
       {props.bars.map((b) => (
         <li key={b.key} className="flex min-w-0 flex-col">
           <span className="sr-only">{`${b.label}, ${b.sub}: `}</span>
-          <span className={cn("type-caption num text-left", figureClass(props.data))}>
-            {b.cost}
-          </span>
+          <span className="type-caption num text-left">{b.cost}</span>
           <span
             aria-hidden
-            className={cn(
-              "mt-1 w-full max-w-10 rounded-t-[2px]",
-              b.strong ? "bg-ink" : "bg-graphite",
-            )}
-            style={{ height: Math.max(2, Math.round(b.width * 96)) }}
+            className={cn("mt-1 w-full max-w-10 rounded-t-[2px]", barInk(b.strong))}
+            style={{ height: Math.max(2, Math.round(b.width * 72)) }}
           />
-          <span aria-hidden className="type-caption mt-1 border-t border-rule pt-1 text-graphite">
+          <span aria-hidden className="type-tick border-t border-rule pt-1 text-graphite">
             {b.label.slice(0, 3).toLowerCase()}
           </span>
         </li>
@@ -362,224 +323,286 @@ function MonthColumns(props: { bars: readonly FindingBar[]; data: TeamDashboard 
   );
 }
 
-function GroupBars(props: { bars: readonly FindingBar[]; data: TeamDashboard }) {
-  const { bars, data } = props;
+function GroupBars(props: { bars: readonly FindingBar[] }) {
   return (
-    <ul className="flex flex-col gap-4">
-      {bars.map((b) => (
+    <ul className="flex flex-col gap-3">
+      {props.bars.map((b) => (
         <li key={b.key}>
           <span className="flex items-baseline justify-between gap-3">
             <span>{b.label}</span>
-            <span className={cn("num font-strong", figureClass(data))}>{b.cost}</span>
+            <span className="num font-strong">{b.cost}</span>
           </span>
-          <span aria-hidden className="my-1.5 flex h-2 rounded-[2px] bg-rule">
+          <span aria-hidden className="mt-1 flex h-2 rounded-[2px] bg-track">
             <span
-              className={cn("rounded-[2px]", b.strong ? "bg-ink" : "bg-graphite")}
+              className={cn("rounded-[2px]", barInk(b.strong))}
               style={{ width: `${b.width * 100}%` }}
             />
           </span>
-          <span className="type-caption text-graphite">{b.sub}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-/** Ningún tipo llega a 10: cuánto lleva cada uno, en lugar de cinco vistas vacías. */
-function MissingSheet(props: { data: TeamDashboard }) {
+/** Cuántas lleva sobre las que hacen falta: un hueco por issue. */
+function Progress(props: { n: number; of: number }) {
+  return (
+    <span
+      aria-hidden
+      className="grid h-2 gap-0.5"
+      style={{ gridTemplateColumns: `repeat(${props.of}, minmax(0, 1fr))` }}
+    >
+      {Array.from({ length: props.of }, (_, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: huecos fijos, sin identidad propia
+          key={i}
+          className={cn("rounded-[1px]", i < props.n ? "bg-ink" : "bg-track")}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** Lo que le falta a cada tipo o persona para tener cifras. */
+function Counts(props: {
+  label: string;
+  of: number;
+  items: readonly { readonly key: string; readonly name: ReactNode; readonly n: number }[];
+}) {
+  return (
+    <ul
+      aria-label={props.label}
+      className={cn(INSET, "grid gap-x-10 gap-y-3 pb-5 @xl:grid-cols-2")}
+    >
+      {props.items.map((i) => (
+        <li key={i.key}>
+          <span className="mb-1 flex items-baseline justify-between gap-3">
+            <span className="min-w-0">{i.name}</span>
+            <span className="type-caption num text-graphite">
+              {i.n} de {props.of}
+            </span>
+          </span>
+          <Progress n={Math.min(i.n, props.of)} of={props.of} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Ningún tipo llega a la muestra: cuánto lleva cada uno, en lugar de tablas vacías. */
+function MissingSection(props: { data: TeamDashboard }) {
   const { types, minSample } = props.data;
   return (
-    <Sheet title="Cuánto falta para comparar">
-      <ul aria-label="Cuánto falta para comparar" className="flex flex-col">
-        {types.map((t) => (
-          <li
-            key={typeName(t.type)}
-            className={cn(TL, "items-center border-b border-rule last:border-b-0")}
-          >
-            <span className="flex flex-col py-3 pr-4">
-              <span className="font-strong">{typeName(t.type)}</span>
-              <span className="type-caption text-graphite">
-                {deliveredText(t.delivered, t.type)} de {minSample}
-              </span>
-            </span>
-            <span
-              aria-hidden
-              className="grid h-5 max-w-[420px] gap-1 @max-[760px]:h-4"
-              style={{ gridTemplateColumns: `repeat(${minSample}, minmax(0, 1fr))` }}
-            >
-              {Array.from({ length: minSample }, (_, i) => (
-                <span
-                  // biome-ignore lint/suspicious/noArrayIndexKey: huecos fijos, sin identidad propia
-                  key={i}
-                  className={cn(
-                    "rounded-[2px]",
-                    i < t.delivered
-                      ? "bg-ink"
-                      : "shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--graphite)_50%,transparent)]",
-                  )}
-                />
-              ))}
-            </span>
-            <span className="pencil type-caption py-3 pl-4 @max-[760px]:pt-2 @max-[760px]:pl-0">
-              <span className="block">{NO_REFERENCE}</span>
-              <span className="block">{missingText(t, minSample)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <SheetNote>
-        Con {minSample} entregadas de un tipo salen aquí su coste, su ciclo, qué salió, cómo se
-        trabajó y con qué modelo. Con menos, una sola issue cambiaría la cifra.
-      </SheetNote>
-    </Sheet>
+    <Section
+      flush
+      title="Cuánto falta para comparar"
+      aside={`Con ${minSample} entregadas de un tipo salen sus cifras.`}
+    >
+      <Counts
+        label="Cuánto falta para comparar"
+        of={minSample}
+        items={types.map((t) => ({
+          key: typeName(t.type),
+          name: typeName(t.type),
+          n: t.delivered,
+        }))}
+      />
+    </Section>
   );
 }
 
-const CELL =
-  "@max-[760px]:flex @max-[760px]:items-baseline @max-[760px]:justify-between @max-[760px]:gap-4 @max-[760px]:before:type-caption @max-[760px]:before:text-left @max-[760px]:before:whitespace-normal @max-[760px]:before:text-graphite @max-[760px]:before:content-[attr(data-label)]";
-/** En móvil cada fila se apila: una cifra por línea con el nombre de su columna. */
-const TABLE = cn(
-  "w-full table-fixed border-collapse text-left [&_th]:font-normal",
-  "[&_thead_th]:border-b [&_thead_th]:border-ink [&_thead_th]:pb-2 [&_thead_th]:align-bottom",
-  "[&_tbody_tr]:border-b [&_tbody_tr]:border-rule [&_tbody_tr:last-child]:border-b-0",
-  "[&_tbody_td]:py-3 [&_tbody_td]:pl-4 [&_tbody_th]:py-3",
-  "@max-[760px]:block @max-[760px]:[&_thead]:sr-only @max-[760px]:[&_tbody]:block",
-  "@max-[760px]:[&_tbody_tr]:block @max-[760px]:[&_tbody_tr]:py-3",
-  "@max-[760px]:[&_tbody_td]:py-0.5 @max-[760px]:[&_tbody_td]:pl-0 @max-[760px]:[&_tbody_th]:block @max-[760px]:[&_tbody_th]:py-0",
-);
-
-function FigureCell(props: { cell: Cell; label: string; data: TeamDashboard }) {
+/** Una cifra: en rojo, la que pasa su umbral; sin muestra, una raya. */
+function Figure(props: { cell: Cell }) {
   const { cell } = props;
-  return (
-    <td data-label={props.label} className={cn("num", CELL)}>
-      <span className={cell.missing ? "pencil type-caption" : figureClass(props.data, cell.red)}>
-        {cell.text}
+  if (cell.missing) {
+    return (
+      <span className="text-graphite">
+        <span aria-hidden>—</span>
+        <span className="sr-only">{cell.text}</span>
       </span>
-    </td>
+    );
+  }
+  return <span className={cell.red ? "font-strong text-red-pencil" : undefined}>{cell.text}</span>;
+}
+
+/** Coste y ciclo, qué salió y cómo se trabajó: cada tipo de issue en su columna. */
+function TypesSection(props: { data: TeamDashboard }) {
+  const matrix = typeMatrix(props.data);
+  return (
+    <Section flush title="Por tipo de issue" aside="Medianas por issue">
+      <Table aria-label="Por tipo de issue">
+        <thead>
+          <tr>
+            <TableHead>
+              <span className="sr-only">Medida</span>
+            </TableHead>
+            {matrix.types.map((t) => (
+              <TableHead key={t.key} num>
+                <span className="type-body block font-strong text-ink">{t.label}</span>
+                <span className="@max-xl:hidden">{t.sub}</span>
+                <span aria-hidden className="@xl:hidden">
+                  {Number.parseInt(t.sub, 10)}
+                </span>
+              </TableHead>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {matrix.groups.map((g) => (
+            <Fragment key={g.title}>
+              <tr>
+                <TableGroup colSpan={matrix.types.length + 1}>{g.title}</TableGroup>
+              </tr>
+              {g.rows.map((r) => (
+                <TableRow key={r.label} className="has-[button]:hover:bg-transparent">
+                  <TableCell className="py-2 align-top">
+                    <Term hint={r.note}>{r.label}</Term>
+                  </TableCell>
+                  {r.cells.map((c, i) => (
+                    <TableCell key={matrix.types[i]?.key} num className="py-2 align-top">
+                      <Figure cell={c} />
+                      {c.change ? (
+                        <span
+                          className={cn(
+                            "type-caption block",
+                            c.change.red ? "text-red-pencil" : "text-graphite",
+                          )}
+                        >
+                          {c.change.text}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+      </Table>
+      {matrix.missing ? (
+        <p className={cn(INSET, "type-caption py-4 text-graphite")}>{matrix.missing}</p>
+      ) : null}
+    </Section>
   );
 }
 
-function FiguresSheet(props: {
-  table: Table;
-  data: TeamDashboard;
+/** Tabla de cifras por fila (herramienta, persona); en móvil, solo la primera cifra y el resto debajo. */
+function FiguresTable(props: {
+  table: Figures;
   /** La etiqueta de cada fila como enlace (la tabla por persona). */
   link?: (key: string, label: string) => ReactNode;
 }) {
   const { table } = props;
   const [first, ...columns] = table.head;
   return (
-    <Sheet title={table.title}>
-      <table aria-label={table.title} className={TABLE}>
-        <thead className="type-caption text-graphite">
-          <tr>
-            <th scope="col" className="w-[28%]">
-              {first}
-            </th>
-            {columns.map((h, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: dos columnas pueden llamarse igual
-              <th key={i} scope="col" className="num pl-4 whitespace-normal">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((r) => (
-            <tr key={r.key}>
-              <th scope="row">
-                <span className="block">{props.link ? props.link(r.key, r.label) : r.label}</span>
-                {r.sub ? <span className="type-caption block text-graphite">{r.sub}</span> : null}
-              </th>
-              {r.cells.every((c) => c.missing) ? (
-                <td
-                  colSpan={r.cells.length}
-                  className="text-center @max-[760px]:block @max-[760px]:text-left"
-                >
-                  <span className="pencil type-caption">{NO_REFERENCE}</span>
-                </td>
-              ) : (
-                r.cells.map((cell, i) => (
-                  <FigureCell
-                    // biome-ignore lint/suspicious/noArrayIndexKey: una celda por columna, en orden
-                    key={i}
-                    cell={cell}
-                    label={columns[i] ?? ""}
-                    data={props.data}
-                  />
-                ))
-              )}
-            </tr>
+    <Table aria-label={table.title}>
+      <thead>
+        <tr>
+          <TableHead>{first}</TableHead>
+          {columns.map((h, i) => (
+            <TableHead key={h} num wide={i > 0} className="whitespace-normal">
+              {h}
+            </TableHead>
           ))}
-        </tbody>
-      </table>
-      <SheetNote>{table.note}</SheetNote>
-    </Sheet>
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((r) => (
+          <TableRow key={r.key}>
+            <TableCell>
+              {props.link ? props.link(r.key, r.label) : r.label}
+              {r.sub ? <span className="type-caption block text-graphite">{r.sub}</span> : null}
+              <span className="type-caption block text-graphite @xl:hidden">
+                {r.cells
+                  .slice(1)
+                  .flatMap((c, i) => (c.missing ? [] : [`${columns[i + 1]}: ${c.text}`]))
+                  .join(", ")}
+              </span>
+            </TableCell>
+            {r.cells.map((cell, i) => (
+              <TableCell key={columns[i]} num wide={i > 0}>
+                <Figure cell={cell} />
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
-/** Vista 4: el coste de cada tipo repartido por modelo y esfuerzo, en tintas. */
-function MixSheet(props: { data: TeamDashboard }) {
+/** «Feature por persona» (D92): las cifras de quien llega a la muestra y cuánto le falta al resto. */
+function PersonsSection(props: {
+  persons: NonNullable<TeamDashboard["persons"]>;
+  minSample: number;
+}) {
+  const table = personTable(props.persons);
+  const person = (id: string, name: string) => (
+    <Link to="/" search={{ person: id }} className="link">
+      {name}
+    </Link>
+  );
+  return (
+    <Section
+      flush
+      title={table.title}
+      aside={
+        <Hint label="Qué cuenta">
+          {table.note} Hacen falta {props.minSample} entregadas para tener cifras.
+        </Hint>
+      }
+    >
+      {table.rows.length > 0 ? <FiguresTable table={table} link={person} /> : null}
+      {table.short.length > 0 ? (
+        <div className={table.rows.length > 0 ? "pt-5" : undefined}>
+          <Counts
+            label="Personas sin cifras todavía"
+            of={props.minSample}
+            items={table.short.map((p) => ({ key: p.id, name: person(p.id, p.name), n: p.n }))}
+          />
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+/** El coste de cada tipo repartido por modelo y esfuerzo, en tonos de la tinta. */
+function MixSection(props: { data: TeamDashboard }) {
   const mix = mixTable(props.data);
   const ink = (i: number) =>
     mix.hasRest && i === mix.legend.length - 1 ? REST_INK : (INKS[i] ?? REST_INK);
   return (
-    <Sheet
-      title="Modelo y esfuerzo"
-      aside={
-        <span className="flex flex-wrap gap-x-4">
-          {mix.legend.map((label, i) => (
-            <span key={label} className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className="inline-block size-3 rounded-[2px]"
-                style={{ background: ink(i) }}
-              />
-              {label}
+    <Section title="Modelo y esfuerzo" aside={<Hint label="Qué es el esfuerzo">{mix.note}</Hint>}>
+      <ul aria-label="Modelo y esfuerzo" className="flex flex-col gap-3">
+        {mix.rows.map((r) => (
+          <li key={r.key}>
+            <span className="flex items-baseline justify-between gap-4">
+              <span>{r.label}</span>
+              <span className="type-caption text-graphite">{r.high} alto o máximo</span>
             </span>
-          ))}
-        </span>
-      }
-    >
-      <table aria-label="Modelo y esfuerzo" className={TABLE}>
-        <thead className="type-caption text-graphite">
-          <tr>
-            <th scope="col" className="w-[28%]">
-              Tipo
-            </th>
-            <th scope="col" className="pl-4">
-              Reparto del coste
-            </th>
-            <th scope="col" className="num w-[18%] pl-4">
-              Alto o máximo
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {mix.rows.map((r) => (
-            <tr key={r.key}>
-              <th scope="row">{r.label}</th>
-              <td className="@max-[760px]:block">
-                <span aria-hidden className="flex h-3 w-full gap-0.5 overflow-hidden rounded-[2px]">
-                  {r.parts.map((p, i) =>
-                    p > 0 ? (
-                      <span
-                        key={mix.legend[i]}
-                        className="h-full"
-                        style={{ width: `${p * 100}%`, background: ink(i) }}
-                      />
-                    ) : null,
-                  )}
-                </span>
-                <span className="sr-only">{r.text}</span>
-              </td>
-              <td data-label="Alto o máximo" className={cn("num", CELL)}>
-                <span className={figureClass(props.data)}>{r.high}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <SheetNote>{mix.note}</SheetNote>
-    </Sheet>
+            <span aria-hidden className="mt-1 flex h-2.5 gap-0.5 overflow-hidden rounded-[2px]">
+              {r.parts.map((p, i) =>
+                p > 0 ? (
+                  <span
+                    key={mix.legend[i]}
+                    className="h-full"
+                    style={{ width: `${p * 100}%`, background: ink(i) }}
+                  />
+                ) : null,
+              )}
+            </span>
+            <span className="sr-only">{r.text}</span>
+          </li>
+        ))}
+      </ul>
+      <ul aria-hidden className="type-caption mt-3 flex flex-col gap-1">
+        {mix.legend.map((label, i) => (
+          <li key={label} className="flex items-center gap-2">
+            <span className="size-2.5 flex-none rounded-[2px]" style={{ background: ink(i) }} />
+            {label}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }

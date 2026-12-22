@@ -131,9 +131,13 @@ const WEEKDAY_NAMES = [
 
 export const weekdayName = (iso: IsoDay): string => WEEKDAY_NAMES[weekdayIndex(iso)] ?? "";
 
-/** «jueves 17». */
+/** «jueves 17», sin partirse. */
 export const formatWeekdayDay = (iso: IsoDay): string =>
-  `${weekdayName(iso)} ${parseIsoDay(iso).day}`;
+  `${weekdayName(iso)}\u00a0${parseIsoDay(iso).day}`;
+
+/** «jue 17»: donde no cabe entero. */
+export const formatShortWeekdayDay = (iso: IsoDay): string =>
+  `${weekdayName(iso).slice(0, 3)}\u00a0${parseIsoDay(iso).day}`;
 
 /** «Jueves, 17 de diciembre». */
 export const formatDayTitle = (iso: IsoDay): string => {

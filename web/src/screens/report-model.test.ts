@@ -89,12 +89,12 @@ const report = (over: Partial<ClientReport> = {}): ClientReport => ({
 describe("informe de cliente", () => {
   it("cerrado: «Informe de …» y listo para enviar; abierto: borrador", () => {
     expect(reportHeadline(report())).toEqual({
-      title: "Informe de Ferroluz, noviembre.",
-      lead: "Cerrado y listo para enviar, sin nombres de personas.",
+      title: "Informe de noviembre",
+      lead: "Cerrado y listo para enviar.",
     });
     expect(reportHeadline(report({ status: "open", period: "2026-12" }))).toEqual({
-      title: "Borrador para Ferroluz, diciembre.",
-      lead: "Diciembre sigue abierto.",
+      title: "Borrador de diciembre",
+      lead: "Las cifras pueden cambiar hasta el cierre.",
     });
   });
 

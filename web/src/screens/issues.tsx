@@ -2,38 +2,46 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { Chip, Select, Toolbar } from "../components/filters.tsx";
+import { FilterBar, SortMenu } from "../components/filters.tsx";
 import { axis, bars } from "../components/issue-trace.ts";
-import { TraceGroup, TraceLegend, TraceList, TraceRow } from "../components/issue-trace.tsx";
-import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
+import {
+  ISSUE_NUMBERS,
+  TraceGroup,
+  TraceLegend,
+  TraceList,
+  TraceRow,
+} from "../components/issue-trace.tsx";
+import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { formatEuros, formatMonth, madridDate } from "../locale.ts";
-import { issuesTitle as sheetTitle } from "./home-issues.ts";
+import { Segmented } from "../components/ui/segmented.tsx";
+import { formatEuros } from "../locale.ts";
+import { issueMeta } from "./home-issues.ts";
 import {
   cost,
+  type IssueSort,
   issueGroups,
   issuesContext,
-  issuesLead,
   issuesTitle,
-  rowMeta,
   type Scope,
+  SORTS,
   traceItem,
   typeLabel,
   type WorkItemsList,
 } from "./issues-model.ts";
-import { costTimes, noteFact } from "./work-unit-text.ts";
+import { noteText, personLabel } from "./work-unit-text.ts";
 
 /** Filtros de Issues en la URL (router.tsx): `scope`, `type` («» = Sin tipo) y `project`. */
 interface IssuesSearch {
   readonly scope?: "team";
   readonly type?: string;
   readonly project?: string;
+  readonly sort?: Exclude<IssueSort, "recent">;
 }
 
 /**
  * Issues (D91, visual-direction § Issues): las issues en curso y las entregadas del mes, con la
- * misma fila y el mismo trazo que Tu trabajo; de cada nota, solo el hecho. En «Todo el equipo», quien
- * no es manager ve «Otra persona» en lugar del nombre (D92): la API ya no se lo da.
+ * misma fila que Tu trabajo. En «Todo el equipo», quien no es manager ve «Otra persona» en lugar del
+ * nombre (D92): la API ya no se lo da.
  */
 export function IssuesScreen() {
   const { api } = useApp();
@@ -62,99 +70,109 @@ export function IssuesScreen() {
     placeholderData: (previous) => previous,
   });
   const data = list.data;
-  const filtered = search.type !== undefined || search.project !== undefined;
+  const clear = () => navigate({ scope: search.scope, sort: search.sort });
   return (
     <>
       <PageHeader
-        context={data ? issuesContext(data) : formatMonth(madridDate(new Date()))}
-        title={data ? issuesTitle(data, scope) : "Issues"}
-        lead={
-          list.error
-            ? "No se pudieron cargar las issues."
-            : ((data && issuesLead(data.items)) ?? undefined)
-        }
+        title={data ? issuesTitle(data) : list.error ? "No se pudieron leer las issues" : null}
+        lead={data ? `En ${issuesContext(data).toLowerCase()}` : null}
       />
-      <Toolbar>
-        <fieldset aria-label="De quién" className="flex gap-2">
-          <Chip on={scope === "mine"} onClick={() => navigate({ ...search, scope: undefined })}>
-            Mías
-          </Chip>
-          <Chip on={scope === "team"} onClick={() => navigate({ ...search, scope: "team" })}>
-            Todo el equipo
-          </Chip>
-        </fieldset>
-        <Select
-          label="Tipo"
-          value={search.type === undefined ? "*" : `t:${search.type}`}
-          onChange={(v) => navigate({ ...search, type: v === "*" ? undefined : v.slice(2) })}
-          options={[
-            { value: "*", label: "Todos los tipos" },
-            ...(data?.facets.types ?? []).map((t) => ({
-              value: `t:${t ?? ""}`,
+      <FilterBar
+        onClear={clear}
+        sort={
+          <SortMenu
+            value={search.sort ?? "recent"}
+            options={SORTS}
+            onChange={(id) => navigate({ ...search, sort: id === "recent" ? undefined : id })}
+          />
+        }
+        facets={[
+          {
+            label: "Tipo",
+            all: "Todos los tipos",
+            value: search.type,
+            options: (data?.facets.types ?? []).map((t) => ({
+              value: t ?? "",
               label: typeLabel(t),
             })),
-            ...(search.type !== undefined &&
-            !(data?.facets.types ?? []).includes(search.type === "" ? null : search.type)
-              ? [{ value: `t:${search.type}`, label: typeLabel(search.type || null) }]
-              : []),
-          ]}
-        />
-        <Select
-          label="Proyecto"
-          value={search.project ?? "*"}
-          onChange={(v) => navigate({ ...search, project: v === "*" ? undefined : v })}
+            missing: typeLabel(search.type || null),
+            onChange: (type) => navigate({ ...search, type }),
+          },
+          {
+            label: "Proyecto",
+            all: "Todos los proyectos",
+            value: search.project,
+            options: (data?.facets.projects ?? []).map((p) => ({ value: p.id, label: p.name })),
+            missing: "Proyecto sin issues",
+            onChange: (project) => navigate({ ...search, project }),
+          },
+        ]}
+      >
+        <Segmented
+          label="De quién"
+          value={scope}
           options={[
-            { value: "*", label: "Todos los proyectos" },
-            ...(data?.facets.projects ?? []).map((p) => ({ value: p.id, label: p.name })),
+            { id: "mine", label: "Mías" },
+            { id: "team", label: "Todo el equipo" },
           ]}
+          onChange={(id) => navigate({ ...search, scope: id === "team" ? id : undefined })}
         />
-      </Toolbar>
-      <Sheets>
-        {list.error ? (
-          <Sheet title="Issues">
-            <LoadFailed what="las issues" onRetry={() => void list.refetch()} />
-          </Sheet>
-        ) : data ? (
-          <IssuesSheet data={data} scope={scope} filtered={filtered} />
-        ) : (
-          <Sheet title="Issues">
-            <p className="text-graphite">Cargando…</p>
-          </Sheet>
-        )}
-      </Sheets>
+      </FilterBar>
+      {list.error ? (
+        <Section title="Issues">
+          <LoadFailed what="las issues" onRetry={() => void list.refetch()} />
+        </Section>
+      ) : data ? (
+        <IssuesSection
+          data={data}
+          scope={scope}
+          sort={search.sort ?? "recent"}
+          onClear={search.type !== undefined || search.project !== undefined ? clear : undefined}
+        />
+      ) : (
+        <Section title="Issues">
+          <Loading />
+        </Section>
+      )}
     </>
   );
 }
 
-function IssuesSheet(props: { data: WorkItemsList; scope: Scope; filtered: boolean }) {
+function IssuesSection(props: {
+  data: WorkItemsList;
+  scope: Scope;
+  sort: IssueSort;
+  onClear: (() => void) | undefined;
+}) {
   const { data, scope } = props;
-  const title = sheetTitle(data.calendar.from, data.calendar.to, data.today, "Issues");
   if (data.items.length === 0) {
     return (
-      <Sheet title={title}>
-        {props.filtered ? (
-          <EmptyState
-            message="Ninguna issue del periodo cumple los filtros."
-            why="Prueba con otro tipo u otro proyecto."
-            action={
-              <Button asChild>
-                <Link to="/work-items" search={scope === "team" ? { scope: "team" } : {}}>
-                  Quitar los filtros
-                </Link>
-              </Button>
-            }
+      <Section title="Issues">
+        {props.onClear ? (
+          <Empty
+            message="Ninguna issue cumple los filtros."
+            action={<Button onClick={props.onClear}>Limpiar los filtros</Button>}
           />
         ) : (
-          <EmptyState
+          <Empty
             message={
               scope === "team"
-                ? "Nadie del equipo ha usado IA en una issue este mes."
+                ? "Nadie ha usado IA en una issue este mes."
                 : "Este mes no has usado IA en ninguna issue."
             }
-            why="Forge las enlaza por la rama: cuando se use IA en la rama de una issue, aparecerá aquí."
+            why="Salen aquí al usar IA en su rama."
+            action={
+              scope === "mine" ? (
+                <Button asChild>
+                  <Link to="/work-items" search={{ scope: "team" }}>
+                    Ver las del equipo
+                  </Link>
+                </Button>
+              ) : undefined
+            }
           />
         )}
-      </Sheet>
+      </Section>
     );
   }
   const ax = axis(data.calendar.from, data.calendar.to, data.today);
@@ -162,34 +180,40 @@ function IssuesSheet(props: { data: WorkItemsList; scope: Scope; filtered: boole
   const barsOf = bars(items, ax.days);
   const byId = new Map(items.map((i) => [i.id, i]));
   return (
-    <Sheet title={title} aside={<TraceLegend />}>
-      <TraceList label="Issues" axis={ax}>
-        {issueGroups(data, scope).map((g) => (
-          <TraceGroup key={g.label} label={g.label} sum={g.sum}>
-            {g.items.map((row) => {
-              const item = byId.get(row.id) ?? traceItem(row);
-              return (
-                <TraceRow
-                  key={row.id}
-                  item={item}
-                  title={row.title}
-                  meta={rowMeta(row, scope)}
-                  cost={formatEuros(cost(row, scope))}
-                  times={costTimes(row)}
-                  costNote={
-                    scope === "mine" && row.myCostEur !== null && row.myCostEur !== row.costEur
-                      ? `de ${formatEuros(row.costEur)} en total`
-                      : null
-                  }
-                  note={row.note ? noteFact(row.note) : null}
-                  bars={barsOf.get(row.id) ?? []}
-                  axis={ax}
-                />
-              );
-            })}
+    <Section
+      flush
+      title="Issues"
+      aside={
+        <TraceLegend
+          high={data.items.some((i) => i.trace.some((s) => s.highContext))}
+          normal={data.items.some((i) => i.normal.durationDays.median)}
+        />
+      }
+    >
+      <TraceList label="Issues" axis={ax} who={scope === "team"} numbers={ISSUE_NUMBERS} times>
+        {issueGroups(data, scope, props.sort).map((g) => (
+          <TraceGroup key={g.label} label={g.label} sum={g.sum} times>
+            {g.items.map((row) => (
+              <TraceRow
+                key={row.id}
+                item={byId.get(row.id) ?? traceItem(row)}
+                title={row.title}
+                meta={issueMeta(row)}
+                {...(scope === "team" ? { who: personLabel(row.persons) } : {})}
+                cost={formatEuros(cost(row, scope))}
+                costNote={
+                  scope === "mine" && row.myCostEur !== null && row.myCostEur !== row.costEur
+                    ? `de ${formatEuros(row.costEur)}`
+                    : null
+                }
+                note={row.note ? noteText(row.note) : null}
+                bars={barsOf.get(row.id) ?? []}
+                axis={ax}
+              />
+            ))}
           </TraceGroup>
         ))}
       </TraceList>
-    </Sheet>
+    </Section>
   );
 }

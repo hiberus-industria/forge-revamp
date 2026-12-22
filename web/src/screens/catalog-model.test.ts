@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   aliasAnswer,
   aliasNote,
-  aliasOptions,
   type Candidate,
   type Client,
   candidateMeta,
   catalogHeadline,
-  formatDayWithWeekday,
   formatIsoDay,
   formatUsd,
   isOpenCandidate,
@@ -15,7 +13,6 @@ import {
   matchesCandidate,
   type Project,
   parseUnitPrice,
-  projectCount,
   projectGroups,
   type Subscription,
   sortClients,
@@ -76,25 +73,10 @@ const pending: ModelAlias = {
 
 describe("Catálogo", () => {
   it("el título cuenta lo que espera una decisión", () => {
-    const none = { projects: 0, models: 0 };
-    expect(catalogHeadline(none, "diciembre").title).toBe("Nada por decidir.");
-    expect(catalogHeadline({ projects: 0, models: 1 }, "diciembre")).toEqual({
-      title: "Una cosa espera a que decidas para valorar bien diciembre.",
-      lead: "Un modelo que Forge no reconoce.",
-    });
-    expect(catalogHeadline({ projects: 0, models: 2 }, "diciembre").lead).toBe(
-      "2 modelos que Forge no reconoce.",
-    );
-    expect(catalogHeadline({ projects: 2, models: 1 }, "diciembre")).toEqual({
-      title: "Tres cosas esperan a que decidas para imputar bien diciembre.",
-      lead: "2 proyectos de Redmine sin cliente y un modelo que Forge no reconoce.",
-    });
-    expect(catalogHeadline({ projects: 1, models: 0 }, "enero").lead).toBe(
-      "Un proyecto de Redmine sin cliente.",
-    );
-    expect(catalogHeadline({ projects: 12, models: 0 }, "enero").title).toBe(
-      "12 cosas esperan a que decidas para imputar bien enero.",
-    );
+    expect(catalogHeadline({ projects: 0, models: 0 })).toBe("Nada por decidir");
+    expect(catalogHeadline({ projects: 0, models: 1 })).toBe("Una cosa por decidir");
+    expect(catalogHeadline({ projects: 2, models: 1 })).toBe("Tres cosas por decidir");
+    expect(catalogHeadline({ projects: 12, models: 0 })).toBe("12 cosas por decidir");
   });
 
   it("un candidato está por decidir si tiene horas recientes y no está descartado (D148)", () => {
@@ -113,11 +95,13 @@ describe("Catálogo", () => {
 
   it("la última sincronización, en relativo", () => {
     const now = new Date("2026-12-11T12:00:00Z");
-    expect(syncedAgo(null, now)).toBe("Redmine, sin sincronizar");
-    expect(syncedAgo("2026-12-11T11:59:40Z", now)).toBe("Redmine, hace un momento");
-    expect(syncedAgo("2026-12-11T11:35:00Z", now)).toBe("Redmine, hace 25 min");
-    expect(syncedAgo("2026-12-11T10:00:00Z", now)).toBe("Redmine, hace 2 h");
-    expect(syncedAgo("2026-12-09T23:30:00Z", now)).toBe("Redmine, el 10 de diciembre");
+    expect(syncedAgo(null, now)).toBe("Sin sincronizar con Redmine");
+    expect(syncedAgo("2026-12-11T11:59:40Z", now)).toBe("Sincronizado con Redmine hace un momento");
+    expect(syncedAgo("2026-12-11T11:35:00Z", now)).toBe("Sincronizado con Redmine hace 25 min");
+    expect(syncedAgo("2026-12-11T10:00:00Z", now)).toBe("Sincronizado con Redmine hace 2 h");
+    expect(syncedAgo("2026-12-09T23:30:00Z", now)).toBe(
+      "Sincronizado con Redmine el 10 de diciembre",
+    );
   });
 
   it("proyectos por cliente: clientes activos por nombre, archivados al final de su grupo", () => {
@@ -133,7 +117,6 @@ describe("Catálogo", () => {
       ["Ferroluz", ["App", "Gemelo"]],
       ["Talleres Ebro", ["Portal"]],
     ]);
-    expect(projectCount(groups[0]?.projects ?? [])).toBe("1 proyecto, 1 archivado");
   });
 
   it("clientes activos primero y archivados al final", () => {
@@ -177,9 +160,6 @@ describe("Catálogo", () => {
 
   it("fechas en español", () => {
     expect(formatIsoDay("2026-06-01")).toBe("1 de junio de 2026");
-    expect(formatDayWithWeekday({ year: 2026, month: 12, day: 11 })).toBe(
-      "viernes 11 de diciembre",
-    );
   });
 
   it("precio y origen de cada suscripción", () => {
@@ -197,22 +177,6 @@ describe("Catálogo", () => {
     expect(subscriptionPrice({ ...claude, fallbackPriceProvider: "tensorx" })).toBe(
       "Lo que reporta la herramienta o la tarifa de tensorx",
     );
-  });
-
-  it("la sugerencia va la primera y explicada; sin ella, se dice", () => {
-    expect(aliasOptions(pending).map((o) => o.label)).toEqual([
-      "Ninguno se parece. Elige…",
-      "Sin precio",
-      "Otro modelo…",
-    ]);
-    const suggested = {
-      ...pending,
-      suggestion: { id: "openai/gpt-5.3-codex", displayName: "GPT-5.3 Codex" },
-    };
-    expect(aliasOptions(suggested)[1]).toEqual({
-      value: "openai/gpt-5.3-codex",
-      label: "Parece GPT-5.3 Codex",
-    });
   });
 
   it("la respuesta en tinta cuando está decidido", () => {

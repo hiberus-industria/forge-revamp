@@ -38,3 +38,6 @@ cli/cmd/*/rsrc_windows_*.syso
 # Playwright (web/e2e)
 web/test-results/
 web/playwright-report/
+
+# Capturas e informe de la auditoría visual (web/e2e/audit.ts)
+web/e2e/.audit/

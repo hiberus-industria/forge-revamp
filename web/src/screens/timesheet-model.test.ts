@@ -18,10 +18,8 @@ import {
   monthNote,
   monthRange,
   type TimesheetDay,
-  tabMark,
   targetSections,
   type WorkItemLabel,
-  weekTabs,
   workdayNote,
 } from "./timesheet-model.ts";
 
@@ -112,18 +110,6 @@ const day = (over: Partial<TimesheetDay> = {}): TimesheetDay => ({
 });
 
 describe("semana y días", () => {
-  it("de lunes a viernes; el fin de semana solo si tiene uso", () => {
-    const tabs = weekTabs("2026-12-14", [summary("2026-12-19", { status: "open", uses: 3 })]);
-    expect(tabs).toEqual([
-      "2026-12-14",
-      "2026-12-15",
-      "2026-12-16",
-      "2026-12-17",
-      "2026-12-18",
-      "2026-12-19",
-    ]);
-  });
-
   it("abre en el día pasado sin confirmar más antiguo de la semana; si no hay, hoy", () => {
     const days = [
       summary("2026-12-14", { status: "confirmed" }),
@@ -133,30 +119,11 @@ describe("semana y días", () => {
     expect(defaultDay("2026-12-17", days)).toBe("2026-12-15");
     expect(defaultDay("2026-12-17", [])).toBe("2026-12-17");
   });
-
-  it("la pestaña marca ✓, «sin confirmar» y el envío rechazado", () => {
-    expect(
-      tabMark(summary("2026-12-14", { status: "confirmed", export: "sent" }), "2026-12-17")?.text,
-    ).toBe("✓");
-    expect(
-      tabMark(summary("2026-12-14", { status: "confirmed", export: "failed" }), "2026-12-17"),
-    ).toMatchObject({
-      text: "envío fallido",
-      pending: true,
-    });
-    expect(tabMark(summary("2026-12-16", { status: "open", uses: 1 }), "2026-12-17")?.pending).toBe(
-      true,
-    );
-    expect(tabMark(summary("2026-12-17", { status: "open", uses: 1 }), "2026-12-17")?.pending).toBe(
-      false,
-    );
-    expect(tabMark(summary("2026-12-18"), "2026-12-17")).toBeNull();
-  });
 });
 
 describe("líneas y grupos", () => {
   it("de dónde viene cada línea", () => {
-    expect(lineOrigins(line())).toBe("Por la issue #56");
+    expect(lineOrigins(line())).toBe("Issue #56");
     const manual = line({
       origins: [
         {
@@ -177,12 +144,12 @@ describe("líneas y grupos", () => {
         },
       ],
     });
-    expect(lineOrigins(manual)).toBe("Asignado a mano; Con forge use");
+    expect(lineOrigins(manual)).toBe("A mano; forge use");
   });
 
   it("grupos «Sin tarea» por rama, carpeta o sin carpeta", () => {
     expect(groupLabel(group())).toBe("main");
-    expect(groupDetail(group())).toBe("picking, opencode, 2 llamadas");
+    expect(groupDetail(group())).toBe("picking, opencode");
     expect(
       groupLabel(group({ kind: "folder", branch: null, repository: null, path: "~/Descargas" })),
     ).toBe("~/Descargas");
@@ -219,11 +186,9 @@ describe("jornada, confirmar y envío", () => {
 
   it("estado del día y del envío, también sin clave", () => {
     const confirmed = day({ status: "confirmed", export: "pending" });
-    expect(dayStatus(confirmed, "missing")).toBe(
-      "Confirmado. Las horas esperan a tu clave de Redmine.",
-    );
+    expect(dayStatus(confirmed, "missing")).toBe("Confirmado, a la espera de tu clave de Redmine");
     expect(dayStatus(day({ status: "confirmed", export: "sent" }), "ok")).toBe(
-      "Confirmado y enviado a Redmine.",
+      "Confirmado y enviado a Redmine",
     );
     expect(confirmedNote(day({ status: "confirmed", export: "sent" }), "ok")).toBe(
       "4\u00a0h\u00a000 enviadas a Redmine en 1 tarea.",

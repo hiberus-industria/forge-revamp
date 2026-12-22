@@ -119,10 +119,11 @@ describe("Primeros pasos", () => {
       day("2026-12-03", 1, 0, 30),
     ]);
     expect(cells).toHaveLength(31);
-    expect(cells[0]).toEqual({ kind: "active", n: 1, height: 1, isToday: false });
-    expect(cells[1]).toEqual({ kind: "empty", n: 2, isToday: false });
-    expect(cells[2]).toEqual({ kind: "active", n: 3, height: 0.25, isToday: true });
-    expect(cells[3]).toEqual({ kind: "future", n: 4, isToday: false });
+    expect(cells[0]).toMatchObject({ fill: "hatch", n: 1, height: 1, today: false });
+    expect(cells[0]?.label).toBe("1 de diciembre: 2\u00a0h\u00a000");
+    expect(cells[1]).toMatchObject({ fill: "none", n: 2, height: 0 });
+    expect(cells[2]).toMatchObject({ fill: "hatch", n: 3, height: 0.25, today: true });
+    expect(cells[3]).toMatchObject({ fill: "none", n: 4, today: false });
   });
 
   it("Tu trabajo recuerda cuántos pasos faltan y por qué importa el primero", () => {

@@ -13,36 +13,30 @@ const labels = (groups: ReturnType<typeof navigation>) =>
 describe("navegación (D95)", () => {
   it("sin rol de manager, Gestión solo muestra Proyectos: ni Catálogo ni Salud", () => {
     expect(labels(navigation(user))).toEqual([
-      [null, ["Tu trabajo", "Issues", "Equipo"]],
-      [null, ["Horas"]],
+      [null, ["Tu trabajo", "Issues", "Equipo", "Horas"]],
       ["Gestión", ["Proyectos"]],
       [null, ["Ajustes"]],
     ]);
   });
 
   it("un manager ve Gestión completa", () => {
-    expect(labels(navigation(manager))[2]).toEqual([
+    expect(labels(navigation(manager))[1]).toEqual([
       "Gestión",
       ["Proyectos", "Cierre de mes", "Catálogo", "Salud"],
     ]);
   });
 
-  it("los contadores dicen lo pendiente; a 0 no se pintan", () => {
+  it("los contadores dicen cuánto y de qué; a 0 no se pintan", () => {
     const counts = navigation(manager)
       .flatMap((g) => g.items)
-      .map((i) => [i.label, i.count]);
-    expect(counts).toContainEqual(["Horas", "1 día"]);
-    expect(counts).toContainEqual(["Catálogo", "4"]);
-    expect(counts).toContainEqual(["Salud", "5"]);
-    expect(counts).toContainEqual(["Ajustes", "2"]);
-    expect(counts).toContainEqual(["Proyectos", null]);
-    const none = navigation(user).flatMap((g) => g.items.map((i) => i.count));
+      .map((i) => [i.label, i.count, i.countLabel]);
+    expect(counts).toContainEqual(["Horas", 1, "1 día sin confirmar"]);
+    expect(counts).toContainEqual(["Catálogo", 4, "4 por decidir"]);
+    expect(counts).toContainEqual(["Salud", 5, "5 problemas"]);
+    expect(counts).toContainEqual(["Ajustes", 2, "2 problemas"]);
+    expect(counts).toContainEqual(["Proyectos", 0, null]);
+    const none = navigation(user).flatMap((g) => g.items.map((i) => i.countLabel));
     expect(none.every((c) => c === null)).toBe(true);
-  });
-
-  it("Horas cuenta días en plural", () => {
-    const horas = navigation({ ...user, counters: { timesheet: 3, settings: 0 } })[1]?.items[0];
-    expect(horas?.count).toBe("3 días");
   });
 
   it("las pantallas de detalle marcan su sección", () => {

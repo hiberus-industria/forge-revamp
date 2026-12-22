@@ -1,7 +1,8 @@
 /*
  * Tema de Forge: «Lápiz y tinta» (DESIGN.md, docs/design/tokens.md). Los valores de color son los
  * del frontmatter de DESIGN.md; los nombres shadcn siguen su «Iteration Guide». Claro y oscuro al
- * mismo nivel, según el sistema. Referencia de medidas: docs/design/prototype/forge.css.
+ * mismo nivel, según el sistema o lo que elija la persona (D210). Referencia de medidas:
+ * docs/design/prototype/forge.css.
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -9,22 +10,24 @@
 /* Recursive con todos sus ejes (wght, CASL, MONO, slnt, CRSV), autoalojada. */
 @import "@fontsource-variable/recursive/full.css";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 :root {
-  color-scheme: light;
-  /* Tokens de Forge */
-  --paper: #ecf0e8;
-  --sheet: #f8faf6;
-  --ink: #1c2541;
-  --on-ink: #f8faf6;
-  --graphite: #5e6672;
-  --red-pencil: #b23a2a;
-  --highlighter: #e9dd62;
-  --highlighter-soft: rgba(233, 221, 98, 0.38);
-  --rule: #d3dacd;
+  color-scheme: light dark;
+  /* Tokens de Forge: en claro y, de noche, «plano azul», la misma hoja. */
+  --paper: light-dark(#ecf0e8, #141a29);
+  --sheet: light-dark(#f8faf6, #1b2335);
+  --ink: light-dark(#1c2541, #e4e9e0);
+  --on-ink: light-dark(#f8faf6, #141a29);
+  --graphite: light-dark(#5e6672, #9aa3b2);
+  --red-pencil: light-dark(#b23a2a, #f08a72);
+  --highlighter: light-dark(#e9dd62, rgba(217, 204, 90, 0.38));
+  --highlighter-soft: light-dark(rgba(233, 221, 98, 0.28), rgba(217, 204, 90, 0.1));
+  --rule: light-dark(#d3dacd, #2c3650);
+  /* El lápiz cuando dibuja: más oscuro que el grafito del texto secundario. */
+  --pencil-ink: light-dark(#46506a, #b4bdce);
   /* Velo de las filas pulsables al pasar por encima (sin token en DESIGN.md: Known Gaps). */
-  --hover-veil: rgba(28, 37, 65, 0.035);
+  --hover-veil: light-dark(rgba(28, 37, 65, 0.04), rgba(255, 255, 255, 0.04));
+  /* Pista de las barras y fondo de los controles agrupados. */
+  --track: light-dark(#e2e7dd, #283249);
 
   /* Variables de shadcn/ui */
   --background: var(--paper);
@@ -40,7 +43,7 @@
   --muted: var(--sheet);
   --muted-foreground: var(--graphite);
   --accent: var(--highlighter);
-  --accent-foreground: #1c2541;
+  --accent-foreground: var(--ink);
   --destructive: var(--red-pencil);
   --border: var(--rule);
   --input: var(--rule);
@@ -48,22 +51,12 @@
   --radius: 4px;
 }
 
-@media (prefers-color-scheme: dark) {
-  /* «Plano azul»: la misma hoja de noche. */
-  :root {
-    color-scheme: dark;
-    --paper: #141a29;
-    --sheet: #1b2335;
-    --ink: #e4e9e0;
-    --on-ink: #141a29;
-    --graphite: #9aa3b2;
-    --red-pencil: #f08a72;
-    --highlighter: rgba(217, 204, 90, 0.38);
-    --highlighter-soft: rgba(217, 204, 90, 0.16);
-    --rule: #2c3650;
-    --hover-veil: rgba(255, 255, 255, 0.03);
-    --accent-foreground: var(--ink);
-  }
+/* La elección de la persona (`public/theme.js`, D210) manda sobre el sistema. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -80,6 +73,7 @@
   --color-highlighter-soft: var(--highlighter-soft);
   --color-rule: var(--rule);
   --color-hover-veil: var(--hover-veil);
+  --color-track: var(--track);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -100,11 +94,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* 4 px en controles y hojas; 2 px en barras, celdas y filas resaltadas. */
+  /* 6 px en hojas y paneles, 4 px en controles y 2 px en barras y celdas. */
   --radius-sm: 2px;
   --radius-md: 4px;
-  --radius-lg: 4px;
-  --radius-xl: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
 
   /* Sin elevación: las capas se separan por tono. */
   --shadow-2xs: 0 0 #0000;
@@ -121,44 +115,42 @@
   --font-weight-strong: 650;
 }
 
-/* Escala tipográfica: cinco pasos (14 / 16 / 20 / 28 / 40) y sus excepciones. */
-@utility type-display {
-  font-size: 40px;
-  line-height: 46px;
+/*
+ * Escala tipográfica (DESIGN.md › Typography): 12 ejes, 13 secundario, 15 texto, 17 título de hoja y
+ * 22 titular de la página y cifra grande. Un tamaño por papel, el mismo en todas las pantallas. El
+ * logotipo es la única excepción.
+ */
+@utility type-headline {
+  font-size: 22px;
+  line-height: 28px;
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
 @utility type-figure {
-  font-size: 28px;
-  line-height: 36px;
+  font-size: 22px;
+  line-height: 28px;
   font-weight: 650;
 }
 @utility type-title {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 17px;
+  line-height: 24px;
   font-weight: 650;
 }
-@utility type-lead {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 400;
-  color: var(--graphite);
-}
 @utility type-body {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 15px;
+  line-height: 22px;
 }
 @utility type-caption {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
 }
-@utility type-day-number {
+@utility type-tick {
   font-size: 12px;
   line-height: 16px;
 }
 @utility type-brand {
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
@@ -172,10 +164,19 @@
   font-variation-settings: "CASL" 0;
   color: var(--ink);
 }
-/* Lápiz rojo: pendiente, error o umbral de aviso (contadores, «Sin tarea»). */
-@utility pencil-red {
-  font-variation-settings: "CASL" 1;
-  color: var(--red-pencil);
+/* Nota al margen: escrita a mano. Recursive con su trazo casual, cursivo e inclinado. */
+@utility handwritten {
+  font-variation-settings:
+    "CASL" 1,
+    "CRSV" 1,
+    "slnt" -11;
+  color: var(--graphite);
+}
+/* «Hoy», en cualquier eje: una pasada de subrayador. */
+@utility today {
+  border-radius: 3px 5px 2px 6px / 6px 3px 5px 2px;
+  background: var(--highlighter);
+  color: var(--accent-foreground);
 }
 /* Lápiz → tinta al confirmar el día (DESIGN.md › Motion): el retardo escalonado va en línea. */
 @utility pen {
@@ -195,12 +196,13 @@
   text-align: right;
   white-space: nowrap;
 }
-/* Rayado a lápiz: parte sin confirmar dentro de algo en tinta. */
-@utility hatch {
-  background: repeating-linear-gradient(135deg, var(--graphite) 0 1.2px, transparent 1.2px 5px);
-  box-shadow: inset 0 0 0 1px var(--graphite);
+/* Rayado a lápiz: lo que sigue en curso o sin confirmar. */
+@utility hatch-fine {
+  background: repeating-linear-gradient(135deg, var(--pencil-ink) 0 1.3px, transparent 1.3px 3.2px);
+  box-shadow: inset 0 0 0 1px var(--pencil-ink);
 }
-/* El informe de cliente es papel: siempre la paleta clara, también con la app en oscuro (DESIGN.md). */
+/* El informe de cliente es papel: siempre la paleta clara, también con la app en oscuro (DESIGN.md).
+   Con sus valores: al compilar, `light-dark()` se resuelve en `:root` y no cambia aquí dentro. */
 @utility report-paper {
   color-scheme: light;
   --paper: #ecf0e8;
@@ -212,19 +214,23 @@
   background: var(--sheet);
   color: var(--ink);
 }
-/* Subrayador de texto: etiqueta del elemento activo de la navegación. */
-@utility highlight-label {
-  background: linear-gradient(
-    transparent 58%,
-    var(--highlighter) 58%,
-    var(--highlighter) 92%,
-    transparent 92%
-  );
+/* Enlace dentro de un texto o una tabla: la raya, suave, se marca al pasar. */
+@utility link {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 @layer base {
   html {
     background: var(--paper);
+    /* El sitio de la barra de desplazamiento, siempre: sin él, la página se mueve al cambiar de una a
+       otra. */
+    scrollbar-gutter: stable;
   }
   body {
     margin: 0;
@@ -232,14 +238,18 @@
     background: var(--paper);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 24px;
+    font-size: 15px;
+    line-height: 22px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
+  /* Con un panel lateral abierto, la página de detrás no se desplaza. */
+  html:has([data-slot="sheet-content"][data-state="open"]) {
+    overflow: hidden;
+  }
   :focus-visible {
-    outline: 2px solid currentColor;
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
   a {
@@ -265,7 +275,9 @@
   body {
     background: #fff;
   }
-  nav[aria-label="Principal"] {
+  [data-slot="sidebar"],
+  [data-slot="bar"],
+  [data-screen-only] {
     display: none;
   }
   main {

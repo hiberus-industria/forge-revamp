@@ -1,5 +1,6 @@
 import type { components } from "../api/schema.gen.ts";
-import { type CivilDate, type IsoDay, isoDay, monthName } from "../locale.ts";
+import type { DayBar } from "../components/day-bars.tsx";
+import { type CivilDate, formatMinutes, type IsoDay, isoDay, monthName } from "../locale.ts";
 import type { Device } from "./settings-model.ts";
 
 export type Onboarding = components["schemas"]["Onboarding"];
@@ -102,27 +103,23 @@ export const monthDoneLead = (summary: ReturnType<typeof monthSummary>): string 
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-export type StripCell =
-  | { kind: "active"; n: number; height: number; isToday: boolean }
-  | { kind: "empty"; n: number; isToday: boolean }
-  | { kind: "future"; n: number; isToday: false };
-
-/**
- * La tira del mes de «Tu mes»: un día por columna con sus horas sugeridas, a lápiz (aún sin
- * confirmar); la altura es relativa al día con más horas.
- */
-export const monthStrip = (today: CivilDate, list: readonly TimesheetDaySummary[]): StripCell[] => {
+/** El mes de «Tu mes»: un día por columna con sus horas sugeridas, rayado (aún sin confirmar). */
+export const monthStrip = (today: CivilDate, list: readonly TimesheetDaySummary[]): DayBar[] => {
   const length = new Date(Date.UTC(today.year, today.month, 0)).getUTCDate();
   const byDay = new Map(list.map((d) => [d.day, d]));
   const max = Math.max(1, ...list.map((d) => d.minutes));
-  return Array.from({ length }, (_, i): StripCell => {
+  const month = monthName(today.month);
+  return Array.from({ length }, (_, i): DayBar => {
     const n = i + 1;
-    if (n > today.day) return { kind: "future", n, isToday: false };
     const summary = byDay.get(isoDay({ ...today, day: n }));
-    const isToday = n === today.day;
-    if (!summary || summary.uses === 0) return { kind: "empty", n, isToday };
-    // Un día con usos y 0 minutos (redondeo) sigue viéndose.
-    return { kind: "active", n, isToday, height: Math.max(0.06, summary.minutes / max) };
+    const used = n <= today.day && summary !== undefined && summary.uses > 0;
+    return {
+      n,
+      today: n === today.day,
+      fill: used ? "hatch" : "none",
+      height: used ? summary.minutes / max : 0,
+      label: `${n} de ${month}${used ? `: ${formatMinutes(summary.minutes)}` : ""}`,
+    };
   });
 };
 

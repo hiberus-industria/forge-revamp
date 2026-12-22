@@ -88,7 +88,7 @@ describe("Salud: titular (11 § 7)", () => {
       ],
     });
     expect(healthHeadline(h, NOW).title).toBe(
-      "El portátil Windows de Pablo no se conecta desde el martes 15.",
+      "El portátil Windows de Pablo no se conecta desde el martes\u00a015.",
     );
     h.server.failedJobs = [
       { queue: "pricing.snapshot", failedAt: "2026-12-18T09:20:00Z", error: "models.dev: 503" },
@@ -112,8 +112,10 @@ describe("Salud: hojas", () => {
     const rows = versionRows([paused, untested, ok]);
     expect(rows.map((r) => [r.name, r.state, r.note, r.problem])).toEqual([
       ["Claude Code 2.2.0", "En pausa desde el 16", "Se pierde en 28 días.", true],
-      ["Copilot CLI 1.0.9", "Sin probar", "Se lee. Falta su fixture.", false],
+      ["Copilot CLI 1.0.9", "Sin probar", "Se lee, aún sin comprobar.", false],
     ]);
+    // Quién la tiene en pausa y desde cuándo, en su detalle.
+    expect(rows[0]?.facts?.[0]).toMatchObject({ value: "desde el 16" });
     expect(upToDateLine([paused, untested, ok])).toBe("Al día: opencode 2.4.3.");
   });
 
@@ -145,31 +147,34 @@ describe("Salud: hojas", () => {
     expect(row).toMatchObject({
       name: "Claude Code, desde el 20 nov",
       state: "5 de 6",
-      note: "Falta: portátil de Pablo (Forge antiguo, no la ejecuta).",
-      noteProblem: true,
+      note: "subagentes contados dos veces. La pidió Diego hace 1 h.",
+      facts: [{ label: "portátil", sub: "Pablo", value: "Forge antiguo, no la ejecuta" }],
     });
   });
 
   it("dispositivos: una fila por problema", () => {
-    const rows = deviceRows([
-      {
-        id: "d-4",
-        label: "Portátil Linux",
-        os: "linux",
-        personName: "Elena",
-        lastSeenAt: NOW.toISOString(),
-        problems: [
-          { kind: "doctor", checks: ["vscode.settings"] },
-          {
-            kind: "discarded",
-            channels: [{ toolKind: "opencode", providerRaw: "openrouter", count: 214 }],
-          },
-        ],
-      },
-    ]);
-    expect(rows.map((r) => [r.state, r.problem])).toEqual([
-      ["VS Code sin configurar", true],
-      ["214 usos descartados", false],
+    const rows = deviceRows(
+      [
+        {
+          id: "d-4",
+          label: "Portátil Linux",
+          os: "linux",
+          personName: "Elena",
+          lastSeenAt: NOW.toISOString(),
+          problems: [
+            { kind: "doctor", checks: ["vscode.settings"] },
+            {
+              kind: "discarded",
+              channels: [{ toolKind: "opencode", providerRaw: "openrouter", count: 214 }],
+            },
+          ],
+        },
+      ],
+      NOW,
+    );
+    expect(rows.map((r) => [r.state, r.problem, r.command])).toEqual([
+      ["VS Code sin configurar", true, "forge doctor --fix"],
+      ["214 usos descartados", false, undefined],
     ]);
   });
 

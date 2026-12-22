@@ -1,24 +1,38 @@
 import { describe, expect, it } from "vitest";
 import {
-  amountLine,
-  areaLine,
+  areaNote,
+  averageCell,
+  averageText,
+  findProject,
+  hoursCell,
   type ProjectSpend,
   type ProjectsDashboard,
+  partOf,
   periodOptions,
   periodQuery,
   projectNote,
-  projectSentence,
   projectsContext,
   projectsLead,
   projectsTitle,
+  rateCell,
   reportLabel,
-  selectedProject,
   strip,
   stripAmounts,
   stripText,
   taskLabel,
   toolsLine,
 } from "./projects-model.ts";
+
+describe("frente a la media", () => {
+  it("con su signo; sin horas, una raya", () => {
+    expect([0.673, -0.2, 0.001, null].map((n) => averageCell(n))).toEqual([
+      "+67\u00a0%",
+      "−20\u00a0%",
+      "igual",
+      "—",
+    ]);
+  });
+});
 
 /** Intl y los textos usan espacios duros entre cifra y unidad. */
 const plain = (s: string | null) => s?.replaceAll("\u00a0", " ") ?? null;
@@ -99,9 +113,33 @@ describe("periodo", () => {
     expect(periodOptions(january).map((o) => o.label)).toEqual(["Enero", "Diciembre", "3 meses"]);
   });
   it("dice si el periodo sigue abierto", () => {
-    expect(projectsContext(dashboard([]))).toBe("Proyectos del área, diciembre (abierto)");
+    expect(projectsContext(dashboard([]))).toBe("Diciembre, mes abierto");
     expect(projectsContext({ from: "2026-10", to: "2026-12", status: "closed" })).toBe(
-      "Proyectos del área, de octubre a diciembre",
+      "De octubre a diciembre",
+    );
+  });
+});
+
+describe("ficha de un proyecto", () => {
+  it("frente a la media del área, y qué parte es de su gasto", () => {
+    const d = dashboard([project(), portal]);
+    expect(plain(averageText(d, project()))).toMatch(
+      /^Un \d+ % más que la media del área, [\d,]+ €\.$/,
+    );
+    expect(averageText(d, project({ overAverage: null }))).toBeNull();
+    expect(plain(averageText(d, project({ overAverage: 0 })))).toMatch(/^Igual que la media/);
+    expect(plain(partOf("25", "100"))).toBe("25 %");
+    expect(partOf("0", "0")).toBe("—");
+  });
+  it("se busca por su id entre todos los clientes", () => {
+    const d = dashboard([project(), portal]);
+    expect(findProject(d, portal.id)?.project.name).toBe(portal.name);
+    expect(findProject(d, "otro")).toBeNull();
+  });
+  it("un nombre largo se recorta por palabras en el titular", () => {
+    const long = project({ name: "AECS - MES línea 3: integración SAP PM / OPC-UA y paradas" });
+    expect(plain(projectsTitle(dashboard([long, portal])))).toMatch(
+      /^AECS - MES línea 3: integración SAP PM \/ OPC-UA… usa /,
     );
   });
 });
@@ -134,12 +172,19 @@ describe("titular y entradilla (11 § 5)", () => {
       "Los proyectos sin horas no entran en la media.",
     );
   });
-  it("el total del área separa la parte que entra en la media", () => {
+  it("si hay proyectos sin horas, dice qué parte entra en la media", () => {
     const d = dashboard([portal]);
-    expect(plain(areaLine(d))).toBe("1.196,50 € en 617 h");
-    expect(plain(areaLine({ area: { ...d.area, amountEur: "1300.000000" } }))).toBe(
-      "1.300,00 €, de ellos 1.196,50 € en 617 h",
+    expect(areaNote(d)).toBeNull();
+    expect(plain(areaNote({ area: { ...d.area, amountEur: "1300.000000" } }))).toBe(
+      "La media cuenta 1.196,50 €: los proyectos con horas.",
     );
+  });
+  it("a partir del doble, veces y no porcentajes", () => {
+    const d = dashboard([project({ overAverage: 1.32 }), portal]);
+    expect(plain(projectsTitle(d))).toBe(
+      "Gemelo digital de planta usa 2,3 veces la IA por hora de la media.",
+    );
+    expect(plain(projectNote([variation(89.46)]))).toBe("Sube a 90 veces lo de noviembre.");
   });
   it("sin gasto, distingue lo que falta por imputar", () => {
     const empty = dashboard([], { clients: [], area: nothing });
@@ -166,18 +211,11 @@ describe("notas (11 § 6)", () => {
 });
 
 describe("detalle", () => {
-  it("la frase compara con la media y lee la concentración", () => {
-    const p = project({ notes: [variation(0.26), concentration] });
-    const d = dashboard([p, portal]);
-    expect(plain(projectSentence(p, d))).toBe(
-      "512,30 € de IA en 205 horas: 2,50 € por hora, un 56 % más que la media. El 51 % es #5120 Modelo de simulación, con el 31 % de las horas.",
-    );
-    expect(plain(projectSentence(portal, d))).toContain("por hora, igual que la media.");
-    expect(plain(projectSentence(p, dashboard([p])))).not.toContain("media");
-  });
   it("tareas, herramientas e informe", () => {
     expect(taskLabel({ ref: null, name: null })).toBe("Sin tarea");
-    expect(plain(amountLine({ amountEur: "5.000000", hours: "0.00" }))).toBe("5,00 €");
+    expect(hoursCell("0.00")).toBe("—");
+    expect(plain(hoursCell("1684.50"))).toBe("1.684,5 h");
+    expect(rateCell(null)).toBe("sin horas");
     expect(
       plain(
         toolsLine({
@@ -195,12 +233,6 @@ describe("detalle", () => {
     ).toBe("Claude Code 91 %, opencode 9 %");
     expect(reportLabel({ period: "2026-11", status: "closed" })).toBe("Informe de noviembre");
     expect(reportLabel({ period: "2026-12", status: "open" })).toBe("Borrador de diciembre");
-  });
-  it("abre el proyecto de la URL y, si no está en el periodo, el primero", () => {
-    const d = dashboard([project(), portal]);
-    expect(selectedProject(d, "portal")?.project.name).toBe("Portal");
-    expect(selectedProject(d, "otro")?.project.id).toBe("gem");
-    expect(selectedProject(dashboard([], { clients: [] }), undefined)).toBeNull();
   });
 });
 

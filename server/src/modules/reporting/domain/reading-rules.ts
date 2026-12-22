@@ -14,7 +14,7 @@ import {
 export interface ReadingThresholds {
   /** Llamada con contexto alto (R1): fracción del límite efectivo. */
   readonly highContextRatio: number;
-  /** R2: compactaciones de la issue en la semana. */
+  /** R2: compactaciones de la issue en la semana; H4: en total en la issue. */
   readonly manyCompactions: number;
   /** R3: turno corto, en llamadas. */
   readonly shortTurnCalls: number;
@@ -37,6 +37,16 @@ export interface ReadingThresholds {
   readonly projectVariation: number;
   /** Proyectos, P2: parte del gasto en una sola tarea. */
   readonly projectConcentration: number;
+  /** Equipo: efecto mínimo de un hallazgo, en los dos sentidos (D204). */
+  readonly teamFindingEffect: number;
+  /** Equipo: subida frente al periodo anterior, en rojo. */
+  readonly teamRise: number;
+  /** Equipo: parte de PRs con CI en rojo o de issues reabiertas, en rojo. */
+  readonly teamFailureShare: number;
+  /** Por persona: coste mediano sobre el del equipo, en rojo (estrictamente mayor). */
+  readonly personCostOver: number;
+  /** Por persona: sesiones con contexto alto en el periodo, en rojo. */
+  readonly personHighContextSessions: number;
 }
 
 export const DEFAULT_THRESHOLDS: ReadingThresholds = {
@@ -53,6 +63,11 @@ export const DEFAULT_THRESHOLDS: ReadingThresholds = {
   projectRateOver: 0.3,
   projectVariation: 0.25,
   projectConcentration: 0.5,
+  teamFindingEffect: 0.1,
+  teamRise: 0.25,
+  teamFailureShare: 0.1,
+  personCostOver: 0.25,
+  personHighContextSessions: 5,
 };
 
 // ── Lo normal (11 § 1 y § 3) ──────────────────────────────────────────────────────────────────

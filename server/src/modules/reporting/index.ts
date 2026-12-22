@@ -14,6 +14,7 @@ import { clientReportRoutes } from "./adapters/in/client-report-http.ts";
 import { healthRoutes } from "./adapters/in/health-http.ts";
 import { contextRoutes, dashboardRoutes } from "./adapters/in/http.ts";
 import { projectsRoutes } from "./adapters/in/projects-http.ts";
+import { teamRoutes } from "./adapters/in/team-http.ts";
 import { workItemRoutes, workItemsDashboardRoutes } from "./adapters/in/work-units-http.ts";
 import { postgresClientReportRepository } from "./adapters/out/postgres-client-report-repository.ts";
 import { postgresHealthRepository } from "./adapters/out/postgres-health-repository.ts";
@@ -21,6 +22,7 @@ import { postgresPrCommentRepository } from "./adapters/out/postgres-pr-comments
 import { postgresProjectsRepository } from "./adapters/out/postgres-projects-repository.ts";
 import { postgresReadModels } from "./adapters/out/postgres-read-models.ts";
 import { postgresReportingRepository } from "./adapters/out/postgres-reporting-repository.ts";
+import { postgresTeamRepository } from "./adapters/out/postgres-team-repository.ts";
 import { postgresWorkUnitRepository } from "./adapters/out/postgres-work-unit-repository.ts";
 import { getClientReport } from "./application/client-report.ts";
 import { type ContextTarget, type ContextTargetOf, getMeContext } from "./application/context.ts";
@@ -35,6 +37,7 @@ import {
 } from "./application/pr-comments.ts";
 import { getProjectsDashboard } from "./application/projects.ts";
 import { type RefreshResult, refreshReadModels } from "./application/refresh.ts";
+import { getTeamDashboard } from "./application/team.ts";
 import {
   annotateWeekIssues,
   getWorkItems,
@@ -66,6 +69,9 @@ export { REFRESH_JOB, type RefreshResult } from "./application/refresh.ts";
 export { formatEur, PR_COST_MARKER } from "./domain/pr-comment.ts";
 export { DEFAULT_THRESHOLDS, type ReadingThresholds } from "./domain/reading-rules.ts";
 export type { SweepRule } from "./domain/server-health.ts";
+
+/** Tipo de issue de GitHub de la tabla «Feature por persona» de Equipo (11 § 5.4). */
+const PERSON_TABLE_TYPE = "Feature";
 
 const NO_TARGET: ContextTarget = {
   status: "unresolved",
@@ -150,6 +156,16 @@ export const createReportingModule = (deps: {
     thresholds: units.config.thresholds,
     clock: deps.clock,
   });
+  const team = getTeamDashboard({
+    units: units.repository,
+    team: postgresTeamRepository(deps.db),
+    closedPeriods,
+    launch: units.config.launch,
+    launchPeriod,
+    personType: PERSON_TABLE_TYPE,
+    thresholds: units.config.thresholds,
+    clock: deps.clock,
+  });
   const serverHealth = health({
     repository: postgresHealthRepository(deps.db),
     team: deps.team ?? (async () => EMPTY_TEAM),
@@ -164,7 +180,11 @@ export const createReportingModule = (deps: {
           "/work-items",
           workItemsDashboardRoutes({ list: getWorkItems(units), clock: deps.clock }),
         )
-        .route("/projects", projectsRoutes({ get: projects, clock: deps.clock })),
+        .route("/projects", projectsRoutes({ get: projects, clock: deps.clock }))
+        .route(
+          "/team",
+          teamRoutes({ get: team, personExists: deps.personExists, clock: deps.clock }),
+        ),
       workItems: workItemRoutes(getWorkUnit(units)),
       health: healthRoutes(serverHealth),
       reports: clientReportRoutes(getClientReport(postgresClientReportRepository(deps.db))),

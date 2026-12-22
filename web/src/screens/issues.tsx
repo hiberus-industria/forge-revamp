@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { Chip, Toolbar } from "../components/filters.tsx";
+import { Chip, Select, Toolbar } from "../components/filters.tsx";
 import { axis, bars } from "../components/issue-trace.ts";
 import { TraceGroup, TraceLegend, TraceList, TraceRow } from "../components/issue-trace.tsx";
 import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
@@ -191,27 +191,5 @@ function IssuesSheet(props: { data: WorkItemsList; scope: Scope; filtered: boole
         ))}
       </TraceList>
     </Sheet>
-  );
-}
-
-function Select(props: {
-  label: string;
-  value: string;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <select
-      aria-label={props.label}
-      value={props.value}
-      onChange={(e) => props.onChange(e.target.value)}
-      className="h-10 min-w-0 rounded-md bg-transparent px-3 shadow-[inset_0_0_0_1px_var(--rule)]"
-    >
-      {props.options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
   );
 }

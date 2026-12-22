@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
+import { INKS } from "../components/inks.ts";
 import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { isManager } from "../layout/navigation.ts";
@@ -421,14 +422,6 @@ function VersusSheet(props: { sheet: WorkUnitSheet }) {
     </Sheet>
   );
 }
-
-/** Tintas para repartir el coste por modelo (DESIGN.md › Colors: nunca un color por categoría). */
-const INKS = [
-  "var(--ink)",
-  "color-mix(in srgb, var(--ink) 62%, transparent)",
-  "color-mix(in srgb, var(--ink) 34%, transparent)",
-  "var(--graphite)",
-];
 
 function FactGroup(props: { label: string }) {
   return (

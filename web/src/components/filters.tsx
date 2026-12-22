@@ -28,3 +28,30 @@ export function Chip(props: { on: boolean; onClick: () => void; children: ReactN
     </button>
   );
 }
+
+/** Filtro de una lista corta; `label` es su nombre accesible, no se ve. */
+export function Select(props: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <select
+      aria-label={props.label}
+      value={props.value}
+      onChange={(e) => props.onChange(e.target.value)}
+      className={cn(
+        "h-10 min-w-0 rounded-md bg-transparent px-3 shadow-[inset_0_0_0_1px_var(--rule)]",
+        props.className,
+      )}
+    >
+      {props.options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}

@@ -191,6 +191,66 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/dashboards/team:
+    get:
+      operationId: getTeamDashboard
+      tags: [dashboards]
+      summary: Equipo (lo que se aprende de las issues entregadas)
+      description: |
+        Equipo (09 § Pantallas, D91): los hallazgos del periodo, lo normal de cada tipo de issue y
+        las cinco vistas, sobre las issues entregadas en el periodo filtrado (11 § 5.1–5.4). Con
+        menos de 10 issues en una medida, su cifra es nula («sin referencia», invariante 11). Cada
+        issue cuenta en su herramienta de más coste, y su coste se reparte entre todas (D202, D206).
+        Las comparaciones entre personas, solo para managers (D92): `persons` y `facets.persons`
+        son nulos para el resto y `personId` responde 403.
+      parameters:
+        - name: period
+          in: query
+          required: false
+          description: |
+            Un mes (`AAAA-MM`) o varios (`AAAA-MM..AAAA-MM`, como mucho 12), hasta el mes en curso;
+            por defecto, el mes en curso.
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}(\\.\\.\\d{4}-\\d{2})?$"
+        - name: clientId
+          in: query
+          required: false
+          description: Solo las issues de los proyectos de este cliente.
+          schema:
+            type: string
+            format: uuid
+        - name: tool
+          in: query
+          required: false
+          description: Solo las issues cuya herramienta de más coste es esta (D202), p. ej. `claude_code`.
+          schema:
+            type: string
+            pattern: "^[a-z0-9_]{1,40}$"
+        - name: personId
+          in: query
+          required: false
+          description: Solo las issues cuya persona de más coste es esta (D203). Solo managers (D92).
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Lo que dicen las issues entregadas del periodo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamDashboard"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/work-items/{id}/unit:
     get:
       operationId: getWorkUnit
@@ -3156,6 +3216,350 @@ components:
                 type: array
                 items:
                   $ref: "#/components/schemas/ProjectSpend"
+    TeamDashboard:
+      type: object
+      additionalProperties: false
+      required:
+        [from, to, today, status, previous, minSample, delivered, facets, findings, types, tools, persons]
+      properties:
+        from:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        to:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        today:
+          description: Hoy en Madrid.
+          type: string
+          format: date
+        status:
+          description: "`closed`: todos los meses del periodo cerrados, cifras definitivas."
+          type: string
+          enum: [open, closed]
+        previous:
+          description: |
+            Los mismos meses desplazados, con los que se compara; nulo si no son todos posteriores al
+            lanzamiento (D201).
+          type: [object, "null"]
+          additionalProperties: false
+          required: [from, to]
+          properties:
+            from:
+              type: string
+              pattern: "^\\d{4}-\\d{2}$"
+            to:
+              type: string
+              pattern: "^\\d{4}-\\d{2}$"
+        minSample:
+          description: Issues que hacen falta para tener referencia (invariante 11).
+          type: integer
+        delivered:
+          description: Issues entregadas en el periodo que cumplen los filtros (D99, D179).
+          type: integer
+          minimum: 0
+        facets:
+          description: Lo que ofrecen los filtros, de las entregadas del periodo sin filtrar.
+          type: object
+          additionalProperties: false
+          required: [clients, toolKinds, persons]
+          properties:
+            clients:
+              type: array
+              items:
+                $ref: "#/components/schemas/TeamFacet"
+            toolKinds:
+              type: array
+              items:
+                type: string
+            persons:
+              description: Solo para managers (D92); nulo para el resto.
+              type: [array, "null"]
+              items:
+                $ref: "#/components/schemas/TeamFacet"
+        findings:
+          description: |
+            Como mucho tres, de más a menos efecto y uno por regla (11 § 5.2, D204, D205): el titular
+            y dos hojas.
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/TeamFinding"
+        types:
+          description: De más a menos entregadas; «Sin tipo», al final.
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamType"
+        tools:
+          description: Por herramienta (D202, D206), de más a menos issues.
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamTool"
+        persons:
+          description: Tabla por persona (11 § 5.4), solo para managers (D92); nula para el resto.
+          type: [object, "null"]
+          additionalProperties: false
+          required: [type, rows]
+          properties:
+            type:
+              description: Tipo de issue que compara la tabla.
+              type: string
+            rows:
+              type: array
+              items:
+                $ref: "#/components/schemas/TeamPerson"
+    TeamFacet:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    TeamShare:
+      description: |
+        Una parte de 0 a 1 (PRs o issues), con su muestra en issues; nula con menos de 10. `red`: 10 %
+        o más en CI en rojo y reabiertas (11 § 9).
+      type: object
+      additionalProperties: false
+      required: [share, sample, red]
+      properties:
+        share:
+          type: [number, "null"]
+        sample:
+          type: integer
+          minimum: 0
+        red:
+          type: boolean
+    TeamTrend:
+      description: Mediana del periodo y su cambio frente al anterior (0,26 = sube un 26 %).
+      type: object
+      additionalProperties: false
+      required: [median, sample, change, rise]
+      properties:
+        median:
+          type: [number, "null"]
+        sample:
+          type: integer
+          minimum: 0
+        change:
+          description: Nulo sin 10 issues en los dos periodos o sin periodo comparable (D201).
+          type: [number, "null"]
+        rise:
+          description: Subida del 25 % o más, en rojo.
+          type: boolean
+    TeamType:
+      description: Un tipo de issue en las vistas 1 a 4 (11 § 5.1).
+      type: object
+      additionalProperties: false
+      required:
+        [type, delivered, reference, costEur, durationDays, reviewRounds, ciRed, closedUnmerged,
+         reopened, peakContextPct, highContextSessions, compactions, userTurns, subagentShare,
+         cacheRate, mix, typical]
+      properties:
+        type:
+          description: Nulo = «Sin tipo» (D93).
+          type: [string, "null"]
+        delivered:
+          type: integer
+          minimum: 1
+        reference:
+          description: Al menos `minSample` entregadas; sin ella, «sin referencia».
+          type: boolean
+        costEur:
+          $ref: "#/components/schemas/TeamTrend"
+        durationDays:
+          $ref: "#/components/schemas/TeamTrend"
+        reviewRounds:
+          $ref: "#/components/schemas/Normal"
+        ciRed:
+          $ref: "#/components/schemas/TeamShare"
+        closedUnmerged:
+          $ref: "#/components/schemas/TeamShare"
+        reopened:
+          $ref: "#/components/schemas/TeamShare"
+        peakContextPct:
+          $ref: "#/components/schemas/Normal"
+        highContextSessions:
+          description: Total del periodo, cada sesión una vez; nulo sin referencia.
+          type: [integer, "null"]
+        compactions:
+          $ref: "#/components/schemas/Normal"
+        userTurns:
+          $ref: "#/components/schemas/Normal"
+        subagentShare:
+          $ref: "#/components/schemas/Normal"
+        cacheRate:
+          $ref: "#/components/schemas/Normal"
+        mix:
+          description: Reparto del coste por modelo y esfuerzo, de más a menos; vacío sin referencia.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [modelId, modelName, effort, share]
+            properties:
+              modelId:
+                type: [string, "null"]
+              modelName:
+                type: [string, "null"]
+              effort:
+                type: [string, "null"]
+              share:
+                type: number
+        typical:
+          description: La entregada más cerca de la mediana de coste (11 § 5.3); nula sin referencia.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/TypicalIssue"
+    TeamTool:
+      description: Una herramienta en la vista 5.
+      type: object
+      additionalProperties: false
+      required: [toolKind, issues, costEur, reviewRounds, ciRed, reopened]
+      properties:
+        toolKind:
+          type: string
+        issues:
+          description: Issues en las que es la herramienta de más coste (D202).
+          type: integer
+          minimum: 0
+        costEur:
+          description: Mediana de su parte del coste en las issues donde se usó (D206).
+          allOf:
+            - $ref: "#/components/schemas/Normal"
+        reviewRounds:
+          $ref: "#/components/schemas/Normal"
+        ciRed:
+          $ref: "#/components/schemas/TeamShare"
+        reopened:
+          $ref: "#/components/schemas/TeamShare"
+    TeamFinding:
+      description: |
+        Un hallazgo del catálogo fijo (11 § 5.2): dos grupos de entregadas del mismo tipo, con 10 o
+        más issues cada uno. La SPA rellena la plantilla (11 § 10).
+      type: object
+      additionalProperties: false
+      required: [rule, type, ratio, group, rest, months]
+      properties:
+        rule:
+          type: string
+          enum: [full_context, effort, trend, compactions]
+        type:
+          type: [string, "null"]
+        ratio:
+          description: "Coste mediano de `group` ÷ el de `rest`."
+          type: number
+        group:
+          description: |
+            Las que tienen lo que se mira: contexto lleno, esfuerzo alto o máximo, el periodo actual,
+            3 compactaciones o más.
+          $ref: "#/components/schemas/TeamFindingGroup"
+        rest:
+          description: Con lo que se comparan; en `trend`, el periodo anterior.
+          $ref: "#/components/schemas/TeamFindingGroup"
+        months:
+          description: "Solo en `trend`: coste mediano de cada mes de los dos periodos."
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [period, costEur]
+            properties:
+              period:
+                type: string
+                pattern: "^\\d{4}-\\d{2}$"
+              costEur:
+                $ref: "#/components/schemas/Normal"
+    TeamFindingGroup:
+      type: object
+      additionalProperties: false
+      required: [issues, medianCostEur, reviewRounds, durationDays, typical]
+      properties:
+        issues:
+          type: integer
+        medianCostEur:
+          type: number
+        reviewRounds:
+          description: Mediana; nula si a alguno de los dos grupos le falta muestra.
+          type: [number, "null"]
+        durationDays:
+          type: [number, "null"]
+        typical:
+          description: Solo en el primer hallazgo, el del titular.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/TypicalIssue"
+    TypicalIssue:
+      description: Una issue con su trazo, sin personas (D92).
+      type: object
+      additionalProperties: false
+      required:
+        [id, repository, number, title, costEur, durationDays, reviewRounds, sessions, milestones, ciRedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        repository:
+          type: string
+        number:
+          type: integer
+        title:
+          type: string
+        costEur:
+          $ref: "#/components/schemas/Euros"
+        durationDays:
+          description: De la rama al merge (D182); nulo sin PR mergeada.
+          type: [number, "null"]
+        reviewRounds:
+          type: [integer, "null"]
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TraceSession"
+        milestones:
+          $ref: "#/components/schemas/Milestones"
+        ciRedAt:
+          description: Primer CI en rojo antes del merge (D90).
+          type: [string, "null"]
+          format: date-time
+    TeamPerson:
+      description: Una persona en la tabla de Equipo (11 § 5.4, D203); con menos de 10, sin cifras.
+      type: object
+      additionalProperties: false
+      required:
+        [id, name, delivered, reference, medianCostEur, durationDays, reviewRounds,
+         highContextSessions, maxEffortShare, highCost, manyHighContext]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        delivered:
+          type: integer
+          minimum: 1
+        reference:
+          type: boolean
+        medianCostEur:
+          type: [number, "null"]
+        durationDays:
+          $ref: "#/components/schemas/Normal"
+        reviewRounds:
+          $ref: "#/components/schemas/Normal"
+        highContextSessions:
+          description: Sus sesiones con contexto alto en esas issues.
+          type: [integer, "null"]
+        maxEffortShare:
+          description: "Parte de su coste en esas issues con esfuerzo `max`, de 0 a 1."
+          type: [number, "null"]
+        highCost:
+          description: Coste mediano por encima de 1,25× el del equipo, en rojo.
+          type: boolean
+        manyHighContext:
+          description: 5 o más sesiones con contexto alto, en rojo.
+          type: boolean
     ProjectSpend:
       type: object
       additionalProperties: false

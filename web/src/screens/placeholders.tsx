@@ -1,31 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { EmptyState, PageHeader, Sheet } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { formatMonth, madridDate } from "../locale.ts";
-
-/**
- * Pantallas sin datos todavía (P2.1a): cada una ya tiene su anatomía y explica qué contará y por
- * qué está vacía. Las rellenan los paquetes que traen sus datos (docs/phases/phase-2.md y 3).
- */
-const thisMonth = () => formatMonth(madridDate(new Date()));
-
-export function TeamScreen() {
-  return (
-    <>
-      <PageHeader
-        context={thisMonth()}
-        title="Aún no hay issues entregadas con las que aprender."
-        lead="Para comparar, cada tipo de issue necesita al menos 10 entregadas en el periodo."
-      />
-      <Sheet title="Las cifras">
-        <EmptyState
-          message="Sin issues entregadas, no hay nada que comparar."
-          why="Coste y ciclo, qué salió, cómo se trabajó, modelo y esfuerzo, y por herramienta: todo sale de las issues entregadas."
-        />
-      </Sheet>
-    </>
-  );
-}
 
 /** Ruta de manager abierta sin el rol: se dice por qué, sin enseñar nada. */
 export function ManagerOnly(props: { screen: string }) {

@@ -125,7 +125,7 @@ Cada pantalla abre con su conclusión (`h1`) y su matiz (entradilla). Las planti
 | Tu trabajo | «Entregaste {N} issues por {coste}.» · sin entregas: «Llevas {coste} en {N} issues en curso.» · sin uso: «Nada esta semana.» | Si hay issues caras: «{N \| Una} {costaron \| costó} más del doble de lo normal{ para una {tipo}}{, y en {todas \| las dos} {hecho común}}.», donde el hecho común es la regla que comparten todas («el contexto se llenó» = R1, «se compactó muchas veces» = R2, «la caché fue baja» = R4). Si no, la nota de más peso de la semana |
 | Issues | «Llevas {N} issues en {mes}: {en curso} en curso y {entregadas} entregadas.» · equipo: «El equipo lleva {N} issues en {mes}.» | La issue más cara frente a lo normal, si es una issue cara: «{título} {ya cuesta \| costó} {X,X} veces lo normal de una {tipo}{ y sigue abierta}.» |
 | Ficha | Título de la issue | «{coste} en {días} días. Una {tipo} normal cuesta {mediana} y tarda {mediana días}.» + el hecho de su nota. Sin referencia: «Aún no hay 10 {tipo} entregadas para comparar.» |
-| Equipo | El hallazgo elegido (§ 5.2) | Su consecuencia: la cifra de la segunda medida del hallazgo |
+| Equipo | El hallazgo elegido (§ 5.2) · sin hallazgo: «Una {tipo} cuesta {mediana} de mediana{ y tarda {días}}.» (el tipo con referencia y más entregadas) · ningún tipo con referencia: «Aún no hay 10 issues entregadas del mismo tipo para comparar.» · sin entregas: «Aún no hay issues entregadas {en {mes} \| de {mes} a {mes}}.» · con filtros y sin entregas: «Ninguna issue entregada cumple los filtros.» | La segunda medida del hallazgo (§ 5.2) · sin hallazgo: «Ningún grupo de 10 issues o más se separa al menos un 10 % del resto.» · ningún tipo con referencia: «{El tipo que más se acerca es {tipo}, con {N} \| Los tipos que más se acercan son {tipos}, con {N}}.» · sin entregas: «Una issue cuenta como entregada cuando se cierra como completada en GitHub.» |
 | Proyectos | «{proyecto} usa un {%} % más de IA por hora que la media.» · con un solo proyecto con horas, o todos iguales: «{proyecto} usa {€} € de IA por hora de trabajo.» · sin horas: «{coste} de IA en {N proyectos}, sin horas en Redmine.» · sin gasto: «Aún no hay gasto por proyecto.» o, con usos sin tarea, «Ningún proyecto tiene gasto: falta imputarlo.» | Total del área: «En {mes}, el área {lleva \| gastó} {coste} de IA en {horas} horas: {€/h} € por hora.» (a tarifa API: «{importe} a tarifa API»). Si algún proyecto con gasto no tiene horas: «Los proyectos sin horas no entran en la media.» |
 | Cierre de mes | Lo que bloquea («{mes} se puede cerrar en cuanto decidas {un modelo \| N modelos}.», «… en cuanto se valoren {N} usos.») o «{mes} se puede cerrar{, con {N días} sin confirmar}.» · todo listo: «{mes} está listo para cerrar.» · mes en curso: «{mes} se podrá cerrar a partir del 1 de {mes siguiente}.» · anterior abierto: «{mes} se podrá cerrar cuando se cierre el mes anterior.» · vista previa (D50): «Así quedará {mes} si lo cierras ahora.» · cerrado: «{mes} está cerrado.» (D197) | Quién tiene días sin confirmar («{Pablo y Javier} tienen {tres días} sin confirmar.»; con días pendientes y sin bloqueos: «Son de {…}; aún pueden confirmarlos.»). Vista previa: «Los {tres días} de {…} se quedan como están, sin horas en Redmine.» Cerrado: «{coste} de IA en {N} suscripciones. Ya puedes preparar los informes.» |
 | Catálogo | «{N} cosas esperan a que decidas para imputar bien {mes}.» · sin nada: «Nada por decidir.» | — |
@@ -135,24 +135,37 @@ Cada pantalla abre con su conclusión (`h1`) y su matiz (entradilla). Las planti
 ### 5.1 Equipo · las cinco vistas
 Tal cual en `09-api-spa.md` (coste y ciclo, qué salió, cómo se trabajó, modelo y esfuerzo, por herramienta). En Equipo la muestra es la del periodo filtrado, no la ventana de 6 meses de § 1. Rojo: subidas ≥ 25 % frente al periodo anterior; reaperturas o CI en rojo ≥ 10 %. Cada vista acaba con la nota que define su métrica (texto fijo).
 
+- **Muestra**: cada medida usa la suya (D99) y necesita 10 issues; con menos, «sin referencia». Un tipo con menos de 10 entregadas no tiene ninguna, sale en la vista 1 con «{N} entregadas, hacen falta 10» y no ocupa fila en las vistas 2–4.
+- **Porcentajes de «Qué salió»**: CI en rojo y cerradas sin merge, sobre las PRs de las issues entregadas con una PR mergeada (una PR que cierra dos issues del grupo cuenta una vez); reabiertas, sobre las issues entregadas. La muestra se cuenta siempre en issues.
+- **Sesiones con contexto alto**: el total del periodo en las issues del tipo, cada sesión una vez. El resto de «Cómo se trabajó» son medianas por issue.
+- **Frente al periodo anterior**: con los mismos filtros, con 10 issues en los dos periodos y solo si todo el periodo anterior es posterior al lanzamiento (D201).
+- **Por herramienta**: el coste es la mediana de la parte de la herramienta en las issues donde se usó; el resto cuenta en la dominante (D202, D206).
+- **Cuánto falta**: si ningún tipo llega a 10, una hoja con cada tipo sustituye a las vistas 1–4: «{N} entregadas de 10», «sin referencia» y «Faltan {n}.» («Falta una.»).
+
 ### 5.2 Equipo · hallazgos (catálogo fijo)
 
-Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues**. Se elige como titular el de mayor efecto (|ratio − 1|) y los dos siguientes ocupan las otras hojas. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y define lo que se compara (p. ej. «Coste mediano de las Feature entregadas cada mes.»): Forge no explica por qué ni propone el experimento, eso es de la retro (D93). Si no queda ninguno, el titular es la vista 1: «Una {tipo} cuesta {mediana} de mediana y tarda {días}.».
+Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues** y si su efecto (|ratio − 1|) es de **al menos el 10 %** (D204). De cada hallazgo se queda el tipo con más efecto (D205); se elige como titular el de mayor efecto y los dos siguientes ocupan las otras hojas. Si empatan, va primero el que aparece antes en la tabla. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y define lo que se compara (p. ej. «Coste mediano de las Feature entregadas cada mes.»): Forge no explica por qué ni propone el experimento, eso es de la retro (D93). Si no queda ninguno, el titular es la vista 1: «Una {tipo} cuesta {mediana} de mediana y tarda {días}.».
 
-| # | Hallazgo | Grupos | Medidas | Plantilla |
-|---|---|---|---|---|
-| H1 | Contexto lleno | con ≥ 1 sesión con contexto alto / sin ninguna | coste mediano; rondas | «Las sesiones con el contexto lleno cuestan {ratio} veces más.» / «…y tienen {r1} rondas de revisión, frente a {r2} del resto.» |
-| H2 | Esfuerzo | esfuerzo dominante (el de más coste) `high`/`max` / `medium` o menos | coste mediano; días | «En los {tipo}, el esfuerzo máximo cuesta {ratio} veces más y tarda lo mismo.» (o «…y tarda {d1} días frente a {d2}») |
-| H3 | Evolución | periodo actual / anterior de la misma duración | coste mediano | «Las {tipo} cuestan un {%} % {menos \| más} que {de junio a agosto \| en noviembre}.» |
-| H4 | Compactaciones | ≥ 3 compactaciones / menos | coste mediano | «Las {tipo} con muchas compactaciones cuestan {ratio} veces más.» |
+| # | Hallazgo | Grupos | Medidas | Titular | Entradilla | Nota de su hoja |
+|---|---|---|---|---|---|---|
+| H1 | Contexto lleno | con ≥ 1 sesión con contexto alto / sin ninguna (sin las issues cuyo contexto no se conoce) | coste mediano; rondas | «Las sesiones con el contexto lleno cuestan {ratio} veces más.» | «Las {tipo} que las tienen pasan por {r1} rondas de revisión, frente a {r2} del resto.» | «{Tipo} entregadas según si alguna de sus sesiones tuvo 3 o más llamadas por encima del 70 % de contexto.» |
+| H2 | Esfuerzo | esfuerzo dominante (el de más coste) `high`/`max` / `medium` o menos (sin las issues sin ese dato) | coste mediano; días | «En las {tipo}, el esfuerzo alto o máximo cuesta {ratio} veces más{ y tarda lo mismo \| y tarda {d1} días frente a {d2}}.» | La de las cifras | «{Tipo} entregadas según su esfuerzo dominante, el que se lleva más coste de la issue.» |
+| H3 | Evolución | periodo actual / anterior de la misma duración (D201) | coste mediano | «Las {tipo} cuestan un {%} % {menos \| más} que {de junio a agosto \| en noviembre}.» | La de las cifras | «Coste mediano de las {tipo} entregadas en cada {mes \| periodo}.» |
+| H4 | Compactaciones | ≥ 3 compactaciones / menos | coste mediano | «Las {tipo} con muchas compactaciones cuestan {ratio} veces más.» | La de las cifras | «{Tipo} entregadas según si acumulan 3 compactaciones o más.» |
+
+- **A la baja** (H1, H2 y H4 con ratio < 1): «… un {%} % menos.» en lugar de «{ratio} veces más».
+- **Segunda medida**: solo si también tiene 10 issues en cada grupo (D99). Sin ella, o si las rondas se ven iguales, H1 usa la entradilla de las cifras; H2 no dice nada de los días. «Tarda lo mismo» si las dos medianas se ven iguales con un decimal.
+- **La de las cifras**: «{c1} de mediana, frente a {c2} {del resto \| con esfuerzo medio o bajo \| en noviembre \| de junio a agosto}.»
+- **Hoja de H3**: una barra por mes de los dos periodos si todos los meses tienen 10 entregadas; si no, una por periodo.
+- **Género**: «las Feature», «los Bug», «las issues sin tipo».
 
 Son correlaciones: las plantillas describen («cuestan»), no atribuyen causa («porque»). Las comparaciones entre personas son solo para managers (D92).
 
 ### 5.3 Trazos típicos
-«Dos {tipo} típicas» (una por grupo del hallazgo) y «Cómo es una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente. Resumen: «{coste}, {días} días y {rondas} {ronda \| rondas} de revisión.» (sin revisiones: «sin revisión»).
+«Dos {tipo} típicas» (una por grupo del hallazgo) y «Cómo es una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). El resumen es el de esa issue: «{coste}, {días} días y {rondas} {ronda \| rondas} de revisión.» (sin revisiones: «sin revisión»; sin PR mergeada, solo el coste). El eje es relativo: el día 1 es el de su primera sesión.
 
 ### 5.4 Feature por persona (solo managers)
-Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfuerzo `max`, con ≥ 10 issues de la persona. Rojo: coste mediano > 1,25× el del equipo, o ≥ 5 sesiones con contexto alto en el periodo.
+Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfuerzo `max`, con ≥ 10 issues de la persona; con menos, «sin referencia» en toda la fila. Una issue es de su persona de más coste (D203). Las sesiones y el esfuerzo son solo de sus usos en esas issues. La tabla sigue los filtros de periodo, cliente y herramienta, pero no el de persona. Rojo: coste mediano > 1,25× el del equipo, o ≥ 5 sesiones con contexto alto en el periodo.
 
 ## 6. Grupo D · Proyectos
 
@@ -210,6 +223,7 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 | Proyectos: IA por hora | > 30 % sobre la media | rojo |
 | Proyectos: variación | ≥ 25 % | P1 |
 | Proyectos: concentración | ≥ 50 % | P2 |
+| Equipo: efecto mínimo de un hallazgo | ≥ 10 % (D204) | H1–H4 |
 | Equipo: subida | ≥ 25 % | rojo |
 | Equipo: reaperturas / CI en rojo | ≥ 10 % | rojo |
 | Persona: coste mediano | > 1,25× el del equipo | rojo |

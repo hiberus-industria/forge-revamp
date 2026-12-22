@@ -72,6 +72,8 @@ export interface Bar {
 export const bars = (
   items: readonly Pick<TraceItem, "id" | "sessions">[],
   days: readonly IsoDay[],
+  /** Cómo se dice el día de una sesión: «jueves 17» o, en el eje relativo, «día 3». */
+  dayText: (day: IsoDay) => string = formatWeekdayDay,
 ): Map<string, Bar[]> => {
   const max = Math.max(0, ...items.flatMap((i) => i.sessions.map((s) => Number(s.costEur))));
   const index = new Map(days.map((d, i) => [d, i]));
@@ -91,7 +93,7 @@ export const bars = (
             stack,
             height,
             highContext: s.highContext,
-            label: `Sesión del ${formatWeekdayDay(s.day)}, ${formatEuros(s.costEur)}${context}`,
+            label: `Sesión del ${dayText(s.day)}, ${formatEuros(s.costEur)}${context}`,
           },
         ];
       });
@@ -130,18 +132,26 @@ const MARK_LABEL: Record<MarkKind, string> = {
   merge: "merge",
 };
 
-/** Hitos de la PR bajo la línea base (D90): PR lista y primera revisión (rayas) y merge (punto). */
-export const marks = (milestones: Milestones | null, days: readonly IsoDay[]): Mark[] => {
+/**
+ * Hitos de la PR bajo la línea base (D90): PR lista y primera revisión (rayas), CI en rojo (cuadrado,
+ * si se conoce) y merge (punto).
+ */
+export const marks = (
+  milestones: (Milestones & { readonly ciRedAt?: string | null }) | null,
+  days: readonly IsoDay[],
+  dayOf: (instant: string) => IsoDay = madridDay,
+): Mark[] => {
   if (!milestones) return [];
   const index = new Map(days.map((d, i) => [d, i]));
   const entries: [MarkKind, string | null][] = [
     ["ready", milestones.readyAt],
     ["review", milestones.firstReviewAt],
+    ["ci", milestones.ciRedAt ?? null],
     ["merge", milestones.mergedAt],
   ];
   return entries.flatMap(([kind, at]) => {
     if (!at) return [];
-    const i = index.get(madridDay(at));
+    const i = index.get(dayOf(at));
     return i === undefined ? [] : [{ index: i, kind, label: MARK_LABEL[kind] }];
   });
 };
@@ -159,4 +169,66 @@ export const normalBand = (
   if (median === null || median <= 0 || list.length === 0) return null;
   const from = Math.min(...list.map((b) => b.index));
   return { from, to: Math.min(days - 1, from + Math.max(1, Math.round(median)) - 1) };
+};
+
+// ---- Eje relativo (Equipo, 11 § 5.3): «día 1 … día 8», desde la primera sesión de cada issue.
+
+export interface RelativeItem {
+  readonly id: string;
+  readonly sessions: readonly TraceSession[];
+  readonly milestones: Milestones;
+  readonly ciRedAt: string | null;
+}
+
+export interface RelativeTraces {
+  readonly axis: Axis;
+  readonly rows: ReadonlyMap<string, { readonly bars: readonly Bar[]; readonly marks: Mark[] }>;
+}
+
+const DAY_MS = 86_400_000;
+const MIN_DAYS = 8;
+
+/** Issues distintas sobre el mismo eje: cada una empieza el día 1, con una escala de coste común. */
+export const relativeTraces = (items: readonly RelativeItem[]): RelativeTraces => {
+  const moved = items.map((item) => {
+    const first = item.sessions.map((s) => s.day).sort()[0];
+    const day = (d: IsoDay): number =>
+      first === undefined ? 1 : Math.round((Date.parse(d) - Date.parse(first)) / DAY_MS) + 1;
+    const { mergedAt } = item.milestones;
+    return {
+      item,
+      day,
+      sessions: item.sessions.map((s) => ({ ...s, day: String(day(s.day)) })),
+      last: Math.max(
+        1,
+        ...item.sessions.map((s) => day(s.day)),
+        mergedAt ? day(madridDay(mergedAt)) : 1,
+      ),
+    };
+  });
+  const n = Math.max(MIN_DAYS, ...moved.map((m) => m.last));
+  const days = Array.from({ length: n }, (_, i) => String(i + 1));
+  const step = Math.ceil(n / MIN_DAYS);
+  const labels = days.flatMap((d, index) =>
+    index % step === 0 ? [{ index, text: `día ${d}`, today: false }] : [],
+  );
+  const barsOf = bars(
+    moved.map((m) => ({ id: m.item.id, sessions: m.sessions })),
+    days,
+    (d) => `día ${d}`,
+  );
+  return {
+    axis: { days, labels, weekends: [] },
+    rows: new Map(
+      moved.map((m) => [
+        m.item.id,
+        {
+          bars: barsOf.get(m.item.id) ?? [],
+          marks: marks({ ...m.item.milestones, ciRedAt: m.item.ciRedAt }, days, (at) =>
+            String(m.day(madridDay(at))),
+          ),
+        },
+      ]),
+    ),
+  };
 };

@@ -15,14 +15,18 @@ resultado se copia a docs/research/harness-probes.md (tabla de comprobaciones).
 Una duda sobre cómo se comporta un harness se resuelve añadiendo aquí un escenario.
 """
 import glob
+import http.server
 import json
 import os
+import pty
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from collections import Counter
 
 HOME = os.path.expanduser("~")
 PROMPT = "Ejecuta el comando ls con tu herramienta de shell y responde solo: ok"
@@ -281,14 +285,443 @@ export default {{ id: "forge-probe", setup(ctx) {{
     check("el toast se pinta en la TUI", "toast-called" in lines and shown)
 
 
+# ------------------------------------------------- OpenTelemetry (los tres)
+SUBAGENT_PROMPT = ("Lanza un único subagente en primer plano con tu herramienta de subagentes (tipo de propósito "
+                   "general) con este encargo: responde solo ok. Cuando termine, responde solo: hecho")
+
+
+class OtlpReceiver:
+    """Receptor OTLP/HTTP JSON en 127.0.0.1, con puerto fijo entre paradas: así se
+    prueba qué pasa cuando el daemon no está. Guarda los atributos en memoria."""
+
+    def __init__(self):
+        self.items, self.raw, self.srv, self.port = [], [], None, 0
+        self.start()
+
+    def start(self):
+        rx = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("content-length", 0)))
+                rx.raw.append(body.decode(errors="replace"))
+                rx._add(json.loads(body))
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *a):
+                pass
+
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def _add(self, d):
+        attrs = lambda l: {k["key"]: next(iter(k["value"].values()), None) for k in l or []}
+        for r in d.get("resourceLogs", []):
+            for sc in r.get("scopeLogs", []):
+                self.items += [("log", attrs(x.get("attributes")).get("event.name"), attrs(x.get("attributes"))) for x in sc["logRecords"]]
+        for r in d.get("resourceSpans", []):
+            for sc in r.get("scopeSpans", []):
+                self.items += [("span", x["name"], attrs(x.get("attributes"))) for x in sc["spans"]]
+
+    def named(self, name):
+        return [a for _, n, a in self.items if n == name]
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}"
+
+
+def cc_otel_settings(rx, hooks_file, fast=True):
+    """Lo que Forge dejaría en ~/.claude/settings.json: variables OTel y hooks."""
+    hook = [{"hooks": [{"type": "command", "command": f"cat >> '{hooks_file}'; echo >> '{hooks_file}'"}]}]
+    return ["--settings", json.dumps({
+        "env": {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "none",
+                "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json", "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url, **({"OTEL_LOGS_EXPORT_INTERVAL": "1000"} if fast else {})},
+        "hooks": {e: hook for e in ("SessionStart", "UserPromptSubmit", "CwdChanged", "Stop", "SessionEnd")}})]
+
+
+def read_jsonl(path):
+    out = []
+    for l in open(path) if os.path.exists(path) else []:
+        try:
+            out.append(json.loads(l))
+        except ValueError:
+            pass
+    return out
+
+
+def cc_transcript_calls(sid):
+    """requestId → (initiator según el recolector de hoy, [in, out, cacheRead, cacheWrite])."""
+    toks = lambda u: [u.get("input_tokens"), u.get("output_tokens"), u.get("cache_read_input_tokens") or 0, u.get("cache_creation_input_tokens") or 0]
+    base, calls, pending, seen = os.path.join(cc_dir(sid), sid), {}, False, set()
+    for l in read_jsonl(base + ".jsonl"):
+        if l.get("type") == "user" and ((l.get("origin") or {}).get("kind") == "human" or l.get("turnOrigin") == "human") and not l.get("isMeta") and not l.get("isCompactSummary"):
+            pending = True
+        if l.get("type") == "assistant" and l["message"].get("model") != "<synthetic>" and l["message"]["id"] not in seen:
+            seen.add(l["message"]["id"])
+            calls[l.get("requestId")] = ("user" if pending else "agent", toks(l["message"]["usage"]))
+            pending = False
+    for f in glob.glob(base + "/subagents/agent-*.jsonl"):
+        for l in read_jsonl(f):
+            if l.get("type") == "assistant" and l.get("requestId") not in calls:
+                calls[l.get("requestId")] = ("subagent", toks(l["message"]["usage"]))
+    for l in read_jsonl(base + "/subagents/model-calls/calls.jsonl.record"):
+        a = l.get("attachment") or {}
+        if a.get("type") == "model_call" and (a.get("came") or {}).get("usage"):
+            calls[a["came"]["requestId"]] = ("compaction" if a.get("source") == "compact" else "agent", toks(a["came"]["usage"]))
+    return calls
+
+
+def cc_otel_calls(rx, sid):
+    """Lo mismo desde OTel. initiator: la primera llamada principal de cada prompt.id es del turno de la persona."""
+    calls, prompts = {}, set()
+    for a in sorted((a for a in rx.named("api_request") if a.get("session.id") == sid), key=lambda a: int(a["event.sequence"])):
+        src = a.get("query_source", "")
+        if a.get("agent_id"):
+            ini = "subagent"
+        elif src == "compact":
+            ini = "compaction"
+        else:
+            ini = "agent" if a.get("prompt.id") in prompts else "user"
+            prompts.add(a.get("prompt.id"))
+        calls[a["request_id"]] = (ini, [int(a[k]) for k in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")], src)
+    return calls
+
+
+def cc_compare(rx, sid, initiator):
+    t, o = cc_transcript_calls(sid), cc_otel_calls(rx, sid)
+    check("toda llamada del transcript llega por OTel con los mismos tokens", bool(t) and all(r in o and o[r][1] == t[r][1] for r in t),
+          f"{sum(r in o and o[r][1] == t[r][1] for r in t)} de {len(t)}")
+    print("   llamadas solo en OTel (query_source):", dict(Counter(o[r][2] for r in o if r not in t)))
+    if initiator:
+        check("initiator derivado de OTel igual al del recolector", all(o[r][0] == t[r][0] for r in t if r in o),
+              f"OTel {[o[r][0] for r in t if r in o]} · transcript {[t[r][0] for r in t if r in o]}")
+    return t, o
+
+
+def claude_otel():
+    """OTel frente a transcript en -p: herramienta, subagente, reanudar y compactar. Configuración por settings."""
+    w, rx = workspace(), OtlpReceiver()
+    hooks = os.path.join(w, "hooks.jsonl")
+    st = cc_otel_settings(rx, hooks)
+    sid = claude_run(w, st)
+    base = ["claude", "--output-format", "json", *CHEAP["claude"], "--resume", sid, *st]
+    sh([*base, "--allowedTools", "Agent,Task", "-p", SUBAGENT_PROMPT], w)
+    sh([*base, "-p", "/compact"], w)
+    time.sleep(1.5)
+    t, o = cc_compare(rx, sid, initiator=False)
+    check("OTel distingue subagente y compactación", {"subagent", "compaction"} <= {c[0] for c in o.values()}, str(dict(Counter(c[0] for c in o.values()))))
+    hk = read_jsonl(hooks)
+    check("el hook SessionStart da session_id y cwd, y casa con session.id de OTel",
+          any(h.get("hook_event_name") == "SessionStart" and h.get("session_id") == sid and os.path.realpath(h.get("cwd", "")) == w for h in hk),
+          str(dict(Counter(h.get("hook_event_name") for h in hk))))
+    body = "".join(rx.raw)
+    check("ningún evento lleva el texto del mensaje ni la carpeta", "responde solo" not in body.lower() and os.path.basename(w) not in body)
+    a = (rx.named("api_request") or [{}])[0]
+    print("   plan/proveedor/ventana:", {k: a.get(k) for k in ("anthropic.plan", "anthropic.provider", "context_window_size")},
+          "· email en los eventos:", "user.email" in a)
+
+
+def claude_otel_interactive():
+    """OTel en una sesión interactiva real (pty): initiator frente a origin.kind y cambio de carpeta."""
+    w, rx = workspace(), OtlpReceiver()
+    os.makedirs(os.path.join(w, "sub"))
+    hooks = os.path.join(w, "hooks.jsonl")
+    cmd = ["claude", *CHEAP["claude"], *cc_otel_settings(rx, hooks), "--allowedTools", "Bash(ls*)", "Bash(cd*)"]
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(w)
+        os.environ["TERM"] = "xterm-256color"
+        os.execvp(cmd[0], cmd)
+    screen = []
+
+    def drain():
+        try:
+            while True:
+                screen.append(os.read(fd, 65536))
+        except OSError:
+            pass
+
+    threading.Thread(target=drain, daemon=True).start()
+    count = lambda e: sum(h.get("hook_event_name") == e for h in read_jsonl(hooks))
+
+    def wait(cond, secs):
+        end = time.time() + secs
+        while not cond() and time.time() < end:
+            time.sleep(0.3)
+        return cond()
+
+    def say(text):
+        n = count("UserPromptSubmit")
+        time.sleep(2)
+        os.write(fd, text.encode())
+        for _ in range(3):  # Enter puede llegar antes de que la entrada esté lista
+            time.sleep(1)
+            os.write(fd, b"\r")
+            if text.startswith("/") or wait(lambda: count("UserPromptSubmit") > n, 4):
+                return
+
+    if not wait(lambda: count("SessionStart"), 4):  # aviso de confianza de la carpeta
+        os.write(fd, b"\x1b[B")
+        time.sleep(0.5)
+        os.write(fd, b"\r")
+    ok = wait(lambda: count("SessionStart"), 12)
+    check("la sesión interactiva arranca y lanza SessionStart", ok, "" if ok else repr(b"".join(screen)[-300:]))
+    if ok:
+        time.sleep(2)
+        say(PROMPT)
+        wait(lambda: count("Stop") >= 1, 40)
+        say("Ejecuta con tu herramienta de shell exactamente: cd sub   Después, en otra llamada: ls   Responde solo: ok")
+        wait(lambda: count("Stop") >= 2, 40)
+        time.sleep(1.5)
+    try:
+        say("/exit")
+        time.sleep(2)
+        os.kill(pid, 15)
+    except OSError:
+        pass
+    if not ok:
+        return
+    hk = read_jsonl(hooks)
+    sid = next(h["session_id"] for h in hk if h.get("hook_event_name") == "SessionStart")
+    cc_compare(rx, sid, initiator=True)
+    ch = [h for h in hk if h.get("hook_event_name") == "CwdChanged"]
+    check("CwdChanged avisa del cambio de carpeta con session_id", any(h.get("session_id") == sid and h.get("cwd", "").rstrip("/").endswith("/sub") or
+          str(h.get("new_cwd", "")).endswith("/sub") for h in ch), f"{len(ch)} avisos")
+
+
+def claude_otel_gap():
+    """Qué llega si el receptor cae ~3 s en el turno 2 y ~15 s en el turno 4 de una misma
+    sesión, con el intervalo de envío por defecto (5 s)."""
+    w, rx = workspace(), OtlpReceiver()
+    st = cc_otel_settings(rx, os.path.join(w, "hooks.jsonl"), fast=False)
+    p = subprocess.Popen(["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", *CHEAP["claude"], *st],
+                         cwd=w, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    sid = None
+
+    def turn(n):
+        nonlocal sid
+        p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": f"Responde solo: {n}"}}) + "\n")
+        p.stdin.flush()
+        for l in p.stdout:
+            d = json.loads(l)
+            sid = d.get("session_id", sid)
+            if d.get("type") == "result":
+                return
+
+    turn(1)
+    time.sleep(6)
+    for n, down in ((2, 3), (4, 15)):
+        rx.stop()
+        turn(n)
+        time.sleep(down)
+        rx.start()
+        turn(n + 1)
+        time.sleep(6)
+    p.stdin.close()
+    p.wait(timeout=20)
+    time.sleep(1)
+    t, o = cc_transcript_calls(sid), cc_otel_calls(rx, sid)
+    got = [r in o for r in t]
+    print("   turnos recibidos (caído ~3 s en el 2 y ~15 s en el 4):", got)
+    check("una caída corta (~3 s) no pierde eventos", len(got) == 5 and got[1])
+    check("una caída larga (~15 s) no pierde eventos", len(got) == 5 and got[3])
+    seq = sorted({int(a["event.sequence"]) for _, _, a in rx.items if a.get("session.id") == sid and "event.sequence" in a})
+    holes = [(a, b) for a, b in zip(seq, seq[1:]) if b != a + 1]
+    check("event.sequence delata el hueco si se pierde algo", bool(holes) == (not all(got)), f"huecos {holes}")
+
+
+def copilot_otel():
+    """Exportador a fichero frente a la BD: herramienta, subagente, compactación y dos sesiones a la vez."""
+    w = workspace()
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/example-org/forge-probe.git"], cwd=w)
+    f, hooks = os.path.join(w, "otel.jsonl"), os.path.join(w, "hooks.jsonl")
+    home = os.path.realpath(tempfile.mkdtemp(prefix="forge-probe-cp-"))  # COPILOT_HOME propio, con la sesión real enlazada
+    for n in ("config.json", "settings.json"):
+        if os.path.exists(os.path.join(HOME, ".copilot", n)):
+            os.symlink(os.path.join(HOME, ".copilot", n), os.path.join(home, n))
+    os.makedirs(os.path.join(home, "hooks"))
+    hook = [{"type": "command", "bash": f"cat >> '{hooks}'; echo >> '{hooks}'"}]
+    json.dump({"version": 1, "hooks": {"sessionStart": hook, "preCompact": hook}}, open(os.path.join(home, "hooks/forge.json"), "w"))
+    env, store = {"COPILOT_OTEL_FILE_EXPORTER_PATH": f, "COPILOT_HOME": home}, os.path.join(home, "session-store.db")
+    run = lambda prompt, *x: sh(["copilot", "-p", prompt, *CHEAP["copilot"], "--allow-all-tools", *([] if x else ["--trust-folder"]), "-C", w, "-s", "--no-auto-update", *x], w, env)
+    par = [threading.Thread(target=run, args=(q,)) for q in (PROMPT, SUBAGENT_PROMPT)]
+    [x.start() for x in par]
+    [x.join() for x in par]
+    db = snapshot_db(store)
+    sids = [r[0] for r in db.execute("select id from sessions where cwd = ?", (w,))]
+    run("/compact", f"--resume={sids[0]}")
+    time.sleep(1)
+    lines = open(f).read().splitlines()
+    spans, bad = [], 0
+    for l in lines:
+        try:
+            d = json.loads(l)
+        except ValueError:
+            bad += 1
+            continue
+        if d.get("traceId") and d.get("name"):
+            spans.append((d["name"], d.get("attributes") or {}))
+    check("dos sesiones a la vez en el mismo fichero no rompen líneas", len(sids) == 2 and bad == 0, f"{len(lines)} líneas, {bad} rotas")
+    chat = [a for n, a in spans if n.startswith("chat")]
+    db = snapshot_db(store)
+    rows = Counter(db.execute("select session_id, input_tokens, output_tokens, coalesce(cache_read_tokens,0), coalesce(cache_write_tokens,0), total_nano_aiu, initiator "
+                              f"from assistant_usage_events where session_id in ({','.join('?' * len(sids))})", sids).fetchall())
+    otel = Counter((a.get("gen_ai.conversation.id"), a.get("gen_ai.usage.input_tokens"), a.get("gen_ai.usage.output_tokens"), a.get("gen_ai.usage.cache_read.input_tokens", 0),
+                    a.get("gen_ai.usage.cache_write.input_tokens", 0), int(a.get("github.copilot.nano_aiu") or 0), a.get("github.copilot.initiator")) for a in chat)
+    check("cada fila de la BD tiene su span chat (tokens, nano AIU e initiator)", bool(rows) and not rows - otel, f"{sum((rows & otel).values())} de {sum(rows.values())}")
+    for name, diff in (("solo en la BD", rows - otel), ("solo en OTel", otel - rows)):
+        if diff:
+            print(f"   {name}:", [k[1:] for k in diff])
+    root_chat = [a for a in chat if "github.copilot.turn_id" not in a]
+    print("   spans chat sin turn_id (candidatos a compactación):", [(a.get("gen_ai.usage.input_tokens"), a.get("github.copilot.initiator")) for a in root_chat])
+    print("   initiator en la BD:", dict(Counter(r[6] for r in rows.elements())))
+    inv = [a for n, a in spans if n.startswith("invoke_agent")]
+    print("   git en invoke_agent:", {k: v for a in inv for k, v in a.items() if ".git" in k})
+    hk = read_jsonl(hooks)
+    check("el hook sessionStart da sessionId y cwd de las dos sesiones", set(sids) <= {h.get("sessionId") for h in hk if os.path.realpath(h.get("cwd", "")) == w}, f"{len(hk)} avisos")
+    check("el hook preCompact avisa de la compactación", any("trigger" in h for h in hk))
+    text = open(f).read().lower()
+    check("el fichero no lleva el texto del mensaje", "responde solo" not in text)
+
+
+OC_PLUGIN = """
+import { appendFileSync } from "node:fs";
+const pick = (o, ks) => Object.fromEntries(ks.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
+export default { id: "forge-probe", async setup(ctx) { (async () => {
+  for await (const e of ctx.event.subscribe()) {
+    if (!["session.step.ended", "session.step.failed", "session.compaction.ended", "session.created"].includes(e.type)) continue;
+    const d = e.data ?? e.properties ?? {};
+    appendFileSync(FILE, JSON.stringify({ type: e.type, envelope: Object.keys(e), keys: Object.keys(d), location: e.location,
+      ...pick(d, ["sessionID", "assistantMessageID", "messageID", "tokens", "cost", "reason", "model"]) }) + "\\n");
+  }
+})(); } };
+"""
+
+
+def oc_isolated(rx, plugin_log=None):
+    """Servicio en segundo plano propio, con la configuración real enlazada (no copiada) y la BD real.
+    Con plugin_log, instala un plugin de servidor que anota ahí los eventos de uso (solo metadatos)."""
+    root = os.path.realpath(tempfile.mkdtemp(prefix="forge-probe-oc-"))
+    env = {"XDG_CONFIG_HOME": os.path.join(root, "config"), "XDG_STATE_HOME": os.path.join(root, "state")}
+    cfg = os.path.join(env["XDG_CONFIG_HOME"], "opencode")
+    os.makedirs(cfg)
+    real = os.path.join(HOME, ".config/opencode")
+    for n in os.listdir(real):
+        if n not in ("service.json", "plugins"):
+            os.symlink(os.path.join(real, n), os.path.join(cfg, n))
+    if plugin_log:
+        plug = os.path.join(cfg, "plugins", "forge")
+        os.makedirs(plug)
+        open(os.path.join(plug, "server.js"), "w").write(OC_PLUGIN.replace("FILE", json.dumps(plugin_log)))
+    sh(["opencode", "service", "set", "env", "OTEL_EXPORTER_OTLP_ENDPOINT", rx.url], root, env)
+    sh(["opencode", "service", "start"], root, env)  # sin servicio, opencode run usa uno propio con el entorno del shell
+    return env
+
+
+def oc_rows(sids):
+    db = snapshot_db(OPENCODE_DB)
+    return Counter(db.execute(
+        "select session_id, json_extract(data,'$.tokens.input'), json_extract(data,'$.tokens.output') + json_extract(data,'$.tokens.reasoning'), "
+        f"round(json_extract(data,'$.cost'), 8) from session_message where session_id in ({','.join('?' * len(sids))}) "
+        "and type in ('assistant','compaction') and json_extract(data,'$.tokens.output') is not null", sids).fetchall())
+
+
+def oc_spans(rx, sids):
+    # En OTel la entrada incluye la caché; en la BD, no.
+    fresh = lambda a: int(a["gen_ai.usage.input_tokens"]) - sum(int(a.get(f"gen_ai.usage.{k}.input_tokens") or 0) for k in ("cache_read", "cache_creation"))
+    return Counter((a.get("session.id"), fresh(a), int(a["gen_ai.usage.output_tokens"]), round(float(a.get("opencode.usage.cost_usd") or 0), 8))
+                   for _, _, a in rx.items if "gen_ai.usage.output_tokens" in a and a.get("session.id") in sids)
+
+
+def opencode_otel():
+    """OTel nativo del servicio en segundo plano frente a la BD: herramienta, subagente y compactación."""
+    w, rx = workspace(), OtlpReceiver()
+    log = os.path.join(w, "plugin.jsonl")
+    env, title = oc_isolated(rx, log), f"forge-probe-{int(time.time())}-{os.getpid()}"
+    try:
+        sh(["opencode", "run", *CHEAP["opencode"], "--auto", "--title", title, SUBAGENT_PROMPT], w, env)
+        db = snapshot_db(OPENCODE_DB)
+        sid = db.execute("select id from session_v2 where title = ?", (title,)).fetchone()[0]
+        sh(["opencode", "api", "session.compact", "--param", f"sessionID={sid}", "-d", "{}"], w, env)
+        sh(["opencode", "api", "POST", f"/api/experimental/session/{sid}/wait"], w, env)
+        info = sh(["opencode", "api", "session.get", "--param", f"sessionID={sid}"], w, env)
+        time.sleep(6)
+    finally:
+        sh(["opencode", "service", "stop"], w, env)
+    db = snapshot_db(OPENCODE_DB)
+    kids = [r[0] for r in db.execute("select id from session_v2 where parent_id = ?", (sid,))]
+    rows, spans = oc_rows([sid, *kids]), oc_spans(rx, [sid, *kids])
+    check("la sonda lanzó un subagente", bool(kids), f"{len(kids)}")
+    check("cada llamada de la BD tiene su span (sesión, tokens y coste)", bool(rows) and not rows - spans, f"{sum((rows & spans).values())} de {sum(rows.values())}")
+    for name, diff in (("solo en la BD", rows - spans), ("solo en OTel", spans - rows)):
+        if diff:
+            print(f"   {name}:", [("raíz" if k[0] == sid else "hija", *k[1:]) for k in diff])
+    ev = [e for e in read_jsonl(log) if e.get("sessionID") in (sid, *kids) and e.get("tokens")]
+    plug = Counter((e["sessionID"], e["tokens"]["input"], e["tokens"]["output"] + e["tokens"]["reasoning"], round(e["cost"], 8)) for e in ev)
+    check("cada llamada de la BD llega al plugin de servidor (sesión, tokens y coste)", bool(rows) and not rows - plug, f"{sum((rows & plug).values())} de {sum(rows.values())}")
+    ids = {r[0] for r in db.execute(f"select id from session_message where session_id in ({','.join('?' * (1 + len(kids)))}) and type in ('assistant','compaction')", (sid, *kids))}
+    check("el evento trae el id del mensaje (mismo eventId que hoy)", bool(ev) and all(e.get("assistantMessageID") in ids for e in ev if e["type"] == "session.step.ended"))
+    print("   eventos del plugin:", dict(Counter(e["type"] for e in ev)), "· sobre:", sorted({k for e in ev for k in e["envelope"]}))
+    check("el evento trae la carpeta (location)", bool(ev) and all(w in json.dumps(e.get("location") or {}) for e in ev))
+    print("   filas compaction en la BD:", db.execute("select count(*) from session_message where session_id = ? and type = 'compaction'", (sid,)).fetchone()[0])
+    print("   spans con uso:", dict(Counter(n for _, n, a in rx.items if "gen_ai.usage.output_tokens" in a)))
+    check("la API oficial (session.get) da la carpeta de la sesión", w in info)
+    keys = {k for _, _, a in rx.items for k, v in a.items() if w in str(v) and a.get("session.id") == sid}
+    print("   atributos con la carpeta en spans de la sesión:", sorted(keys))
+    check("ningún span lleva el texto del mensaje", "encargo" not in "".join(rx.raw).lower())
+
+
+def opencode_otel_gap():
+    """Qué llega si el receptor cae ~3 s: turno 1 arriba, 2 caído, 3 al volver y 4 pasados 65 s."""
+    w, rx = workspace(), OtlpReceiver()
+    env, title = oc_isolated(rx), f"forge-probe-gap-{int(time.time())}-{os.getpid()}"
+    run = lambda *x: sh(["opencode", "run", *CHEAP["opencode"], *x, "Responde solo: ok"], w, env)
+    try:
+        run("--title", title)
+        sid = snapshot_db(OPENCODE_DB).execute("select id from session_v2 where title = ?", (title,)).fetchone()[0]
+        time.sleep(6)
+        rx.stop()
+        run("-s", sid)
+        time.sleep(3)
+        rx.start()
+        run("-s", sid)
+        time.sleep(62)
+        run("-s", sid)
+        time.sleep(6)
+    finally:
+        sh(["opencode", "service", "stop"], w, env)
+    db = snapshot_db(OPENCODE_DB)
+    order = db.execute("select json_extract(data,'$.tokens.input'), round(json_extract(data,'$.cost'), 8) from session_message "
+                       "where session_id = ? and type = 'assistant' order by seq", (sid,)).fetchall()
+    got = {(k[1], k[3]) for k in oc_spans(rx, [sid])}
+    seen = [i in got for i in order]
+    print("   turnos recibidos:", seen)
+    check("una caída corta (~3 s) no pierde uso", len(seen) == 4 and all(seen))
+
+
 SCENARIOS = {
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
     ("claude", "statusline"): claude_statusline,
+    ("claude", "otel"): claude_otel,
+    ("claude", "otel-interactive"): claude_otel_interactive,
+    ("claude", "otel-gap"): claude_otel_gap,
     ("copilot", "turns"): copilot_turns,
+    ("copilot", "otel"): copilot_otel,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
     ("opencode", "plugin"): opencode_plugin,
+    ("opencode", "otel"): opencode_otel,
+    ("opencode", "otel-gap"): opencode_otel_gap,
 }
 VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
 

@@ -47,6 +47,40 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | VS Code 1.150 + Copilot Chat 0.78.0 (código y macOS) | doctor | VS Code guarda en `User/globalStorage/state.vscdb` (y en `User/profiles/<id>/globalStorage/state.vscdb` por perfil), tabla `ItemTable`, la clave `chat.setupContext` (JSON) con `installed`, `disabled`, `disabledInWorkspace` y `hidden` de la extensión de chat (`chatEntitlementService.ts`, `chatSetupContributions.ts`); se lee en solo lectura con VS Code abierto. `chat.disableAIFeatures` no se guarda ahí: solo en settings | ✅ | 2026-12-11 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
 
+## Interfaces oficiales frente a los ficheros internos (2026-12-22)
+
+> Evidencia para decidir si Forge pasa de leer ficheros internos a la telemetría que publica cada harness. **No es una decisión**: ADR-02 y D94 siguen vigentes. macOS, una máquina; Claude Code 2.1.345, Copilot CLI 1.0.124, opencode 2.5.0, VS Code 1.151.0 con Copilot Chat 0.79.0. Escenarios `otel*` de `probe.py` (los dos de opencode, en serie: comparten servicio).
+
+| Harness | Escenario | Comprobación | Resultado |
+|---|---|---|---|
+| Claude Code | otel | Cada llamada del transcript (herramienta, subagente, reanudar, compactar) llega como evento `api_request` con el mismo `requestId` y los mismos tokens | ✅ 6 de 6 |
+| Claude Code | otel | Se activa desde `settings` (`env` + `hooks`), sin variables del shell | ✅ |
+| Claude Code | otel | `query_source = compact` y `agent_id` distinguen compactación y subagente | ✅ |
+| Claude Code | otel | El hook `SessionStart` da `session_id` y `cwd`, y casa con `session.id` | ✅ |
+| Claude Code | otel | Los eventos no llevan el texto del mensaje ni la carpeta. **Sí llevan `user.email`** (no se puede apagar) | ✅ / ⚠️ |
+| Claude Code | otel | `api_request` trae `anthropic.plan`, `anthropic.provider` y `context_window_size`, que el transcript no tiene. No trae `message.id` ni el desglose de razonamiento | ✅ / ⚠️ |
+| Claude Code | otel-interactive | Sesión interactiva (pty): mismos tokens; `initiator` derivado (primera llamada principal de cada `prompt.id` = `user`) igual al del transcript | ✅ 5 de 5 |
+| Claude Code | otel-interactive | OTel trae además llamadas `prompt_suggestion`, que **no están en el transcript** (hoy Forge no las cuenta) | 2 en 2 turnos |
+| Claude Code | otel-interactive | El hook `CwdChanged` avisa al cambiar de carpeta | ✅ |
+| Claude Code | otel-gap | Receptor caído ~3 s, con el intervalo por defecto (5 s) | ✅ llega (con intervalo de 1 s se perdió) |
+| Claude Code | otel-gap | Receptor caído ~15 s | ❌ se pierde: no se reintenta después |
+| Claude Code | otel-gap | `event.sequence` (correlativo por sesión) delata el hueco | ✅ |
+| Copilot CLI | otel | Exportador a fichero: cada fila de la BD tiene su span `chat` con los mismos tokens y nano AIU | ✅ 6 de 6 |
+| Copilot CLI | otel | `initiator` de la compactación | ❌ sale `agent` (en la BD, `compaction`). Indicio: es el único `chat` sin `github.copilot.turn_id`; el hook `preCompact` también avisa |
+| Copilot CLI | otel | Repo y rama en `invoke_agent` (`github.copilot.git.repository` = `owner/name`, sin host; `.branch`); la carpeta, con el hook de usuario `sessionStart` | ✅ |
+| Copilot CLI | otel | Dos sesiones a la vez en el mismo fichero | ✅ 168 líneas, 0 rotas |
+| Copilot CLI | — | Se activa **solo** con variables de entorno o configuración gestionada: `copilot help config` excluye `OTEL_*` y `COPILOT_OTEL_*` de `settings.json` | ⚠️ |
+| opencode | otel | OTel nativo: span `SessionStep.attempt` con los mismos tokens y coste (su entrada incluye la caché) | ✅ 4 de 4 |
+| opencode | otel | La compactación en el OTel nativo | ❌ no llega |
+| opencode | otel | **Plugin de servidor** (`server.js`, `ctx.event.subscribe()`): `session.step.ended` y `session.compaction.ended` con tokens (razonamiento aparte), coste, sesión y carpeta (`location`); el primero trae además el id del mensaje, el mismo del `eventId` actual | ✅ 5 de 5 |
+| opencode | otel | El OTel nativo depende del entorno: el del servicio (`opencode service set env`) y, si no hay servicio, el del shell. El plugin no necesita ninguno. `session.compaction.ended` lleva `text` (contenido): hay que filtrarlo | ⚠️ |
+| opencode | otel-gap | Receptor caído ~3 s | ❌ pierde ese turno y el que se lanza justo al volver; a los ~62 s vuelve a llegar |
+| VS Code (`code chat`) | — | Con el harness **Codex** del Agent Host (el que eligió VS Code): el uso va por la API de Copilot y **no deja spans** en el fichero OTEL ni filas en `session-store.db`. Queda en `~/.codex/sessions/**/rollout-*.jsonl` (`originator = vscode_agent_host`, `model_provider = vscode-proxy`), que Forge no lee | ❌ 2 de 2 |
+| VS Code (`code chat`) | — | Con el harness **Copilot** del Agent Host: fila en `~/.copilot/session-store.db` con tokens, nano AIU, `initiator`, repo y rama, igual que Copilot CLI. Sin spans en el fichero de `COPILOT_OTEL_FILE_EXPORTER_PATH` (solo métricas de Copilot Chat) | ✅ 2 de 2 en la BD |
+| VS Code (`code chat`) | — | Con **Local** elegido en el selector, `code chat` abrió la sesión con Copilot: el harness Local queda **sin probar**, y también `chat.agentHost.otel.*` | ⚠️ 1 intento |
+
+**Lectura.** La vía más robusta no es la misma en los tres: Claude Code, OTel más hooks; opencode, el plugin de servidor (Forge ya instala uno de TUI), que escribe a fichero y no depende de que el daemon esté en marcha; Copilot CLI, el fichero OTel, con el inconveniente de las variables de entorno.
+
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 
 Leídas el 2026-12-09 en la máquina de desarrollo, solo con claves y contadores.

@@ -51,6 +51,20 @@ export const postgresTimesheetRepository = (db: Database): TimesheetRepository =
   },
 
   async days(personId, from, to) {
+    // Los minutos van en su propia consulta agrupada: en una subconsulta correlacionada, Drizzle
+    // escribe las columnas sin su tabla y `l.day = "day"` se compara consigo misma (suma todo).
+    const totals = db
+      .select({
+        day: timesheetLines.day,
+        minutes:
+          sql<number>`sum(coalesce(${timesheetLines.minutesFinal}, ${timesheetLines.minutesSuggested}))`.as(
+            "minutes",
+          ),
+      })
+      .from(timesheetLines)
+      .where(and(eq(timesheetLines.personId, personId), between(timesheetLines.day, from, to)))
+      .groupBy(timesheetLines.day)
+      .as("totals");
     const rows = await db
       .select({
         day: dailyTimesheets.day,
@@ -58,12 +72,10 @@ export const postgresTimesheetRepository = (db: Database): TimesheetRepository =
         confirmedAt: dailyTimesheets.confirmedAt,
         uses: dailyTimesheets.uses,
         unresolved: dailyTimesheets.unresolved,
-        minutes: sql<number>`coalesce((
-          SELECT sum(coalesce(l.minutes_final, l.minutes_suggested))::int
-          FROM ${timesheetLines} l
-          WHERE l.person_id = ${dailyTimesheets.personId} AND l.day = ${dailyTimesheets.day}), 0)`,
+        minutes: totals.minutes,
       })
       .from(dailyTimesheets)
+      .leftJoin(totals, eq(totals.day, dailyTimesheets.day))
       .where(and(eq(dailyTimesheets.personId, personId), between(dailyTimesheets.day, from, to)));
     return new Map(
       rows.map((r) => [
@@ -74,7 +86,7 @@ export const postgresTimesheetRepository = (db: Database): TimesheetRepository =
           confirmedAt: r.confirmedAt,
           uses: r.uses,
           unresolved: r.unresolved,
-          minutes: Number(r.minutes),
+          minutes: Number(r.minutes ?? 0),
         },
       ]),
     );

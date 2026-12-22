@@ -163,6 +163,14 @@ beforeAll(async () => {
      VALUES ($1, $2, '2026-12-10', $3, 90, 1, '[]', now())`,
     [randomUUID(), carla, task],
   );
+  // Horas de otra persona y de otro día: no son de lo pendiente de Carla.
+  await pool.query(
+    `INSERT INTO timesheets.timesheet_lines (id, person_id, day, charge_code_id, minutes_suggested,
+       uses, source_windows, updated_at)
+     VALUES ($1, $3, '2026-12-10', $5, 240, 1, '[]', now()),
+            ($2, $4, '2026-12-01', $5, 315, 1, '[]', now())`,
+    [randomUUID(), randomUUID(), ana, carla, task],
+  );
   await pool.query(
     `INSERT INTO timesheets.time_entry_exports (id, person_id, day, charge_code_id, hours, status,
        error_kind, error, updated_at)

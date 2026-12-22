@@ -1,135 +1,70 @@
 # Tokens de diseño
 
-Valores exactos que usa el prototipo (`docs/design/prototype/`), listos para pasarlos al tema de `web/` en P2.1a. El porqué de cada uno está en `visual-direction.md`; aquí solo están los valores.
+Cómo se expresan en `web/src/styles.css` los valores de `DESIGN.md` (frontmatter). El porqué está en `visual-direction.md`. Si cambia un valor, cambia en los dos sitios.
 
 ## Color
 
-| Token | Claro | Oscuro | Uso |
-|---|---|---|---|
-| `paper` | `#ECF0E8` | `#141A29` | Fondo de la app |
-| `sheet` | `#F8FAF6` | `#1B2335` | Superficies (hojas). Capas por tono, sin sombras |
-| `ink` | `#1C2541` | `#E4E9E0` | Texto, cifras confirmadas o cerradas, botón principal |
-| `on-ink` | `#F8FAF6` | `#141A29` | Texto sobre `ink` (botón principal) |
-| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional y lo secundario: notas al margen, cabeceras de tabla, mes abierto |
-| `red-pencil` | `#B23A2A` | `#F08A72` | Pendiente, error o umbral de aviso fijo (lista en `visual-direction.md` § Color). Nunca como color de categoría ni para «mucho» sin umbral |
-| `highlighter` | `#E9DD62` | `rgba(217,204,90,.38)` | Hoy, elemento activo de la navegación, filtro o pestaña seleccionados |
-| `highlighter-soft` | `rgba(233,221,98,.38)` | `rgba(217,204,90,.16)` | Fondo de fila seleccionada o recién cambiada, avisos de éxito |
-| `rule` | `#D3DACD` | `#2C3650` | Pautas, bordes de controles, separadores |
+Los tokens de Forge son variables propias (`--paper`, `--sheet`, `--ink`, `--on-ink`, `--graphite`, `--red-pencil`, `--highlighter`, `--highlighter-soft`, `--rule`, `--track`, `--pencil-ink`) y las de shadcn/ui apuntan a ellas. El modo oscuro sigue al sistema (`prefers-color-scheme`): no hay clase `.dark`.
 
-Reglas:
+| Token | Variable shadcn |
+|---|---|
+| `paper` | `--background` |
+| `sheet` | `--card`, `--popover`, `--muted` |
+| `ink` | `--foreground`, `--card-foreground`, `--popover-foreground`, `--primary`, `--ring` |
+| `on-ink` | `--primary-foreground` |
+| `graphite` | `--muted-foreground` |
+| `red-pencil` | `--destructive` |
+| `highlighter` | `--accent` (con `--accent-foreground`: tinta en claro y en oscuro) |
+| `rule` | `--border`, `--input` |
 
-- El texto sobre el subrayador siempre es `ink`, también en oscuro.
-- El **informe de cliente** se pinta siempre con la paleta clara, aunque la app esté en oscuro: es papel.
-- Gráficos: tintas (`ink` con opacidades 1 / 0,62 / 0,34 y `graphite`), no colores por categoría.
+- `--hover-veil` es el velo de una fila o un control al pasar por encima: tinta al 4 % en claro y blanco al 4 % en oscuro. No es un color con significado.
+- `report-paper` fija la paleta clara dentro del informe de cliente.
 
-### Patrones
+## Patrones
 
-| Patrón | Valor | Uso |
+| Utilidad | Valor | Uso |
 |---|---|---|
-| Rayado a lápiz | `repeating-linear-gradient(135deg, graphite 0 1.2px, transparent 1.2px 5px)` con borde interior de 1 px en `graphite` | Parte sin confirmar dentro de algo en tinta (días, barras, previsión de fin de mes) |
-| Subrayador de texto | `linear-gradient(transparent 58%, highlighter 58%, highlighter 92%, transparent 92%)` | Etiqueta del elemento activo de la navegación (no el contador) |
-| Pestaña activa | fondo `sheet`, 650 y `box-shadow: inset 0 3px 0 highlighter`, unida a la hoja de debajo | Pestañas de días (Horas) y de sección (Catálogo, Ajustes) |
-| Cerrado sin confirmar | Cuadro hueco: `box-shadow: inset 0 0 0 1.5px ink` | Días que se cerraron a lápiz (Cierre de mes) |
+| `hatch-fine` | `repeating-linear-gradient(135deg, pencil-ink 0 1.3px, transparent 1.3px 3.2px)` + borde interior de 1 px | Barras y celdas de lo que sigue en curso o sin confirmar |
+| `today` | Fondo `highlighter` con las esquinas desiguales | Hoy, en cualquier eje |
+| `link` | Subrayado al 30 % del color del texto, entero al pasar; a 3 px | Enlaces dentro de un texto o una tabla |
 
 ## Tipografía
 
-Una sola familia: **Recursive** (variable, OFL), autoalojada en la app. En el prototipo se carga de Google Fonts con los ejes `slnt, wght, CASL, CRSV, MONO`.
-
-| Uso | Ajuste |
-|---|---|
-| UI, cifras confirmadas | `font-variation-settings: 'CASL' 0` |
-| Lo que va a lápiz (sugerido, provisional, notas al margen) | `font-variation-settings: 'CASL' 1` + color `graphite` |
-| Código, rutas, comandos, nombres de modelo | `font-variation-settings: 'MONO' 1` |
-| Todas las cifras | `font-variant-numeric: tabular-nums`, alineadas a la derecha, formato es-ES |
-
-Escala: cinco pasos, sin tamaños intermedios. Si dos textos tienen que distinguirse, se separan por un paso entero o por peso y color, no por un píxel.
-
-| Tamaño / interlínea | Peso | Uso |
+| Utilidad | Tamaño / interlínea | Peso |
 |---|---|---|
-| 40 / 46 | 650, tracking −0,015em | Título de pantalla (`h1`) |
-| 28 / 36 | 650 | Cifras grandes («6 h 30») |
-| 20 / 28 | 650 / 400 | Título de hoja (`h2`) / entradilla bajo el `h1`, en `graphite` |
-| 28 / 36 | 650 | Título de sección que agrupa hojas («Las cifras», «El catálogo») |
-| 16 / 24 | 650 / 400 | Título de fila, subtítulo dentro de una hoja y cifra principal de la fila / texto base (24 px = pauta del cuaderno) |
-| 14 / 20 | 650 / 400 | Cabecera de grupo / metadatos, notas, cabeceras de tabla, leyendas, ejes |
+| `type-display` | 28 / 34, tracking −0,015em | 650 |
+| `type-figure` | 22 / 28 | 650 |
+| `type-title` | 17 / 24 | 650 |
+| `type-body` | 15 / 22 | 400 |
+| `type-caption` | 13 / 18 | 400 |
+| `type-tick` | 12 / 16 | 400 |
+| `type-brand` | 20 / 28, tracking −0,02em | 650 |
 
-Pesos: solo 400 y 650.
-
-Excepciones: los números de día de una tira de 31 columnas y de los ejes de días van a 12 / 16; el logotipo «forge» de la navegación, a 24 / 32 en 650; y el informe de cliente (documento A4) mantiene su propia escala de impresión (cliente a 36 / 44, notas a 13 / 20).
-
-Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esta opción, los números de 4 cifras no llevan punto de millar. Euros `1.234,56 €`, dólares `1.234,56 $`, horas `3 h 20`, porcentajes `64 %`.
-
-## Forma y espacio
-
-| Token | Valor |
+| Utilidad | Ejes de Recursive |
 |---|---|
-| Radio | 4 px en controles y hojas; 2 px en barras, celdas y filas resaltadas |
-| Sombras | Ninguna. Los bordes de controles son `inset 0 0 0 1px rule` |
-| Altura de control | 40 px (botones, chips de filtro, selects, campos); 44 px solo para la acción principal de la cabecera o del pie de una hoja, y para las pestañas |
-| Márgenes de página | 40 / 56 / 64 px (arriba, lados, abajo); en móvil, 24 / 16 / 48 px |
-| Padding de hoja | 24 px × 28 px; en móvil, 20 px × 16 px |
-| Separaciones | 32 px tras la cabecera de la pantalla; 24 px tras la barra de filtros y entre hojas; 48 px antes de un título de sección |
-| Ancho máximo del contenido | 1200 px; navegación de 240 px |
-| Medida de texto | 760 px en la cabecera |
-| Columna de acción de la cabecera | 268 px (240 px de nota al margen + 28 px de relleno de hoja), botón a todo su ancho; 100 % en móvil |
-| Separación entre filas | Borde inferior de 1 px `rule` que cruza la fila entera (todas las columnas); la última fila de la tabla, sin borde; discontinuo para filas secundarias (PR, herramientas) |
-| Cabecera de grupo | Una fila de una sola celda: 14 / 20 en 650, subtotal en `graphite` 400, enlace opcional a la derecha y regla inferior de 1 px en `ink` |
+| `ink` | `CASL 0`, color `ink` |
+| `pencil` | `CASL 1`, color `graphite` |
+| `handwritten` | `CASL 1`, `CRSV 1`, `slnt −11`, color `graphite` |
+| `mono` | `MONO 1` |
 
-La implementación de referencia de estos valores es `prototype/forge.css`.
+Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esa opción, los números de 4 cifras no llevan punto de millar.
+
+## Forma, espacio y controles
+
+| Qué | Valor |
+|---|---|
+| Radio | 6 px en hojas y paneles (`rounded-lg`), 4 px en controles (`rounded-md`), 2 px en barras y celdas (`rounded-sm`) |
+| Sombras | Ninguna: `--shadow-*` a `0 0 #0000`. El borde de un control es `inset 0 0 0 1px rule`; lo que flota lleva 1 px en grafito |
+| Controles | 36 px de alto; 44 px con `pointer: coarse` |
+| Página | 1200 px como mucho, 32 px a los lados (16 en móvil) y 24 px entre bloques |
+| Hoja | 24 px a los lados (16 en móvil): `INSET` en `components/page.tsx`; las filas y tablas lo llevan dentro |
+| Barra lateral | 240 px; plegada, 56 px |
+| Columna de al lado | 296 px desde 896 px de página |
 
 ## Movimiento
 
 | Qué | Valor |
 |---|---|
-| Lápiz → tinta | `transition: color .5s ease, font-variation-settings .5s ease, background-color .6s ease` |
-| Paso a tinta escalonado (confirmar el día en Horas, cerrar el mes) | `transition-delay` de 6–12 ms por celda |
-| Reducir movimiento | `@media (prefers-reduced-motion: reduce)`: sin transiciones |
-
-## Móvil
-
-- Corte a **760 px de ancho del contenedor** (`container-type: inline-size` en la raíz y `@container (max-width: 760px)`), no del viewport.
-- La navegación pasa a ser una barra fija de una línea con desplazamiento horizontal y `mask-image: linear-gradient(90deg, #000 82%, transparent)`.
-
-## Para shadcn/ui
-
-Correspondencia con las variables del tema (`web/src/styles.css`). El modo oscuro sigue al sistema: no hay clase `.dark` ni selector.
-
-```css
-:root {
-  --background: #ECF0E8;          /* paper */
-  --card: #F8FAF6;                /* sheet */
-  --popover: #F8FAF6;
-  --foreground: #1C2541;          /* ink */
-  --card-foreground: #1C2541;
-  --primary: #1C2541;             /* botón principal en tinta */
-  --primary-foreground: #F8FAF6;  /* on-ink */
-  --muted-foreground: #5E6672;    /* graphite */
-  --destructive: #B23A2A;         /* red-pencil */
-  --accent: #E9DD62;              /* highlighter */
-  --accent-foreground: #1C2541;
-  --border: #D3DACD;              /* rule */
-  --input: #D3DACD;
-  --ring: #1C2541;
-  --radius: 4px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #141A29;
-    --card: #1B2335;
-    --popover: #1B2335;
-    --foreground: #E4E9E0;
-    --card-foreground: #E4E9E0;
-    --primary: #E4E9E0;
-    --primary-foreground: #141A29;
-    --muted-foreground: #9AA3B2;
-    --destructive: #F08A72;
-    --accent: rgba(217, 204, 90, .38);
-    --accent-foreground: #E4E9E0;
-    --border: #2C3650;
-    --input: #2C3650;
-    --ring: #E4E9E0;
-  }
-}
-```
-
-`graphite` como color de texto provisional, `highlighter-soft` y los patrones de rayado no tienen equivalente en shadcn: van como variables propias (`--graphite`, `--highlighter-soft`) y utilidades.
+| Lápiz → tinta (`pen`) | `color .5s, font-variation-settings .5s, background-color .6s, box-shadow .6s`, con 6–12 ms de retardo por celda |
+| Plegar la barra | `width .2s` |
+| Reducir movimiento | `prefers-reduced-motion: reduce`: sin transiciones |

@@ -32,7 +32,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `DESIGN.md` | Especificación visual de la SPA (tokens en frontmatter, reglas, guía para shadcn/ui). Léelo antes de tocar `web/`. |
 | `docs/design/visual-direction.md` | Dirección visual de la SPA y decisiones de cada pantalla. Léelo antes de tocar `web/`. |
 | `docs/design/tokens.md` | Valores exactos de color, tipografía, forma y movimiento para el tema de `web/`. |
-| `docs/design/prototype/` | Prototipo interactivo de todas las pantallas (referencia, no código). Ver su `README.md`. |
+| `docs/design/prototype/` | Prototipo interactivo del que partió la SPA (estados y textos de cada pantalla; el aspecto lo manda `DESIGN.md`, D207). Ver su `README.md`. |
 | `docs/architecture/adr.md` | Decisiones de arquitectura (ADR) resumidas. |
 | `docs/research/telemetry-feasibility.md` | Qué datos se pueden obtener de cada harness, GitHub, Redmine y git (evidencia, no decisión). |
 | `docs/research/harness-probes.md` | Sondas repetibles del comportamiento de cada harness: comprobaciones, versión y fecha. |
@@ -70,6 +70,8 @@ make gen            # regenera desde contracts/: Zod (server), tipos Go (cli) y 
 make test           # todos los tests (server, web, cli)
 make lint           # biome, tsc (también del AppHost), redocly, golangci-lint
 make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173) y dashboard
+make demo           # BORRA la BD local y siembra un equipo de prueba (con make dev en marcha)
+make audit          # captura y mide cada pantalla de la SPA: tras tocar web/, y mira las capturas
 make cli-windows    # compila forge.exe y forge-daemon.exe en cli/dist/windows (sin ejecutarlos: nunca lances un .exe desde WSL)
 make publish        # aspire publish → deploy/compose/; commitea el resultado (CI lo comprueba)
 aspire otel traces forge-api   # trazas (también logs, spans) del entorno local, sin abrir el dashboard

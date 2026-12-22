@@ -48,7 +48,7 @@ type Collector interface {
 ```
 
 - El `deviceId` lo pone el ejecutor (`collect.Runner`), que también aplica las comprobaciones de sentido comunes y guarda, en una sola transacción de `state.db`, los eventos encolados, el cursor y el estado.
-- **Cursor** común (`collect.Cursor`): por fichero (offset tras el último `\n`, tamaño e identidad del fichero: dispositivo e inodo, o volumen e índice en Windows; si encoge o cambia de identidad se relee desde 0; `collect.ReadLines`; un parser con estado entre pasadas, como el `initiator` de Claude Code, lo guarda en `state` con `collect.ReadLinesWith` y se descarta al releer desde 0) y por marca de tiempo (`TimeFrom` con ventana hacia atrás y suelo `since`).
+- **Cursor** común (`collect.Cursor`): por fichero (offset tras el último `\n`, tamaño e identidad del fichero: dispositivo, inodo y fecha de creación (ext4 reutiliza el inodo de un fichero borrado), o volumen e índice en Windows; si encoge o cambia de identidad se relee desde 0; `collect.ReadLines`; un parser con estado entre pasadas, como el `initiator` de Claude Code, lo guarda en `state` con `collect.ReadLinesWith` y se descarta al releer desde 0) y por marca de tiempo (`TimeFrom` con ventana hacia atrás y suelo `since`).
 - `since` = inicio del mes en curso (Europe/Madrid) en el primer run (backfill D25), o la fecha de una relectura (D56); se guarda con el cursor y sirve de suelo.
 - Cada recolector resuelve `context.repo` y `branch` con `gitctx` (cacheado por ruta; si la ruta ya no existe, `repo=null` y se conserva `path`).
 - **Repo canónico** desde `origin`: `host/owner/name`. Tras renombrar o transferir el repo, el clon mantiene el `origin` viejo: el servidor lo casa por `repositories.aliases` (D118). Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
@@ -272,7 +272,7 @@ Verificaciones con ficheros reales: (a) ✅ `chat_session_id` = nombre del fiche
 
 ### opencode v2 (`@opencode/cli` 2.x)
 
-**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0015_codex_channels` vincula `opencode + openai` a la suscripción ChatGPT. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. La valoración usa los tokens a tarifa API incluso si la fuente reporta un coste positivo. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
+**OpenAI con ChatGPT (issue #1).** La [prueba de OpenCode 2.5.1](../research/harness-probes.md#opencode-con-chatgpt-y-validación-de-ingesta-paquete-6) confirma `$.model.providerID = openai`. La migración `0017_codex_channels` vincula `opencode + openai` a la suscripción ChatGPT. La traducción genérica ya separa los tokens correctamente. Conserva el coste 0 reportado en estas muestras y deja los créditos nulos. La valoración usa los tokens a tarifa API incluso si la fuente reporta un coste positivo. El filtro por pareja tampoco distingue otra forma de autenticación que use el mismo identificador.
 
 **Verificado** en código (`anomalyco/opencode` tags `v2.4.4`, `v1.18.35`; revisado de nuevo en `v2.4.6`, 2026-12-08) y en una BD local v2.3.0 (solo esquema y números). Ningún lector de terceros (ccusage, opencode-usage, toktrail) lee las tablas v2.
 
@@ -346,7 +346,7 @@ ORDER BY m.time_created, m.id;
 
 ### Codex · diseño del recolector (issue #1, paquete 2)
 
-**Canales de ingesta.** La migración `0015_codex_channels` vincula `codex + openai` a ChatGPT y `codex + vscode-proxy` a Copilot. La [valoración](06-valuation.md) utiliza la tarifa API para ChatGPT y calcula créditos para Copilot. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
+**Canales de ingesta.** La migración `0017_codex_channels` vincula `codex + openai` a ChatGPT y `codex + vscode-proxy` a Copilot. La [valoración](06-valuation.md) utiliza la tarifa API para ChatGPT y calcula créditos para Copilot. El daemon aplica el filtro común de canales (D58). Los demás proveedores de Codex solo aportan un contador local por canal que viaja en el heartbeat. La decisión depende de la pareja, sin distinguir tipo de cuenta ni autenticación. Quien use otra vía de acceso que produzca la misma pareja también entrará en el canal.
 
 Desplegar primero el servidor y comprobar `GET /v1/ingest/channels` antes de activar la versión del CLI con Codex. El daemon refresca la lista cada 15 minutos y conserva la anterior si falla la petición. Si ya descartó llamadas con la lista antigua, esperar a que reciba la nueva y ejecutar `forge resync --tool codex --since AAAA-MM-DD` desde el primer día afectado. Los identificadores se mantienen en la relectura.
 

@@ -2,11 +2,15 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
 import type { ReadModels } from "../../application/refresh.ts";
 
-/** Las vistas en orden de dependencia: sesiones e issues se calculan sobre las llamadas. */
+/**
+ * Las vistas en orden de dependencia: sesiones e issues se calculan sobre las llamadas; el agregado
+ * diario de Proyectos, sobre `v_event_costs`.
+ */
 const VIEWS = [
   "reporting.mv_call_stats",
   "reporting.mv_session_stats",
   "reporting.mv_work_units",
+  "reporting.mv_daily_person_project",
 ] as const;
 
 export const postgresReadModels = (db: Database): ReadModels => ({
@@ -37,5 +41,6 @@ export const postgresReadModels = (db: Database): ReadModels => ({
     for (const view of VIEWS) {
       await db.execute(sql.raw(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${view}`));
     }
+    return VIEWS.length;
   },
 });

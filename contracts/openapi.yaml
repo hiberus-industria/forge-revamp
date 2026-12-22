@@ -149,6 +149,48 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/dashboards/projects:
+    get:
+      operationId: getProjectsDashboard
+      tags: [dashboards]
+      summary: Proyectos (IA por hora de cada proyecto)
+      description: |
+        Proyectos (09 § Pantallas, D20): gasto en IA por cliente y proyecto frente a sus horas de
+        Redmine, de más a menos IA por hora, con el gasto diario, las notas de 11 § 6, el detalle
+        por tarea y las issues con más gasto. Los meses cerrados salen de sus snapshots, sin los
+        ajustes que publicaron; los abiertos, de lo vivo (D200). «Por persona» y el enlace al
+        informe, solo para managers (D10, D198).
+      parameters:
+        - name: period
+          in: query
+          required: false
+          description: |
+            Un mes (`AAAA-MM`) o varios (`AAAA-MM..AAAA-MM`, como mucho 12), hasta el mes en curso;
+            por defecto, el mes en curso.
+          schema:
+            type: string
+            pattern: "^\\d{4}-\\d{2}(\\.\\.\\d{4}-\\d{2})?$"
+        - name: mode
+          in: query
+          required: false
+          description: La cifra de todos los importes, coste para Hiberus o tarifa API (D3).
+          schema:
+            type: string
+            enum: [cost, api]
+            default: cost
+      responses:
+        "200":
+          description: Los proyectos del periodo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectsDashboard"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/work-items/{id}/unit:
     get:
       operationId: getWorkUnit
@@ -3029,6 +3071,261 @@ components:
                     type: array
                     items:
                       $ref: "#/components/schemas/TraceSession"
+    ProjectsDashboard:
+      type: object
+      additionalProperties: false
+      required: [from, to, today, mode, status, report, area, unattributed, clients]
+      properties:
+        from:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        to:
+          type: string
+          pattern: "^\\d{4}-\\d{2}$"
+        today:
+          description: Hoy en Madrid.
+          type: string
+          format: date
+        mode:
+          type: string
+          enum: [cost, api]
+        status:
+          description: "`closed`: todos los meses del periodo cerrados, cifras definitivas."
+          type: string
+          enum: [open, closed]
+        report:
+          description: |
+            Solo para managers (D198): el mes del informe que enlaza cada cliente, el último cerrado
+            o, si aún no hay ninguno, el borrador del mes en curso. Nulo para el resto.
+          type: [object, "null"]
+          additionalProperties: false
+          required: [period, status]
+          properties:
+            period:
+              type: string
+              pattern: "^\\d{4}-\\d{2}$"
+            status:
+              type: string
+              enum: [open, closed]
+        area:
+          type: object
+          additionalProperties: false
+          required: [amountEur, amountWithHoursEur, hours, eurPerHour]
+          properties:
+            amountEur:
+              $ref: "#/components/schemas/Euros"
+            amountWithHoursEur:
+              description: Gasto de los proyectos con horas, el que entra en la media (11 § 6).
+              allOf:
+                - $ref: "#/components/schemas/Euros"
+            hours:
+              description: Horas de Redmine con 2 decimales.
+              type: string
+            eurPerHour:
+              description: La media del área; nula sin horas.
+              oneOf:
+                - type: "null"
+                - $ref: "#/components/schemas/Euros"
+        unattributed:
+          description: Usos valorados del periodo sin tarea; no son de ningún proyecto (D199).
+          type: object
+          additionalProperties: false
+          required: [amountEur, events]
+          properties:
+            amountEur:
+              $ref: "#/components/schemas/Euros"
+            events:
+              type: integer
+        clients:
+          description: Primero, el cliente del proyecto con más IA por hora.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, amountEur, projects]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              amountEur:
+                $ref: "#/components/schemas/Euros"
+              projects:
+                description: De más a menos IA por hora; los que no tienen horas, al final.
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectSpend"
+    ProjectSpend:
+      type: object
+      additionalProperties: false
+      required:
+        [id, name, amountEur, hours, eurPerHour, overAverage, high, days, notes, tasks, workItems,
+         persons]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        amountEur:
+          $ref: "#/components/schemas/Euros"
+        hours:
+          type: string
+        eurPerHour:
+          description: IA por hora; nula sin horas.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Euros"
+        overAverage:
+          description: Frente a la media del área (0,56 = un 56 % más); nulo sin horas.
+          type: [number, "null"]
+        high:
+          description: Más de un 30 % sobre la media.
+          type: boolean
+        days:
+          description: Días con gasto, en orden.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [day, amountEur]
+            properties:
+              day:
+                type: string
+                format: date
+              amountEur:
+                $ref: "#/components/schemas/Euros"
+        notes:
+          description: Variación (P1) y concentración (P2), en ese orden (11 § 6).
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectNote"
+        tasks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, ref, amountEur, hours, eurPerHour, high]
+            properties:
+              id:
+                description: Nulo = sin tarea.
+                type: [string, "null"]
+                format: uuid
+              name:
+                type: [string, "null"]
+              ref:
+                description: Número en Redmine.
+                type: [string, "null"]
+              amountEur:
+                $ref: "#/components/schemas/Euros"
+              hours:
+                type: string
+              eurPerHour:
+                oneOf:
+                  - type: "null"
+                  - $ref: "#/components/schemas/Euros"
+              high:
+                type: boolean
+        workItems:
+          description: Las 5 issues con más gasto, con el reparto por herramienta (D59).
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, repository, number, title, amountEur, tools]
+            properties:
+              id:
+                type: string
+                format: uuid
+              repository:
+                type: string
+              number:
+                type: integer
+              title:
+                type: string
+              amountEur:
+                $ref: "#/components/schemas/Euros"
+              tools:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [toolKind, amountEur]
+                  properties:
+                    toolKind:
+                      type: string
+                    amountEur:
+                      $ref: "#/components/schemas/Euros"
+        persons:
+          description: Solo para managers (D10); nulo para el resto.
+          type: [array, "null"]
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, amountEur]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              amountEur:
+                $ref: "#/components/schemas/Euros"
+    ProjectNote:
+      description: Una nota de Proyectos con sus cifras (11 § 6); la SPA compone el texto.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [rule, facts]
+          properties:
+            rule:
+              type: string
+              enum: [variation]
+            facts:
+              type: object
+              additionalProperties: false
+              required: [change, previous]
+              properties:
+                change:
+                  description: 0,26 = sube un 26 %.
+                  type: number
+                previous:
+                  type: object
+                  additionalProperties: false
+                  required: [from, to]
+                  properties:
+                    from:
+                      type: string
+                      pattern: "^\\d{4}-\\d{2}$"
+                    to:
+                      type: string
+                      pattern: "^\\d{4}-\\d{2}$"
+        - type: object
+          additionalProperties: false
+          required: [rule, facts]
+          properties:
+            rule:
+              type: string
+              enum: [concentration]
+            facts:
+              type: object
+              additionalProperties: false
+              required: [chargeCodeId, name, ref, amountShare, hoursShare]
+              properties:
+                chargeCodeId:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                ref:
+                  type: [string, "null"]
+                amountShare:
+                  description: Parte del gasto del proyecto, de 0 a 1.
+                  type: number
+                hoursShare:
+                  description: Parte de sus horas, de 0 a 1; nula sin horas.
+                  type: [number, "null"]
     Measured:
       description: Una medida de la issue frente a lo normal de su tipo (11 § 3).
       type: object

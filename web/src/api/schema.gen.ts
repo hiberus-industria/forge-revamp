@@ -53,6 +53,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/dashboards/projects": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Proyectos (IA por hora de cada proyecto)
+     * @description Proyectos (09 § Pantallas, D20): gasto en IA por cliente y proyecto frente a sus horas de
+     *     Redmine, de más a menos IA por hora, con el gasto diario, las notas de 11 § 6, el detalle
+     *     por tarea y las issues con más gasto. Los meses cerrados salen de sus snapshots, sin los
+     *     ajustes que publicaron; los abiertos, de lo vivo (D200). «Por persona» y el enlace al
+     *     informe, solo para managers (D10, D198).
+     */
+    get: operations["getProjectsDashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/work-items/{id}/unit": {
     parameters: {
       query?: never;
@@ -1695,6 +1719,139 @@ export interface components {
         trace: components["schemas"]["TraceSession"][];
       })[];
     };
+    ProjectsDashboard: {
+      from: string;
+      to: string;
+      /**
+       * Format: date
+       * @description Hoy en Madrid.
+       */
+      today: string;
+      /** @enum {string} */
+      mode: "cost" | "api";
+      /**
+       * @description `closed`: todos los meses del periodo cerrados, cifras definitivas.
+       * @enum {string}
+       */
+      status: "open" | "closed";
+      /**
+       * @description Solo para managers (D198): el mes del informe que enlaza cada cliente, el último cerrado
+       *     o, si aún no hay ninguno, el borrador del mes en curso. Nulo para el resto.
+       */
+      report: {
+        period: string;
+        /** @enum {string} */
+        status: "open" | "closed";
+      } | null;
+      area: {
+        amountEur: components["schemas"]["Euros"];
+        /** @description Gasto de los proyectos con horas, el que entra en la media (11 § 6). */
+        amountWithHoursEur: components["schemas"]["Euros"];
+        /** @description Horas de Redmine con 2 decimales. */
+        hours: string;
+        /** @description La media del área; nula sin horas. */
+        eurPerHour: null | components["schemas"]["Euros"];
+      };
+      /** @description Usos valorados del periodo sin tarea; no son de ningún proyecto (D199). */
+      unattributed: {
+        amountEur: components["schemas"]["Euros"];
+        events: number;
+      };
+      /** @description Primero, el cliente del proyecto con más IA por hora. */
+      clients: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+        amountEur: components["schemas"]["Euros"];
+        /** @description De más a menos IA por hora; los que no tienen horas, al final. */
+        projects: components["schemas"]["ProjectSpend"][];
+      }[];
+    };
+    ProjectSpend: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      amountEur: components["schemas"]["Euros"];
+      hours: string;
+      /** @description IA por hora; nula sin horas. */
+      eurPerHour: null | components["schemas"]["Euros"];
+      /** @description Frente a la media del área (0,56 = un 56 % más); nulo sin horas. */
+      overAverage: number | null;
+      /** @description Más de un 30 % sobre la media. */
+      high: boolean;
+      /** @description Días con gasto, en orden. */
+      days: {
+        /** Format: date */
+        day: string;
+        amountEur: components["schemas"]["Euros"];
+      }[];
+      /** @description Variación (P1) y concentración (P2), en ese orden (11 § 6). */
+      notes: components["schemas"]["ProjectNote"][];
+      tasks: {
+        /**
+         * Format: uuid
+         * @description Nulo = sin tarea.
+         */
+        id: string | null;
+        name: string | null;
+        /** @description Número en Redmine. */
+        ref: string | null;
+        amountEur: components["schemas"]["Euros"];
+        hours: string;
+        eurPerHour: null | components["schemas"]["Euros"];
+        high: boolean;
+      }[];
+      /** @description Las 5 issues con más gasto, con el reparto por herramienta (D59). */
+      workItems: {
+        /** Format: uuid */
+        id: string;
+        repository: string;
+        number: number;
+        title: string;
+        amountEur: components["schemas"]["Euros"];
+        tools: {
+          toolKind: string;
+          amountEur: components["schemas"]["Euros"];
+        }[];
+      }[];
+      /** @description Solo para managers (D10); nulo para el resto. */
+      persons:
+        | {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            amountEur: components["schemas"]["Euros"];
+          }[]
+        | null;
+    };
+    /** @description Una nota de Proyectos con sus cifras (11 § 6); la SPA compone el texto. */
+    ProjectNote:
+      | {
+          /** @enum {string} */
+          rule: "variation";
+          facts: {
+            /** @description 0,26 = sube un 26 %. */
+            change: number;
+            previous: {
+              from: string;
+              to: string;
+            };
+          };
+        }
+      | {
+          /** @enum {string} */
+          rule: "concentration";
+          facts: {
+            /** Format: uuid */
+            chargeCodeId: string;
+            name: string;
+            ref: string | null;
+            /** @description Parte del gasto del proyecto, de 0 a 1. */
+            amountShare: number;
+            /** @description Parte de sus horas, de 0 a 1; nula sin horas. */
+            hoursShare: number | null;
+          };
+        };
     /** @description Una medida de la issue frente a lo normal de su tipo (11 § 3). */
     Measured: {
       /** @description Nulo si la issue no entra en la muestra de esa medida (D99). */
@@ -2741,6 +2898,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["WorkItemsList"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getProjectsDashboard: {
+    parameters: {
+      query?: {
+        /**
+         * @description Un mes (`AAAA-MM`) o varios (`AAAA-MM..AAAA-MM`, como mucho 12), hasta el mes en curso;
+         *     por defecto, el mes en curso.
+         */
+        period?: string;
+        /** @description La cifra de todos los importes, coste para Hiberus o tarifa API (D3). */
+        mode?: "cost" | "api";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Los proyectos del periodo. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProjectsDashboard"];
         };
       };
       400: components["responses"]["Problem"];

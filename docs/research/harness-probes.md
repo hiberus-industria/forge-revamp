@@ -342,7 +342,7 @@ La sonda `python3 -B tools/harness-probe/probe.py opencode openai` abre SQLite e
 | Entrada, caché leída, salida, razonamiento | 18.721, 8.320, 224 y 178 tokens respectivamente. Sin escritura de caché. |
 | Desglose | En dos llamadas la caché supera la entrada y el razonamiento supera la salida. Los cuatro campos ya están separados. Restarlos de nuevo produciría cantidades negativas. |
 | Compactación | `status = completed` sin `time.completed`. Se usa `time.created` y se deja la duración nula. 5.351 tokens de entrada y 155 de salida. |
-| Coste de origen | `cost = 0` en las seis filas. Se conserva como dato reportado y los créditos quedan nulos. Desde la migración `0015` el servidor calcula el coste a tarifa API. |
+| Coste de origen | `cost = 0` en las seis filas. Se conserva como dato reportado y los créditos quedan nulos. Desde la migración `0017` el servidor calcula el coste a tarifa API. |
 
 La [muestra SQL](../../cli/internal/collect/opencode/testdata/opencode-openai.sql) contiene solo claves permitidas, identificadores y directorio sustituidos y fechas desplazadas en bloque. `go test ./internal/collect/opencode -run TestOpenAIProbe` desde `cli/` prueba la lectura incremental y contrasta una llamada con el [ejemplo del contrato](../../contracts/examples/valid/opencode-openai.json). Desde `server/`, `pnpm exec vitest run test/integration/ingest.test.ts test/integration/valuation.test.ts` prueba la persistencia del mismo ejemplo, los canales, la deduplicación y la valoración a tarifa API con un modelo de precio conocido.
 

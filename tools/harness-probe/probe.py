@@ -18,8 +18,10 @@ import glob
 import http.server
 import json
 import os
+import plistlib
 import pty
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -295,7 +297,7 @@ class OtlpReceiver:
     prueba qué pasa cuando el daemon no está. Guarda los atributos en memoria."""
 
     def __init__(self):
-        self.items, self.raw, self.srv, self.port = [], [], None, 0
+        self.items, self.raw, self.hooks, self.srv, self.port = [], [], [], None, 0
         self.start()
 
     def start(self):
@@ -304,8 +306,11 @@ class OtlpReceiver:
         class H(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("content-length", 0)))
-                rx.raw.append(body.decode(errors="replace"))
-                rx._add(json.loads(body))
+                if self.path == "/hook":
+                    rx.hooks.append(json.loads(body))
+                else:
+                    rx.raw.append(body.decode(errors="replace"))
+                    rx._add(json.loads(body))
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
                 self.end_headers()
@@ -576,13 +581,11 @@ def copilot_otel():
     rows = Counter(db.execute("select session_id, input_tokens, output_tokens, coalesce(cache_read_tokens,0), coalesce(cache_write_tokens,0), total_nano_aiu, initiator "
                               f"from assistant_usage_events where session_id in ({','.join('?' * len(sids))})", sids).fetchall())
     otel = Counter((a.get("gen_ai.conversation.id"), a.get("gen_ai.usage.input_tokens"), a.get("gen_ai.usage.output_tokens"), a.get("gen_ai.usage.cache_read.input_tokens", 0),
-                    a.get("gen_ai.usage.cache_write.input_tokens", 0), int(a.get("github.copilot.nano_aiu") or 0), a.get("github.copilot.initiator")) for a in chat)
+                    a.get("gen_ai.usage.cache_write.input_tokens", 0), int(a.get("github.copilot.nano_aiu") or 0), a.get("github.copilot.request.type") or a.get("github.copilot.initiator")) for a in chat)
     check("cada fila de la BD tiene su span chat (tokens, nano AIU e initiator)", bool(rows) and not rows - otel, f"{sum((rows & otel).values())} de {sum(rows.values())}")
     for name, diff in (("solo en la BD", rows - otel), ("solo en OTel", otel - rows)):
         if diff:
             print(f"   {name}:", [k[1:] for k in diff])
-    root_chat = [a for a in chat if "github.copilot.turn_id" not in a]
-    print("   spans chat sin turn_id (candidatos a compactación):", [(a.get("gen_ai.usage.input_tokens"), a.get("github.copilot.initiator")) for a in root_chat])
     print("   initiator en la BD:", dict(Counter(r[6] for r in rows.elements())))
     inv = [a for n, a in spans if n.startswith("invoke_agent")]
     print("   git en invoke_agent:", {k: v for a in inv for k, v in a.items() if ".git" in k})
@@ -607,7 +610,7 @@ export default { id: "forge-probe", async setup(ctx) { (async () => {
 """
 
 
-def oc_isolated(rx, plugin_log=None):
+def oc_isolated(rx, plugin_log=None, start=True):
     """Servicio en segundo plano propio, con la configuración real enlazada (no copiada) y la BD real.
     Con plugin_log, instala un plugin de servidor que anota ahí los eventos de uso (solo metadatos)."""
     root = os.path.realpath(tempfile.mkdtemp(prefix="forge-probe-oc-"))
@@ -622,6 +625,8 @@ def oc_isolated(rx, plugin_log=None):
         plug = os.path.join(cfg, "plugins", "forge")
         os.makedirs(plug)
         open(os.path.join(plug, "server.js"), "w").write(OC_PLUGIN.replace("FILE", json.dumps(plugin_log)))
+    if not start:
+        return env
     sh(["opencode", "service", "set", "env", "OTEL_EXPORTER_OTLP_ENDPOINT", rx.url], root, env)
     sh(["opencode", "service", "start"], root, env)  # sin servicio, opencode run usa uno propio con el entorno del shell
     return env
@@ -708,6 +713,270 @@ def opencode_otel_gap():
     check("una caída corta (~3 s) no pierde uso", len(seen) == 4 and all(seen))
 
 
+# ---------------------------------------------------------------- Desventajas de OTel, a refutar
+class CcTurns:
+    """Sesión de Claude Code con varios turnos en un mismo proceso (stream-json)."""
+
+    def __init__(self, w, st):
+        self.sid = None
+        self.p = subprocess.Popen(["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", *CHEAP["claude"], *st],
+                                  cwd=w, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def turn(self, n):
+        self.p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": f"Responde solo: {n}"}}) + "\n")
+        self.p.stdin.flush()
+        for l in self.p.stdout:
+            d = json.loads(l)
+            self.sid = d.get("session_id", self.sid)
+            if d.get("type") == "result":
+                return
+
+    def close(self):
+        self.p.stdin.close()
+        self.p.wait(timeout=30)
+        time.sleep(1)
+
+
+def cc_settings(url, env=None, hooks=None):
+    return ["--settings", json.dumps({"env": {
+        "CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "none", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": url, "OTEL_METRICS_INCLUDE_REPOSITORY": "true", **(env or {})}, **({"hooks": hooks} if hooks else {})})]
+
+
+def claude_otel_outage():
+    """¿Se puede alargar el reintento? Caídas de 15, 30 y 45 s con distintos OTEL_EXPORTER_OTLP_TIMEOUT."""
+    res = {}
+
+    def one(name, down, env):
+        w, rx = workspace(), OtlpReceiver()
+        c = CcTurns(w, cc_settings(rx.url, env))
+        c.turn(1)
+        time.sleep(6)
+        rx.stop()
+        c.turn(2)
+        time.sleep(down)
+        rx.start()
+        time.sleep(7)
+        c.turn(3)
+        c.close()
+        o = cc_otel_calls(rx, c.sid)
+        res[name] = [r in o for r in cc_transcript_calls(c.sid)]
+
+    cases = [("15 s, por defecto", 15, {}), ("15 s, timeout 60 s", 15, {"OTEL_EXPORTER_OTLP_TIMEOUT": "60000"}), ("30 s, timeout 60 s", 30, {"OTEL_EXPORTER_OTLP_TIMEOUT": "60000"}),
+             ("45 s, timeout 120 s", 45, {"OTEL_EXPORTER_OTLP_TIMEOUT": "120000"})]
+    ts = [threading.Thread(target=one, args=c) for c in cases]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    for name, *_ in cases:
+        got = res.get(name, [])
+        check(f"caída de {name}: no se pierde el turno", len(got) == 3 and all(got), str(got))
+
+
+def claude_otel_context():
+    """Repo por OTel y carpeta por hooks HTTP al mismo receptor (sin ejecutar ningún comando)."""
+    w, rx = workspace(), OtlpReceiver()
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/example-org/forge-probe.git"], cwd=w)
+    hook = [{"hooks": [{"type": "http", "url": rx.url + "/hook"}]}]
+    c = CcTurns(w, cc_settings(rx.url, hooks={e: hook for e in ("SessionStart", "UserPromptSubmit", "CwdChanged")}))
+    c.turn(1)
+    c.close()
+    a = (rx.named("api_request") or [{}])[0]
+    check("api_request trae el repositorio", a.get("vcs.repository.url.full") == "https://github.com/example-org/forge-probe", str({k: v for k, v in a.items() if k.startswith("vcs.")}))
+    print("   hooks HTTP recibidos:", dict(Counter(h.get("hook_event_name") for h in rx.hooks)))
+    check("un hook HTTP da session_id y cwd antes de la primera llamada", any(h.get("session_id") == c.sid and os.path.realpath(h.get("cwd", "")) == w for h in rx.hooks))
+
+
+LAUNCHD_RX = """
+import ctypes, http.server, json, os, socket, sys
+out = sys.argv[1]
+fds, n = ctypes.POINTER(ctypes.c_int)(), ctypes.c_size_t()
+rc = ctypes.CDLL(None).launch_activate_socket(b"Listeners", ctypes.byref(fds), ctypes.byref(n))
+assert rc == 0 and n.value, rc
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("content-length", 0)))
+        with open(out, "ab") as f:
+            f.write(json.dumps({"pid": os.getpid(), "body": json.loads(body)}).encode() + b"\\n"); f.flush(); os.fsync(f.fileno())
+        self.send_response(200); self.send_header("content-type", "application/json"); self.end_headers(); self.wfile.write(b"{}")
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H, bind_and_activate=False)
+srv.socket = socket.socket(fileno=fds[0]); srv.server_address = srv.socket.getsockname()
+open(out + ".pid", "w").write(str(os.getpid()))
+srv.serve_forever()
+"""
+
+
+class LaunchdReceiver(OtlpReceiver):
+    """Receptor activado por socket: el puerto lo tiene launchd, que arranca el proceso con la primera conexión."""
+
+    def __init__(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        self.port = s.getsockname()[1]
+        s.close()
+        self.items, self.raw, self.hooks, self.pids = [], [], [], set()
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="forge-probe-rx-"))
+        self.out, self.label = os.path.join(self.dir, "rx.jsonl"), f"com.forge.probe.{os.getpid()}.{self.port}"
+        script, plist = os.path.join(self.dir, "rx.py"), os.path.join(self.dir, "rx.plist")
+        open(script, "w").write(LAUNCHD_RX)
+        plistlib.dump({"Label": self.label, "ProgramArguments": ["/usr/bin/python3", "-I", script, self.out], "ThrottleInterval": 1,
+                       "StandardErrorPath": os.path.join(self.dir, "err.txt"),
+                       "Sockets": {"Listeners": {"SockNodeName": "127.0.0.1", "SockServiceName": str(self.port), "SockFamily": "IPv4"}}}, open(plist, "wb"))
+        subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", plist], check=True)
+
+    def kill(self):
+        """Mata el receptor (kill -9). Devuelve si estaba vivo."""
+        try:
+            os.kill(int(open(self.out + ".pid").read()), 9)
+            os.remove(self.out + ".pid")
+            return True
+        except (OSError, ValueError):
+            return False
+
+    def close(self):
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{self.label}"])
+        for d in read_jsonl(self.out):
+            self.pids.add(d["pid"])
+            self.raw.append(json.dumps(d["body"]))
+            self._add(d["body"])
+
+
+def claude_otel_socket():
+    """El daemon muere (kill -9) antes de cada turno, con el puerto en manos de launchd."""
+    w, rx = workspace(), LaunchdReceiver()
+    try:
+        c, killed = CcTurns(w, cc_settings(rx.url)), []
+        for n in range(1, 5):
+            killed.append(rx.kill())
+            c.turn(n)
+            time.sleep(7)
+        killed.append(rx.kill())
+        c.turn(5)
+        c.close()  # la sesión termina con el receptor muerto
+        time.sleep(3)
+    finally:
+        rx.close()
+    o = cc_otel_calls(rx, c.sid)
+    got = [r in o for r in cc_transcript_calls(c.sid)]
+    print("   muertes provocadas:", killed, "· procesos que atendieron:", len(rx.pids))
+    check("no se pierde ningún turno aunque el receptor muera", len(got) == 5 and all(got) and sum(killed) >= 3, str(got))
+
+
+def cp_home(settings=None):
+    home = os.path.realpath(tempfile.mkdtemp(prefix="forge-probe-cp-"))
+    os.symlink(os.path.join(HOME, ".copilot/config.json"), os.path.join(home, "config.json"))
+    json.dump(settings or {}, open(os.path.join(home, "settings.json"), "w"))
+    return home
+
+
+def copilot_otel_http():
+    """OTLP por http:// al mismo receptor que los demás, marca de compactación y activación sin variables."""
+    w, rx, rx2 = workspace(), LaunchdReceiver(), OtlpReceiver()
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/example-org/forge-probe.git"], cwd=w)
+    run = lambda env, prompt, *x: sh(["copilot", "-p", prompt, *CHEAP["copilot"], "--allow-all-tools", *([] if x else ["--trust-folder"]), "-C", w, "-s", "--no-auto-update", *x], w, env)
+    home, home2 = cp_home(), cp_home({"telemetry": {"enabled": True, "endpoint": rx2.url, "protocol": "http/json"}})
+    env = {"COPILOT_HOME": home, "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url}
+    store = os.path.join(home, "session-store.db")
+    other = threading.Thread(target=run, args=({"COPILOT_HOME": home2}, "Responde solo: ok"))
+    other.start()
+    try:
+        run(env, PROMPT)
+        sid = snapshot_db(store).execute("select id from sessions where cwd = ?", (w,)).fetchone()[0]
+        run(env, "/compact", f"--resume={sid}")
+        killed = rx.kill()
+        run(env, "Responde solo: ok", f"--resume={sid}")
+        time.sleep(3)
+    finally:
+        rx.close()
+    other.join()
+    q = "select input_tokens, output_tokens, total_nano_aiu, initiator from assistant_usage_events where session_id = ? order by rowid"
+    rows = snapshot_db(store).execute(q, (sid,)).fetchall()
+    kind = lambda a: "compaction" if a.get("github.copilot.request.type") == "compaction" else a.get("github.copilot.initiator")
+    num = lambda v: int(float(v or 0))
+    otel = Counter((num(a.get("gen_ai.usage.input_tokens")), num(a.get("gen_ai.usage.output_tokens")), num(a.get("github.copilot.nano_aiu")), kind(a))
+                   for k, n, a in rx.items if k == "span" and n.startswith("chat"))
+    up, down = Counter(rows[:-1]), rows[-1]
+    check("por http:// llega cada llamada con tokens, nano AIU e initiator, compactación incluida", len(rows) > 2 and not up - otel, f"{sum((up & otel).values())} de {sum(up.values())}")
+    print("   BD:", rows, "\n   OTel:", list(otel))
+    print("   github.copilot.request.type:", dict(Counter(a.get("github.copilot.request.type") for k, n, a in rx.items if n.startswith("chat"))))
+    check("receptor muerto antes de un `copilot -p`, con el puerto en manos de launchd: llega igual", killed and down in otel)
+    check("se activa desde settings.json de usuario (`telemetry.endpoint`), sin variables", bool(rx2.items), f"{len(rx2.items)} señales")
+    body = "".join(rx.raw).lower()
+    check("no viaja el texto del mensaje", "responde solo" not in body)
+
+
+OC_OTLP_PLUGIN = """
+import { readFileSync, writeFileSync } from "node:fs";
+// Traduce los eventos de uso de opencode a logs OTLP. La cola vive en disco hasta que el receptor confirma.
+const attr = (k, v) => ({ key: k, value: typeof v === "string" ? { stringValue: v } : Number.isInteger(v) ? { intValue: String(v) } : { doubleValue: v } });
+let queue = []; try { queue = JSON.parse(readFileSync(SPOOL, "utf8")); } catch {}
+const save = () => writeFileSync(SPOOL, JSON.stringify(queue));
+let busy = false;
+async function flush() {
+  if (busy || !queue.length) return; busy = true;
+  try {
+    const n = queue.length;
+    const r = await fetch(URL_ + "/v1/logs", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ resourceLogs: [{ resource: { attributes: [attr("service.name", "opencode")] }, scopeLogs: [{ scope: { name: "forge" }, logRecords: queue.slice(0, n) }] }] }) });
+    if (r.ok) { queue = queue.slice(n); save(); }
+  } catch {} finally { busy = false; }
+}
+export default { id: "forge-otlp", async setup(ctx) { setInterval(flush, 1000); (async () => {
+  for await (const e of ctx.event.subscribe()) {
+    if (!["session.step.ended", "session.compaction.ended"].includes(e.type)) continue;
+    const d = e.data, t = d.tokens; if (!t) continue; // compaction.ended lleva además `text`: no se toca
+    queue.push({ timeUnixNano: String(Date.now() * 1e6), attributes: [attr("event.name", "opencode.usage"), attr("event.id", e.id), attr("session.id", d.sessionID),
+      attr("source", e.type.split(".")[1]), attr("message.id", d.assistantMessageID ?? ""), attr("directory", e.location?.directory ?? ""), attr("cost_usd", d.cost ?? 0),
+      attr("input_tokens", t.input), attr("output_tokens", t.output), attr("reasoning_tokens", t.reasoning), attr("cache_read_tokens", t.cache?.read ?? 0), attr("cache_write_tokens", t.cache?.write ?? 0)] });
+    save(); flush();
+  }
+})(); } };
+"""
+
+
+def opencode_otel_plugin():
+    """Plugin que emite OTLP: compactación, caída de 15 s y servicio reiniciado con el receptor caído."""
+    w, rx = workspace(), OtlpReceiver()
+    env, title = oc_isolated(rx, start=False), f"forge-probe-otlp-{int(time.time())}-{os.getpid()}"
+    plug = os.path.join(env["XDG_CONFIG_HOME"], "opencode/plugins/forge")
+    os.makedirs(plug)
+    open(os.path.join(plug, "server.js"), "w").write(OC_OTLP_PLUGIN.replace("SPOOL", json.dumps(os.path.join(w, "spool.json"))).replace("URL_", json.dumps(rx.url)))
+    svc = lambda x: sh(["opencode", "service", x], w, env)
+    run = lambda *x: sh(["opencode", "run", *CHEAP["opencode"], *x], w, env)
+    svc("start")
+    try:
+        run("--auto", "--title", title, SUBAGENT_PROMPT)
+        sid = snapshot_db(OPENCODE_DB).execute("select id from session_v2 where title = ?", (title,)).fetchone()[0]
+        sh(["opencode", "api", "session.compact", "--param", f"sessionID={sid}", "-d", "{}"], w, env)
+        sh(["opencode", "api", "POST", f"/api/experimental/session/{sid}/wait"], w, env)
+        rx.stop()
+        run("-s", sid, "Responde solo: dos")
+        time.sleep(15)
+        rx.start()
+        time.sleep(3)
+        rx.stop()
+        run("-s", sid, "Responde solo: tres")
+        svc("stop")
+        rx.start()
+        svc("start")
+        run("-s", sid, "Responde solo: cuatro")
+        time.sleep(3)
+    finally:
+        svc("stop")
+    db = snapshot_db(OPENCODE_DB)
+    kids = [r[0] for r in db.execute("select id from session_v2 where parent_id = ?", (sid,))]
+    rows, ev = oc_rows([sid, *kids]), [a for a in rx.named("opencode.usage") if a["session.id"] in (sid, *kids)]
+    num = lambda a, k: int(a[k])
+    got = Counter((a["session.id"], num(a, "input_tokens"), num(a, "output_tokens") + num(a, "reasoning_tokens"), round(float(a["cost_usd"]), 8)) for a in ev)
+    check("cada llamada de la BD llega por OTLP, con compactación y caídas", len(rows) >= 6 and not rows - got, f"{sum((rows & got).values())} de {sum(rows.values())}")
+    for name, diff in (("solo en la BD", rows - got), ("solo en OTLP", got - rows)):
+        if diff:
+            print(f"   {name}:", [k[1:] for k in diff])
+    print("   origen de los eventos:", dict(Counter(a["source"] for a in ev)), "· repetidos:", len(ev) - len({a["event.id"] for a in ev}))
+    check("cada evento trae la carpeta", bool(ev) and all(os.path.realpath(a["directory"] or "/") == w for a in ev))
+    check("no viaja el texto del mensaje", "responde solo" not in "".join(rx.raw).lower())
+
+
 SCENARIOS = {
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
@@ -715,13 +984,18 @@ SCENARIOS = {
     ("claude", "otel"): claude_otel,
     ("claude", "otel-interactive"): claude_otel_interactive,
     ("claude", "otel-gap"): claude_otel_gap,
+    ("claude", "otel-outage"): claude_otel_outage,
+    ("claude", "otel-context"): claude_otel_context,
+    ("claude", "otel-socket"): claude_otel_socket,
     ("copilot", "turns"): copilot_turns,
     ("copilot", "otel"): copilot_otel,
+    ("copilot", "otel-http"): copilot_otel_http,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
     ("opencode", "plugin"): opencode_plugin,
     ("opencode", "otel"): opencode_otel,
     ("opencode", "otel-gap"): opencode_otel_gap,
+    ("opencode", "otel-plugin"): opencode_otel_plugin,
 }
 VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
 

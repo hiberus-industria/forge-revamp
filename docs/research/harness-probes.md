@@ -63,23 +63,33 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | Claude Code | otel-interactive | OTel trae además llamadas `prompt_suggestion`, que **no están en el transcript** (hoy Forge no las cuenta) | 2 en 2 turnos |
 | Claude Code | otel-interactive | El hook `CwdChanged` avisa al cambiar de carpeta | ✅ |
 | Claude Code | otel-gap | Receptor caído ~3 s, con el intervalo por defecto (5 s) | ✅ llega (con intervalo de 1 s se perdió) |
-| Claude Code | otel-gap | Receptor caído ~15 s | ❌ se pierde: no se reintenta después |
+| Claude Code | otel-gap, otel-outage | Receptor caído 15 s o más | ❌ se pierde: no se reintenta después, ni subiendo `OTEL_EXPORTER_OTLP_TIMEOUT` a 60–120 s |
+| Claude Code | otel-socket | Receptor muerto (`kill -9`) antes de cada turno y al cerrar la sesión, con **el puerto en manos de launchd** (activación por socket: arranca el proceso con la primera conexión) | ✅ 5 de 5 turnos, 4 muertes |
+| Claude Code | otel-context | `OTEL_METRICS_INCLUDE_REPOSITORY=true` añade el repo (`vcs.repository.url.full`) a cada evento | ✅ |
+| Claude Code | otel-context | Hook de tipo `http` al mismo receptor: `UserPromptSubmit` da `session_id` y `cwd`. `SessionStart` no llegó por HTTP (como comando, sí) | ✅ |
 | Claude Code | otel-gap | `event.sequence` (correlativo por sesión) delata el hueco | ✅ |
 | Copilot CLI | otel | Exportador a fichero: cada fila de la BD tiene su span `chat` con los mismos tokens y nano AIU | ✅ 6 de 6 |
-| Copilot CLI | otel | `initiator` de la compactación | ❌ sale `agent` (en la BD, `compaction`). Indicio: es el único `chat` sin `github.copilot.turn_id`; el hook `preCompact` también avisa |
+| Copilot CLI | otel, otel-http | La compactación va marcada con `github.copilot.request.type = compaction` (su `initiator` es `agent`) | ✅ |
+| Copilot CLI | otel-http | Por OTLP a un `http://` local, sin certificados: mismas llamadas que la BD (tokens, nano AIU). La web de GitHub dice que no exporta; `copilot help monitoring` y el changelog lo limitan a cuando hay variables de certificado | ✅ 4 de 4 |
+| Copilot CLI | otel-http | Receptor muerto antes de un `copilot -p` entero: con el puerto en manos de launchd, llega; sin él, se pierde | ✅ / ❌ |
 | Copilot CLI | otel | Repo y rama en `invoke_agent` (`github.copilot.git.repository` = `owner/name`, sin host; `.branch`); la carpeta, con el hook de usuario `sessionStart` | ✅ |
 | Copilot CLI | otel | Dos sesiones a la vez en el mismo fichero | ✅ 168 líneas, 0 rotas |
-| Copilot CLI | — | Se activa **solo** con variables de entorno o configuración gestionada: `copilot help config` excluye `OTEL_*` y `COPILOT_OTEL_*` de `settings.json` | ⚠️ |
+| Copilot CLI | otel-http | Activarlo desde el `settings.json` del usuario (`telemetry.enabled`/`endpoint`) | ❌ sin efecto |
+| Copilot CLI | — | Se activa con variables de entorno o con la clave `telemetry` de la configuración gestionada: del servidor (organización de GitHub) o de fichero, propiedad de root (documentado, **sin probar**). En macOS, `launchctl setenv` da la variable a los procesos nuevos de la sesión | ⚠️ / ✅ |
 | opencode | otel | OTel nativo: span `SessionStep.attempt` con los mismos tokens y coste (su entrada incluye la caché) | ✅ 4 de 4 |
 | opencode | otel | La compactación en el OTel nativo | ❌ no llega |
 | opencode | otel | **Plugin de servidor** (`server.js`, `ctx.event.subscribe()`): `session.step.ended` y `session.compaction.ended` con tokens (razonamiento aparte), coste, sesión y carpeta (`location`); el primero trae además el id del mensaje, el mismo del `eventId` actual | ✅ 5 de 5 |
 | opencode | otel | El OTel nativo depende del entorno: el del servicio (`opencode service set env`) y, si no hay servicio, el del shell. El plugin no necesita ninguno. `session.compaction.ended` lleva `text` (contenido): hay que filtrarlo | ⚠️ |
 | opencode | otel-gap | Receptor caído ~3 s | ❌ pierde ese turno y el que se lanza justo al volver; a los ~62 s vuelve a llegar |
+| opencode | otel-plugin | Plugin de servidor que **emite OTLP** con cola en disco: herramienta, subagente, compactación, caída de 15 s y servicio reiniciado con el receptor caído | ✅ 8 de 8, sin repetidos, con carpeta |
+| opencode | otel-plugin | `session.usage.recorded` (llamadas de título y compactación, sin texto) no llega al plugin en 2.5.0: se usa `session.compaction.ended` | ⚠️ |
 | VS Code (`code chat`) | — | Con el harness **Codex** del Agent Host (el que eligió VS Code): el uso va por la API de Copilot y **no deja spans** en el fichero OTEL ni filas en `session-store.db`. Queda en `~/.codex/sessions/**/rollout-*.jsonl` (`originator = vscode_agent_host`, `model_provider = vscode-proxy`), que Forge no lee | ❌ 2 de 2 |
 | VS Code (`code chat`) | — | Con el harness **Copilot** del Agent Host: fila en `~/.copilot/session-store.db` con tokens, nano AIU, `initiator`, repo y rama, igual que Copilot CLI. Sin spans en el fichero de `COPILOT_OTEL_FILE_EXPORTER_PATH` (solo métricas de Copilot Chat) | ✅ 2 de 2 en la BD |
 | VS Code (`code chat`) | — | Con **Local** elegido en el selector, `code chat` abrió la sesión con Copilot: el harness Local queda **sin probar**, y también `chat.agentHost.otel.*` | ⚠️ 1 intento |
 
-**Lectura.** La vía más robusta no es la misma en los tres: Claude Code, OTel más hooks; opencode, el plugin de servidor (Forge ya instala uno de TUI), que escribe a fichero y no depende de que el daemon esté en marcha; Copilot CLI, el fichero OTel, con el inconveniente de las variables de entorno.
+**Lectura.** OTLP sirve como idioma común de los tres, con un solo receptor local: Claude Code y Copilot CLI con su OTel nativo, y opencode con un plugin que emite OTLP (su OTel nativo no lleva el uso de la compactación, tampoco en la rama `dev`). La pérdida con el daemon parado se evita si el puerto es del sistema y no del daemon: launchd en macOS (probado) y sockets de systemd en Linux (sin probar); en Windows tendría que tenerlo el supervisor (sin probar). El histórico se puede importar una vez con los lectores actuales: en Claude Code la clave del evento es el `requestId`, que también viene en OTel, así que no se duplica.
+
+**Herramientas parecidas** (código o documentación leídos, no ejecutados): [AixleHQ/flow](https://github.com/AixleHQ/flow/blob/HEAD/docs/design/agent-telemetry.md) recibe por OTLP los tres harnesses y Codex, con Copilot CLI por `http://`; [DEVtheOPS/opencode-plugin-otel](https://github.com/DEVtheOPS/opencode-plugin-otel) hace un plugin de opencode v2 que emite OTel desde `session.step.ended`, sin tratar la compactación; [KB1SLN-Labs/agent-observability](https://github.com/KB1SLN-Labs/agent-observability) usa el OTel de Claude Code y Codex.
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

@@ -71,6 +71,7 @@ export interface ValuationContext {
     readonly id: string;
     readonly unit: SubscriptionUnit;
     readonly fallbackPriceProvider: string | null;
+    readonly useApiPrice: boolean;
   } | null;
   readonly model: ModelState;
   /** Precio vigente del modelo en cada proveedor que puede hacer falta (respaldo y tarifa API). */
@@ -209,7 +210,7 @@ export const valueEvent = (
   }
 
   const reported = usage.reportedCostUsd === null ? null : parseDecimal(usage.reportedCostUsd);
-  if (reported && isPositive(reported)) {
+  if (!subscription.useApiPrice && reported && isPositive(reported)) {
     return ok({
       ...base,
       units: usdUnits(reported),

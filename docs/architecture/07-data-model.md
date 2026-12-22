@@ -124,7 +124,8 @@ usage_events(
 
 ```sql
 subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
-        fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/)
+        fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/,
+        use_api_price boolean DEFAULT false)  -- solo para USD sin proveedor de respaldo
         -- la crea P1.3a (seed, la necesita channel_mappings); P2.1b añade el resto del módulo
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)

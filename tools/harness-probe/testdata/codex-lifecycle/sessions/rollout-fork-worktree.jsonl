@@ -1,0 +1,11 @@
+{"type":"session_meta","payload":{"id":"deep","cwd":"/test/worktrees/one/a","history_mode":"paginated","forked_from_id":"fork","git":{"repository_url":"https://example.invalid/test/a.git","branch":null}}}
+{"type":"turn_context","payload":{"turn_id":"t22","cwd":"/test/worktrees/one/a"}}
+{"timestamp":"2026-12-14T10:06:00Z","type":"token_usage_record","payload":{"thread_id":"deep","turn_id":"t22","response_id":"t23","usage":{"total_tokens":16077}}}
+{"type":"turn_context","payload":{"turn_id":"t24","cwd":"/test/worktrees/one/a"}}
+{"timestamp":"2026-12-14T10:07:00Z","type":"token_usage_record","payload":{"thread_id":"deep","turn_id":"t24","response_id":"t25","usage":{"total_tokens":16121}}}
+{"type":"turn_context","payload":{"turn_id":"t26","cwd":"/test/a"}}
+{"timestamp":"2026-12-14T10:08:00Z","type":"token_usage_record","payload":{"thread_id":"deep","turn_id":"t26","response_id":"t27","usage":{"total_tokens":16792}}}
+{"type":"turn_context","payload":{"turn_id":"t28","cwd":"/test/worktrees/one/a"}}
+{"timestamp":"2026-12-14T10:09:00Z","type":"token_usage_record","payload":{"thread_id":"deep","turn_id":"t28","response_id":"t29","usage":{"total_tokens":17919}}}
+{"type":"turn_context","payload":{"turn_id":"t30","cwd":"/test/worktrees/one/a"}}
+{"timestamp":"2026-12-14T10:18:00Z","type":"token_usage_record","payload":{"thread_id":"deep","turn_id":"t30","response_id":"t31","usage":{"total_tokens":18109}}}

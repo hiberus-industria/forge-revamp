@@ -1,0 +1,31 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:16ddfd19f880730d0a9e0cbbe06bfdd1ac98b3490a893141802eaff58efa7452",
+  "occurredAt": "2026-12-14T10:00:32.99Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": { "kind": "opencode", "version": "2.5.1" },
+  "parserRev": 1,
+  "session": { "externalId": "root" },
+  "provider": { "raw": "openai" },
+  "model": { "raw": "gpt-6-luna" },
+  "tokens": {
+    "input": 268,
+    "output": 46,
+    "cacheRead": 4096,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 0,
+    "reasoning": 114
+  },
+  "speed": "standard",
+  "reported": { "costUsd": 0, "credits": null },
+  "context": {
+    "repo": "github.com/hiberus-i50/vw-picking",
+    "branch": null,
+    "path": "/test/openai",
+    "pathKind": "posix"
+  },
+  "durationMs": 6137,
+  "estimated": false,
+  "initiator": "user",
+  "effort": "low"
+}

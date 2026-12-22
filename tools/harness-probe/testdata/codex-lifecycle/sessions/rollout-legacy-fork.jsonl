@@ -1,0 +1,6 @@
+{"type":"session_meta","payload":{"id":"oldcopy","cwd":"/test/worktrees/one/a","history_mode":"legacy","forked_from_id":"legacy","git":{"repository_url":"https://example.invalid/test/a.git","branch":"worktree-probe"}}}
+{"type":"session_meta","payload":{"id":"legacy","cwd":"/test/a","history_mode":"legacy","git":{"repository_url":"https://example.invalid/test/a.git","branch":"main"}}}
+{"type":"turn_context","payload":{"turn_id":"t32","cwd":"/test/a"}}
+{"timestamp":"2026-12-14T10:13:00Z","type":"token_usage_record","payload":{"thread_id":"legacy","turn_id":"t32","response_id":"t33","usage":{"total_tokens":14938}}}
+{"type":"turn_context","payload":{"turn_id":"t34","cwd":"/test/worktrees/one/a"}}
+{"timestamp":"2026-12-14T10:14:00Z","type":"token_usage_record","payload":{"thread_id":"oldcopy","turn_id":"t34","response_id":"t35","usage":{"total_tokens":15609}}}

@@ -247,7 +247,7 @@ describe("Salud (D105)", () => {
       undecidedModels: 1,
       unknown: 0,
     });
-    expect(h.rereadableTools).toEqual(["claude_code", "copilot_cli", "opencode"]);
+    expect(h.rereadableTools).toEqual(["claude_code", "codex", "copilot_cli", "opencode"]);
     // Sin conexión + en pausa + trabajo fallido + valoración atrasada; la versión no probada y el
     // modelo sin decidir no suman.
     expect(h.counter).toBe(4);
@@ -282,6 +282,31 @@ describe("Salud (D105)", () => {
 });
 
 describe("Relecturas (D104, D170)", () => {
+  it("muestra la versión de Codex y confirma su relectura desde el dispositivo", async () => {
+    const marta = await as("kc-marta", true);
+    const pablo = await as("kc-pablo");
+    const id = await register(pablo, "pablo-codex");
+    const codex: Collector = { toolKind: "codex", harnessVersion: "0.177.4", state: "ok" };
+    await heartbeat(pablo, id, [codex]);
+    expect((await health(marta)).versions).toContainEqual(expect.objectContaining(codex));
+
+    const res = await call(marta, "POST", "/v1/admin/resync-requests", {
+      toolKind: "codex",
+      toolVersion: codex.harnessVersion,
+      since: "2026-12-01",
+      minCliVersion: "0.3.0",
+      reason: "Releer sesiones archivadas",
+    });
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as { id: string };
+    expect(await (await heartbeat(pablo, id, [codex])).json()).toMatchObject({
+      resyncRequests: [{ id: created.id, toolKind: "codex" }],
+    });
+    await heartbeat(pablo, id, [codex], { resyncDone: [created.id] });
+    const progress = (await health(marta)).resyncs.find((r) => r.id === created.id);
+    expect(progress).toMatchObject({ done: 1, total: 1 });
+  });
+
   it("una relectura de opencode llega solo a los dispositivos con opencode y queda hecha al confirmarla", async () => {
     const marta = await as("kc-marta", true);
     const pablo = await as("kc-pablo");

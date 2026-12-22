@@ -28,8 +28,16 @@ export const subscriptions = pricingSchema.table(
     unit: text("unit").notNull(),
     /** Proveedor de models.dev con el que se valora si no hay coste reportado. */
     fallbackPriceProvider: text("fallback_price_provider"),
+    /** Valorar siempre los tokens a tarifa API, incluso si hay un importe reportado. */
+    useApiPrice: boolean("use_api_price").notNull().default(false),
   },
-  (t) => [check("subscriptions_unit_check", sql`${t.unit} IN ('credits', 'usd')`)],
+  (t) => [
+    check("subscriptions_unit_check", sql`${t.unit} IN ('credits', 'usd')`),
+    check(
+      "subscriptions_api_price_check",
+      sql`NOT ${t.useApiPrice} OR (${t.unit} = 'usd' AND ${t.fallbackPriceProvider} IS NULL)`,
+    ),
+  ],
 );
 
 const tz = { withTimezone: true } as const;

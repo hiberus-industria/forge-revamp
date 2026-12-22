@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sondas de comportamiento de los harnesses (Claude Code, Copilot CLI, opencode).
+"""Sondas de comportamiento de los harnesses (Claude Code, Copilot CLI, opencode, Codex).
 
 Lanza escenarios fijos con el modelo más barato y esfuerzo bajo en un directorio
 temporal y lee SOLO metadatos de lo que el harness guarda en local (tipos, claves,
@@ -8,6 +8,13 @@ contadores de tokens, ids). Nunca imprime texto de prompts, respuestas ni códig
 Uso:
   python3 tools/harness-probe/probe.py all            # todos los escenarios
   python3 tools/harness-probe/probe.py copilot turns  # uno concreto
+  python3 tools/harness-probe/probe.py copilot latest  # última llamada local, sin peticiones
+  python3 tools/harness-probe/probe.py opencode openai  # consumos v2 existentes, sin peticiones
+  python3 tools/harness-probe/probe.py codex local    # solo metadatos, sin peticiones
+  python3 tools/harness-probe/probe.py codex semantics  # contadores, compactación, hijos
+  python3 tools/harness-probe/probe.py codex lifecycle  # movimientos y bifurcaciones
+  python3 tools/harness-probe/probe.py codex vscode  # chat nativo y posibles coincidencias con Copilot
+  python3 tools/harness-probe/probe.py codex copilot  # una petición manual en un hilo nuevo
   python3 tools/harness-probe/probe.py --list
 
 Cada escenario imprime las comprobaciones con ✅/❌ y la versión del harness. El
@@ -17,12 +24,16 @@ Una duda sobre cómo se comporta un harness se resuelve añadiendo aquí un esce
 import glob
 import json
 import os
+from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
+
+import codex_probe
+import copilot_probe
 
 HOME = os.path.expanduser("~")
 PROMPT = "Ejecuta el comando ls con tu herramienta de shell y responde solo: ok"
@@ -147,6 +158,49 @@ def copilot_turns():
 
 # ---------------------------------------------------------------- opencode
 OPENCODE_DB = os.path.join(HOME, ".local/share/opencode/opencode.db")
+
+
+def opencode_openai():
+    """Solo agregados de la BD v2. La suscripción se conoce al realizar la prueba."""
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "opencode"
+    path = data / (os.environ.get("OPENCODE_DB") or "opencode.db")
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+    try:
+        rows = db.execute("""
+            WITH calls AS (
+                SELECT s.version, m.type, s.parent_id, p.id AS parent,
+                       json_extract(m.data, '$.model.id') AS model,
+                       json_extract(m.data, '$.tokens.input') AS input,
+                       json_extract(m.data, '$.tokens.output') AS output,
+                       json_extract(m.data, '$.tokens.cache.read') AS cache,
+                       json_extract(m.data, '$.tokens.reasoning') AS reasoning,
+                       json_extract(m.data, '$.cost') AS cost
+                FROM session_message m JOIN session_v2 s ON s.id = m.session_id
+                LEFT JOIN session_v2 p ON p.id = s.parent_id
+                WHERE m.type IN ('assistant', 'compaction')
+                  AND json_extract(m.data, '$.model.providerID') = 'openai'
+                  AND (json_extract(m.data, '$.time.completed') IS NOT NULL
+                       OR json_extract(m.data, '$.status') IN ('completed','failed'))
+                  AND (json_type(m.data, '$.tokens') IS NOT NULL OR json_extract(m.data, '$.cost') IS NOT NULL)
+            )
+            SELECT version, count(*), sum(type = 'compaction'), sum(parent_id IS NOT NULL),
+                   sum(parent_id IS NOT NULL AND parent IS NULL), sum(coalesce(cache > input, 0)),
+                   sum(coalesce(reasoning > output, 0)), sum(coalesce(cost = 0, 0)),
+                   sum(coalesce(model, '') = '' OR typeof(input) <> 'integer' OR typeof(output) <> 'integer'
+                       OR input < 0 OR output < 0)
+            FROM calls GROUP BY version
+        """).fetchall()
+    finally:
+        db.close()
+    if not check("hay llamadas completadas de opencode con proveedor openai", bool(rows)):
+        return False
+    valid = True
+    for ver, calls, compact, children, missing, cache, reasoning, zero, invalid in rows:
+        print(f"  {ver}: llamadas={calls}, compactaciones={compact}, llamadas_hijas={children}, "
+              f"sin_padre_local={missing}, cache_mayor_que_entrada={cache}, "
+              f"razonamiento_mayor_que_salida={reasoning}, coste_cero={zero}")
+        valid = check("modelo y tokens de entrada y salida", invalid == 0) and valid
+    return valid
 
 
 def opencode_turns():
@@ -282,15 +336,23 @@ export default {{ id: "forge-probe", setup(ctx) {{
 
 
 SCENARIOS = {
+    ("opencode", "openai"): opencode_openai,
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
     ("claude", "statusline"): claude_statusline,
     ("copilot", "turns"): copilot_turns,
+    ("copilot", "latest"): copilot_probe.latest,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
     ("opencode", "plugin"): opencode_plugin,
+    ("codex", "turns"): lambda: codex_probe.turns(check),
+    ("codex", "local"): lambda: codex_probe.local(check),
+    ("codex", "semantics"): lambda: codex_probe.semantics(check),
+    ("codex", "lifecycle"): lambda: codex_probe.lifecycle(check),
+    ("codex", "vscode"): lambda: codex_probe.vscode(check),
+    ("codex", "copilot"): copilot_probe.run,
 }
-VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
+VERSIONS = {name: [name, "--version"] for name in ("claude", "copilot", "opencode", "codex")}
 
 
 def main(argv):
@@ -299,13 +361,24 @@ def main(argv):
             print(h, s)
         return
     sel = [k for k in SCENARIOS if not argv or argv[0] == "all" or (k[0] == argv[0] and (len(argv) < 2 or k[1] == argv[1]))]
+    failed = False
     for h, s in sel:
-        print(f"\n## {h} · {s} · {version(VERSIONS[h])}")
+        # La lectura de historiales existentes se pide expresamente y no requiere la CLI.
+        local = (h == "codex" and s in ("local", "semantics", "lifecycle", "vscode", "copilot")) or (
+            (h, s) in (("opencode", "openai"), ("copilot", "latest"))
+        )
+        if local and argv != [h, s]:
+            continue
         try:
-            SCENARIOS[(h, s)]()
+            label = "sin peticiones automáticas" if local else version(VERSIONS[h])
+            print(f"\n## {h} · {s} · {label}")
+            if SCENARIOS[(h, s)]() is False:
+                failed = True
         except Exception as e:  # una sonda rota no debe parar las demás
-            check("escenario ejecutado", False, repr(e))
+            failed = True
+            check(f"{h} {s} ejecutado", False, type(e).__name__ if local or h == "codex" else repr(e))
+    return int(failed)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main(sys.argv[1:]))

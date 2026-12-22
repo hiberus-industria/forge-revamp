@@ -120,6 +120,13 @@
       "when": 1797920538741,
       "tag": "0016_daily_person_project",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797925979764,
+      "tag": "0017_codex_channels",
+      "breakpoints": true
     }
   ]
 }

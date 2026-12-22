@@ -1,0 +1,11 @@
+{"type":"session_meta","payload":{"id":"root","cwd":"/test/a","history_mode":"paginated","git":{"repository_url":"https://example.invalid/test/a.git","branch":"main"}}}
+{"type":"turn_context","payload":{"turn_id":"t1","cwd":"/test/a"}}
+{"timestamp":"2026-12-14T10:00:00Z","type":"token_usage_record","payload":{"thread_id":"root","turn_id":"t1","response_id":"t2","usage":{"total_tokens":14506}}}
+{"type":"turn_context","payload":{"turn_id":"t3","cwd":"/test/a"}}
+{"timestamp":"2026-12-14T10:01:00Z","type":"token_usage_record","payload":{"thread_id":"root","turn_id":"t3","response_id":"t4","usage":{"total_tokens":15452}}}
+{"type":"turn_context","payload":{"turn_id":"t5","cwd":"/test/plain"}}
+{"timestamp":"2026-12-14T10:02:00Z","type":"token_usage_record","payload":{"thread_id":"root","turn_id":"t5","response_id":"t6","usage":{"total_tokens":15655}}}
+{"type":"turn_context","payload":{"turn_id":"t7","cwd":"/test/b"}}
+{"timestamp":"2026-12-14T10:03:00Z","type":"token_usage_record","payload":{"thread_id":"root","turn_id":"t7","response_id":"t8","usage":{"total_tokens":15832}}}
+{"type":"turn_context","payload":{"turn_id":"t9","cwd":"/test/b"}}
+{"timestamp":"2026-12-14T10:04:00Z","type":"token_usage_record","payload":{"thread_id":"root","turn_id":"t9","response_id":"t10","usage":{"total_tokens":16022}}}

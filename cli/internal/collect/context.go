@@ -52,6 +52,12 @@ func FileIdentity(path string) (string, error) {
 		return "", fmt.Errorf("open source file: %w", err)
 	}
 	defer func() { _ = f.Close() }()
+	return OpenFileIdentity(f)
+}
+
+// OpenFileIdentity consulta el descriptor ya abierto, incluso si el nombre se
+// ha movido o sustituido desde entonces.
+func OpenFileIdentity(f *os.File) (string, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return "", fmt.Errorf("stat source file: %w", err)

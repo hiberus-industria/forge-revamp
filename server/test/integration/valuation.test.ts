@@ -14,7 +14,7 @@ import { createDatabase, type Database } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
-import { testPricingModule } from "../support/pricing.ts";
+import { fixtureCatalog, readFixture, testPricingModule } from "../support/pricing.ts";
 import { settledUsageHistory } from "../support/usage.ts";
 
 const COPILOT = "01938000-0000-7000-8000-000000000001";
@@ -45,6 +45,7 @@ interface EventInput {
   at: string;
   input?: number;
   output?: number;
+  cacheWrite5m?: number;
   credits?: string;
   costUsd?: string;
   speed?: "standard" | "fast";
@@ -71,7 +72,7 @@ const world = async () => {
          provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
          tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, reported_cost_usd,
          reported_credits, speed, parser_rev, estimated, ingested_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, 0, 0, 0, $13, $14, $15, 1,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, $13, 0, 0, $14, $15, $16, 1,
          false, now())`,
       [
         id,
@@ -86,6 +87,7 @@ const world = async () => {
         periodOf(new Date(e.at)),
         e.input ?? 1_000_000,
         e.output ?? 100_000,
+        e.cacheWrite5m ?? 0,
         e.costUsd ?? null,
         e.credits ?? null,
         e.speed ?? "standard",
@@ -147,10 +149,20 @@ beforeAll(async () => {
   const audit = postgresAuditRecorder(db, clock);
   const sweeps = postgresSweepRecorder(db, clock);
   const usage = settledUsageHistory(db);
+  // Tarifas distintas para detectar si el canal de Copilot usa por error la tarifa nativa.
+  const catalog: Record<"openai" | "github-copilot", { models: Record<string, unknown> }> =
+    JSON.parse(readFixture("modelsdev/__fixtures__/api.json"));
+  catalog.openai.models["gpt-6-luna"] = { name: "GPT-6 Luna", cost: { input: 1, output: 5 } };
+  catalog["github-copilot"].models["gpt-6-luna"] = {
+    name: "GPT-6 Luna",
+    canonical_model_id: "openai/gpt-6-luna",
+    cost: { input: 0.1, output: 0.5, cache_write: 0.125, cache_read: 0.01 },
+  };
   pricing = testPricingModule({
     db,
     audit,
     clock,
+    catalog: fixtureCatalog(catalog),
     oldest: async () => new Date("2026-11-23T09:00:00Z"),
     unvalued: { countByAlias: () => valuation.countByAlias() },
   });
@@ -390,6 +402,58 @@ describe("barrido valuation.value", () => {
     const r = await valuation.sweep();
     expect(r).toMatchObject({ changed: 1, written: 1 });
     expect(await row(saturday)).toMatchObject({ cost_usd: "5.000000", version: 2 });
+  });
+
+  it("Codex con Copilot calcula créditos con la tarifa del proveedor y sin duplicar la caché", async () => {
+    const { insertEvent } = await world();
+    const id = await insertEvent({
+      tool: "codex",
+      provider: "vscode-proxy",
+      model: "gpt-6-luna",
+      at: "2026-12-09T12:00:00Z",
+      input: 3,
+      cacheWrite5m: 36_451,
+      output: 5,
+    });
+    await drain();
+    expect(await row(id)).toMatchObject({
+      subscription_id: COPILOT,
+      unit: "credits",
+      units_method: "calculated",
+      units: "0.4559175",
+      unit_price_usd: "0.010000",
+      cost_usd: "0.004559",
+      version: 1,
+    });
+  });
+
+  it.each([
+    { tool: "codex" },
+    { tool: "opencode", costUsd: "0" },
+    { tool: "opencode", costUsd: "0.12" },
+  ])("ChatGPT en $tool con coste reportado $costUsd se imputa a tarifa API", async (source) => {
+    const { insertEvent } = await world();
+    const id = await insertEvent({
+      ...source,
+      provider: "openai",
+      model: "gpt-5.3-codex",
+      at: "2026-12-09T12:00:00Z",
+    });
+    await drain();
+    expect(await pendingOf(id)).toBeUndefined();
+    // 1 M de entrada × 1,75 $ + 0,1 M de salida × 14 $.
+    const valued = await row(id);
+    expect(valued).toMatchObject({
+      subscription_id: "01938000-0000-7000-8000-000000000004",
+      unit: "usd",
+      units_method: "calculated",
+      unit_price_usd: null,
+      cost_usd: "3.150000",
+      api_cost_usd: "3.150000",
+      version: 1,
+    });
+    expect(valued?.price_version_id).toBe(valued?.api_price_version_id);
+    expect((await valuation.sweep()).written).toBe(0);
   });
 
   it("un uso de hoy antes de que publique el BCE usa el último publicado, no el arrastrado (D141)", async () => {

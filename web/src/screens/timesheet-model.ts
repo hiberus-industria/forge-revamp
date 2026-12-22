@@ -28,6 +28,7 @@ export const STEP = 15;
 
 const TOOLS: Record<string, string> = {
   claude_code: "Claude Code",
+  codex: "Codex",
   copilot_cli: "Copilot CLI",
   copilot_vscode: "Copilot en VS Code",
   opencode: "opencode",

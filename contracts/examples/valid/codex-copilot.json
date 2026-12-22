@@ -1,0 +1,42 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:5ebd0dad5a6b54f1d05d85ff1b5c643764b704681e05bb572ccc6853eb04589c",
+  "occurredAt": "2026-12-14T10:02:04Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": {
+    "kind": "codex",
+    "version": "0.170.0"
+  },
+  "parserRev": 3,
+  "session": {
+    "externalId": "thread-6"
+  },
+  "provider": {
+    "raw": "vscode-proxy"
+  },
+  "model": {
+    "raw": "gpt-6-luna"
+  },
+  "tokens": {
+    "input": 3,
+    "output": 5,
+    "cacheRead": 0,
+    "cacheWrite5m": 36451,
+    "cacheWrite1h": 0,
+    "reasoning": 0
+  },
+  "speed": "standard",
+  "reported": {
+    "costUsd": null,
+    "credits": null
+  },
+  "context": {
+    "repo": null,
+    "branch": null,
+    "path": null,
+    "pathKind": null
+  },
+  "durationMs": null,
+  "estimated": false,
+  "effort": "low"
+}

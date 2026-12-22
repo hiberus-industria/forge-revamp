@@ -1,8 +1,11 @@
 // Datos de demostración para el entorno local (`make demo`): un equipo de 8 personas, 5 clientes y
 // cuatro meses de trabajo, con la forma de los datos reales (títulos largos, prefijos de Redmine,
 // nombres de equipo, ramas sin issue, modelos sin decidir, dispositivos que fallan). Con semilla
-// fija: cambia algo según la hora, porque no hay usos en el futuro. BORRA los datos de la BD local, menos precios y migraciones, y
-// solo acepta una BD en esta máquina. Con `--empty` solo borra (los e2e parten de una BD vacía). Los usos entran por SQL y los imputa y valora el worker.
+// fija: cambia algo según la hora, porque no hay usos en el futuro.
+//
+// BORRA los datos de la BD local, menos precios y migraciones, y solo acepta una BD en esta máquina.
+// Con `--empty` solo borra (los e2e parten de una BD vacía). Los usos entran por SQL y los imputa y
+// valora el worker.
 //
 // Con historia de varios meses (lo normal de cada tipo, cierres): `FORGE_LAUNCH_DATE=2026-09-01 make dev`.
 import { createHash } from "node:crypto";

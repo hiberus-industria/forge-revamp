@@ -13,8 +13,6 @@ export function List(props: {
   /** Entre 576 y 896 px, si alguna columna no cabe. */
   medium?: string;
   mobile?: string;
-  /** Con un detalle al lado (`ListDetail`), las columnas de página ancha piden más página: 1100 px. */
-  beside?: boolean;
   children: ReactNode;
 }) {
   const style = {
@@ -26,10 +24,7 @@ export function List(props: {
     <ul
       aria-label={props.label}
       style={style}
-      className={cn(
-        "grid grid-cols-(--cols-sm) gap-x-4 @xl:grid-cols-(--cols-md) @xl:gap-x-6",
-        props.beside ? "@beside:grid-cols-(--cols)" : "@4xl:grid-cols-(--cols)",
-      )}
+      className="grid grid-cols-(--cols-sm) gap-x-4 @xl:grid-cols-(--cols-md) @xl:gap-x-6 @4xl:grid-cols-(--cols)"
     >
       {props.children}
     </ul>

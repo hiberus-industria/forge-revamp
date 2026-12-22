@@ -1,27 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { CopyField } from "../components/copy-field.tsx";
-import { List, ListRow } from "../components/list.tsx";
 import {
-  type Detail,
-  DetailRow,
+  Columns,
   INSET,
-  ListDetail,
   LoadFailed,
   Loading,
   PageHeader,
   Section,
   Status,
 } from "../components/page.tsx";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "../components/ui/accordion.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogContent, DialogTrigger } from "../components/ui/dialog.tsx";
 import { Field, Input } from "../components/ui/input.tsx";
 import { NativeSelect } from "../components/ui/native-select.tsx";
 import { toast } from "../components/ui/toast.tsx";
-import { Hint } from "../components/ui/tooltip.tsx";
 import { cn } from "../lib/utils.ts";
 import { formatDayTitle, isoDay, madridDate } from "../locale.ts";
 import { problemText } from "./catalog-queries.ts";
@@ -46,8 +48,8 @@ const HEALTH_QUERY = ["admin", "health"] as const;
 
 /**
  * Salud (D105, visual-direction § Salud): ¿estamos perdiendo datos? Lo que hay que arreglar
- * (versiones, dispositivos, issues con una tarea que no vale), las relecturas y el servidor; al lado, el
- * detalle de lo elegido: qué pasa con los datos y qué hacer.
+ * (versiones, dispositivos, issues con una tarea que no vale) y las relecturas; cada fila se abre con qué pasa
+ * con los datos y qué hacer. Al lado, el servidor.
  */
 export function HealthScreen() {
   const { api } = useApp();
@@ -62,7 +64,7 @@ export function HealthScreen() {
   if (!h) {
     return (
       <>
-        <PageHeader context={context} title="Salud" />
+        <PageHeader context={context} title={health.error ? "No se pudo leer Salud" : null} />
         <Section title="Salud">
           {health.error ? (
             <LoadFailed what="los datos de Salud" onRetry={() => void health.refetch()} />
@@ -78,124 +80,86 @@ export function HealthScreen() {
 
 function HealthReportView(props: { report: HealthReport; now: Date; context: string }) {
   const { report: h, now } = props;
-  const [chosen, setChosen] = useState<string | null>(null);
   const headline = healthHeadline(h, now);
-  const server = serverRows(h.server, now).sort((a, b) => Number(b.problem) - Number(a.problem));
-  const upToDate = upToDateLine(h.versions);
-  const groups: readonly { title: string; rows: readonly Row[]; aside?: ReactNode }[] = [
+  const groups: readonly { title: string; rows: readonly Row[] }[] = [
     { title: versionsTitle(h.versions), rows: versionRows(h.versions) },
     { title: devicesTitle(h.devices), rows: deviceRows(h.devices, now) },
     { title: "Issues que no se imputan", rows: h.chargeCodeIssues.map(chargeCodeRow) },
   ].filter((g) => g.rows.length > 0);
-  const resyncs = h.resyncs.map((r) => resyncRow(r, now));
-  const all = [...groups.flatMap((g) => g.rows), ...resyncs, ...server];
-  const shown = all.find((r) => r.key === chosen) ?? all[0];
-  const list = (label: string, rows: readonly Row[]) => (
-    <Rows label={label} rows={rows} shown={shown?.key} chosen={chosen} onChoose={setChosen} />
-  );
   return (
     <>
       <PageHeader context={props.context} title={headline.title} lead={headline.lead} />
-      <ListDetail
-        detail={shown ? rowDetail(shown) : null}
-        open={chosen !== null}
-        onClose={() => setChosen(null)}
-      >
+      <Columns aside={<ServerSection report={h} now={now} />}>
         {groups.map((g) => (
           <Section key={g.title} flush title={g.title}>
-            {list(g.title, g.rows)}
+            <Rows rows={g.rows} />
           </Section>
         ))}
         <Section flush title="Relecturas" aside={<ResyncDialog report={h} />}>
-          {resyncs.length > 0 ? (
-            list("Relecturas", resyncs)
+          {h.resyncs.length > 0 ? (
+            <Rows rows={h.resyncs.map((r) => resyncRow(r, now))} />
           ) : (
-            <p className={cn(INSET, "pb-3 text-graphite")}>
+            <p className={cn(INSET, "pb-5 text-graphite")}>
               Si un recolector leyó mal, los dispositivos vuelven a leer sin duplicar nada.
             </p>
           )}
         </Section>
-        <Section
-          flush
-          title="Servidor"
-          aside={upToDate ? <Hint label="Versiones que se leen bien">{upToDate}</Hint> : undefined}
-        >
-          {list("Servidor", server)}
-        </Section>
-      </ListDetail>
+      </Columns>
     </>
   );
 }
 
-/** Qué es y su estado, en dos líneas como mucho; al pulsar, su detalle. */
-function Rows(props: {
-  label: string;
-  rows: readonly Row[];
-  shown: string | undefined;
-  chosen: string | null;
-  onChoose: (key: string) => void;
-}) {
+const GRID = "grid min-w-0 flex-1 items-center gap-x-6 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]";
+
+/** Qué es, de quién y su estado; al abrirla, qué pasa con los datos y qué hacer. */
+function Rows(props: { rows: readonly Row[] }) {
   return (
-    <List label={props.label} columns="minmax(0, 1.2fr) minmax(0, 1fr)">
+    <Accordion>
       {props.rows.map((r) => (
-        <ListRow
-          key={r.key}
-          interactive
-          selected={r.key === props.shown}
-          className={cn("items-center", r.key !== props.chosen && "@max-4xl:bg-transparent")}
-        >
-          <span className="min-w-0">
-            <button
-              type="button"
-              aria-pressed={r.key === props.chosen}
-              title={r.name}
-              onClick={() => props.onChoose(r.key)}
-              className="block max-w-full cursor-pointer truncate text-left after:absolute after:inset-0"
-            >
-              {r.name}
-            </button>
-            <span
-              className="type-caption block truncate text-graphite @max-xl:hidden"
-              title={r.meta}
-            >
-              {r.meta}
+        <AccordionItem key={r.key} value={r.key}>
+          <AccordionTrigger className={cn(INSET, "py-2.5")}>
+            <span className={GRID}>
+              <span className="min-w-0">
+                <span className="block truncate" title={r.name}>
+                  {r.name}
+                </span>
+                <span
+                  className="type-caption block truncate text-graphite @max-xl:hidden"
+                  title={r.meta}
+                >
+                  {r.meta}
+                </span>
+              </span>
+              <Status tone={r.problem ? "bad" : "quiet"}>{r.state}</Status>
             </span>
-          </span>
-          <Status tone={r.problem ? "bad" : r.state === "Al día" ? "good" : "quiet"}>
-            <span className="line-clamp-2">{r.state}</span>
-          </Status>
-        </ListRow>
+          </AccordionTrigger>
+          <AccordionContent className={cn(INSET, "pt-1 pb-5")}>
+            <Explanation row={r} />
+          </AccordionContent>
+        </AccordionItem>
       ))}
-    </List>
+    </Accordion>
   );
 }
 
-/** El detalle: qué pasa con los datos, qué hacer y a quién afecta. */
-const rowDetail = (r: Row): Detail => ({
-  key: r.key,
-  title: r.name,
-  context: r.meta,
-  body: (
-    <div className="flex flex-col gap-4">
-      <Status tone={r.problem ? "bad" : r.state === "Al día" ? "good" : "quiet"}>{r.state}</Status>
-      {r.note ? (
-        <p className={cn("text-pretty", r.problem && r.noteProblem && "text-red-pencil")}>
-          {r.link?.to === "/catalog" ? (
-            <Link to="/catalog" className="link">
-              {r.note}
-            </Link>
-          ) : (
-            r.note
-          )}
-        </p>
-      ) : null}
+function Explanation(props: { row: Row }) {
+  const { row: r } = props;
+  return (
+    <div className="flex max-w-[640px] flex-col gap-3">
+      {r.note ? <p className="text-pretty">{r.note}</p> : null}
       {r.command ? <CopyField command={r.command} /> : null}
       {r.facts && r.facts.length > 0 ? (
-        <ul className="border-t border-ink">
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1">
           {r.facts.map((f) => (
-            <DetailRow key={f.label} label={f.label} sub={f.sub} value={f.value} />
+            <div key={f.label} className="contents">
+              <dt className="text-graphite">
+                {f.label}
+                {f.sub ? `, ${f.sub}` : ""}
+              </dt>
+              <dd>{f.value}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       ) : null}
       {r.link?.to === "/work-items/$id" ? (
         <Button asChild className="self-start">
@@ -205,8 +169,48 @@ const rowDetail = (r: Row): Detail => ({
         </Button>
       ) : null}
     </div>
-  ),
-});
+  );
+}
+
+/** El servidor, trabajo a trabajo: primero lo que falla. */
+function ServerSection(props: { report: HealthReport; now: Date }) {
+  const rows = serverRows(props.report.server, props.now).sort(
+    (a, b) => Number(b.problem) - Number(a.problem),
+  );
+  const upToDate = upToDateLine(props.report.versions);
+  return (
+    <Section title="Servidor">
+      <ul aria-label="Servidor" className="flex flex-col gap-2.5">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <Status tone={r.problem ? "bad" : r.note ? "quiet" : "good"}>
+              <span className="text-ink">{r.name}</span>
+              <span
+                className={cn(
+                  "type-caption block text-pretty",
+                  r.problem ? "text-red-pencil" : "text-graphite",
+                )}
+              >
+                {r.problem || r.note ? r.state : r.meta}
+                {r.link?.to === "/catalog" ? (
+                  <>
+                    {". "}
+                    <Link to="/catalog" className="link">
+                      {r.note}
+                    </Link>
+                  </>
+                ) : null}
+              </span>
+            </Status>
+          </li>
+        ))}
+      </ul>
+      {upToDate ? (
+        <p className="type-caption mt-4 border-t border-rule pt-3 text-graphite">{upToDate}</p>
+      ) : null}
+    </Section>
+  );
+}
 
 // ---- Relecturas (D104, D170)
 

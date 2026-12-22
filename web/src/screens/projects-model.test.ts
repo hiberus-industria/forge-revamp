@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   areaNote,
   averageCell,
+  averageText,
+  findProject,
   hoursCell,
   type ProjectSpend,
   type ProjectsDashboard,
+  partOf,
   periodOptions,
   periodQuery,
   projectNote,
@@ -113,6 +116,30 @@ describe("periodo", () => {
     expect(projectsContext(dashboard([]))).toBe("Diciembre, mes abierto");
     expect(projectsContext({ from: "2026-10", to: "2026-12", status: "closed" })).toBe(
       "De octubre a diciembre",
+    );
+  });
+});
+
+describe("ficha de un proyecto", () => {
+  it("frente a la media del área, y qué parte es de su gasto", () => {
+    const d = dashboard([project(), portal]);
+    expect(plain(averageText(d, project()))).toMatch(
+      /^Un \d+ % más que la media del área, [\d,]+ €\.$/,
+    );
+    expect(averageText(d, project({ overAverage: null }))).toBeNull();
+    expect(plain(averageText(d, project({ overAverage: 0 })))).toMatch(/^Igual que la media/);
+    expect(plain(partOf("25", "100"))).toBe("25 %");
+    expect(partOf("0", "0")).toBe("—");
+  });
+  it("se busca por su id entre todos los clientes", () => {
+    const d = dashboard([project(), portal]);
+    expect(findProject(d, portal.id)?.project.name).toBe(portal.name);
+    expect(findProject(d, "otro")).toBeNull();
+  });
+  it("un nombre largo se recorta por palabras en el titular", () => {
+    const long = project({ name: "AECS - MES línea 3: integración SAP PM / OPC-UA y paradas" });
+    expect(plain(projectsTitle(dashboard([long, portal])))).toMatch(
+      /^AECS - MES línea 3: integración SAP PM \/ OPC-UA… usa /,
     );
   });
 });

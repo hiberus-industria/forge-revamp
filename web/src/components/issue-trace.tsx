@@ -184,7 +184,7 @@ export function TraceRow(props: TraceRowProps) {
           to="/work-items/$id"
           params={{ id: item.id }}
           title={props.title}
-          className="truncate font-strong no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
+          className="truncate no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
         >
           {props.title}
         </Link>

@@ -7,7 +7,10 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu.tsx";
 
-/** Lo que se puede hacer con una fila, tras un botón: en la lista solo se leen sus datos. */
+/**
+ * Lo que se puede hacer con una fila, siempre tras «⋯» y siempre en la última columna, aunque sea una
+ * sola cosa (DESIGN.md › Acciones). Lo que pide un dato o confirmar acaba en «…» y abre un diálogo.
+ */
 export function RowMenu(props: {
   /** «Osiris»: de quién son las acciones. */
   of: string;

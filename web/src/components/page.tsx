@@ -1,11 +1,10 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { useWide } from "../hooks/use-wide.ts";
+import { InSlot } from "../layout/slots.tsx";
 import { cn } from "../lib/utils.ts";
 import { Button } from "./ui/button.tsx";
-import { Sheet, SheetContent } from "./ui/sheet.tsx";
 
 /*
- * Las plantillas de todas las pantallas (DESIGN.md › Layout). La página es una columna con 24 px
+ * Las plantillas de todas las pantallas (DESIGN.md › Layout). La página es una columna con 20 px
  * entre bloques: ningún bloque lleva margen propio. Los cortes (`@xl`, `@4xl`) miden la página, no
  * la ventana: con el menú plegado cabe más.
  */
@@ -27,47 +26,71 @@ const unbroken = (text: string): ReactNode =>
     ),
   );
 
-/** Un título largo (el de una issue lo escribe cualquiera) baja un escalón de la escala. */
-const LONG_TITLE = 64;
-
-/** Cabecera: de qué periodo o de dónde, la conclusión y, a la derecha, lo que se puede hacer. */
+/**
+ * Cabecera, igual en todas las pantallas: en la barra, el nombre de la pantalla (lo pone el marco),
+ * de qué periodo o de qué detalle y lo que se puede hacer; en la página, el titular y una línea
+ * debajo. La línea ocupa su sitio aunque no haya nada que decir: lo que sigue no cambia de altura.
+ */
 export function PageHeader(props: {
-  context: ReactNode;
-  title: string;
-  /** Una frase, solo si dice algo que no está debajo. */
-  lead?: string | undefined;
+  /** De qué periodo, junto al nombre de la pantalla. */
+  context?: string | null;
+  /** El nombre corto de un detalle («osiris-platform #1150»), tras el de su lista. */
+  crumb?: string;
+  /** Nulo mientras llega. */
+  title: string | null;
+  lead?: string | null | undefined;
   actions?: ReactNode;
 }) {
-  const title = heading(props.title);
+  const title = props.title === null ? null : heading(props.title);
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-      <div className="min-w-0 flex-[1_1_340px]">
-        <div className="type-caption mb-1 text-graphite">{props.context}</div>
-        <h1
-          className={cn(
-            "max-w-[780px] text-balance break-words",
-            title.length > LONG_TITLE
-              ? "type-figure"
-              : "type-display @max-xl:text-[22px] @max-xl:leading-[28px]",
-          )}
-        >
-          {unbroken(title)}
-        </h1>
-        {props.lead ? (
-          <p className="mt-1.5 max-w-[680px] text-pretty text-graphite">{props.lead}</p>
+    <>
+      <InSlot name="bar">
+        {props.crumb ? (
+          <span className="truncate font-strong max-md:hidden" title={props.crumb}>
+            {props.crumb}
+          </span>
         ) : null}
-      </div>
-      {props.actions ? (
-        <div className="flex flex-wrap items-center gap-2 @max-xl:w-full @max-xl:[&>button]:flex-1">
-          {props.actions}
-        </div>
-      ) : null}
-    </header>
+        {props.context ? (
+          <span
+            className="type-caption truncate pt-0.5 text-graphite max-lg:hidden"
+            title={props.context}
+          >
+            {props.context}
+          </span>
+        ) : null}
+        {props.actions ? (
+          <span className="ml-auto flex flex-none items-center gap-2">{props.actions}</span>
+        ) : null}
+      </InSlot>
+      <header>
+        <h1
+          className="type-headline text-pretty break-words @4xl:line-clamp-1"
+          title={title ?? undefined}
+        >
+          {title === null ? (
+            <>
+              <span className="sr-only">Cargando…</span>
+              <span aria-hidden className="my-1 block h-5 w-96 max-w-4/5 rounded-sm bg-track" />
+            </>
+          ) : (
+            unbroken(title)
+          )}
+        </h1>
+        <p
+          className="mt-0.5 min-h-[22px] text-pretty text-graphite @4xl:line-clamp-1"
+          title={props.lead ?? undefined}
+        >
+          {props.lead}
+        </p>
+      </header>
+    </>
   );
 }
 
 /** Lo que separa del borde de la ventana algo que se queda fijo al desplazar la página. */
-const STICK = 32;
+const STICK = 24;
+/** La barra de arriba, que tampoco se mueve. */
+const BAR = 56;
 
 /**
  * La columna de al lado acompaña al desplazarse. Si es más alta que la ventana, primero se deja leer
@@ -79,7 +102,7 @@ function StickyAside(props: { children: ReactNode }) {
     const el = box.current;
     if (!el) return;
     const place = () => {
-      const top = Math.min(STICK, window.innerHeight - el.offsetHeight - STICK);
+      const top = Math.min(BAR + STICK, window.innerHeight - el.offsetHeight - STICK);
       el.style.setProperty("--stick", `${top}px`);
     };
     const observer = new ResizeObserver(place);
@@ -93,7 +116,7 @@ function StickyAside(props: { children: ReactNode }) {
   return (
     <div
       ref={box}
-      className="contents min-w-0 flex-col gap-6 @4xl:sticky @4xl:top-(--stick) @4xl:flex print:static"
+      className="contents min-w-0 flex-col gap-5 @4xl:sticky @4xl:top-(--stick) @4xl:flex print:static"
     >
       {props.children}
     </div>
@@ -106,106 +129,10 @@ function StickyAside(props: { children: ReactNode }) {
  */
 export function Columns(props: { aside: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="flex min-w-0 flex-col gap-6">{props.children}</div>
+    <div className="grid items-start gap-5 @4xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-5">{props.children}</div>
       <StickyAside>{props.aside}</StickyAside>
     </div>
-  );
-}
-
-/** El detalle de lo que se ha elegido en una lista. */
-export interface Detail {
-  /** Lo que cambia al elegir otra fila: el panel vuelve arriba. */
-  readonly key: string;
-  readonly context?: ReactNode;
-  readonly title: ReactNode;
-  readonly body: ReactNode;
-}
-
-/** Ancho de página desde el que el detalle cabe al lado de la lista (`@4xl`). */
-const SIDE_BY_SIDE = 896;
-
-/**
- * Una lista y, a su derecha, el detalle de la fila elegida (DESIGN.md › Lista y detalle): acompaña al
- * desplazarse y tiene su propio desplazamiento si no cabe. Con poco ancho, el detalle es un panel que
- * se abre al elegir (`open`) y se cierra.
- */
-export function ListDetail(props: {
-  detail: Detail | null;
-  /** Se ha elegido una fila a propósito: con poco ancho, abre el panel. */
-  open: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const wide = useWide(box, SIDE_BY_SIDE);
-  const { detail } = props;
-  const context = detail?.context ? (
-    <div className="type-caption mb-0.5 text-graphite">{detail.context}</div>
-  ) : null;
-  return (
-    <div
-      ref={box}
-      className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(320px,30%)]"
-    >
-      <div className="flex min-w-0 flex-col gap-6">{props.children}</div>
-      {detail && wide ? (
-        <aside
-          key={detail.key}
-          data-sheet
-          aria-label="Detalle"
-          className="sticky top-8 max-h-[calc(100svh-64px)] overflow-y-auto rounded-lg bg-sheet p-5"
-        >
-          {context}
-          <h2 className="type-title text-pretty break-words">{detail.title}</h2>
-          <div className="mt-3">{detail.body}</div>
-        </aside>
-      ) : null}
-      {detail && !wide ? (
-        <Sheet open={props.open} onOpenChange={(open) => !open && props.onClose()}>
-          <SheetContent side="right" title={detail.title} className="bg-sheet">
-            <div className="px-4 pb-6">
-              {context}
-              {detail.body}
-            </div>
-          </SheetContent>
-        </Sheet>
-      ) : null}
-    </div>
-  );
-}
-
-/** Una parte del detalle: su nombre sobre una regla en tinta y sus filas. */
-export function DetailBlock(props: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-5 first:mt-0">
-      <h3 className="border-b border-ink pb-1 font-strong">{props.title}</h3>
-      <ul>{props.children}</ul>
-    </section>
-  );
-}
-
-/** Una fila del detalle: qué, en qué consiste y su cifra o su estado. */
-export function DetailRow(props: {
-  label: ReactNode;
-  sub?: ReactNode;
-  red?: boolean;
-  value?: ReactNode;
-}) {
-  return (
-    <li className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-b-0">
-      <span className="min-w-0">
-        <span className="line-clamp-2 break-words">{props.label}</span>
-        {props.sub ? (
-          <span
-            className={cn("type-caption block", props.red ? "text-red-pencil" : "text-graphite")}
-          >
-            {props.sub}
-          </span>
-        ) : null}
-      </span>
-      {props.value === undefined ? null : <span className="num flex-none">{props.value}</span>}
-    </li>
   );
 }
 
@@ -242,7 +169,7 @@ export function Section(props: {
   children: ReactNode;
 }) {
   return (
-    <section id={props.id} data-sheet className="min-w-0 rounded-lg bg-sheet">
+    <section id={props.id} data-sheet className="min-w-0 overflow-clip rounded-lg bg-sheet">
       <div
         className={cn(
           INSET,
@@ -259,8 +186,36 @@ export function Section(props: {
           </div>
         ) : null}
       </div>
-      <div className={props.flush ? "pb-2" : cn(INSET, "pb-5")}>{props.children}</div>
+      <div className={props.flush ? undefined : cn(INSET, "pb-5")}>{props.children}</div>
     </section>
+  );
+}
+
+/** Datos con su cifra, uno por línea: igual en todas las hojas de al lado. */
+export function Figures(props: {
+  label?: string;
+  rows: readonly {
+    readonly key: string;
+    readonly name: ReactNode;
+    readonly under?: string | undefined;
+    readonly value: ReactNode;
+  }[];
+}) {
+  return (
+    <ul aria-label={props.label} className="mt-3">
+      {props.rows.map((r) => (
+        <li
+          key={r.key}
+          className="flex items-baseline justify-between gap-4 border-t border-rule py-2 last:pb-0"
+        >
+          <span className="min-w-0">
+            <span className="block truncate">{r.name}</span>
+            {r.under ? <span className="type-caption block text-graphite">{r.under}</span> : null}
+          </span>
+          <span className="num flex-none">{r.value}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

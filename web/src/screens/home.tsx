@@ -14,6 +14,7 @@ import {
   CallToAction,
   Columns,
   Empty,
+  Figures,
   First,
   LoadFailed,
   Loading,
@@ -77,10 +78,14 @@ export function HomeScreen() {
   return (
     <>
       <PageHeader
-        context={week}
         title={
-          data ? homeHeadline(data.issues.items, who) : who ? `La semana de ${who}` : "Tu semana"
+          data
+            ? homeHeadline(data.issues.items, who)
+            : home.error
+              ? "No se pudo leer la semana"
+              : null
         }
+        lead={who ? `${who}, ${week.charAt(0).toLowerCase()}${week.slice(1)}` : week}
       />
       {other ? null : <OnboardingReminder onboarding={me.onboarding} />}
       {home.error ? (
@@ -125,7 +130,6 @@ function NotYours(props: { forbidden: boolean }) {
   return (
     <>
       <PageHeader
-        context="Tu trabajo"
         title={
           props.forbidden
             ? "El trabajo de otra persona es para managers"
@@ -265,14 +269,14 @@ function SpendSection(props: { spend: MonthSpend; today: string; own: boolean })
       <div className="mt-4">
         <DayBars label="Gasto por día" bars={spendBars(spend, props.today)} height={64} />
       </div>
-      <dl className="type-caption mt-3">
-        {spend.subscriptions.map((s) => (
-          <div key={s.id} className="flex justify-between gap-4 border-t border-rule py-1.5">
-            <dt className="min-w-0 truncate">{s.name}</dt>
-            <dd className="num">{formatEuros(s.costEur)}</dd>
-          </div>
-        ))}
-      </dl>
+      <Figures
+        label="Por suscripción"
+        rows={spend.subscriptions.map((x) => ({
+          key: x.id,
+          name: x.name,
+          value: formatEuros(x.costEur),
+        }))}
+      />
     </Section>
   );
 }

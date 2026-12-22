@@ -7,6 +7,7 @@ import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { Empty, INSET, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
+import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogClose, DialogContent } from "../components/ui/dialog.tsx";
 import { Input } from "../components/ui/input.tsx";
@@ -14,7 +15,7 @@ import { Segmented } from "../components/ui/segmented.tsx";
 import { Table, TableCell, TableGroup, TableHead, TableRow } from "../components/ui/table.tsx";
 import { toast } from "../components/ui/toast.tsx";
 import { cn } from "../lib/utils.ts";
-import { type CandidateOutcome, CandidateQueue, ClientOptions } from "./catalog-decide.tsx";
+import { CandidateList, type CandidateOutcome, ClientOptions } from "./catalog-decide.tsx";
 import {
   type Candidate,
   type Client,
@@ -24,6 +25,7 @@ import {
   projectGroups,
 } from "./catalog-model.ts";
 import { refreshCatalog, statusOf, useClients, useProjects } from "./catalog-queries.ts";
+import { ClientDialog } from "./client-dialog.tsx";
 
 type View = "forge" | "redmine";
 
@@ -65,7 +67,7 @@ export function ProjectsSection(props: {
       ) : (
         <Section flush title="Proyectos">
           {clients.error || projects.error ? (
-            <div className={cn(INSET, "pb-3")}>
+            <div className={cn(INSET, "pb-5")}>
               <LoadFailed
                 what="los proyectos"
                 onRetry={() => {
@@ -75,7 +77,7 @@ export function ProjectsSection(props: {
               />
             </div>
           ) : groups.length === 0 ? (
-            <div className={cn(INSET, "pb-3")}>
+            <div className={cn(INSET, "pb-5")}>
               {projects.isPending ? (
                 <Loading />
               ) : (
@@ -127,7 +129,8 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
   const { api } = useApp();
   const queryClient = useQueryClient();
   const { project } = props;
-  const [asking, setAsking] = useState<"client" | "archive" | null>(null);
+  const [name, setName] = useState("");
+  const [asking, setAsking] = useState<"client" | "new" | "archive" | null>(null);
   const change = useMutation({
     mutationFn: async (body: { clientId?: string; archived?: boolean }) =>
       unwrap(await api.PATCH("/v1/projects/{id}", { params: { path: { id: project.id } }, body })),
@@ -140,12 +143,6 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
         true,
       ),
     onSettled: () => setAsking(null),
-  });
-  const move = useMutation({
-    mutationFn: async (name: string) =>
-      unwrap(await api.POST("/v1/clients", { body: { name } })).id,
-    onSuccess: (clientId) => change.mutate({ clientId }),
-    onError: () => toast("No se pudo crear el cliente.", true),
   });
   // Cerrado en Redmine: ya no admite horas; Forge no lo archiva solo (D149).
   const note = project.archived
@@ -160,7 +157,7 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
       <TableCell>
         <span className="line-clamp-2 break-words" title={project.name}>
           {project.name}
-          {note ? <span className="type-caption text-graphite"> {note}</span> : null}
+          {note ? <Badge>{note}</Badge> : null}
         </span>
       </TableCell>
       <TableCell num wide>
@@ -181,7 +178,17 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
                 ]
           }
         />
-        <Dialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
+        <ClientDialog
+          open={asking === "new"}
+          onOpenChange={(open) => !open && setAsking(null)}
+          name={name}
+          consequence={`${project.name} pasa a este cliente.`}
+          onSaved={(client) => change.mutate({ clientId: client.id })}
+        />
+        <Dialog
+          open={asking === "client" || asking === "archive"}
+          onOpenChange={(open) => !open && setAsking(null)}
+        >
           {asking === "archive" ? (
             <DialogContent
               alert
@@ -207,13 +214,15 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
               <ClientOptions
                 clients={props.clients}
                 current={project.clientId}
-                onPick={(to) =>
-                  "client" in to
-                    ? to.client.id === project.clientId
-                      ? setAsking(null)
-                      : change.mutate({ clientId: to.client.id })
-                    : move.mutate(to.newClient)
+                onPick={(client) =>
+                  client.id === project.clientId
+                    ? setAsking(null)
+                    : change.mutate({ clientId: client.id })
                 }
+                onNew={(typed) => {
+                  setName(typed);
+                  setAsking("new");
+                }}
               />
             </DialogContent>
           )}
@@ -242,7 +251,7 @@ function OtherCandidates(props: {
         a.name.localeCompare(b.name, "es", { numeric: true }),
     );
   return (
-    <CandidateQueue
+    <CandidateList
       idle
       title="Otros de Redmine"
       rows={shown}

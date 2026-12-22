@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.
 import { cn } from "../lib/utils.ts";
 import { madridDate, monthName } from "../locale.ts";
 import { ClientsSection } from "./catalog-clients.tsx";
-import { type CandidateOutcome, CandidateQueue, ModelQueue } from "./catalog-decide.tsx";
+import { CandidateList, type CandidateOutcome, ModelList } from "./catalog-decide.tsx";
 import {
   type Candidate,
   catalogHeadline,
@@ -96,25 +96,23 @@ export function CatalogScreen() {
   const loadError = aliases.error || candidates.error;
   const loaded = aliases.data !== undefined && candidates.data !== undefined;
   const tab = chosen ?? (loaded && !decide ? "clients" : "decide");
-  const inset = (children: ReactNode) => <div className={cn(INSET, "pb-3")}>{children}</div>;
+  const inset = (children: ReactNode) => <div className={cn(INSET, "pb-5")}>{children}</div>;
 
   return (
     <>
       <PageHeader
-        context={
-          <span aria-live="polite">
-            {sync
-              ? "Sincronizando con Redmine…"
-              : requestSync.error
-                ? "No se pudo pedir la sincronización"
-                : syncedAgo(lastSyncAt, new Date())}
-          </span>
+        title={loaded || loadError ? headline : null}
+        lead={
+          sync
+            ? "Sincronizando con Redmine…"
+            : requestSync.error
+              ? "No se pudo pedir la sincronización."
+              : `${syncedAgo(lastSyncAt, new Date())}.`
         }
-        title={headline}
         actions={
           <Button disabled={!!sync || requestSync.isPending} onClick={() => requestSync.mutate()}>
             <RefreshCw aria-hidden />
-            Sincronizar
+            <span className="max-md:sr-only">Sincronizar</span>
           </Button>
         }
       />
@@ -130,7 +128,7 @@ export function CatalogScreen() {
           <TabsTrigger value="projects">Proyectos</TabsTrigger>
           <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
         </TabsList>
-        <TabsContent value="decide" className="flex flex-col gap-6">
+        <TabsContent value="decide" className="flex flex-col gap-5">
           {loadError || !loaded ? (
             <Section flush title="Por decidir">
               {inset(
@@ -153,7 +151,7 @@ export function CatalogScreen() {
             </Section>
           )}
           {aliasRows.length > 0 ? (
-            <ModelQueue
+            <ModelList
               title="Modelos que Forge no reconoce"
               note={<span className="text-red-pencil">Impiden cerrar {month}</span>}
               rows={aliasRows}
@@ -161,7 +159,7 @@ export function CatalogScreen() {
             />
           ) : null}
           {projectRows.length > 0 ? (
-            <CandidateQueue
+            <CandidateList
               title="Proyectos de Redmine sin cliente"
               rows={projectRows}
               clients={activeClients}

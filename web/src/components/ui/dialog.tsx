@@ -18,6 +18,7 @@ export function DialogContent({
   title,
   description,
   alert = false,
+  hideTitle = false,
   footer,
   className,
   children,
@@ -26,6 +27,8 @@ export function DialogContent({
   title: string;
   description?: React.ReactNode;
   alert?: boolean;
+  /** El título solo para quien no ve el diálogo: ya lo dice lo que hay dentro. */
+  hideTitle?: boolean;
   footer?: React.ReactNode;
 }) {
   return (
@@ -34,6 +37,7 @@ export function DialogContent({
         title={title}
         description={description}
         alert={alert}
+        hideTitle={hideTitle}
         footer={footer}
         className={className}
         {...props}
@@ -48,6 +52,7 @@ function Body({
   title,
   description,
   alert,
+  hideTitle,
   footer,
   className,
   children,
@@ -76,7 +81,7 @@ function Body({
         )}
         {...props}
       >
-        <div>
+        <div className={hideTitle ? "sr-only" : undefined}>
           <D.Title className="type-title">{title}</D.Title>
           {description ? (
             <D.Description className="mt-1 text-pretty text-graphite">{description}</D.Description>

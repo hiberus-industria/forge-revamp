@@ -21,7 +21,7 @@
   --graphite: #5e6672;
   --red-pencil: #b23a2a;
   --highlighter: #e9dd62;
-  --highlighter-soft: rgba(233, 221, 98, 0.38);
+  --highlighter-soft: rgba(233, 221, 98, 0.28);
   --rule: #d3dacd;
   /* El lápiz cuando dibuja: más oscuro que el grafito del texto secundario. */
   --pencil-ink: #46506a;
@@ -107,9 +107,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Página en la que una lista enseña todas sus columnas con el detalle al lado (1100 px). */
-  --container-beside: 68.75rem;
-
   /* 6 px en hojas y paneles, 4 px en controles y 2 px en barras y celdas. */
   --radius-sm: 2px;
   --radius-md: 4px;
@@ -132,14 +129,15 @@
 }
 
 /*
- * Escala tipográfica (DESIGN.md › Typography): 12 ejes, 13 secundario, 15 texto, 17 título de hoja,
- * 22 cifra y 28 título de pantalla. El logotipo es la única excepción.
+ * Escala tipográfica (DESIGN.md › Typography): 12 ejes, 13 secundario, 15 texto, 17 título de hoja y
+ * 22 titular de la página y cifra grande. Un tamaño por papel, el mismo en todas las pantallas. El
+ * logotipo es la única excepción.
  */
-@utility type-display {
-  font-size: 28px;
-  line-height: 34px;
+@utility type-headline {
+  font-size: 22px;
+  line-height: 28px;
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
 @utility type-figure {
   font-size: 22px;
@@ -242,6 +240,9 @@
 @layer base {
   html {
     background: var(--paper);
+    /* El sitio de la barra de desplazamiento, siempre: sin él, la página se mueve al cambiar de una a
+       otra. */
+    scrollbar-gutter: stable;
   }
   body {
     margin: 0;
@@ -287,7 +288,7 @@
     background: #fff;
   }
   [data-slot="sidebar"],
-  [data-slot="mobile-bar"],
+  [data-slot="bar"],
   [data-screen-only] {
     display: none;
   }

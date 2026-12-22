@@ -1,20 +1,20 @@
 // Lo que espera una decisión del catálogo (visual-direction § Catálogo): proyectos de Redmine sin
 // cliente (D147, D148) y modelos que Forge no reconoce (P2.1b). Se marca qué y se responde una vez,
-// con una sola acción por lista; lo respondido en esta visita se queda en su sitio.
+// desde la barra de lo marcado; lo respondido en esta visita se queda en su sitio.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Cpu, EyeOff, FolderInput, Plus, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { Section } from "../components/page.tsx";
 import { Picker, useDebounced } from "../components/picker.tsx";
 import {
-  Actions,
-  actionLabel,
-  Queue,
-  QueueRow,
   SelectAll,
+  SelectionBar,
+  SelectList,
+  SelectRow,
   useSelection,
-} from "../components/queue.tsx";
+} from "../components/selection.tsx";
 import { Button } from "../components/ui/button.tsx";
 import {
   Command,
@@ -37,9 +37,10 @@ import {
   type ModelAlias,
 } from "./catalog-model.ts";
 import { problemText, refreshCatalog, statusOf } from "./catalog-queries.ts";
+import { ClientDialog } from "./client-dialog.tsx";
 import { toolName } from "./timesheet-model.ts";
 
-/** Una fila de la cola: qué es, con su dato debajo. */
+/** Qué es, con su dato debajo. */
 function What(props: { name: string; under: string; mono?: boolean }) {
   return (
     <span className="min-w-0">
@@ -58,7 +59,7 @@ const uses = (n: number): string => (n === 1 ? "1 uso" : `${formatNumber(n)} uso
 // ---- Modelos
 
 /** Los modelos que Forge no reconoce, en Catálogo y en Cierre de mes. */
-export function ModelQueue(props: {
+export function ModelList(props: {
   title: string;
   note?: ReactNode;
   rows: readonly ModelAlias[];
@@ -83,7 +84,7 @@ export function ModelQueue(props: {
         );
       }
     },
-    onSuccess: selection.next,
+    onSuccess: selection.clear,
     onError: (error) =>
       toast(
         error instanceof ApiError && error.status === 422
@@ -98,32 +99,27 @@ export function ModelQueue(props: {
       flush
       title={props.title}
       lead={<SelectAll selection={selection} count={open.length} />}
-      aside={
-        open.length > 0 ? (
-          <>
-            {props.note}
-            <Actions>
-              <Picker
-                label={actionLabel("Asignar", selection, open.length)}
-                ariaLabel={`Asignar ${picked.map((a) => a.raw).join(", ")} a un modelo`}
-                disabled={picked.length === 0 || decide.isPending}
-              >
-                {(close) => (
-                  <Models
-                    suggestions={picked.flatMap((a) => (a.suggestion ? [a.suggestion] : []))}
-                    onPick={(id) => {
-                      close();
-                      decide.mutate(id);
-                    }}
-                  />
-                )}
-              </Picker>
-            </Actions>
-          </>
-        ) : null
-      }
+      aside={open.length > 0 ? props.note : null}
     >
-      <Queue
+      <SelectionBar selection={selection}>
+        <Picker
+          label="Asignar a…"
+          icon={<Cpu aria-hidden />}
+          ariaLabel={`Asignar ${picked.map((a) => a.raw).join(", ")} a un modelo`}
+          disabled={decide.isPending}
+        >
+          {(close) => (
+            <Models
+              suggestions={picked.flatMap((a) => (a.suggestion ? [a.suggestion] : []))}
+              onPick={(id) => {
+                close();
+                decide.mutate(id);
+              }}
+            />
+          )}
+        </Picker>
+      </SelectionBar>
+      <SelectList
         label={props.title}
         columns="minmax(0, 1fr) minmax(0, max-content) max-content"
         mobile="minmax(0, 1fr) max-content"
@@ -131,7 +127,7 @@ export function ModelQueue(props: {
         {props.rows.map((a) => {
           const done = a.status !== "pending";
           return (
-            <QueueRow
+            <SelectRow
               key={a.id}
               id={a.id}
               name={`Marcar ${a.raw}`}
@@ -159,10 +155,10 @@ export function ModelQueue(props: {
                   uses(a.unvaluedUses)
                 )}
               </span>
-            </QueueRow>
+            </SelectRow>
           );
         })}
-      </Queue>
+      </SelectList>
     </Section>
   );
 }
@@ -235,9 +231,9 @@ export type CandidateOutcome =
 
 /**
  * Proyectos de Redmine sin dar de alta: se les da cliente (uno que ya está o uno nuevo) o se
- * descartan (D147). `idle`: los que no están por decidir; nada marcado y lo descartado se recupera.
+ * descartan (D147). `idle`: los que no están por decidir; lo descartado se recupera.
  */
-export function CandidateQueue(props: {
+export function CandidateList(props: {
   title: string;
   rows: readonly Candidate[];
   clients: readonly Client[];
@@ -250,22 +246,17 @@ export function CandidateQueue(props: {
   const { api } = useApp();
   const queryClient = useQueryClient();
   const open = props.rows.filter((c) => !props.outcomes.has(c.redmineProjectId));
-  const selection = useSelection(
-    open.map((c) => String(c.redmineProjectId)),
-    props.idle,
-  );
+  const selection = useSelection(open.map((c) => String(c.redmineProjectId)));
+  /** El nombre escrito al buscar un cliente que no está; nulo sin el diálogo. */
+  const [creating, setCreating] = useState<string | null>(null);
   const picked = open.filter((c) => selection.keys.has(String(c.redmineProjectId)));
   const settled = {
-    onSuccess: selection.next,
+    onSuccess: selection.clear,
     onError: (error: unknown) => toast(candidateError(error), true),
     onSettled: () => refreshCatalog(queryClient),
   };
   const assign = useMutation({
-    mutationFn: async (to: { readonly client: Client } | { readonly newClient: string }) => {
-      const client =
-        "client" in to
-          ? to.client
-          : unwrap(await api.POST("/v1/clients", { body: { name: to.newClient } }));
+    mutationFn: async (client: Client) => {
       for (const c of picked) {
         unwrap(
           await api.POST("/v1/projects", {
@@ -299,38 +290,51 @@ export function CandidateQueue(props: {
       flush
       title={props.title}
       lead={<SelectAll selection={selection} count={open.length} />}
-      aside={
-        open.length > 0 || props.tools ? (
-          <>
-            {props.tools}
-            <Actions>
-              <Button
-                disabled={picked.length === 0 || busy}
-                onClick={() => dismiss.mutate({ rows: picked, dismissed: !back })}
-              >
-                {back ? "Recuperar" : "Descartar"}
-              </Button>
-              <Picker
-                label={actionLabel("Asignar", selection, open.length)}
-                ariaLabel={`Asignar ${picked.map((c) => c.name).join(", ")} a un cliente`}
-                disabled={picked.length === 0 || busy}
-              >
-                {(close) => (
-                  <ClientOptions
-                    clients={props.clients}
-                    onPick={(to) => {
-                      close();
-                      assign.mutate(to);
-                    }}
-                  />
-                )}
-              </Picker>
-            </Actions>
-          </>
-        ) : null
-      }
+      aside={props.tools}
     >
-      <Queue
+      <SelectionBar selection={selection}>
+        <Picker
+          label="Asignar a…"
+          icon={<FolderInput aria-hidden />}
+          ariaLabel={`Asignar ${picked.map((c) => c.name).join(", ")} a un cliente`}
+          disabled={busy}
+        >
+          {(close) => (
+            <ClientOptions
+              clients={props.clients}
+              onPick={(client) => {
+                close();
+                assign.mutate(client);
+              }}
+              onNew={(name) => {
+                close();
+                setCreating(name);
+              }}
+            />
+          )}
+        </Picker>
+        <Button
+          variant="bar"
+          className="px-3"
+          disabled={busy}
+          onClick={() => dismiss.mutate({ rows: picked, dismissed: !back })}
+        >
+          {back ? <Undo2 aria-hidden /> : <EyeOff aria-hidden />}
+          <span className="max-md:sr-only">{back ? "Recuperar" : "Descartar"}</span>
+        </Button>
+      </SelectionBar>
+      <ClientDialog
+        open={creating !== null}
+        onOpenChange={(open) => !open && setCreating(null)}
+        name={creating ?? ""}
+        consequence={
+          picked.length === 1
+            ? `Se le asigna ${picked[0]?.name}.`
+            : `Se le asignan los ${picked.length} proyectos marcados.`
+        }
+        onSaved={(client) => assign.mutate(client)}
+      />
+      <SelectList
         label={props.title}
         columns="minmax(0, 1fr) max-content"
         mobile="minmax(0, 1fr) minmax(0, max-content)"
@@ -338,7 +342,7 @@ export function CandidateQueue(props: {
         {props.rows.map((c) => {
           const outcome = props.outcomes.get(c.redmineProjectId);
           return (
-            <QueueRow
+            <SelectRow
               key={c.redmineProjectId}
               id={String(c.redmineProjectId)}
               name={`Marcar ${c.name}`}
@@ -362,48 +366,53 @@ export function CandidateQueue(props: {
                   </>
                 ) : null}
               </span>
-            </QueueRow>
+            </SelectRow>
           );
         })}
-      </Queue>
+      </SelectList>
     </Section>
   );
 }
 
-/** Los clientes y, si lo escrito no es ninguno, crearlo ahí mismo. */
+/** Los clientes y, al final, dar de alta uno. */
 export function ClientOptions(props: {
   clients: readonly Client[];
   current?: string;
-  onPick: (to: { readonly client: Client } | { readonly newClient: string }) => void;
+  onPick: (client: Client) => void;
+  /** Con lo escrito, por si era su nombre. */
+  onNew: (name: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const name = query.trim();
   const shown = props.clients.filter((c) => name === "" || matches(c.name, name) === 1);
-  const exists = props.clients.some((c) => c.name.toLowerCase() === name.toLowerCase());
   return (
     <Command label="Clientes" shouldFilter={false}>
       <CommandInput
         autoFocus
-        placeholder="Busca o escribe uno nuevo"
+        placeholder="Busca un cliente"
         value={query}
         onValueChange={setQuery}
       />
       <CommandList label="Clientes">
+        {shown.length === 0 ? <CommandStatus>Ningún cliente con ese nombre.</CommandStatus> : null}
         {shown.map((c) => (
           <CommandItem
             key={c.id}
             value={c.id}
             checked={c.id === props.current}
-            onSelect={() => props.onPick({ client: c })}
+            onSelect={() => props.onPick(c)}
           >
             {c.name}
           </CommandItem>
         ))}
-        {name !== "" && !exists ? (
-          <CommandItem value="new" onSelect={() => props.onPick({ newClient: name })}>
-            Crear el cliente «{name}»
+        <CommandGroup className="mt-1.5 border-t border-rule pt-1.5">
+          <CommandItem value="new" onSelect={() => props.onNew(shown.length === 0 ? name : "")}>
+            <span className="flex items-center gap-2">
+              <Plus aria-hidden className="size-4 text-graphite" />
+              Nuevo cliente…
+            </span>
           </CommandItem>
-        ) : null}
+        </CommandGroup>
       </CommandList>
     </Command>
   );

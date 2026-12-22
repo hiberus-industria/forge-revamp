@@ -62,7 +62,14 @@ export function SidebarProvider({ className, children, ...props }: React.Compone
   );
   return (
     <Context.Provider value={value}>
-      <div className={cn("flex min-h-svh w-full max-md:flex-col", className)} {...props}>
+      <div
+        data-sidebar={isMobile ? "mobile" : open ? "expanded" : "collapsed"}
+        className={cn(
+          "flex min-h-svh w-full [--sidebar:0px] data-[sidebar=collapsed]:[--sidebar:56px] data-[sidebar=expanded]:[--sidebar:240px]",
+          className,
+        )}
+        {...props}
+      >
         {children}
       </div>
     </Context.Provider>
@@ -91,7 +98,7 @@ export function Sidebar(props: { label: string; children: React.ReactNode }) {
       aria-label={props.label}
       data-slot="sidebar"
       data-state={open ? "expanded" : "collapsed"}
-      className="group sticky top-0 flex h-svh w-60 flex-none flex-col border-r border-rule transition-[width] duration-200 data-[state=collapsed]:w-14"
+      className="group sticky top-0 flex h-svh w-(--sidebar) flex-none flex-col border-r border-rule transition-[width] duration-200"
     >
       {props.children}
     </nav>
@@ -115,7 +122,7 @@ export function SidebarTrigger({ className }: { className?: string }) {
         </Button>
       </TooltipTrigger>
       {isMobile ? null : (
-        <TooltipContent side="right" className="flex items-center gap-2">
+        <TooltipContent side="bottom" className="flex items-center gap-2">
           {label}
           <Kbd>Ctrl B</Kbd>
         </TooltipContent>
@@ -125,13 +132,7 @@ export function SidebarTrigger({ className }: { className?: string }) {
 }
 
 export const SidebarHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div
-    className={cn(
-      "flex h-14 flex-none items-center justify-between gap-2 px-2.5 group-data-[state=collapsed]:justify-center",
-      className,
-    )}
-    {...props}
-  />
+  <div className={cn("flex h-14 flex-none items-center px-4.5", className)} {...props} />
 );
 
 export const SidebarContent = ({ className, ...props }: React.ComponentProps<"div">) => (
@@ -177,6 +178,8 @@ export function SidebarItem(props: {
   count?: number;
   /** Qué cuenta el número, para quien no lo ve: «2 días sin confirmar». */
   countLabel?: string | undefined;
+  /** A la derecha, si no hay contador: el atajo. */
+  hint?: React.ReactNode;
   asChild?: boolean;
   children: React.ReactElement<{ children?: React.ReactNode }>;
 }) {
@@ -203,6 +206,13 @@ export function SidebarItem(props: {
             >
               <span aria-hidden={props.countLabel ? true : undefined}>{props.count}</span>
               {props.countLabel ? <span className="sr-only">{props.countLabel}</span> : null}
+            </span>
+          ) : props.hint ? (
+            <span
+              aria-hidden
+              className="text-graphite group-data-[state=collapsed]:hidden pointer-coarse:hidden"
+            >
+              {props.hint}
             </span>
           ) : null}
         </>,

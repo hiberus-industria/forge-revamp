@@ -7,11 +7,9 @@ import { useApp, useCurrentMe } from "../app-context.tsx";
 import { CopyField } from "../components/copy-field.tsx";
 import { List, ListRow } from "../components/list.tsx";
 import {
-  DetailBlock,
-  DetailRow,
+  Columns,
   Empty,
   INSET,
-  ListDetail,
   LoadFailed,
   Loading,
   Notice,
@@ -19,6 +17,7 @@ import {
   Section,
   Status,
 } from "../components/page.tsx";
+import { RowMenu } from "../components/row-menu.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "../components/ui/dialog.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx";
@@ -57,9 +56,6 @@ const TABS: readonly { id: Tab; label: string }[] = [
 
 const DEVICES_QUERY = ["me", "devices"] as const;
 
-/** Las hojas de una pestaña: de lectura, a un ancho cómodo. */
-const STACK = "flex max-w-[860px] flex-col gap-6";
-
 /**
  * Ajustes (visual-direction § Ajustes): abre en lo que no funciona, si lo hay. Pestañas Cuenta
  * (clave de Redmine, jornada y calendario, acceso), Dispositivos (estado de cada uno y de sus
@@ -96,9 +92,19 @@ export function SettingsScreen() {
   return (
     <>
       <PageHeader
-        context="Ajustes"
-        title={devices.data || devices.error ? title : "Ajustes"}
-        lead={devices.data && title === headline.title ? headline.lead : undefined}
+        title={devices.data || devices.error ? title : null}
+        lead={
+          tab === "privacy"
+            ? "Solo guarda cuánto usas la IA, cuándo y en qué rama."
+            : title === headline.title
+              ? devices.data
+                ? headline.lead
+                : null
+              : tab === "account"
+                ? "Tu clave de Redmine, tu acceso y el calendario del año."
+                : "Los equipos desde los que Forge lee tu uso."
+        }
+        actions={tab === "devices" && list.length > 0 ? <AddDevice /> : null}
       />
       <Tabs
         value={tab}
@@ -116,7 +122,7 @@ export function SettingsScreen() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="account" className={STACK}>
+        <TabsContent value="account">
           <AccountTab />
         </TabsContent>
         <TabsContent value="devices">
@@ -127,7 +133,7 @@ export function SettingsScreen() {
             onRetry={() => void devices.refetch()}
           />
         </TabsContent>
-        <TabsContent value="privacy" className={STACK}>
+        <TabsContent value="privacy">
           <PrivacyTab />
         </TabsContent>
       </Tabs>
@@ -167,7 +173,20 @@ function AccountTab() {
   const key = query.data;
   const reduced = calendar.data ? reducedRanges(calendar.data) : [];
   return (
-    <>
+    <Columns
+      aside={
+        <Section title="Tu ficha">
+          <Facts
+            stacked
+            facts={[
+              ["Nombre", me.name],
+              ["Correo", me.email],
+              ["Acceso", isManager(me) ? "Manager" : "Persona del equipo"],
+            ]}
+          />
+        </Section>
+      }
+    >
       <Section title="Redmine">
         {state === "unavailable" ? (
           <Empty message="Este servidor de Forge no está conectado a Redmine." />
@@ -249,15 +268,6 @@ function AccountTab() {
           />
         )}
       </Section>
-      <Section title="Tu ficha">
-        <Facts
-          facts={[
-            ["Nombre", me.name],
-            ["Correo", me.email],
-            ["Acceso", isManager(me) ? "Manager" : "Persona del equipo"],
-          ]}
-        />
-      </Section>
       <Section title={`Calendario laboral de ${year}`}>
         {calendar.error ? (
           <LoadFailed what="los días del calendario" onRetry={() => void calendar.refetch()} />
@@ -283,14 +293,23 @@ function AccountTab() {
           />
         )}
       </Section>
-    </>
+    </Columns>
   );
 }
 
 /** Pares de dato y valor; en móvil, el valor debajo. */
-function Facts(props: { facts: readonly (readonly [string, ReactNode])[] }) {
+function Facts(props: {
+  facts: readonly (readonly [string, ReactNode])[];
+  /** En la columna de al lado no cabe el dato junto a su nombre. */
+  stacked?: boolean;
+}) {
   return (
-    <dl className="grid gap-x-6 @xl:grid-cols-[150px_minmax(0,1fr)] @xl:gap-y-2">
+    <dl
+      className={cn(
+        "grid gap-x-6",
+        props.stacked ? "[&_dd]:mb-2" : "@xl:grid-cols-[150px_minmax(0,1fr)] @xl:gap-y-2",
+      )}
+    >
       {props.facts.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-graphite">{label}</dt>
@@ -312,7 +331,6 @@ function DevicesTab(props: {
   onRetry: () => void;
 }) {
   const { devices, now } = props;
-  const [chosen, setChosen] = useState<string | null>(null);
   if (props.failed || !devices) {
     return (
       <Section title="Tus dispositivos">
@@ -331,84 +349,13 @@ function DevicesTab(props: {
       </Section>
     );
   }
-  // Sin elegir, el primero con un problema.
-  const shown =
-    devices.find((d) => d.id === chosen) ??
-    devices.find((d) => isProblem(deviceState(d, now))) ??
-    devices[0];
+  // Son pocos: cada uno entero, sin tener que abrirlo.
   return (
-    <ListDetail
-      detail={
-        shown
-          ? {
-              key: shown.id,
-              title: shown.label,
-              context: deviceMeta(shown),
-              body: <DeviceDetail device={shown} devices={devices} now={now} />,
-            }
-          : null
-      }
-      open={chosen !== null}
-      onClose={() => setChosen(null)}
-    >
-      <Section
-        flush
-        title="Tus dispositivos"
-        aside={
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus aria-hidden />
-                Añadir
-              </Button>
-            </DialogTrigger>
-            <DialogContent
-              title="Añadir un dispositivo"
-              description="Pega el comando en una terminal del equipo nuevo."
-              className="w-[min(560px,calc(100vw-32px))]"
-            >
-              <InstallCommands />
-            </DialogContent>
-          </Dialog>
-        }
-      >
-        <List label="Tus dispositivos" columns="minmax(0, 1fr) max-content minmax(0, max-content)">
-          {devices.map((d) => {
-            const state = deviceState(d, now);
-            const offline = state.kind === "offline" || state.kind === "covered";
-            return (
-              <ListRow
-                key={d.id}
-                interactive
-                selected={d.id === shown?.id}
-                className={cn("items-center", d.id !== chosen && "@max-4xl:bg-transparent")}
-              >
-                <span className="min-w-0">
-                  <button
-                    type="button"
-                    aria-pressed={d.id === chosen}
-                    title={d.label}
-                    onClick={() => setChosen(d.id)}
-                    className="block max-w-full cursor-pointer truncate text-left font-strong after:absolute after:inset-0"
-                  >
-                    {d.label}
-                  </button>
-                  <span className="type-caption block truncate text-graphite @max-xl:hidden">
-                    {deviceMeta(d)}
-                  </span>
-                </span>
-                <span className="type-caption text-graphite @max-beside:hidden">
-                  {d.status ? `Última señal ${ago(d.status.at, now)}` : ""}
-                </span>
-                <Status tone={isProblem(state) ? "bad" : offline ? "quiet" : "good"}>
-                  <span className="line-clamp-2">{deviceStateText(state)}</span>
-                </Status>
-              </ListRow>
-            );
-          })}
-        </List>
-      </Section>
-    </ListDetail>
+    <div className="grid items-start gap-5 @3xl:grid-cols-2">
+      {devices.map((d) => (
+        <DeviceSection key={d.id} device={d} devices={devices} now={now} />
+      ))}
+    </div>
   );
 }
 
@@ -427,18 +374,56 @@ const InstallCommands = () => (
   </div>
 );
 
-/** Qué le pasa, qué lee y quitarlo. */
-function DeviceDetail(props: { device: Device; devices: readonly Device[]; now: Date }) {
-  const { device } = props;
-  const state = deviceState(device, props.now);
+function AddDevice() {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button>
+          <Plus aria-hidden />
+          <span className="max-md:sr-only">Añadir dispositivo</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="Añadir un dispositivo"
+        description="Pega el comando en una terminal del equipo nuevo."
+        className="w-[min(560px,calc(100vw-32px))]"
+      >
+        <InstallCommands />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Un dispositivo: cómo está, qué lee y, si pide algo, qué hacer. */
+function DeviceSection(props: { device: Device; devices: readonly Device[]; now: Date }) {
+  const { device, now } = props;
+  const [removing, setRemoving] = useState(false);
+  const state = deviceState(device, now);
   const collectors = (device.status?.collectors ?? []).filter((c) => c.detected);
   const offline = state.kind === "offline" || state.kind === "covered";
   const other = offline ? otherSending(props.devices, device.id) : null;
   const discarded = (device.status?.discardedChannels ?? []).some((c) => c.count > 0);
   return (
-    <div className="flex flex-col gap-5">
+    <Section
+      title={device.label}
+      aside={
+        <RowMenu
+          of={device.label}
+          actions={[{ label: "Quitar dispositivo…", run: () => setRemoving(true) }]}
+        />
+      }
+    >
+      <div className="-mt-2 flex flex-wrap items-baseline justify-between gap-x-6">
+        <Status tone={isProblem(state) ? "bad" : offline ? "quiet" : "good"}>
+          {deviceStateText(state)}
+        </Status>
+        <span className="type-caption text-graphite">
+          {deviceMeta(device)}
+          {device.status ? `, última señal ${ago(device.status.at, now)}` : ""}
+        </span>
+      </div>
       {offline ? (
-        <div className="flex flex-col gap-2">
+        <div className="mt-4 flex flex-col gap-2">
           <p className="text-pretty">
             {other ? `Tu ${other.label} sí envía. ` : ""}Si está encendido, compruébalo en él con:
           </p>
@@ -447,44 +432,48 @@ function DeviceDetail(props: { device: Device; devices: readonly Device[]; now: 
       ) : null}
       {state.kind === "paused"
         ? state.collectors.map((c) => (
-            <p key={c.toolKind} className="text-pretty">
+            <p key={c.toolKind} className="mt-4 text-pretty">
               {pausedNote(c)}
             </p>
           ))
         : null}
-      <DetailBlock title="Herramientas">
+      <ul aria-label={`Herramientas de ${device.label}`} className="mt-4 border-t border-rule">
         {collectors.length > 0 ? (
           collectors.map((c) => {
             const s = collectorState(c);
             return (
-              <DetailRow
+              <li
                 key={c.toolKind}
-                label={<span title={collectorSource(c.toolKind)}>{collectorName(c)}</span>}
-                value={
-                  <Status tone={s.problem ? "bad" : c.state === "ok" ? "good" : "quiet"}>
-                    {s.text}
-                  </Status>
-                }
-              />
+                className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-b-0 last:pb-0"
+              >
+                <span title={collectorSource(c.toolKind)}>{collectorName(c)}</span>
+                <Status tone={s.problem ? "bad" : c.state === "ok" ? "good" : "quiet"}>
+                  {s.text}
+                </Status>
+              </li>
             );
           })
         ) : (
-          <li className="py-2 text-graphite">
+          <li className="pt-2 text-graphite">
             {device.status
               ? "No ha encontrado ninguna herramienta de IA."
               : "Aún no ha enviado su primera señal."}
           </li>
         )}
-      </DetailBlock>
+      </ul>
       {discarded ? (
-        <p className="type-caption text-pretty text-graphite">{discardedNote(device)}</p>
+        <p className="type-caption mt-3 text-pretty text-graphite">{discardedNote(device)}</p>
       ) : null}
-      <RemoveDevice device={device} />
-    </div>
+      <RemoveDialog device={device} open={removing} onOpenChange={setRemoving} />
+    </Section>
   );
 }
 
-function RemoveDevice(props: { device: Device }) {
+function RemoveDialog(props: {
+  device: Device;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const { api } = useApp();
   const queryClient = useQueryClient();
   const { device } = props;
@@ -506,10 +495,7 @@ function RemoveDevice(props: { device: Device }) {
     onError: (error) => toast(problemText(error, "No se pudo quitar el dispositivo."), true),
   });
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button className="self-start">Quitar dispositivo</Button>
-      </DialogTrigger>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         alert
         title={`Quitar ${device.label}`}
@@ -596,7 +582,20 @@ const WHO: readonly [string, string][] = [
 function PrivacyTab() {
   const [raw, setRaw] = useState(false);
   return (
-    <>
+    <Columns
+      aside={
+        <Section title="Quién ve qué">
+          <dl className="flex flex-col gap-3">
+            {WHO.map(([who, what]) => (
+              <div key={who}>
+                <dt>{who}</dt>
+                <dd className="text-pretty text-graphite">{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      }
+    >
       <Section title="Qué recoge Forge">
         <div className="grid gap-6 @xl:grid-cols-2">
           <Points
@@ -621,16 +620,6 @@ function PrivacyTab() {
           />
         </div>
       </Section>
-      <Section flush title="Quién ve qué">
-        <List label="Quién ve qué" columns="max-content minmax(0, 1fr)">
-          {WHO.map(([who, what]) => (
-            <ListRow key={who} className="py-2.5">
-              <span className="font-strong">{who}</span>
-              <span className="text-pretty">{what}</span>
-            </ListRow>
-          ))}
-        </List>
-      </Section>
       <Section
         flush
         title="Un uso, tal cual sale de tu dispositivo"
@@ -639,20 +628,20 @@ function PrivacyTab() {
         }
       >
         {raw ? (
-          <pre className={cn(INSET, "mono type-caption overflow-x-auto pb-3")}>{RAW}</pre>
+          <pre className={cn(INSET, "mono type-caption overflow-x-auto pb-5")}>{RAW}</pre>
         ) : (
           <List label="Campos de un uso" columns="max-content minmax(0, 1fr) minmax(0, 1.2fr)">
             {FIELDS.map(([field, value, note]) => (
               <ListRow key={field} className="gap-y-0 py-2">
                 <span className="mono">{field}</span>
                 <span className="mono break-all text-graphite">{value}</span>
-                <span className="type-caption text-pretty text-graphite">{note}</span>
+                <span className="text-pretty text-graphite">{note}</span>
               </ListRow>
             ))}
           </List>
         )}
       </Section>
-    </>
+    </Columns>
   );
 }
 

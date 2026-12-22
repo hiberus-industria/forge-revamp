@@ -14,9 +14,8 @@ import {
   SidebarGroup,
   SidebarHeader,
   SidebarItem,
-  SidebarTrigger,
 } from "../components/ui/sidebar.tsx";
-import { Brand, Frame, Main, MobileBar } from "../layout/app-shell.tsx";
+import { Brand, Frame } from "../layout/app-shell.tsx";
 import { cn } from "../lib/utils.ts";
 import { isoDay, madridDate } from "../locale.ts";
 import {
@@ -90,29 +89,28 @@ export function OnboardingScreen() {
   };
 
   return (
-    <Frame>
-      <StepsNav onboarding={onboarding} current={step} limit={limit} onGo={go} />
-      <MobileBar place={`Primeros pasos, ${step} de ${STEPS.length}`} />
-      <Main>
-        <Step
-          n={step}
-          onboarding={onboarding}
-          devices={devices.data ?? []}
-          onNext={() => go((step + 1) as StepNumber)}
-          onIntro={async () => {
-            await mark.mutateAsync({ intro: true });
-            go(2);
-          }}
-          later={
-            // En el último ya no queda nada que dejar para luego.
-            step === STEPS.length ? null : (
-              <Button variant="link" className="flex-none!" onClick={() => void later()}>
-                Terminar más tarde
-              </Button>
-            )
-          }
-        />
-      </Main>
+    <Frame
+      sidebar={<StepsNav onboarding={onboarding} current={step} limit={limit} onGo={go} />}
+      place={<span className="flex-none font-strong">Primeros pasos</span>}
+    >
+      <Step
+        n={step}
+        onboarding={onboarding}
+        devices={devices.data ?? []}
+        onNext={() => go((step + 1) as StepNumber)}
+        onIntro={async () => {
+          await mark.mutateAsync({ intro: true });
+          go(2);
+        }}
+        later={
+          // En el último ya no queda nada que dejar para luego.
+          step === STEPS.length ? null : (
+            <Button variant="ghost" onClick={() => void later()}>
+              Terminar más tarde
+            </Button>
+          )
+        }
+      />
     </Frame>
   );
 }
@@ -127,10 +125,7 @@ function StepsNav(props: {
   return (
     <Sidebar label="Primeros pasos">
       <SidebarHeader>
-        <span className="px-2 group-data-[state=collapsed]:hidden">
-          <Brand />
-        </span>
-        <SidebarTrigger className="max-md:hidden" />
+        <Brand />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup label="Primeros pasos">

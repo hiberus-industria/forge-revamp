@@ -155,9 +155,7 @@ const sheet = (over: Partial<WorkUnitSheet> = {}): WorkUnitSheet => ({
 
 describe("ficha de la issue (11 § 5)", () => {
   it("de dónde es, cómo está y a dónde se imputa", () => {
-    expect(sheetContext(sheet())).toBe(
-      "portal-proveedores #142, Feature, auth, backend, entregada el miércoles\u00a016",
-    );
+    expect(sheetContext(sheet())).toBe("Feature, auth, backend, entregada el miércoles\u00a016");
     expect(placement(sheet())).toEqual([
       { label: "Cliente", value: "Talleres Ebro" },
       { label: "Proyecto", value: "Portal de proveedores" },
@@ -295,6 +293,20 @@ describe("Issues (11 § 5, D92)", () => {
     expect(issuesTitle(list(items))).toBe("2 issues, 1 en curso y 1 entregada");
     expect(issuesTitle(list([row()]))).toBe("Una issue, 1 en curso");
     expect(issuesTitle(list([]))).toBe("Sin issues este mes");
+  });
+
+  it("ordenar dentro de cada grupo; sin elegir, como llega", () => {
+    const many = list([
+      row({ id: "a", costEur: "1", timesNormal: 0.5, trace: [] }),
+      row({ id: "b", costEur: "9", timesNormal: null, trace: [] }),
+      row({ id: "c", costEur: "4", timesNormal: 3, trace: [] }),
+    ]);
+    const ids = (sort?: "cost" | "normal") =>
+      issueGroups(many, "team", sort)[0]?.items.map((i) => i.id);
+    expect(ids()).toEqual(["a", "b", "c"]);
+    expect(ids("cost")).toEqual(["b", "c", "a"]);
+    // Sin referencia de su tipo, al final.
+    expect(ids("normal")).toEqual(["c", "a", "b"]);
   });
 
   it("en «Mías», la suma de su parte; las entregadas, aparte", () => {

@@ -66,6 +66,14 @@ export const rangeName = (r: { from: string; to: string }): string =>
 export const projectsContext = (d: Pick<ProjectsDashboard, "from" | "to" | "status">): string =>
   `${capital(rangeName(d))}${d.status === "open" ? ", mes abierto" : ""}`;
 
+/** Un nombre largo de Redmine, recortado por palabras: el titular cabe en una línea. */
+const TITLE_NAME = 48;
+const shorten = (name: string): string => {
+  if (name.length <= TITLE_NAME) return name;
+  const cut = name.slice(0, TITLE_NAME);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[\s:,./-]+$/, "")}…`;
+};
+
 const allProjects = (d: ProjectsDashboard): ProjectSpend[] => d.clients.flatMap((c) => c.projects);
 const withHours = (d: ProjectsDashboard): ProjectSpend[] =>
   allProjects(d).filter((p) => p.eurPerHour !== null);
@@ -84,7 +92,8 @@ export const projectsTitle = (d: ProjectsDashboard): string => {
       ? "Ningún proyecto tiene gasto: falta imputarlo."
       : "Aún no hay gasto por proyecto.";
   }
-  const [top, ...rest] = withHours(d);
+  const [first, ...rest] = withHours(d);
+  const top = first ? { ...first, name: shorten(first.name) } : undefined;
   if (!top || top.eurPerHour === null) {
     const n = allProjects(d).length;
     return `${formatEuros(d.area.amountEur)} ${kind(d.mode)} en ${n === 1 ? "un proyecto" : `${n} proyectos`}, sin horas en Redmine.`;
@@ -234,6 +243,29 @@ export const stripAmounts = (s: Strip, days: ProjectSpend["days"]): number[] => 
 /** La columna más alta de todos los proyectos: las tiras comparten escala. */
 export const stripMax = (d: ProjectsDashboard, s: Strip): number =>
   Math.max(0, ...allProjects(d).flatMap((p) => stripAmounts(s, p.days)));
+
+/** Su ficha: el proyecto y su cliente; nulo si no tiene uso en el periodo. */
+export const findProject = (d: ProjectsDashboard, id: string) => {
+  for (const client of d.clients) {
+    const project = client.projects.find((p) => p.id === id);
+    if (project) return { client, project };
+  }
+  return null;
+};
+
+/** «Un 67 % más que la media del área, 0,23 €.»; nulo sin horas con las que comparar. */
+export const averageText = (d: ProjectsDashboard, p: ProjectSpend): string | null => {
+  if (p.overAverage === null || d.area.eurPerHour === null) return null;
+  const n = Math.round(Math.abs(p.overAverage) * 100);
+  const than = `la media del área, ${formatEuros(d.area.eurPerHour)}.`;
+  return n === 0
+    ? `Igual que ${than}`
+    : `Un ${n}\u00a0% ${p.overAverage > 0 ? "más" : "menos"} que ${than}`;
+};
+
+/** Qué parte es de un total: «67 %». */
+export const partOf = (amount: string, total: string): string =>
+  Number(total) > 0 ? pct(Number(amount) / Number(total)) : "—";
 
 /** Lo que la tira dice a quien no la ve: «5 días con gasto; el mayor, 40,10 € el jueves 17.». */
 export const stripText = (days: ProjectSpend["days"]): string => {

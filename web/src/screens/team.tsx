@@ -107,9 +107,15 @@ export function TeamScreen() {
   return (
     <>
       <PageHeader
-        context={data ? teamContext(data) : "Equipo"}
-        title={data ? teamTitle(data, filtered) : "Equipo"}
-        lead={data ? teamLead(data) : undefined}
+        context={data ? teamContext(data) : null}
+        title={
+          data
+            ? teamTitle(data, filtered)
+            : dashboard.error
+              ? "No se pudieron leer las cifras"
+              : null
+        }
+        lead={data ? teamLead(data) : null}
       />
       <FilterBar
         onClear={clear}
@@ -249,7 +255,8 @@ function TypicalSection(props: { title: string; rows: readonly TypicalRow[] }) {
                 <Link
                   to="/work-items/$id"
                   params={{ id: r.issue.id }}
-                  className="font-strong no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
+                  title={r.label}
+                  className="truncate no-underline group-hover:underline group-hover:underline-offset-3 after:absolute after:inset-0"
                 >
                   {r.label}
                 </Link>
@@ -322,7 +329,7 @@ function GroupBars(props: { bars: readonly FindingBar[] }) {
       {props.bars.map((b) => (
         <li key={b.key}>
           <span className="flex items-baseline justify-between gap-3">
-            <span className="type-caption">{b.label}</span>
+            <span>{b.label}</span>
             <span className="num font-strong">{b.cost}</span>
           </span>
           <span aria-hidden className="mt-1 flex h-2 rounded-[2px] bg-track">
@@ -365,7 +372,7 @@ function Counts(props: {
   return (
     <ul
       aria-label={props.label}
-      className={cn(INSET, "grid gap-x-10 gap-y-3 pb-3 @xl:grid-cols-2")}
+      className={cn(INSET, "grid gap-x-10 gap-y-3 pb-5 @xl:grid-cols-2")}
     >
       {props.items.map((i) => (
         <li key={i.key}>
@@ -473,7 +480,7 @@ function TypesSection(props: { data: TeamDashboard }) {
         </tbody>
       </Table>
       {matrix.missing ? (
-        <p className={cn(INSET, "type-caption pt-3 pb-2 text-graphite")}>{matrix.missing}</p>
+        <p className={cn(INSET, "type-caption py-4 text-graphite")}>{matrix.missing}</p>
       ) : null}
     </Section>
   );

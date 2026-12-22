@@ -36,6 +36,43 @@ test("la barra se pliega con el botón o con Ctrl B y se queda como estaba", asy
   await expect(menu(page)).toHaveAttribute("data-state", "expanded");
 });
 
+test("al cambiar de pantalla, la cabecera y el ancho no se mueven", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "/");
+  const frames = new Set<string>();
+  for (const name of [
+    "Tu trabajo",
+    "Issues",
+    "Equipo",
+    "Horas",
+    "Proyectos",
+    "Cierre de mes",
+    "Catálogo",
+    "Salud",
+    "Ajustes",
+  ]) {
+    await menu(page).getByRole("link", { name }).click();
+    await expect(page.locator("main [data-sheet]").first()).toBeVisible();
+    frames.add(
+      await page.locator("h1").evaluate((h1) => {
+        const r = h1.getBoundingClientRect();
+        return [r.left, r.right, r.top, getComputedStyle(h1).fontSize].join(" ");
+      }),
+    );
+  }
+  expect([...frames]).toHaveLength(1);
+});
+
+test("Ctrl K lleva a cualquier pantalla", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "/team");
+  await page.locator("h1").waitFor();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog", { name: "Buscar" }).getByRole("combobox").fill("catal");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/catalog$/);
+});
+
 test.describe("en el móvil", () => {
   const { viewport, hasTouch, isMobile } = devices["Pixel 7"];
   test.use({ viewport, hasTouch, isMobile });

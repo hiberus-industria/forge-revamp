@@ -9,6 +9,7 @@ import {
   CallToAction,
   Columns,
   Empty,
+  Figures,
   First,
   INSET,
   LoadFailed,
@@ -20,7 +21,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Field, Input } from "../components/ui/input.tsx";
 import { cn } from "../lib/utils.ts";
 import { formatDayTitle, formatEuros, formatNumber } from "../locale.ts";
-import { ModelQueue } from "./catalog-decide.tsx";
+import { ModelList } from "./catalog-decide.tsx";
 import type { ModelAlias } from "./catalog-model.ts";
 import { problemText, useClients } from "./catalog-queries.ts";
 import { REASONS } from "./health-model.ts";
@@ -79,12 +80,21 @@ export function PeriodCloseScreen() {
   }
   return (
     <>
-      <PageHeader context={context} title="Cierre de mes" />
+      <PageHeader
+        context={context}
+        title={
+          periods.error
+            ? "No se pudieron leer los meses"
+            : periods.data
+              ? "Aún no hay ningún mes que cerrar"
+              : null
+        }
+      />
       <Section title="Meses">
         {periods.error ? (
           <LoadFailed what="los meses" onRetry={() => void periods.refetch()} />
         ) : periods.data ? (
-          <Empty message="Aún no hay ningún mes que cerrar." />
+          <Empty message="Se cierra el mes anterior cuando acaba." />
         ) : (
           <Loading />
         )}
@@ -141,7 +151,10 @@ function PeriodView(props: {
   if (!checklist.data) {
     return (
       <>
-        <PageHeader context={props.context} title={capital(month)} />
+        <PageHeader
+          context={props.context}
+          title={checklist.error ? `No se pudo leer el cierre de ${month}` : null}
+        />
         <Section title="Cierre">
           {checklist.error ? (
             <LoadFailed what="los datos del cierre" onRetry={() => void checklist.refetch()} />
@@ -332,7 +345,7 @@ function ModelsSection(props: { checklist: PeriodChecklist }) {
       <LoadFailed what="los modelos" onRetry={() => void aliases.refetch()} />
     </Section>
   ) : (
-    <ModelQueue
+    <ModelList
       title={title}
       rows={rows}
       onDecided={(next) => {
@@ -428,7 +441,7 @@ function DaysSection(props: {
       )}
     >
       {rows.length === 0 ? (
-        <p className={cn(INSET, "pb-3 text-graphite")}>
+        <p className={cn(INSET, "pb-5 text-graphite")}>
           Nadie ha usado IA en {periodMonthName(c.period)}.
         </p>
       ) : (
@@ -510,23 +523,15 @@ function CostSection(props: { checklist: PeriodChecklist }) {
       ) : (
         <>
           <p className="type-figure tabular-nums">{formatEuros(subscriptionsTotal(c))}</p>
-          <ul aria-label="Total por suscripción" className="mt-2">
-            {rows.map((r) => (
-              <li
-                key={r.key}
-                className="flex items-baseline justify-between gap-4 border-t border-rule py-2"
-              >
-                <span className="min-w-0">
-                  {r.name}
-                  <span className="type-caption block text-graphite">
-                    {r.meta}, {r.usd}
-                    {r.note ? `. ${r.note}` : ""}
-                  </span>
-                </span>
-                <span className="num">{r.eur}</span>
-              </li>
-            ))}
-          </ul>
+          <Figures
+            label="Total por suscripción"
+            rows={rows.map((r) => ({
+              key: r.key,
+              name: r.name,
+              under: `${r.meta}, ${r.usd}${r.note ? `. ${r.note}` : ""}`,
+              value: r.eur,
+            }))}
+          />
         </>
       )}
     </Section>
@@ -549,7 +554,7 @@ function ReportsSection(props: { period: string }) {
     .map((client, i) => ({ client, report: reports[i]?.data }))
     .filter((x) => x.report && (x.report.projects.length > 0 || x.report.adjustments.length > 0));
   const loading = clients.isPending || reports.some((r) => r.isPending);
-  const message = (children: ReactNode) => <div className={cn(INSET, "pb-3")}>{children}</div>;
+  const message = (children: ReactNode) => <div className={cn(INSET, "pb-5")}>{children}</div>;
   return (
     <Section flush title={`Informes de ${month}`}>
       {clients.error ? (
@@ -588,21 +593,19 @@ function HistorySection(props: { periods: readonly PeriodSummary[]; me: string; 
   if (rows.length === 0) return null;
   return (
     <Section title="Meses cerrados">
-      <ul aria-label="Meses cerrados">
-        {rows.map((r) => (
-          <li key={r.period} className="border-t border-rule py-2 first:border-t-0 first:pt-0">
-            <span className="flex items-baseline justify-between gap-4">
-              <span className="font-strong">{r.month}</span>
-              {r.reports ? (
-                <Link to="/reports" search={{ period: r.period }} className="link type-caption">
-                  Informes
-                </Link>
-              ) : null}
-            </span>
-            <span className="type-caption block text-pretty text-graphite">{r.what}</span>
-          </li>
-        ))}
-      </ul>
+      <Figures
+        label="Meses cerrados"
+        rows={rows.map((r) => ({
+          key: r.period,
+          name: r.month,
+          under: r.what,
+          value: r.reports ? (
+            <Link to="/reports" search={{ period: r.period }} className="link">
+              Informes
+            </Link>
+          ) : null,
+        }))}
+      />
     </Section>
   );
 }

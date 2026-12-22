@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { FilterBar } from "../components/filters.tsx";
+import { FilterBar, SortMenu } from "../components/filters.tsx";
 import { axis, bars } from "../components/issue-trace.ts";
 import {
   ISSUE_NUMBERS,
@@ -18,10 +18,12 @@ import { formatEuros } from "../locale.ts";
 import { issueMeta } from "./home-issues.ts";
 import {
   cost,
+  type IssueSort,
   issueGroups,
   issuesContext,
   issuesTitle,
   type Scope,
+  SORTS,
   traceItem,
   typeLabel,
   type WorkItemsList,
@@ -33,6 +35,7 @@ interface IssuesSearch {
   readonly scope?: "team";
   readonly type?: string;
   readonly project?: string;
+  readonly sort?: Exclude<IssueSort, "recent">;
 }
 
 /**
@@ -67,15 +70,22 @@ export function IssuesScreen() {
     placeholderData: (previous) => previous,
   });
   const data = list.data;
-  const clear = () => navigate({ scope: search.scope });
+  const clear = () => navigate({ scope: search.scope, sort: search.sort });
   return (
     <>
       <PageHeader
-        context={data ? issuesContext(data) : "Issues"}
-        title={data ? issuesTitle(data) : "Issues"}
+        title={data ? issuesTitle(data) : list.error ? "No se pudieron leer las issues" : null}
+        lead={data ? `En ${issuesContext(data).toLowerCase()}` : null}
       />
       <FilterBar
         onClear={clear}
+        sort={
+          <SortMenu
+            value={search.sort ?? "recent"}
+            options={SORTS}
+            onChange={(id) => navigate({ ...search, sort: id === "recent" ? undefined : id })}
+          />
+        }
         facets={[
           {
             label: "Tipo",
@@ -116,6 +126,7 @@ export function IssuesScreen() {
         <IssuesSection
           data={data}
           scope={scope}
+          sort={search.sort ?? "recent"}
           onClear={search.type !== undefined || search.project !== undefined ? clear : undefined}
         />
       ) : (
@@ -130,6 +141,7 @@ export function IssuesScreen() {
 function IssuesSection(props: {
   data: WorkItemsList;
   scope: Scope;
+  sort: IssueSort;
   onClear: (() => void) | undefined;
 }) {
   const { data, scope } = props;
@@ -179,7 +191,7 @@ function IssuesSection(props: {
       }
     >
       <TraceList label="Issues" axis={ax} who={scope === "team"} numbers={ISSUE_NUMBERS} times>
-        {issueGroups(data, scope).map((g) => (
+        {issueGroups(data, scope, props.sort).map((g) => (
           <TraceGroup key={g.label} label={g.label} sum={g.sum} times>
             {g.items.map((row) => (
               <TraceRow

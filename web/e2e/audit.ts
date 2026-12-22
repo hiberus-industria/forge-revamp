@@ -39,6 +39,10 @@ const states = async (): Promise<State[]> => {
   const home = await get<{ pending: { unconfirmed: string[] } }>("/v1/dashboards/home");
   const find = (test: (i: (typeof team.items)[number]) => boolean) =>
     (team.items.find(test) ?? team.items[0])?.id ?? "none";
+  const projects = await get<{ clients: { projects: { id: string }[] }[] }>(
+    "/v1/dashboards/projects",
+  );
+  const project = projects.clients[0]?.projects[0]?.id ?? "none";
   const day = (n: number) => madridDay(new Date(Date.now() + n * 86_400_000));
   const people = await get<{ facets: { persons: { id: string; name: string }[] | null } }>(
     "/v1/dashboards/team",
@@ -86,19 +90,16 @@ const states = async (): Promise<State[]> => {
       name: "timesheet-picker",
       path: `/timesheet?day=${day(0)}`,
       act: async (page) => {
+        await page
+          .getByRole("checkbox", { name: /^Marcar (?!todo)/ })
+          .first()
+          .click();
         await page.getByRole("button", { name: /^Asignar .* a una tarea o issue$/ }).click();
         await page.getByRole("option").first().waitFor();
       },
     },
     { name: "projects", path: "/projects" },
-    {
-      name: "projects-open",
-      path: "/projects",
-      act: async (page) => {
-        await page.locator("main button[aria-pressed]").nth(1).click();
-        await page.getByRole("heading", { name: "Por tarea de Redmine" }).first().waitFor();
-      },
-    },
+    { name: "project", path: `/projects/${project}` },
     { name: "projects-quarter", path: "/projects?period=quarter&mode=api" },
     { name: "close", path: "/period-close" },
     { name: "report", path: "/reports" },
@@ -110,8 +111,18 @@ const states = async (): Promise<State[]> => {
       name: "catalog-picker",
       path: "/catalog",
       act: async (page) => {
+        await page.getByRole("checkbox", { name: "Marcar todo" }).last().click();
+        await page.getByRole("toolbar").waitFor();
+      },
+    },
+    {
+      name: "catalog-new-client",
+      path: "/catalog",
+      act: async (page) => {
+        await page.getByRole("checkbox", { name: "Marcar todo" }).last().click();
         await page.getByRole("button", { name: /^Asignar .* a un cliente$/ }).click();
-        await page.getByRole("option").first().waitFor();
+        await page.getByRole("option", { name: "Nuevo cliente…" }).click();
+        await page.getByRole("dialog", { name: "Nuevo cliente" }).waitFor();
       },
     },
     {
@@ -132,7 +143,7 @@ const states = async (): Promise<State[]> => {
       name: "health-open",
       path: "/health",
       act: async (page) => {
-        await page.locator("main button[aria-pressed]").nth(1).click();
+        await page.locator("main [data-slot=accordion-trigger]").nth(3).click();
       },
     },
     { name: "settings-account", path: "/settings?tab=account" },
@@ -201,7 +212,7 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
     if (rects.length > 0) texts.push({ el, text: short(text), rects });
   }
 
-  const SIZES = new Set([12, 13, 14, 15, 17, 20, 22, 28]);
+  const SIZES = new Set([12, 13, 15, 17, 20, 22]);
   const seen = new Set<string>();
   for (const t of texts) {
     const s = getComputedStyle(t.el);
@@ -266,10 +277,10 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
       if (w > 2 && h > 5) {
         if (a.t.el.contains(b.t.el) || b.t.el.contains(a.t.el)) continue;
         const pa = a.t.el.closest(
-          "[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog], nav",
+          "[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog], [role=toolbar], nav",
         );
         const pb = b.t.el.closest(
-          "[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog], nav",
+          "[data-radix-popper-content-wrapper], [role=dialog], [role=alertdialog], [role=toolbar], nav",
         );
         if (pa !== pb) continue;
         const key = `${a.t.text}|${b.t.text}`;
@@ -319,7 +330,7 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
   }
   // Objetivos: 24 px como mínimo (WCAG 2.2) y 40 px de alto en móvil para botones y campos.
   for (const el of document.querySelectorAll(
-    "main button, main select, main input, main a, nav a, nav button",
+    "main button, main select, main input, main a, nav a, nav button, [data-slot=bar] button",
   )) {
     if (!visible(el) || inside(el, ".sr-only, [data-chart]")) continue;
     const r = el.getBoundingClientRect();
@@ -340,6 +351,11 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
     else if (mobile && r.height + extra < 40)
       add("target-touch", `${Math.round(r.width)}×${Math.round(r.height)} «${name}»`);
   }
+  // La barra de lo marcado, entera dentro de la ventana.
+  for (const el of document.querySelectorAll("[role=toolbar] *")) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 1 && r.right > vw) add("toolbar-cut", short(el.textContent ?? el.tagName));
+  }
   // Titular y párrafos legibles.
   const h1 = document.querySelectorAll("h1");
   if (h1.length !== 1) add("h1-count", String(h1.length));
@@ -353,6 +369,8 @@ const measure = (mobile: boolean): { rule: string; detail: string }[] => {
   // Hojas de una misma columna: todas con la misma caja izquierda y derecha.
   const columns = new Map<Element | null, Set<string>>();
   for (const s of document.querySelectorAll("main [data-sheet]")) {
+    // En una rejilla van unas al lado de otras.
+    if (s.parentElement && getComputedStyle(s.parentElement).display === "grid") continue;
     const r = s.getBoundingClientRect();
     const edges = columns.get(s.parentElement) ?? new Set();
     columns.set(s.parentElement, edges.add(`${Math.round(r.left)}–${Math.round(r.right)}`));
@@ -442,7 +460,7 @@ const main = async () => {
         for (const f of await page.evaluate(measure, mobile)) note(f.rule, f.detail);
         await page.screenshot({
           path: join(OUT, `${state.name}.${id}.png`),
-          fullPage: !/picker|filters|dialog|open|^menu/.test(state.name),
+          fullPage: !/picker|filters|dialog|new|^menu/.test(state.name),
         });
       } catch (error) {
         note("failed", (error as Error).message.split("\n")[0]?.slice(0, 200) ?? "");

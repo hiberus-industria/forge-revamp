@@ -16,7 +16,7 @@ import { repoName, toolName } from "./timesheet-model.ts";
 export type WorkUnitSheet = components["schemas"]["WorkUnitSheet"];
 type Session = WorkUnitSheet["sessions"][number];
 
-/** Encima del título: «osiris-platform #1150, Feature, entregada el viernes 18». */
+/** Bajo el título: «Feature, auth, entregada el viernes 18». */
 export const sheetContext = (sheet: WorkUnitSheet): string => {
   const state =
     sheet.state === "open"
@@ -24,13 +24,12 @@ export const sheetContext = (sheet: WorkUnitSheet): string => {
       : sheet.delivered && sheet.closedAt
         ? `entregada el ${formatWeekdayDay(madridDay(sheet.closedAt))}`
         : "cerrada sin completar";
-  return [
-    `${repoName(sheet.repository)} #${sheet.number}`,
-    sheet.type ?? "Sin tipo",
-    ...sheet.labels,
-    state,
-  ].join(", ");
+  return [sheet.type ?? "Sin tipo", ...sheet.labels, state].join(", ");
 };
+
+/** Su nombre corto, en la barra: «osiris-platform #1150». */
+export const sheetName = (sheet: Pick<WorkUnitSheet, "repository" | "number">): string =>
+  `${repoName(sheet.repository)} #${sheet.number}`;
 
 /** A dónde se imputa: cliente, proyecto y tarea de Redmine; lo que falte, no sale. */
 export const placement = (sheet: WorkUnitSheet): { label: string; value: string }[] => {

@@ -40,11 +40,7 @@ test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", a
   await form.getByRole("button", { name: "Pedir" }).click();
 
   await expect(page.getByText(/^Relectura pedida\./).first()).toBeVisible();
-  const row = page
-    .getByRole("list", { name: "Relecturas" })
-    .getByRole("listitem")
-    .filter({ hasText: "Prueba e2e de relectura" })
-    .first();
+  const row = page.getByRole("button").filter({ hasText: "Prueba e2e de relectura" }).first();
   await expect(row).toContainText("Claude Code 2.1.341, desde el 1");
   await expect(row).toContainText(/0 de [1-9]\d*/);
 });

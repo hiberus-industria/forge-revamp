@@ -22,7 +22,7 @@ function SignInFailed(props: { error: SessionError }) {
   return (
     <main className="mx-auto flex min-h-svh max-w-[520px] flex-col justify-center px-6 py-16">
       <p className="type-brand">forge</p>
-      <h1 className="type-display mt-6">No se ha podido entrar</h1>
+      <h1 className="type-headline mt-6">No se ha podido entrar</h1>
       <p className="mt-1.5 text-graphite">{why}</p>
       <p className="mt-5">
         <Button asChild variant="primary">

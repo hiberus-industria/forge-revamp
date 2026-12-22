@@ -1,4 +1,4 @@
-import { ChevronDown, ListFilter, X } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronDown, ListFilter, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { cn } from "../lib/utils.ts";
 import { Button } from "./ui/button.tsx";
@@ -49,6 +49,8 @@ const optionsOf = (f: FacetSpec) =>
 export function FilterBar(props: {
   children?: ReactNode;
   facets?: readonly FacetSpec[];
+  /** En qué orden sale la lista. */
+  sort?: ReactNode;
   /** Quita todos los filtros a la vez (una sola navegación). */
   onClear?: () => void;
 }) {
@@ -100,6 +102,7 @@ export function FilterBar(props: {
           </Sheet>
         </>
       ) : null}
+      {props.sort ? <div className="@xl:ml-auto">{props.sort}</div> : null}
     </search>
   );
 }
@@ -227,5 +230,33 @@ function FacetSearch(props: {
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** El orden de una lista, al final de la barra de filtros. */
+export function SortMenu<T extends string>(props: {
+  value: T;
+  options: readonly { readonly id: T; readonly label: string }[];
+  onChange: (id: T) => void;
+}) {
+  const now = props.options.find((o) => o.id === props.value)?.label ?? "";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button className="px-3" aria-label={`Ordenar: ${now}`}>
+          <ArrowDownWideNarrow aria-hidden />
+          <span className="font-normal @max-xl:hidden">{now}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={props.value} onValueChange={(id) => props.onChange(id as T)}>
+          {props.options.map((o) => (
+            <DropdownMenuRadioItem key={o.id} value={o.id}>
+              {o.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

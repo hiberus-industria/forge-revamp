@@ -20,6 +20,8 @@ const buttonVariants = cva(
         ghost: "text-ink no-underline hover:bg-hover-veil disabled:text-graphite",
         danger:
           "font-strong no-underline bg-sheet text-red-pencil shadow-[inset_0_0_0_1px_var(--red-pencil)] hover:bg-red-pencil/8",
+        // Sobre la barra de lo marcado, que es de tinta.
+        bar: "text-on-ink no-underline hover:bg-on-ink/15 disabled:text-on-ink/60",
         link: "link disabled:text-graphite disabled:no-underline",
       },
       size: {

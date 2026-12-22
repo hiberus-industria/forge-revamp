@@ -45,8 +45,32 @@ export const traceItem = (row: WorkItemRow): TraceItem => ({
   },
 });
 
+/** El orden dentro de cada grupo; sin elegir, como llega: lo último que se tocó, primero. */
+export type IssueSort = "recent" | "cost" | "normal" | "sessions";
+
+export const SORTS: readonly { id: IssueSort; label: string }[] = [
+  { id: "recent", label: "Más recientes" },
+  { id: "cost", label: "Más coste" },
+  { id: "normal", label: "Más veces lo normal" },
+  { id: "sessions", label: "Más sesiones" },
+];
+
+const sorted = (
+  items: readonly WorkItemRow[],
+  sort: IssueSort,
+  scope: Scope,
+): readonly WorkItemRow[] => {
+  if (sort === "recent") return items;
+  const by: Record<Exclude<IssueSort, "recent">, (i: WorkItemRow) => number> = {
+    cost: (i) => Number(cost(i, scope)),
+    normal: (i) => i.timesNormal ?? -1,
+    sessions: (i) => i.trace.length,
+  };
+  return [...items].sort((a, b) => by[sort](b) - by[sort](a));
+};
+
 /** Grupos de la hoja: «En curso» y «Entregadas». */
-export const issueGroups = (list: WorkItemsList, scope: Scope) => {
+export const issueGroups = (list: WorkItemsList, scope: Scope, sort: IssueSort = "recent") => {
   const shown = (i: WorkItemRow) => cost(i, scope);
   const ongoing = list.items.filter((i) => !i.delivered);
   const delivered = list.items.filter((i) => i.delivered);
@@ -54,12 +78,12 @@ export const issueGroups = (list: WorkItemsList, scope: Scope) => {
     {
       label: "En curso",
       sum: formatEuro(sumEuros(ongoing.map(shown))),
-      items: ongoing,
+      items: sorted(ongoing, sort, scope),
     },
     {
       label: "Entregadas",
       sum: formatEuro(sumEuros(delivered.map(shown))),
-      items: delivered,
+      items: sorted(delivered, sort, scope),
     },
   ].filter((g) => g.items.length > 0);
 };

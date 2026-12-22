@@ -10,7 +10,7 @@ import { useCurrentMe } from "./app-context.tsx";
 import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
 import { ManagerOnly, NotFoundScreen } from "./screens/placeholders.tsx";
-import type { ProjectsSearch } from "./screens/projects.tsx";
+import type { ProjectsSearch } from "./screens/projects-filters.tsx";
 import type { ReportsSearch } from "./screens/report.tsx";
 import type { TeamSearch } from "./screens/team.tsx";
 
@@ -72,6 +72,12 @@ const route = <TPath extends string>(path: TPath, component: RouteComponent) =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
+/** Periodo y cifra de Proyectos y de la ficha de uno; sin ellos, el mes en curso y coste. */
+const projectsSearch = (search: Record<string, unknown>): ProjectsSearch => ({
+  ...(search.period === "previous" || search.period === "quarter" ? { period: search.period } : {}),
+  ...(search.mode === "api" ? { mode: "api" as const } : {}),
+});
+
 const appRoutes = app.addChildren([
   createRoute({
     getParentRoute: () => app,
@@ -89,13 +95,21 @@ const appRoutes = app.addChildren([
     // Filtros de Issues en la URL: Mías / Todo el equipo, tipo («» = Sin tipo) y proyecto.
     validateSearch: (
       search: Record<string, unknown>,
-    ): { scope?: "team"; type?: string; project?: string } => {
+    ): {
+      scope?: "team";
+      type?: string;
+      project?: string;
+      sort?: "cost" | "normal" | "sessions";
+    } => {
       const type = text(search.type);
       const project = text(search.project);
       return {
         ...(search.scope === "team" ? { scope: "team" as const } : {}),
         ...(type !== undefined ? { type } : {}),
         ...(project && UUID.test(project) ? { project } : {}),
+        ...(search.sort === "cost" || search.sort === "normal" || search.sort === "sessions"
+          ? { sort: search.sort }
+          : {}),
       };
     },
     component: lazyRouteComponent(() => import("./screens/issues.tsx"), "IssuesScreen"),
@@ -134,18 +148,14 @@ const appRoutes = app.addChildren([
   createRoute({
     getParentRoute: () => app,
     path: "/projects",
-    // Periodo, cifra y proyecto abierto en la URL; sin ellos, el mes en curso, coste y ninguno.
-    validateSearch: (search: Record<string, unknown>): ProjectsSearch => {
-      const project = text(search.project);
-      return {
-        ...(search.period === "previous" || search.period === "quarter"
-          ? { period: search.period }
-          : {}),
-        ...(search.mode === "api" ? { mode: "api" as const } : {}),
-        ...(project && UUID.test(project) ? { project } : {}),
-      };
-    },
+    validateSearch: projectsSearch,
     component: lazyRouteComponent(() => import("./screens/projects.tsx"), "ProjectsScreen"),
+  }),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/projects/$id",
+    validateSearch: projectsSearch,
+    component: lazyRouteComponent(() => import("./screens/project.tsx"), "ProjectScreen"),
   }),
   route("/period-close", () => <ManagerScreen name="Cierre de mes" screen={PeriodClose} />),
   createRoute({

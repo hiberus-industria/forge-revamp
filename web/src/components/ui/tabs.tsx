@@ -11,7 +11,7 @@ export function TabsList({ className, ...props }: React.ComponentProps<typeof T.
     <T.List
       data-slot="tabs-list"
       className={cn(
-        "mb-6 flex gap-6 overflow-x-auto border-b border-rule [scrollbar-width:none]",
+        "mb-5 flex gap-6 overflow-x-auto border-b border-rule [scrollbar-width:none]",
         className,
       )}
       {...props}
@@ -31,7 +31,7 @@ export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof
       onKeyDown={(e) => e.currentTarget.removeAttribute("data-pointer")}
       onBlur={(e) => e.currentTarget.removeAttribute("data-pointer")}
       className={cn(
-        "-mb-px flex h-10 rounded-t-sm outline-offset-[-2px] data-pointer:outline-none flex-none cursor-pointer items-center gap-2 border-b-[3px] border-transparent whitespace-nowrap text-graphite hover:text-ink data-[state=active]:border-highlighter data-[state=active]:font-strong data-[state=active]:text-ink pointer-coarse:h-11",
+        "-mb-px flex h-9 rounded-t-sm outline-offset-[-2px] data-pointer:outline-none flex-none cursor-pointer items-center gap-2 border-b-[3px] border-transparent whitespace-nowrap text-graphite hover:text-ink data-[state=active]:border-highlighter data-[state=active]:font-strong data-[state=active]:text-ink pointer-coarse:h-11",
         className,
       )}
       {...props}

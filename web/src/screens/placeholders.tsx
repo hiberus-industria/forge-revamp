@@ -14,7 +14,7 @@ const goHome = (
 export function ManagerOnly(props: { screen: string }) {
   return (
     <>
-      <PageHeader context={props.screen} title={`${props.screen} es para managers`} />
+      <PageHeader title={`${props.screen} es para managers`} />
       <Section title="Acceso">
         <Empty message="Pide el rol forge-manager a quien gestiona Forge." action={goHome} />
       </Section>
@@ -25,7 +25,7 @@ export function ManagerOnly(props: { screen: string }) {
 export function NotFoundScreen() {
   return (
     <>
-      <PageHeader context="Forge" title="Esta página no existe" />
+      <PageHeader title="Esta página no existe" />
       <Section title="Dirección">
         <Empty message="Puede que el enlace esté mal copiado." action={goHome} />
       </Section>

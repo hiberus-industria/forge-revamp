@@ -6,7 +6,6 @@ import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
-import { Breadcrumb } from "../components/ui/breadcrumb.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { NativeSelect } from "../components/ui/native-select.tsx";
 import { Segmented } from "../components/ui/segmented.tsx";
@@ -44,17 +43,7 @@ export interface ReportsSearch {
   level?: ReportLevel;
 }
 
-const CONTEXT = (
-  <Breadcrumb
-    parent={
-      <Link to="/period-close" className="link">
-        Cierre de mes
-      </Link>
-    }
-  >
-    Informe de cliente
-  </Breadcrumb>
-);
+const CRUMB = "Informe de cliente";
 
 /**
  * Informe de cliente (D49, D69, visual-direction § Informe de cliente): la vista previa del documento
@@ -124,7 +113,10 @@ export function ReportsScreen() {
   if (failed || nobody || !r || !periods.data) {
     return (
       <>
-        <PageHeader context={CONTEXT} title="Informe de cliente" />
+        <PageHeader
+          crumb={CRUMB}
+          title={failed ? "No se pudo preparar el informe" : nobody ? "Aún no hay clientes" : null}
+        />
         <Section title="Informe">
           {failed ? (
             <LoadFailed
@@ -157,20 +149,22 @@ export function ReportsScreen() {
 
   return (
     <>
-      <div className="flex flex-col gap-6 print:hidden">
+      <div className="flex flex-col gap-5 print:hidden">
         <PageHeader
-          context={CONTEXT}
+          crumb={CRUMB}
           title={headline.title}
           lead={excel.error ? "No se pudo descargar el Excel. Prueba otra vez." : headline.lead}
           actions={
             <>
               <Button disabled={excel.isPending} onClick={() => excel.mutate(r)}>
                 <Download aria-hidden />
-                Excel
+                <span className="max-md:sr-only">Excel</span>
               </Button>
               <Button variant="primary" onClick={() => window.print()}>
                 <Printer aria-hidden />
-                {draft ? "Imprimir borrador" : "Guardar PDF"}
+                <span className="max-md:sr-only">
+                  {draft ? "Imprimir borrador" : "Guardar PDF"}
+                </span>
               </Button>
             </>
           }
@@ -228,7 +222,7 @@ function ReportDocument(props: { report: ClientReport; level: ReportLevel; today
       data-doc
       aria-label="Vista previa del informe"
       className={cn(
-        "report-paper mx-auto box-border w-full max-w-[794px] rounded-lg px-4 pt-6 pb-8 @xl:px-14 @xl:pt-12 @xl:pb-12",
+        "report-paper box-border w-full rounded-lg px-4 pt-6 pb-8 @xl:px-14 @xl:pt-12 @xl:pb-12",
         "print:max-w-none print:p-0",
         draft && "[font-variation-settings:'CASL'_1]",
       )}
@@ -242,7 +236,7 @@ function ReportDocument(props: { report: ClientReport; level: ReportLevel; today
         <span>Hiberus Industria 5.0</span>
         <span>{issuedLine(r, props.today)}</span>
       </div>
-      <h2 className="type-display mt-6 text-balance">{r.client.name}</h2>
+      <h2 className="type-headline mt-6 text-balance">{r.client.name}</h2>
       <p className="mt-1 text-graphite">
         Uso de inteligencia artificial en {periodLabel(r.period)}
       </p>

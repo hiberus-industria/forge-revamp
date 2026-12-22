@@ -25,4 +25,4 @@ make audit                              # capturas y medidas de cada pantalla; ~
 
 - `demo.ts` lleva una semilla fija (cambia algo según la hora a la que se siembra, porque no hay usos en el futuro) y tiene la forma de los datos reales: títulos largos, prefijos de Redmine, nombres de equipo, ramas sin issue, modelos sin decidir y dispositivos que fallan. Solo acepta una BD en esta máquina. Los usos los imputa y valora el worker.
 - `audit.ts [estado] [anchos] [light,dark]` recorre cada pantalla y sus estados (menú, filtros abiertos, detalle desplegado) y mide desbordes, textos cortados o solapados, contraste, escala tipográfica, objetivos para el dedo y errores de consola. Las capturas quedan en `web/e2e/.audit/`. Por partes se puede lanzar a la vez: `node web/e2e/audit.ts "^team" 390,768 light`.
-- `shell.spec.ts`: la barra lateral se pliega y lo recuerda; en móvil, menú y filtros son paneles.
+- `shell.spec.ts`: la barra lateral se pliega y lo recuerda; al cambiar de pantalla la cabecera y el ancho no se mueven; `Ctrl K` lleva a cualquier sitio; en móvil, menú y filtros son paneles.

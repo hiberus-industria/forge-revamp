@@ -5,8 +5,15 @@ import { type ReactNode, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { INKS, REST_INK } from "../components/inks.ts";
-import { Columns, Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
-import { Breadcrumb } from "../components/ui/breadcrumb.tsx";
+import {
+  Columns,
+  Empty,
+  INSET,
+  LoadFailed,
+  Loading,
+  PageHeader,
+  Section,
+} from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
 import { isManager } from "../layout/navigation.ts";
@@ -34,18 +41,10 @@ import {
   sessionCalls,
   sessionDay,
   sheetContext,
+  sheetName,
   type WorkUnitSheet,
 } from "./work-item-model.ts";
 import { noteText } from "./work-unit-text.ts";
-
-const Crumb = (props: { children?: ReactNode }) => {
-  const parent = (
-    <Link to="/work-items" className="link">
-      Issues
-    </Link>
-  );
-  return props.children ? <Breadcrumb parent={parent}>{props.children}</Breadcrumb> : parent;
-};
 
 /**
  * Ficha de la issue (D91, visual-direction § Ficha de la issue): sus sesiones y sus hitos y, al
@@ -64,7 +63,7 @@ export function WorkItemScreen() {
   if (unit.error instanceof ApiError && unit.error.status === 404) {
     return (
       <>
-        <PageHeader context={<Crumb />} title="Esta issue no está en Forge" />
+        <PageHeader title="Esta issue no está en Forge" />
         <Section title="Sesiones">
           <Empty
             message="Las issues entran cuando se usa IA en su rama."
@@ -81,7 +80,7 @@ export function WorkItemScreen() {
   if (unit.error) {
     return (
       <>
-        <PageHeader context={<Crumb />} title="No se pudo cargar la issue" />
+        <PageHeader title="No se pudo cargar la issue" />
         <Section title="Sesiones">
           <LoadFailed what="los datos de la issue" onRetry={() => void unit.refetch()} />
         </Section>
@@ -92,7 +91,7 @@ export function WorkItemScreen() {
   if (!sheet) {
     return (
       <>
-        <PageHeader context={<Crumb />} title="Issue" />
+        <PageHeader title={null} />
         <Section title="Sesiones">
           <Loading />
         </Section>
@@ -103,16 +102,17 @@ export function WorkItemScreen() {
   const github = (
     <Button asChild>
       <a href={githubUrl(sheet)} target="_blank" rel="noreferrer">
-        Ver en GitHub
         <ExternalLink aria-hidden />
+        <span className="max-md:sr-only">Ver en GitHub</span>
       </a>
     </Button>
   );
   return (
     <>
       <PageHeader
-        context={<Crumb>{sheetContext(sheet)}</Crumb>}
+        crumb={sheetName(sheet)}
         title={sheet.title}
+        lead={sheetContext(sheet)}
         actions={github}
       />
       <Columns
@@ -287,7 +287,7 @@ function VersusSection(props: { sheet: WorkUnitSheet }) {
                 {r.value}
               </TableCell>
               {reference ? (
-                <TableCell num className="type-caption py-2 pl-0 text-graphite">
+                <TableCell num className="py-2 pl-0 text-graphite">
                   {r.normal ?? "—"}
                 </TableCell>
               ) : null}
@@ -296,7 +296,7 @@ function VersusSection(props: { sheet: WorkUnitSheet }) {
         </tbody>
       </Table>
       {reference ? null : (
-        <p className="type-caption px-4 pt-2 pb-2 text-graphite @xl:px-6">
+        <p className={cn(INSET, "type-caption pt-3 pb-5 text-graphite")}>
           {sheet.type
             ? `Se comparará cuando haya 10 ${sheet.type} entregadas; van ${sample.sample}.`
             : "Ponle tipo en GitHub y Forge la comparará con las de su tipo."}

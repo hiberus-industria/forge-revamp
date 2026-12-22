@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { FolderInput } from "lucide-react";
 import { useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
@@ -21,7 +22,6 @@ export function AssignPicker(props: {
   label: string;
   ariaLabel?: string;
   disabled?: boolean;
-  className?: string;
   onPick: (option: TargetOption) => void;
 }) {
   return (
@@ -29,7 +29,7 @@ export function AssignPicker(props: {
       label={props.label}
       ariaLabel={props.ariaLabel}
       disabled={props.disabled ?? false}
-      className={props.className ?? ""}
+      icon={<FolderInput aria-hidden />}
     >
       {(close) => (
         <Targets

@@ -2,6 +2,8 @@ import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   Activity,
   CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
   CircleDot,
   Clock,
   FolderKanban,
@@ -35,7 +37,9 @@ import {
 } from "../components/ui/sidebar.tsx";
 import { Toaster } from "../components/ui/toast.tsx";
 import { TooltipProvider } from "../components/ui/tooltip.tsx";
+import { CommandPalette } from "./command-palette.tsx";
 import { isActive, type NavGroup, type NavItem, navigation } from "./navigation.ts";
+import { SlotsProvider } from "./slots.tsx";
 
 const ICONS: Record<string, ComponentType<{ "aria-hidden": boolean }>> = {
   "/": NotebookPen,
@@ -50,8 +54,13 @@ const ICONS: Record<string, ComponentType<{ "aria-hidden": boolean }>> = {
 };
 
 export const Brand = () => (
-  <Link to="/" search={{}} className="type-brand rounded-sm no-underline">
-    forge
+  <Link
+    to="/"
+    search={{}}
+    aria-label="Forge"
+    className="type-brand -ml-2 inline-flex h-9 min-w-9 items-center rounded-md px-2 no-underline pointer-coarse:h-11"
+  >
+    f<span className="group-data-[state=collapsed]:hidden">orge</span>
   </Link>
 );
 
@@ -100,12 +109,12 @@ function AppSidebar(props: {
   return (
     <Sidebar label="Principal">
       <SidebarHeader>
-        <span className="px-2 group-data-[state=collapsed]:hidden">
-          <Brand />
-        </span>
-        <SidebarTrigger className="max-md:hidden" />
+        <Brand />
       </SidebarHeader>
       <SidebarContent>
+        <SidebarGroup>
+          <CommandPalette groups={props.groups} />
+        </SidebarGroup>
         {main.map((g) => (
           <SidebarGroup key={g.label ?? "work"} label={g.label}>
             {g.items.map((item) => (
@@ -147,37 +156,48 @@ function AppSidebar(props: {
   );
 }
 
-/** Barra de móvil: abrir el menú y dónde se está. */
-export function MobileBar(props: { place: string }) {
-  return (
-    <div
-      data-slot="mobile-bar"
-      className="sticky top-0 z-30 flex h-13 items-center gap-1 border-b border-rule bg-paper px-1.5 md:hidden"
-    >
-      <SidebarTrigger />
-      <span className="truncate font-strong">{props.place}</span>
-    </div>
-  );
-}
-
-/** El marco: menú y página. */
-export function Frame(props: { children: ReactNode }) {
+/** El marco: menú, barra y página, siempre en el mismo sitio. */
+export function Frame(props: {
+  sidebar?: ReactNode;
+  /** Dónde se está: el nombre de la pantalla o, en un detalle, el enlace a su lista. */
+  place?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <TooltipProvider delayDuration={250}>
-      <SidebarProvider>{props.children}</SidebarProvider>
-      <Toaster />
+      <SlotsProvider>
+        {(refs) => (
+          <SidebarProvider>
+            {props.sidebar}
+            <div className="flex min-w-0 flex-1 flex-col">
+              {props.place ? (
+                <div
+                  data-slot="bar"
+                  className="sticky top-0 z-30 flex h-14 flex-none items-center gap-2 border-b border-rule bg-paper px-2 md:px-8"
+                >
+                  <SidebarTrigger className="md:-ml-3" />
+                  <span aria-hidden className="h-4 w-px bg-rule max-md:hidden" />
+                  <div ref={refs.bar} className="flex min-w-0 flex-1 items-center gap-2 md:pl-1">
+                    {props.place}
+                  </div>
+                </div>
+              ) : null}
+              <main className="min-w-0 flex-1 print:p-0">
+                {/* Todas las pantallas miden lo mismo. Los cortes de cada una miden esta columna. */}
+                <div className="@container mx-auto w-full max-w-[1424px] px-4 pt-5 pb-24 md:px-8 md:pt-6 print:max-w-none print:p-0">
+                  <div className="flex flex-col gap-5">{props.children}</div>
+                </div>
+              </main>
+              <div
+                ref={refs.float}
+                className="pointer-events-none fixed right-0 bottom-5 left-(--sidebar) z-30 flex justify-center px-4 transition-[left] duration-200 print:hidden"
+              />
+            </div>
+            <Toaster />
+          </SidebarProvider>
+        )}
+      </SlotsProvider>
     </TooltipProvider>
-  );
-}
-
-/** La página: una columna centrada con 24 px entre bloques. Los cortes de cada pantalla la miden. */
-export function Main(props: { children: ReactNode }) {
-  return (
-    <main className="min-w-0 flex-1 print:p-0">
-      <div className="@container mx-auto w-full max-w-[1424px] px-4 pt-5 pb-12 md:px-8 md:pt-8 print:max-w-none print:p-0">
-        <div className="flex flex-col gap-6">{props.children}</div>
-      </div>
-    </main>
   );
 }
 
@@ -186,25 +206,22 @@ function MeFailed(props: { error: Error; onRetry: () => void; onSignOut: () => v
   const forbidden = props.error instanceof ApiError && props.error.status === 403;
   return (
     <Frame>
-      <Main>
-        <PageHeader
-          context="Forge"
-          title={forbidden ? "Tu cuenta no tiene acceso a Forge" : "El servidor no responde"}
-        />
-        <Section title={forbidden ? "Acceso" : "Servidor"}>
-          {forbidden ? (
-            <Empty
-              message="Pide a quien gestiona Forge el rol forge-user y vuelve a entrar."
-              action={<Button onClick={props.onSignOut}>Entrar con otra cuenta</Button>}
-            />
-          ) : (
-            <Empty
-              message="Tus dispositivos guardan el uso y lo enviarán cuando vuelva."
-              action={<Button onClick={props.onRetry}>Reintentar</Button>}
-            />
-          )}
-        </Section>
-      </Main>
+      <PageHeader
+        title={forbidden ? "Tu cuenta no tiene acceso a Forge" : "El servidor no responde"}
+      />
+      <Section title={forbidden ? "Acceso" : "Servidor"}>
+        {forbidden ? (
+          <Empty
+            message="Pide a quien gestiona Forge el rol forge-user y vuelve a entrar."
+            action={<Button onClick={props.onSignOut}>Entrar con otra cuenta</Button>}
+          />
+        ) : (
+          <Empty
+            message="Tus dispositivos guardan el uso y lo enviarán cuando vuelva."
+            action={<Button onClick={props.onRetry}>Reintentar</Button>}
+          />
+        )}
+      </Section>
     </Frame>
   );
 }
@@ -240,15 +257,38 @@ export function AppShell(props: { children?: ReactNode }) {
   const groups = navigation(me);
   const place = groups.flatMap((g) => g.items).find((i) => isActive(i, pathname));
   return (
-    <Frame>
-      <AppSidebar
-        groups={groups}
-        name={me.name}
-        email={me.email}
-        onSignOut={() => void session.signOut()}
-      />
-      <MobileBar place={place?.label ?? "Forge"} />
-      <Main>{props.children ?? <Outlet />}</Main>
+    <Frame
+      sidebar={
+        <AppSidebar
+          groups={groups}
+          name={me.name}
+          email={me.email}
+          onSignOut={() => void session.signOut()}
+        />
+      }
+      place={<Place item={place} here={pathname} />}
+    >
+      {props.children ?? <Outlet />}
     </Frame>
+  );
+}
+
+/** El nombre de la sección; en un detalle, el enlace de vuelta a su lista. */
+function Place(props: { item: NavItem | undefined; here: string }) {
+  const { item, here } = props;
+  if (!item) return <span className="font-strong">Forge</span>;
+  return item.to === here ? (
+    <span className="flex-none font-strong">{item.label}</span>
+  ) : (
+    <>
+      <Link
+        to={item.to}
+        className="flex flex-none items-center gap-1 text-graphite no-underline hover:text-ink"
+      >
+        <ChevronLeft aria-hidden className="size-4 md:hidden" />
+        {item.label}
+      </Link>
+      <ChevronRight aria-hidden className="size-4 flex-none text-graphite max-md:hidden" />
+    </>
   );
 }

@@ -1,11 +1,13 @@
 // Catálogo › Suscripciones (P2.1b, D81): unidad, precio y su origen; el precio por crédito se
-// cambia como versión nueva desde una fecha.
+// cambia, desde su menú, como versión nueva desde una fecha.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useId, useState } from "react";
+import { useId, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { INSET, LoadFailed, Loading, Section } from "../components/page.tsx";
+import { RowMenu } from "../components/row-menu.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Dialog, DialogContent } from "../components/ui/dialog.tsx";
 import { Field, Input } from "../components/ui/input.tsx";
 import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
 import { cn } from "../lib/utils.ts";
@@ -26,17 +28,16 @@ export function SubscriptionsSection() {
     queryKey: ["subscriptions"],
     queryFn: async () => unwrap(await api.GET("/v1/subscriptions")).items,
   });
-  const [editing, setEditing] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
   return (
     <Section flush title="Suscripciones">
       {subscriptions.error ? (
-        <div className={cn(INSET, "pb-3")}>
+        <div className={cn(INSET, "pb-5")}>
           <LoadFailed what="las suscripciones" onRetry={() => void subscriptions.refetch()} />
         </div>
       ) : !subscriptions.data ? (
-        <div className={INSET}>
+        <div className={cn(INSET, "pb-5")}>
           <Loading />
         </div>
       ) : (
@@ -44,63 +45,74 @@ export function SubscriptionsSection() {
           <thead>
             <tr>
               <TableHead>Suscripción</TableHead>
+              <TableHead wide>Unidad</TableHead>
               <TableHead>Precio</TableHead>
               <TableHead wide>Origen</TableHead>
+              <TableHead>
+                <span className="sr-only">Acciones</span>
+              </TableHead>
             </tr>
           </thead>
           <tbody>
             {subscriptions.data.map((s) => (
-              <Fragment key={s.id}>
-                <TableRow selected={saved === s.id}>
-                  <TableCell>
-                    {s.name}
-                    <span className="type-caption block text-graphite">
-                      en {unitLabel(s).toLowerCase()}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {subscriptionPrice(s)}
-                    {s.unit === "credits" && editing !== s.id ? (
-                      <Button
-                        variant="link"
-                        className="ml-3"
-                        onClick={() => {
-                          setEditing(s.id);
-                          setSaved(null);
-                        }}
-                      >
-                        Cambiar
-                      </Button>
-                    ) : null}
-                    {s.unitPrices.slice(1).map((p) => (
-                      <span key={p.validFrom} className="type-caption block text-graphite">
-                        Antes, {formatUsd(p.unitPriceUsd)} desde el {formatIsoDay(p.validFrom)}
-                      </span>
-                    ))}
-                  </TableCell>
-                  <TableCell wide className="text-graphite">
-                    {subscriptionOrigin(s)}
-                  </TableCell>
-                </TableRow>
-                {editing === s.id ? (
-                  <TableRow className="has-[button]:hover:bg-transparent">
-                    <TableCell colSpan={3}>
-                      <UnitPriceForm
-                        subscription={s}
-                        onDone={(ok) => {
-                          setEditing(null);
-                          if (ok) setSaved(s.id);
-                        }}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </Fragment>
+              <SubscriptionRow
+                key={s.id}
+                subscription={s}
+                saved={saved === s.id}
+                onSaved={() => setSaved(s.id)}
+              />
             ))}
           </tbody>
         </Table>
       )}
     </Section>
+  );
+}
+
+function SubscriptionRow(props: {
+  subscription: Subscription;
+  saved: boolean;
+  onSaved: () => void;
+}) {
+  const { subscription: s } = props;
+  const [editing, setEditing] = useState(false);
+  return (
+    <TableRow selected={props.saved}>
+      <TableCell>{s.name}</TableCell>
+      <TableCell wide>{unitLabel(s)}</TableCell>
+      <TableCell>{subscriptionPrice(s)}</TableCell>
+      <TableCell wide>{subscriptionOrigin(s)}</TableCell>
+      <TableCell className="w-px py-0 align-middle">
+        {s.unit === "credits" ? (
+          <>
+            <RowMenu
+              of={s.name}
+              actions={[{ label: "Cambiar el precio…", run: () => setEditing(true) }]}
+            />
+            <Dialog open={editing} onOpenChange={setEditing}>
+              {editing ? (
+                <DialogContent
+                  title={`Precio de ${s.name}`}
+                  description={s.unitPrices
+                    .map(
+                      (p) => `${formatUsd(p.unitPriceUsd)} desde el ${formatIsoDay(p.validFrom)}`,
+                    )
+                    .join("; ")}
+                >
+                  <UnitPriceForm
+                    subscription={s}
+                    onDone={(ok) => {
+                      setEditing(false);
+                      if (ok) props.onSaved();
+                    }}
+                  />
+                </DialogContent>
+              ) : null}
+            </Dialog>
+          </>
+        ) : null}
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -134,7 +146,7 @@ function UnitPriceForm(props: { subscription: Subscription; onDone: (saved: bool
 
   return (
     <form
-      className="flex flex-wrap items-start gap-3 py-1"
+      className="grid grid-cols-2 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         setTouched(true);
@@ -158,20 +170,12 @@ function UnitPriceForm(props: { subscription: Subscription; onDone: (saved: bool
           value={price}
           aria-invalid={touched && !parsed}
           onChange={(e) => setPrice(e.target.value)}
-          className="num w-36"
+          className="num"
         />
       </Field>
-      <div className="flex gap-2 self-start pt-6">
-        <Button type="submit" disabled={save.isPending}>
-          Guardar precio
-        </Button>
-        <Button variant="ghost" onClick={() => props.onDone(false)}>
-          Cancelar
-        </Button>
-      </div>
       <p
         className={cn(
-          "type-caption basis-full",
+          "type-caption col-span-full",
           (touched && !parsed) || apiError ? "text-red-pencil" : "text-graphite",
         )}
       >
@@ -180,6 +184,14 @@ function UnitPriceForm(props: { subscription: Subscription; onDone: (saved: bool
           : (apiError ??
             `${replaces ? `Sustituye los ${formatUsd(replaces.unitPriceUsd)} de ese día. ` : ""}Revalora los meses abiertos, no los cerrados.`)}
       </p>
+      <div className="col-span-full flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => props.onDone(false)}>
+          Cancelar
+        </Button>
+        <Button type="submit" variant="primary" disabled={save.isPending}>
+          Guardar precio
+        </Button>
+      </div>
     </form>
   );
 }

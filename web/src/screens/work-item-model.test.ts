@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   issueGroups,
   issuesContext,
-  issuesLead,
   issuesTitle,
   rowMeta,
   type WorkItemRow,
@@ -10,16 +9,19 @@ import {
 } from "./issues-model.ts";
 import {
   chart,
-  chartTitle,
-  crumb,
-  hoursFigure,
-  type Measured,
-  sheetLead,
-  sheetMeta,
+  effortText,
+  measureRows,
+  modelCosts,
+  placement,
+  sheetContext,
   type WorkUnitSheet,
 } from "./work-item-model.ts";
 
-const measured = (value: number | null, median: number | null, red = false): Measured => ({
+const measured = (
+  value: number | null,
+  median: number | null,
+  red = false,
+): WorkUnitSheet["measures"]["cost"] => ({
   value,
   normal: { median, sample: median === null ? 6 : 12 },
   times: value !== null && median ? value / median : null,
@@ -153,44 +155,25 @@ const sheet = (over: Partial<WorkUnitSheet> = {}): WorkUnitSheet => ({
 });
 
 describe("ficha de la issue (11 § 5)", () => {
-  it("miga, entradilla frente a lo normal con el hecho de su nota y metadatos", () => {
-    expect(crumb(sheet())).toBe(
-      "Talleres Ebro › Portal de proveedores › Redmine #4821 Migrar a OIDC",
+  it("de dónde es, cómo está y a dónde se imputa", () => {
+    expect(sheetContext(sheet())).toBe(
+      "portal-proveedores #142, Feature, auth, backend, entregada el miércoles\u00a016",
     );
-    expect(crumb(sheet({ placement: null }))).toBe("Issues");
-    expect(sheetLead(sheet())).toBe(
-      "31,40 € en 7 días. Una Feature normal cuesta 9,80 € y tarda 4 días. 2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.",
-    );
-    expect(sheetMeta(sheet())).toEqual([
-      "portal-proveedores #142",
-      "Feature",
-      "auth, backend",
-      "Entregada el miércoles 16",
+    expect(placement(sheet())).toEqual([
+      { label: "Cliente", value: "Talleres Ebro" },
+      { label: "Proyecto", value: "Portal de proveedores" },
+      { label: "Tarea", value: "#4821 Migrar a OIDC" },
     ]);
+    expect(placement(sheet({ placement: null }))).toEqual([{ label: "Tarea", value: "Sin tarea" }]);
   });
 
-  it("sin referencia o sin tipo, lo dice y no compara", () => {
+  it("cada medida con lo normal de su tipo; lo que no tiene, no sale", () => {
     const m = sheet().measures;
-    const noReference = sheet({
-      note: null,
-      measures: { ...m, cost: measured(31.4, null), durationDays: measured(7, null) },
-    });
-    expect(sheetLead(noReference)).toBe(
-      "31,40 € en 7 días. Aún no hay 10 Feature entregadas para comparar.",
-    );
-    expect(sheetLead(sheet({ type: null, note: null }))).toBe(
-      "31,40 € en 7 días. Sin tipo, no hay con qué comparar.",
-    );
-    expect(
-      sheetLead(
-        sheet({
-          note: null,
-          state: "open",
-          delivered: false,
-          measures: { ...m, durationDays: measured(null, 4) },
-        }),
-      ),
-    ).toBe("31,40 € hasta hoy. Una Feature normal cuesta 9,80 € y tarda 4 días.");
+    const cost = (s: WorkUnitSheet) => measureRows(s).find((r) => r.key === "cost");
+    expect(cost(sheet())).toMatchObject({ value: "31,40\u00a0€", normal: "9,80\u00a0€" });
+    expect(cost(sheet({ measures: { ...m, cost: measured(31.4, null) } }))?.normal).toBeNull();
+    const open = sheet({ measures: { ...m, durationDays: measured(null, 4) } });
+    expect(measureRows(open).map((r) => r.key)).not.toContain("durationDays");
   });
 
   it("el trazo grande: un día por columna, revisiones por día, CI en rojo, merge y la banda", () => {
@@ -212,29 +195,57 @@ describe("ficha de la issue (11 § 5)", () => {
     expect(c?.events.map((e) => [e.index, e.label])).toEqual([
       [5, "PR lista"],
       [6, "1.ª revisión"],
-      [7, "2.ª revisión"],
       [6, "CI en rojo"],
-      [7, "merge"],
+      [7, "2.ª revisión"],
+      [7, "Merge"],
     ]);
     expect(c?.band).toEqual({ from: 0, to: 3 });
-    expect(c ? chartTitle(c) : null).toBe("Sesiones e hitos, del 9 al 16 de diciembre");
     expect(chart(sheet({ sessions: [], changeRequests: [] }))).toBeNull();
   });
 
   it("horas en Redmine frente a las estimadas, solo si la tarea es de esta issue (D181)", () => {
-    expect(hoursFigure(sheet().hours)).toEqual({
-      value: "16 h 00",
-      sub: "estimadas: 12 h 00",
+    const hours = (s: WorkUnitSheet) => measureRows(s).find((r) => r.key === "hours");
+    expect(hours(sheet())).toMatchObject({
+      value: "16\u00a0h\u00a000",
+      normal: "12\u00a0h\u00a000 est.",
       red: false,
     });
-    expect(
-      hoursFigure({
-        forgeMinutes: null,
-        redmineHours: null,
-        estimatedHours: null,
-        overEstimate: false,
-      }),
-    ).toEqual({ value: "Sin horas", sub: "Solo si la tarea es de esta issue", red: false });
+    const none = {
+      forgeMinutes: null,
+      redmineHours: null,
+      estimatedHours: null,
+      overEstimate: false,
+    };
+    expect(hours(sheet({ hours: none }))).toBeUndefined();
+  });
+
+  it("los modelos, con sus esfuerzos juntos y los de menos coste en «Otros»", () => {
+    const model = (modelName: string, effort: string | null, costEur: string) => ({
+      modelId: modelName,
+      modelName,
+      effort,
+      costEur,
+      calls: 1,
+    });
+    const models = [
+      model("Opus", "max", "3"),
+      model("Opus", "high", "2"),
+      model("Sonnet", "high", "2"),
+      model("GPT", null, "1"),
+      model("Kimi", "low", "1"),
+      model("GLM", "low", "0.5"),
+      model("Haiku", "low", "0.5"),
+    ];
+    expect(modelCosts(models).map((x) => [x.name, x.share])).toEqual([
+      ["Opus", 0.5],
+      ["Sonnet", 0.2],
+      ["GPT", 0.1],
+      ["Kimi", 0.1],
+      ["Otros 2 modelos", 0.1],
+    ]);
+    expect(effortText(models)).toBe(
+      "máximo 30\u00a0%, alto 40\u00a0%, bajo 20\u00a0%, sin dato 10\u00a0%",
+    );
   });
 });
 
@@ -280,22 +291,17 @@ describe("Issues (11 § 5, D92)", () => {
     row({ id: "w2", delivered: true, state: "closed", expensive: false, timesNormal: 1.2 }),
   ];
 
-  it("titular, contexto y entradilla con la issue más cara frente a lo normal", () => {
-    expect(issuesContext(list(items))).toBe("Diciembre, hasta el viernes 18");
-    expect(issuesTitle(list(items), "mine")).toBe(
-      "Llevas 2 issues en diciembre: una en curso y una entregada.",
-    );
-    expect(issuesTitle(list(items), "team")).toBe("El equipo lleva 2 issues en diciembre.");
-    expect(issuesLead(items)).toBe(
-      "Diseño de la SPA ya cuesta 3,9 veces lo normal de una Feature y sigue abierta.",
-    );
-    expect(issuesLead([items[1] as WorkItemRow])).toBeNull();
+  it("titular y contexto", () => {
+    expect(issuesContext(list(items))).toBe("Diciembre");
+    expect(issuesTitle(list(items))).toBe("2 issues, 1 en curso y 1 entregada");
+    expect(issuesTitle(list([row()]))).toBe("Una issue, 1 en curso");
+    expect(issuesTitle(list([]))).toBe("Sin issues este mes");
   });
 
   it("en «Mías», su parte; en «Todo el equipo», el coste y la persona («Otra persona»)", () => {
     const [ongoing] = issueGroups(list(items), "mine");
-    expect(ongoing?.sum).toBe("30,00 € hasta hoy");
-    expect(issueGroups(list(items), "team")[1]?.label).toBe("Entregadas en diciembre");
+    expect(ongoing?.sum).toBe("30,00\u00a0€");
+    expect(issueGroups(list(items), "team")[1]?.label).toBe("Entregadas");
     expect(rowMeta(row(), "mine")).toBe("forge #56, Feature");
     expect(rowMeta(row({ persons: [{ id: null, name: null, me: false }] }), "team")).toBe(
       "Otra persona, forge #56, Feature",

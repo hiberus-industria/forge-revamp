@@ -1,0 +1,49 @@
+// El menú, los filtros y las ayudas en cada tamaño (DESIGN.md › Layout): la barra se pliega y lo
+// recuerda; en el móvil, el menú y los filtros son paneles y las ayudas se abren al tocar. Contra
+// `make dev`; ver e2e/README.md. No siembra nada: vale con cualquier dato.
+import { devices, expect, type Page, test } from "@playwright/test";
+import { USER } from "./seed.ts";
+
+const signIn = async (page: Page, path: string) => {
+  await page.goto("/");
+  await page.locator("#username").fill(USER.username);
+  await page.locator("#password").fill(USER.password);
+  await page.locator("#kc-login").click();
+  await page.locator("h1").first().waitFor();
+  await page.goto(path);
+};
+const menu = (page: Page) => page.getByRole("navigation", { name: "Principal" });
+
+test("la barra se pliega con el botón o con Ctrl B y se queda como estaba", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, "/team");
+  await expect(menu(page)).toHaveAttribute("data-state", "expanded");
+  await page.getByRole("button", { name: "Plegar el menú" }).click();
+  await expect(menu(page)).toHaveAttribute("data-state", "collapsed");
+  // Plegada, cada sección se sigue llamando igual.
+  await expect(menu(page).getByRole("link", { name: "Equipo" })).toBeVisible();
+  await page.reload();
+  await expect(menu(page)).toHaveAttribute("data-state", "collapsed");
+  await page.keyboard.press("Control+b");
+  await expect(menu(page)).toHaveAttribute("data-state", "expanded");
+});
+
+test.describe("en el móvil", () => {
+  const { viewport, hasTouch, isMobile } = devices["Pixel 7"];
+  test.use({ viewport, hasTouch, isMobile });
+
+  test("el menú y los filtros son paneles", async ({ page }) => {
+    await signIn(page, "/team");
+    await expect(menu(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Abrir el menú" }).tap();
+    await menu(page).getByRole("link", { name: "Issues" }).tap();
+    await expect(page).toHaveURL(/\/work-items$/);
+    await expect(menu(page)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Filtros" }).tap();
+    const panel = page.getByRole("dialog", { name: "Filtros" });
+    await expect(panel.getByLabel("Tipo")).toBeVisible();
+    await panel.getByRole("button", { name: "Hecho" }).tap();
+    await expect(panel).toHaveCount(0);
+  });
+});

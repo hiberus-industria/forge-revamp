@@ -2,9 +2,9 @@
 // metadatos de cada fila. Lo normal, «veces lo normal» y las notas ya vienen calculados de la API.
 import type { components } from "../api/schema.gen.ts";
 import type { TraceItem } from "../components/issue-trace.ts";
-import { formatEuro, formatWeekdayDay, monthName } from "../locale.ts";
+import { formatEuro, monthName } from "../locale.ts";
 import { issueMeta } from "./home-issues.ts";
-import { personLabel, sumEuros, timesNormal } from "./work-unit-text.ts";
+import { personLabel, sumEuros } from "./work-unit-text.ts";
 
 export type WorkItemsList = components["schemas"]["WorkItemsList"];
 export type WorkItemRow = WorkItemsList["items"][number];
@@ -14,45 +14,21 @@ const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)
 
 const monthOf = (period: string): string => monthName(Number(period.slice(5, 7)));
 
-/** Línea de contexto: «Diciembre, hasta el viernes 18» (el mes en curso) o «Noviembre». */
-export const issuesContext = (list: Pick<WorkItemsList, "from" | "today">): string => {
-  const month = capital(monthOf(list.from));
-  return list.today.startsWith(list.from)
-    ? `${month}, hasta el ${formatWeekdayDay(list.today)}`
-    : month;
-};
+/** Línea de contexto: «Diciembre». */
+export const issuesContext = (list: Pick<WorkItemsList, "from">): string =>
+  capital(monthOf(list.from));
 
-const issues = (n: number): string => (n === 1 ? "una issue" : `${n} issues`);
-
-/** Titular (11 § 5): «Llevas 9 issues en diciembre: 3 en curso y 6 entregadas.» o el del equipo. */
-export const issuesTitle = (list: WorkItemsList, scope: Scope): string => {
-  const month = monthOf(list.from);
+/** Titular (11 § 5): «9 issues, 3 en curso y 6 entregadas». */
+export const issuesTitle = (list: WorkItemsList): string => {
   const n = list.items.length;
-  if (scope === "team") {
-    return n === 0
-      ? `El equipo aún no lleva issues en ${month}.`
-      : `El equipo lleva ${issues(n)} en ${month}.`;
-  }
-  if (n === 0) return `Aún no llevas issues en ${month}.`;
-  const ongoing = list.inProgress === 1 ? "una en curso" : `${list.inProgress} en curso`;
-  const delivered = list.delivered === 1 ? "una entregada" : `${list.delivered} entregadas`;
-  return `Llevas ${issues(n)} en ${month}: ${ongoing} y ${delivered}.`;
-};
-
-/**
- * Entradilla (11 § 5): la issue más cara frente a lo normal, si es una issue cara (R5): «Diseño de la
- * SPA ya cuesta 3,9 veces lo normal de una Feature y sigue abierta.».
- */
-export const issuesLead = (items: readonly WorkItemRow[]): string | null => {
-  const top = items
-    .filter((i) => i.expensive && i.timesNormal !== null && i.type)
-    .reduce<WorkItemRow | null>(
-      (best, i) => (best === null || (i.timesNormal ?? 0) > (best.timesNormal ?? 0) ? i : best),
-      null,
-    );
-  if (!top || top.timesNormal === null) return null;
-  const open = !top.delivered;
-  return `${top.title} ${open ? "ya cuesta" : "costó"} ${timesNormal(top.timesNormal)} de una ${top.type}${open ? " y sigue abierta" : ""}.`;
+  if (n === 0) return "Sin issues este mes";
+  const parts = [
+    list.inProgress > 0 ? `${list.inProgress} en curso` : null,
+    list.delivered > 0
+      ? `${list.delivered} ${list.delivered === 1 ? "entregada" : "entregadas"}`
+      : null,
+  ].filter((x) => x !== null);
+  return `${n === 1 ? "Una issue" : `${n} issues`}, ${parts.join(" y ")}`;
 };
 
 /** Lo que el trazo necesita de una fila. */
@@ -70,20 +46,19 @@ export const traceItem = (row: WorkItemRow): TraceItem => ({
   },
 });
 
-/** Grupos de la hoja: «En curso» (hasta hoy) y «Entregadas en diciembre». */
+/** Grupos de la hoja: «En curso» y «Entregadas». */
 export const issueGroups = (list: WorkItemsList, scope: Scope) => {
   const shown = (i: WorkItemRow) => cost(i, scope);
   const ongoing = list.items.filter((i) => !i.delivered);
   const delivered = list.items.filter((i) => i.delivered);
-  const month = list.from === list.to ? monthOf(list.from) : "el periodo";
   return [
     {
       label: "En curso",
-      sum: `${formatEuro(sumEuros(ongoing.map(shown)))} hasta hoy`,
+      sum: formatEuro(sumEuros(ongoing.map(shown))),
       items: ongoing,
     },
     {
-      label: `Entregadas en ${month}`,
+      label: "Entregadas",
       sum: formatEuro(sumEuros(delivered.map(shown))),
       items: delivered,
     },

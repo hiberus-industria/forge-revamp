@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marks, normalBand } from "../components/issue-trace.ts";
-import { homeHeadline, type WeekIssue } from "./home-issues.ts";
-import {
-  type Note,
-  noteFact,
-  noteText,
-  personLabel,
-  timesNormal,
-  weekLead,
-} from "./work-unit-text.ts";
+import { type Note, noteFact, noteText, personLabel, timesNormal } from "./work-unit-text.ts";
 
 const highContext = (
   over: Partial<Extract<Note, { rule: "high_context" }>["facts"]> = {},
@@ -54,50 +46,6 @@ describe("notas de la semana (11 § 4)", () => {
   it("veces lo normal con un decimal", () => {
     expect(timesNormal(3.84)).toBe("3,8 veces lo normal");
     expect(timesNormal(2.04)).toBe("2,0 veces lo normal");
-  });
-});
-
-describe("entradilla de Tu trabajo (11 § 5)", () => {
-  const item = (type: string | null, note: Note | null, expensive: boolean) => ({
-    type,
-    note,
-    expensive,
-  });
-
-  it("las issues caras y lo que comparten", () => {
-    expect(
-      weekLead([item("Feature", highContext(), true), item("Feature", highContext(), true)]),
-    ).toBe(
-      "2 costaron más del doble de lo normal para una Feature, y en las dos el contexto se llenó.",
-    );
-    expect(weekLead([item("Bug", null, true), item("Feature", null, false)])).toBe(
-      "Una costó más del doble de lo normal para una Bug.",
-    );
-  });
-
-  it("sin issues caras, el hecho de la nota de más peso; sin notas, nada", () => {
-    const light = highContext({ weightPct: 20 });
-    const heavy = highContext({ weightPct: 60, peakPct: 90 });
-    expect(weekLead([item("Feature", light, false), item("Bug", heavy, false)])).toBe(
-      noteFact(heavy),
-    );
-    expect(weekLead([item("Feature", null, false)])).toBeNull();
-  });
-
-  it("el titular de la semana de otra persona habla de ella", () => {
-    const issue: WeekIssue = {
-      id: "i1",
-      repository: "github.com/hiberus/picking",
-      number: 142,
-      title: "Migrar a OIDC",
-      type: "Feature",
-      delivered: true,
-      closedAt: null,
-      costEur: "31.400000",
-      sessions: [],
-      unit: null,
-    };
-    expect(homeHeadline([issue], "Ana").title).toBe("Ana entregó una issue por 31,40 €.");
   });
 });
 

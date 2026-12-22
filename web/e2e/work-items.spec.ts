@@ -84,7 +84,7 @@ test("una persona no ve el Tu trabajo de otra", async ({ page }) => {
   await signIn(page, NON_MANAGER);
   await page.goto(`/?person=${marta.id}`);
   await expect(
-    page.getByRole("heading", { level: 1, name: "El trabajo de otra persona es para managers." }),
+    page.getByRole("heading", { level: 1, name: "El trabajo de otra persona es para managers" }),
   ).toBeVisible();
   await expect(page.getByText(ISSUE)).toHaveCount(0);
   await expect(page.getByText("Marta")).toHaveCount(0);

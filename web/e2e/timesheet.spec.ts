@@ -59,7 +59,7 @@ test("revisar, asignar por grupo y confirmar un día; el día siguiente no lo re
   await expect(page.getByRole("link", { name: /Horas\s*1 día/ })).toBeVisible({ timeout: 70_000 });
   await page.getByRole("link", { name: "Tu trabajo" }).click();
   const action = page.getByRole("link", {
-    name: `Confirmar el ${weekday(yesterday)} ${dayNumber(yesterday)}`,
+    name: new RegExp(`^Confirmar el ${weekday(yesterday)}\\s${dayNumber(yesterday)}$`),
   });
   await expect(action).toBeVisible();
   await action.click();

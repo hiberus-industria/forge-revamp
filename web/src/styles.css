@@ -23,8 +23,12 @@
   --highlighter: #e9dd62;
   --highlighter-soft: rgba(233, 221, 98, 0.38);
   --rule: #d3dacd;
+  /* El lápiz cuando dibuja: más oscuro que el grafito del texto secundario. */
+  --pencil-ink: #46506a;
   /* Velo de las filas pulsables al pasar por encima (sin token en DESIGN.md: Known Gaps). */
-  --hover-veil: rgba(28, 37, 65, 0.035);
+  --hover-veil: rgba(28, 37, 65, 0.04);
+  /* Pista de las barras y fondo de los controles agrupados. */
+  --track: #e2e7dd;
 
   /* Variables de shadcn/ui */
   --background: var(--paper);
@@ -59,9 +63,11 @@
     --graphite: #9aa3b2;
     --red-pencil: #f08a72;
     --highlighter: rgba(217, 204, 90, 0.38);
-    --highlighter-soft: rgba(217, 204, 90, 0.16);
+    --highlighter-soft: rgba(217, 204, 90, 0.1);
     --rule: #2c3650;
-    --hover-veil: rgba(255, 255, 255, 0.03);
+    --pencil-ink: #b4bdce;
+    --hover-veil: rgba(255, 255, 255, 0.04);
+    --track: #283249;
     --accent-foreground: var(--ink);
   }
 }
@@ -80,6 +86,7 @@
   --color-highlighter-soft: var(--highlighter-soft);
   --color-rule: var(--rule);
   --color-hover-veil: var(--hover-veil);
+  --color-track: var(--track);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -100,11 +107,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* 4 px en controles y hojas; 2 px en barras, celdas y filas resaltadas. */
+  /* 6 px en hojas y paneles, 4 px en controles y 2 px en barras y celdas. */
   --radius-sm: 2px;
   --radius-md: 4px;
-  --radius-lg: 4px;
-  --radius-xl: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
 
   /* Sin elevación: las capas se separan por tono. */
   --shadow-2xs: 0 0 #0000;
@@ -121,44 +128,41 @@
   --font-weight-strong: 650;
 }
 
-/* Escala tipográfica: cinco pasos (14 / 16 / 20 / 28 / 40) y sus excepciones. */
+/*
+ * Escala tipográfica (DESIGN.md › Typography): 12 ejes, 13 secundario, 15 texto, 17 título de hoja,
+ * 22 cifra y 28 título de pantalla. El logotipo es la única excepción.
+ */
 @utility type-display {
-  font-size: 40px;
-  line-height: 46px;
+  font-size: 28px;
+  line-height: 34px;
   font-weight: 650;
   letter-spacing: -0.015em;
 }
 @utility type-figure {
-  font-size: 28px;
-  line-height: 36px;
+  font-size: 22px;
+  line-height: 28px;
   font-weight: 650;
 }
 @utility type-title {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 17px;
+  line-height: 24px;
   font-weight: 650;
 }
-@utility type-lead {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 400;
-  color: var(--graphite);
-}
 @utility type-body {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 15px;
+  line-height: 22px;
 }
 @utility type-caption {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
 }
-@utility type-day-number {
+@utility type-tick {
   font-size: 12px;
   line-height: 16px;
 }
 @utility type-brand {
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
@@ -172,10 +176,19 @@
   font-variation-settings: "CASL" 0;
   color: var(--ink);
 }
-/* Lápiz rojo: pendiente, error o umbral de aviso (contadores, «Sin tarea»). */
-@utility pencil-red {
-  font-variation-settings: "CASL" 1;
-  color: var(--red-pencil);
+/* Nota al margen: escrita a mano. Recursive con su trazo casual, cursivo e inclinado. */
+@utility handwritten {
+  font-variation-settings:
+    "CASL" 1,
+    "CRSV" 1,
+    "slnt" -11;
+  color: var(--graphite);
+}
+/* «Hoy», en cualquier eje: una pasada de subrayador. */
+@utility today {
+  border-radius: 3px 5px 2px 6px / 6px 3px 5px 2px;
+  background: var(--highlighter);
+  color: var(--accent-foreground);
 }
 /* Lápiz → tinta al confirmar el día (DESIGN.md › Motion): el retardo escalonado va en línea. */
 @utility pen {
@@ -195,10 +208,10 @@
   text-align: right;
   white-space: nowrap;
 }
-/* Rayado a lápiz: parte sin confirmar dentro de algo en tinta. */
-@utility hatch {
-  background: repeating-linear-gradient(135deg, var(--graphite) 0 1.2px, transparent 1.2px 5px);
-  box-shadow: inset 0 0 0 1px var(--graphite);
+/* Rayado a lápiz: lo que sigue en curso o sin confirmar. */
+@utility hatch-fine {
+  background: repeating-linear-gradient(135deg, var(--pencil-ink) 0 1.3px, transparent 1.3px 3.2px);
+  box-shadow: inset 0 0 0 1px var(--pencil-ink);
 }
 /* El informe de cliente es papel: siempre la paleta clara, también con la app en oscuro (DESIGN.md). */
 @utility report-paper {
@@ -212,14 +225,15 @@
   background: var(--sheet);
   color: var(--ink);
 }
-/* Subrayador de texto: etiqueta del elemento activo de la navegación. */
-@utility highlight-label {
-  background: linear-gradient(
-    transparent 58%,
-    var(--highlighter) 58%,
-    var(--highlighter) 92%,
-    transparent 92%
-  );
+/* Enlace dentro de un texto o una tabla: la raya, suave, se marca al pasar. */
+@utility link {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 @layer base {
@@ -232,14 +246,18 @@
     background: var(--paper);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 24px;
+    font-size: 15px;
+    line-height: 22px;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
+  /* Con un panel lateral abierto, la página de detrás no se desplaza. */
+  html:has([data-slot="sheet-content"][data-state="open"]) {
+    overflow: hidden;
+  }
   :focus-visible {
-    outline: 2px solid currentColor;
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
   a {
@@ -265,7 +283,9 @@
   body {
     background: #fff;
   }
-  nav[aria-label="Principal"] {
+  [data-slot="sidebar"],
+  [data-slot="mobile-bar"],
+  [data-screen-only] {
     display: none;
   }
   main {

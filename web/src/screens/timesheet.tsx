@@ -1,10 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { AssignPicker } from "../components/assign-picker.tsx";
-import { EmptyState, LoadFailed, PageHeader, Sheet } from "../components/page.tsx";
+import { List, ListGroup, ListHead, ListRow } from "../components/list.tsx";
+import {
+  Columns,
+  Empty,
+  INSET,
+  LoadFailed,
+  Loading,
+  Notice,
+  PageHeader,
+  Section,
+} from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { cn } from "../lib/utils.ts";
 import {
@@ -19,7 +30,8 @@ import {
   mondayOf,
   monthName,
   parseIsoDay,
-  weekdayName,
+  weekdayIndex,
+  workWeek,
 } from "../locale.ts";
 import { problemText } from "./catalog-queries.ts";
 import { RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
@@ -49,15 +61,11 @@ import {
   STEP,
   type TargetOption,
   type TimesheetDay,
-  tabMark,
-  weekTabs,
+  workdayBar,
   workdayNote,
 } from "./timesheet-model.ts";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Columnas de la hoja del día: proyecto | tarea | horas | coste (cada fila es su rejilla). */
-const ROW = "grid grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)_152px_96px] @max-[760px]:grid-cols-1";
 
 /** `?day=` de la ruta (lo validan el router y la API). */
 export const timesheetSearch = (search: Record<string, unknown>): { day?: string } =>
@@ -72,10 +80,17 @@ const useDays = (from: IsoDay, to: IsoDay) => {
   });
 };
 
+/** El laborable anterior o siguiente: las flechas se saltan el fin de semana (está en el mes). */
+const step = (day: IsoDay, delta: 1 | -1): IsoDay => {
+  let next = addIsoDays(day, delta);
+  while (weekdayIndex(next) >= 5) next = addIsoDays(next, delta);
+  return next;
+};
+
 /**
- * Horas (D62, visual-direction § Horas): la revisión diaria. Pestañas de la semana, la hoja del día
- * (una línea por tarea, «Sin tarea» agrupado con su asignación, aviso de jornada y confirmar) y la
- * tira del mes. Atajos: `j`/`k` para moverse, `+`/`−` 15 min, `⌘↵` confirmar.
+ * Horas (D62, visual-direction § Horas): la revisión diaria. La hoja del día (una línea por tarea,
+ * «Sin tarea» agrupado con su asignación, la jornada y confirmar) y, al lado, el mes para ir a
+ * cualquier día. Atajos: `j`/`k` para moverse, `+`/`−` 15 min, `⌘↵` confirmar.
  */
 export function TimesheetScreen() {
   const search = timesheetSearch(useSearch({ strict: false }));
@@ -83,113 +98,45 @@ export function TimesheetScreen() {
   const today = isoDay(madridDate(new Date()));
   const thisWeek = useDays(mondayOf(today), addIsoDays(mondayOf(today), 6));
   // Sin `?day`: el día pasado sin confirmar más antiguo de esta semana, o hoy.
-  const selected = search.day ?? (thisWeek.data ? defaultDay(today, thisWeek.data) : null);
-  if (!selected) {
-    return <PageHeader context="Horas" title={formatDayTitle(today)} lead="Cargando el día…" />;
-  }
-  const go = (day: IsoDay) => void navigate({ to: "/timesheet", search: { day }, replace: false });
-  return <TimesheetWeek day={selected} today={today} onSelect={go} />;
-}
-
-function TimesheetWeek(props: { day: IsoDay; today: IsoDay; onSelect: (day: IsoDay) => void }) {
-  const { day, today } = props;
-  const monday = mondayOf(day);
-  const week = useDays(monday, addIsoDays(monday, 6));
-  const month = monthRange(day);
+  const day = search.day ?? (thisWeek.data ? defaultDay(today, thisWeek.data) : null);
+  const month = monthRange(day ?? today);
   const monthDays = useDays(month.from, month.to);
   const key = useRedmineKey();
-  const tabs = weekTabs(monday, week.data ?? []);
-  const summaries = new Map((week.data ?? []).map((d) => [d.day, d]));
-  const friday = parseIsoDay(addIsoDays(monday, 4));
-  const pendingSend = (monthDays.data ?? []).some(
+  const go = (next: IsoDay) => void navigate({ to: "/timesheet", search: { day: next } });
+  if (!day) return <PageHeader context="Horas" title={formatDayTitle(today)} />;
+  const waiting = (monthDays.data ?? []).some(
     (d) => d.status === "confirmed" && d.export === "pending",
   );
-
   return (
-    <>
-      <DayView
-        day={day}
-        today={today}
-        keyState={key.state}
-        context={`Horas, ${formatWeek({ monday: parseIsoDay(monday), friday }).replace("Semana", "semana")}`}
-        tabs={
-          <div role="tablist" aria-label="Días de la semana" className="flex flex-wrap">
-            {tabs.map((d) => (
-              <DayTab
-                key={d}
-                day={d}
-                summary={summaries.get(d)}
-                today={today}
-                selected={d === day}
-                onSelect={() => props.onSelect(d)}
-              />
-            ))}
-          </div>
-        }
-      />
-      {key.state === "missing" || key.state === "invalid" ? (
-        <div className="mt-6">
-          <Sheet title="Tu clave de Redmine">
-            <p className="type-title font-normal">Forge no puede enviar tus horas a Redmine.</p>
-            <p className="mt-1 mb-4 text-graphite">
-              {key.state === "invalid"
-                ? "Redmine ya no acepta tu clave. Pega la nueva: las horas pendientes se enviarán solas."
-                : `Falta tu clave. Los días se confirman igual${pendingSend ? " y hay horas esperando" : ""}: se enviarán solas al guardarla.`}
-            </p>
-            <RedmineKeyForm />
-          </Sheet>
-        </div>
-      ) : null}
-      <div className="mt-6">
-        <MonthSheet
-          day={day}
-          today={today}
-          days={monthDays.data}
-          failed={!!monthDays.error}
-          onRetry={() => void monthDays.refetch()}
-          onSelect={props.onSelect}
-        />
-      </div>
-    </>
-  );
-}
-
-function DayTab(props: {
-  day: IsoDay;
-  summary: DaySummary | undefined;
-  today: IsoDay;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const { day, summary, today, selected } = props;
-  const mark = tabMark(summary, today);
-  const n = parseIsoDay(day).day;
-  const name = weekdayName(day);
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      aria-label={`${name} ${n}${mark ? `, ${mark.text === "✓" ? "confirmado" : mark.text}` : ""}`}
-      onClick={props.onSelect}
-      className={cn(
-        "flex h-11 cursor-pointer items-center gap-1.5 rounded-t-md px-4 whitespace-nowrap @max-[760px]:px-3",
-        selected
-          ? "bg-sheet font-strong shadow-[inset_0_3px_0_var(--highlighter)]"
-          : "text-graphite",
-      )}
-    >
-      <span className="@max-[760px]:hidden">{name.slice(0, 3)}</span>
-      <span className={day === today ? "highlight-label text-ink" : undefined}>{n}</span>
-      {mark ? (
-        <span
-          className={cn("type-caption font-normal", mark.pending ? "pencil-red" : "text-graphite")}
-        >
-          <span className="@max-[760px]:hidden">{mark.text}</span>
-          <span className="hidden @max-[760px]:inline">{mark.short}</span>
-        </span>
-      ) : null}
-    </button>
+    <DayView
+      day={day}
+      today={today}
+      keyState={key.state}
+      onSelect={go}
+      aside={
+        <>
+          <MonthSection
+            day={day}
+            today={today}
+            days={monthDays.data}
+            failed={!!monthDays.error}
+            onRetry={() => void monthDays.refetch()}
+            onSelect={go}
+          />
+          {key.state === "missing" || key.state === "invalid" ? (
+            <Section title="Tu clave de Redmine">
+              <p className="mb-3">
+                {key.state === "invalid"
+                  ? "Redmine ya no acepta tu clave."
+                  : "Sin clave, tus horas no llegan a Redmine."}
+                {waiting ? " Las que esperan se enviarán al guardarla." : ""}
+              </p>
+              <RedmineKeyForm />
+            </Section>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -208,8 +155,8 @@ function DayView(props: {
   day: IsoDay;
   today: IsoDay;
   keyState: KeyState;
-  context: string;
-  tabs: ReactNode;
+  onSelect: (day: IsoDay) => void;
+  aside: ReactNode;
 }) {
   const { api } = useApp();
   const queryClient = useQueryClient();
@@ -221,7 +168,8 @@ function DayView(props: {
   });
   const data = query.data;
   const [drafts, setDrafts] = useState<ReadonlyMap<string, number>>(new Map());
-  const [row, setRow] = useState(0);
+  /** La fila de los atajos; ninguna hasta que se usa el teclado. */
+  const [row, setRow] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [justConfirmed, setJustConfirmed] = useState(false);
 
@@ -229,7 +177,7 @@ function DayView(props: {
   // biome-ignore lint/correctness/useExhaustiveDependencies: se reinicia solo al cambiar de día.
   useEffect(() => {
     setDrafts(new Map());
-    setRow(0);
+    setRow(null);
     setNotice(null);
     setJustConfirmed(false);
   }, [props.day]);
@@ -321,7 +269,7 @@ function DayView(props: {
     onSuccess: (next) => {
       put(next);
       setNotice({
-        text: "Asignación deshecha: los usos vuelven a su rama o a «Sin tarea».",
+        text: "Asignación deshecha.",
         error: false,
       });
       void refreshAfterChange(queryClient);
@@ -343,7 +291,7 @@ function DayView(props: {
     onSuccess: (next) => {
       put(next);
       setJustConfirmed(true);
-      setNotice({ text: `Día confirmado. ${confirmedNote(next, props.keyState)}`, error: false });
+      setNotice(null);
       void refreshAfterChange(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["redmine-key"] });
     },
@@ -395,42 +343,60 @@ function DayView(props: {
       } else if (e.metaKey || e.ctrlKey || e.altKey) {
         return;
       } else if (e.key === "j") {
-        setRow((r) => Math.min(lines.length - 1, r + 1));
+        setRow((r) => (r === null ? 0 : Math.min(lines.length - 1, r + 1)));
       } else if (e.key === "k") {
-        setRow((r) => Math.max(0, r - 1));
+        setRow((r) => Math.max(0, (r ?? 0) - 1));
       } else if (e.key === "+" || e.key === "=") {
-        adjust(lines[row], STEP);
+        adjust(lines[row ?? 0], STEP);
       } else if (e.key === "-" || e.key === "−") {
-        adjust(lines[row], -STEP);
+        adjust(lines[row ?? 0], -STEP);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const header = (lead: string) => (
-    <PageHeader context={props.context} title={formatDayTitle(props.day)} lead={lead} />
+  const header = (
+    <PageHeader
+      context={formatWeek(workWeek(parseIsoDay(props.day)))}
+      title={formatDayTitle(props.day)}
+      lead={data ? dayStatus(data, props.keyState) : undefined}
+      actions={
+        <div className="flex gap-2">
+          <Button
+            size="icon"
+            aria-label="Día anterior"
+            onClick={() => props.onSelect(step(props.day, -1))}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+          <Button disabled={props.day === props.today} onClick={() => props.onSelect(props.today)}>
+            Hoy
+          </Button>
+          <Button
+            size="icon"
+            aria-label="Día siguiente"
+            onClick={() => props.onSelect(step(props.day, 1))}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      }
+    />
   );
-
-  if (query.error) {
+  if (query.error || !data) {
     return (
       <>
-        {header("No se pudo cargar el día.")}
-        {props.tabs}
-        <Sheet title="El día">
-          <LoadFailed what="las horas del día" onRetry={() => void query.refetch()} />
-        </Sheet>
-      </>
-    );
-  }
-  if (!data) {
-    return (
-      <>
-        {header("Cargando…")}
-        {props.tabs}
-        <Sheet title="El día">
-          <p className="text-graphite">Cargando…</p>
-        </Sheet>
+        {header}
+        <Columns aside={props.aside}>
+          <Section title="El día">
+            {query.error ? (
+              <LoadFailed what="las horas del día" onRetry={() => void query.refetch()} />
+            ) : (
+              <Loading />
+            )}
+          </Section>
+        </Columns>
       </>
     );
   }
@@ -449,116 +415,127 @@ function DayView(props: {
 
   return (
     <>
-      {header(dayStatus(data, props.keyState))}
-      {props.tabs}
-      <Sheet
-        title={dayHeadline(data, total)}
-        aside={data.uses > 0 ? `${formatEuros(cost)} en IA` : undefined}
-      >
-        {data.uses === 0 ? (
-          <EmptyState
-            message={
-              props.day > props.today ? "Este día aún no ha llegado." : "No hay uso de IA este día."
-            }
-            why={
-              props.day > props.today
-                ? "Lo que hagas ese día aparecerá aquí para confirmarlo al acabar."
-                : "Si usaste IA y no aparece, revisa tus dispositivos en Ajustes."
-            }
-          />
-        ) : (
-          <ul aria-label="Horas del día" className="flex flex-col">
-            <li
-              aria-hidden
-              className={cn(
-                ROW,
-                "type-caption border-b border-ink pb-2 text-graphite @max-[760px]:hidden",
-              )}
-            >
-              <span>Proyecto</span>
-              <span>Tarea</span>
-              <span className="num">Horas</span>
-              <span className="num">Coste IA</span>
-            </li>
-            {data.lines.map((line, i) => (
-              <LineRow
-                key={line.id}
-                line={line}
-                index={i}
-                minutes={minutesOf(line)}
-                editable={editable}
-                confirmed={confirmed}
-                animate={justConfirmed}
-                selected={editable && i === row}
-                keyState={props.keyState}
-                last={i === data.lines.length - 1 && groups.length === 0}
-                onSelect={() => setRow(i)}
-                onAdjust={(delta) => adjust(line, delta)}
-                onUndo={hasManual(line) && editable ? () => undo.mutate(line.id) : undefined}
-                busy={busy}
-              />
-            ))}
-            {groups.length > 0 ? (
-              <UnassignedRows
-                groups={groups}
-                editable={editable}
-                busy={busy}
-                assigning={assign.isPending}
-                onAssign={(group, option) => assign.mutate({ groupKey: group.key, option })}
-                onAssignAll={(option) =>
-                  assign.mutate({ usageEventIds: groups.flatMap((g) => g.usageEventIds), option })
+      {header}
+      <Columns aside={props.aside}>
+        <Section
+          flush
+          title={dayHeadline(data, total)}
+          aside={data.uses > 0 ? `${formatEuros(cost)} en IA` : undefined}
+        >
+          {data.uses === 0 ? (
+            <div className={cn(INSET, "pb-3")}>
+              <Empty
+                message={
+                  props.day > props.today
+                    ? "Este día aún no ha llegado."
+                    : "Si usaste IA y no sale aquí, revisa tus dispositivos en Ajustes."
                 }
               />
-            ) : null}
-          </ul>
-        )}
-        {data.uses > 0 ? (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <p className="min-w-0 flex-[1_1_320px] text-graphite">
-              {confirmed ? confirmedNote(data, props.keyState) : workdayNote(data, total)}
-            </p>
-            {confirmed ? (
-              data.periodClosed ? null : (
-                <Button
-                  size="lg"
-                  className="flex-none"
-                  disabled={busy}
-                  onClick={() => reopen.mutate()}
-                >
-                  Reabrir día
-                </Button>
-              )
-            ) : data.periodClosed ? null : (
-              <Button
-                size="lg"
-                variant="primary"
-                className="flex-none"
-                disabled={!confirmable || busy}
-                onClick={() => confirm.mutate()}
-                title="⌘↵"
+            </div>
+          ) : (
+            <>
+              <List
+                label="Horas del día"
+                columns="minmax(0, 1fr) max-content max-content"
+                mobile="minmax(0, 1fr) max-content"
               >
-                {confirm.isPending ? "Confirmando…" : CONFIRM_LABEL}
-              </Button>
-            )}
-          </div>
-        ) : null}
-        {late ? <p className="mt-3 text-graphite">{late}</p> : null}
-        <div role="status" aria-live="polite">
-          {notice ? (
-            <p
-              className={cn(
-                "mt-4 rounded-sm px-3 py-2",
-                notice.error
-                  ? "pencil-red shadow-[inset_0_0_0_1px_var(--red-pencil)]"
-                  : "bg-highlighter-soft",
-              )}
-            >
-              {notice.text}
-            </p>
-          ) : null}
-        </div>
-      </Sheet>
+                {data.lines.length > 0 ? (
+                  <ListHead>
+                    <span>Tarea</span>
+                    <span className={editable ? "text-center" : "num"}>Horas</span>
+                    <span className="num">Coste</span>
+                  </ListHead>
+                ) : null}
+                {data.lines.map((line, i) => (
+                  <LineRow
+                    key={line.id}
+                    line={line}
+                    index={i}
+                    minutes={minutesOf(line)}
+                    editable={editable}
+                    confirmed={confirmed}
+                    animate={justConfirmed}
+                    selected={editable && i === row}
+                    onAdjust={(delta) => adjust(line, delta)}
+                    onUndo={hasManual(line) && editable ? () => undo.mutate(line.id) : undefined}
+                    busy={busy}
+                  />
+                ))}
+              </List>
+              {groups.length > 0 ? (
+                <UnassignedRows
+                  groups={groups}
+                  editable={editable}
+                  busy={busy}
+                  assigning={assign.isPending}
+                  onAssign={(group, option) => assign.mutate({ groupKey: group.key, option })}
+                  onAssignAll={(option) =>
+                    assign.mutate({
+                      usageEventIds: groups.flatMap((g) => g.usageEventIds),
+                      option,
+                    })
+                  }
+                />
+              ) : null}
+              <div
+                className={cn(
+                  INSET,
+                  "flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-ink pt-4 pb-3",
+                )}
+              >
+                <div className="min-w-0 flex-[1_1_240px]">
+                  {confirmed ? null : <WorkdayBar bar={workdayBar(data, total)} />}
+                  <p className="type-caption text-pretty text-graphite">
+                    {confirmed ? confirmedNote(data, props.keyState) : workdayNote(data, total)}
+                  </p>
+                  {late ? <p className="type-caption mt-1 text-graphite">{late}</p> : null}
+                </div>
+                {data.periodClosed ? null : confirmed ? (
+                  <Button
+                    className="@max-xl:w-full"
+                    disabled={busy}
+                    onClick={() => reopen.mutate()}
+                  >
+                    Reabrir día
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    className="@max-xl:w-full"
+                    disabled={!confirmable || busy}
+                    onClick={() => confirm.mutate()}
+                    title={groups.length > 0 ? "Antes, asigna lo que está sin tarea" : "Ctrl Intro"}
+                  >
+                    {confirm.isPending ? "Confirmando…" : CONFIRM_LABEL}
+                  </Button>
+                )}
+              </div>
+              {notice ? (
+                <div className={cn(INSET, "pb-3")}>
+                  <Notice bad={notice.error}>{notice.text}</Notice>
+                </div>
+              ) : null}
+            </>
+          )}
+        </Section>
+      </Columns>
     </>
+  );
+}
+
+/** La jornada: lo de Forge, rayado; lo que ya estaba en Redmine, en gris; y una raya donde acaba. */
+function WorkdayBar(props: { bar: { forge: number; tracker: number; goal: number } | null }) {
+  const { bar } = props;
+  if (!bar) return null;
+  return (
+    <span aria-hidden className="relative mb-2 flex h-2 max-w-[360px] rounded-[2px] bg-track">
+      <span className="hatch-fine rounded-l-[2px]" style={{ width: `${bar.forge * 100}%` }} />
+      <span className="bg-graphite/40" style={{ width: `${bar.tracker * 100}%` }} />
+      <span
+        className="absolute -inset-y-1 w-0.5 -translate-x-full bg-ink"
+        style={{ left: `${bar.goal * 100}%` }}
+      />
+    </span>
   );
 }
 
@@ -570,9 +547,6 @@ function LineRow(props: {
   confirmed: boolean;
   animate: boolean;
   selected: boolean;
-  keyState: KeyState;
-  last: boolean;
-  onSelect: () => void;
   onAdjust: (delta: number) => void;
   onUndo: (() => void) | undefined;
   busy: boolean;
@@ -580,26 +554,21 @@ function LineRow(props: {
   const { line } = props;
   const code = line.chargeCode;
   const exportNote = props.confirmed ? lineExportNote(line.export) : null;
-  const rejected = line.export?.status === "failed";
-  const pen = props.confirmed ? "ink" : "pencil";
-  const delay = (n: number) => ({
-    transitionDelay: props.animate ? `${props.index * 110 + n * 90}ms` : "0ms",
-  });
-  const cell = "py-3 pr-4 @max-[760px]:pr-0";
+  // Lápiz → tinta al confirmar (DESIGN.md › Motion), fila a fila.
+  const pen = cn("pen", props.confirmed ? "ink" : "pencil");
+  const delay = { transitionDelay: props.animate ? `${props.index * 110}ms` : "0ms" };
   return (
-    <li
-      className={cn(ROW, !props.last && "border-b border-rule", props.selected && "bg-hover-veil")}
-      onFocusCapture={props.onSelect}
-    >
-      <span className={cn(cell, "flex flex-col @max-[760px]:pb-0")}>
-        <span className="truncate">{code?.projectName ?? "Tarea sin datos"}</span>
-        <span className="type-caption truncate text-graphite">{code?.clientName}</span>
-      </span>
-      <span className={cn(cell, "flex min-w-0 flex-col @max-[760px]:py-0")}>
-        <span className={cn("pen", pen)} style={delay(0)}>
+    <ListRow className="items-center" selected={props.selected}>
+      <span className="min-w-0 @max-xl:col-span-full">
+        <span className="block font-strong break-words">
           {code ? chargeCodeTitle(code) : "Tarea desconocida"}
         </span>
-        <span className="type-caption text-graphite">
+        {code ? (
+          <span className="type-caption block text-graphite">
+            {code.projectName}, {code.clientName}
+          </span>
+        ) : null}
+        <span className="type-caption block text-graphite">
           {lineOrigins(line)}
           {props.onUndo ? (
             <>
@@ -616,29 +585,39 @@ function LineRow(props: {
           ) : null}
         </span>
         {exportNote ? (
-          <span className={cn("type-caption", rejected ? "pencil-red" : "text-graphite")}>
+          <span
+            className={cn(
+              "type-caption block",
+              line.export?.status === "failed" ? "text-red-pencil" : "text-graphite",
+            )}
+          >
             {exportNote}
           </span>
         ) : null}
       </span>
       <span
         className={cn(
-          cell,
-          "flex items-center justify-end gap-0.5 @max-[760px]:justify-start @max-[760px]:py-1",
+          "justify-self-start @xl:justify-self-auto",
+          props.editable && "flex items-center rounded-md shadow-[inset_0_0_0_1px_var(--rule)]",
         )}
       >
         {props.editable ? (
-          <IconButton label="Quitar 15 minutos" onClick={() => props.onAdjust(-STEP)}>
-            −
-          </IconButton>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Quitar 15 minutos"
+            onClick={() => props.onAdjust(-STEP)}
+          >
+            <Minus aria-hidden />
+          </Button>
         ) : null}
         <span
           className={cn(
-            "pen num min-w-14 text-center font-strong",
             pen,
-            line.minutesFinal !== null && "underline decoration-rule underline-offset-4",
+            "num font-strong",
+            props.editable && "inline-block min-w-16 text-center",
           )}
-          style={delay(1)}
+          style={delay}
           title={
             line.minutesFinal !== null
               ? `Sugeridas: ${formatMinutes(line.minutesSuggested)}`
@@ -648,30 +627,20 @@ function LineRow(props: {
           {formatMinutes(props.minutes)}
         </span>
         {props.editable ? (
-          <IconButton label="Añadir 15 minutos" onClick={() => props.onAdjust(STEP)}>
-            +
-          </IconButton>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Añadir 15 minutos"
+            onClick={() => props.onAdjust(STEP)}
+          >
+            <Plus aria-hidden />
+          </Button>
         ) : null}
       </span>
-      <span className={cn(cell, "num @max-[760px]:text-left")}>
-        <span className={cn("pen", pen)} style={delay(2)}>
-          {line.costEur ? formatEuros(line.costEur) : "—"}
-        </span>
+      <span className={cn(pen, "num")} style={delay}>
+        {line.costEur ? formatEuros(line.costEur) : "—"}
       </span>
-    </li>
-  );
-}
-
-function IconButton(props: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      onClick={props.onClick}
-      className="h-8 w-8 cursor-pointer rounded-md text-graphite hover:bg-hover-veil"
-    >
-      {props.children}
-    </button>
+    </ListRow>
   );
 }
 
@@ -683,20 +652,17 @@ function UnassignedRows(props: {
   onAssign: (group: Group, option: TargetOption) => void;
   onAssignAll: (option: TargetOption) => void;
 }) {
-  const { groups } = props;
+  const { groups, editable } = props;
   return (
-    <>
-      <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-ink pt-5 pb-2">
-        <span className="flex flex-wrap items-baseline gap-x-3">
-          <span className="pencil-red font-strong">Sin tarea</span>
-          <span className="type-caption text-graphite">
-            {props.editable
-              ? "Asígnalos a una tarea o issue para poder confirmar el día."
-              : "Usos sin tarea en un mes cerrado: quedan «Sin imputar»."}
-          </span>
-        </span>
-        {props.editable && groups.length > 1 ? (
-          <span className="w-[280px] @max-[760px]:w-full">
+    <List
+      label="Usos sin tarea"
+      columns="minmax(0, 1fr) minmax(0, 260px) max-content"
+      mobile="minmax(0, 1fr) max-content"
+    >
+      <ListGroup>
+        <span className="self-center text-red-pencil">Sin tarea</span>
+        {editable && groups.length > 1 ? (
+          <span className="font-normal @max-xl:col-span-full">
             <AssignPicker
               label="Asignar todo a…"
               ariaLabel={`Asignar los ${groups.length} grupos sin tarea a una tarea o issue`}
@@ -706,44 +672,39 @@ function UnassignedRows(props: {
             />
           </span>
         ) : null}
-      </li>
-      {groups.map((g, i) => {
-        const last = i === groups.length - 1;
-        const cell = "py-3 pr-4 @max-[760px]:pr-0";
-        return (
-          <li key={g.key} className={cn(ROW, !last && "border-b border-rule")}>
-            <span className={cn(cell, "flex min-w-0 flex-col @max-[760px]:pb-0")}>
-              <span className="mono truncate">{groupLabel(g)}</span>
-              <span className="type-caption text-graphite">{groupDetail(g)}</span>
+      </ListGroup>
+      {groups.map((g) => (
+        <ListRow key={g.key} className="items-center">
+          <span className="min-w-0">
+            <span className="block break-words">{groupLabel(g)}</span>
+            <span className="type-caption block text-graphite">{groupDetail(g)}</span>
+            {g.workItems.map((w) => (
+              <span key={w.id} className="type-caption block text-red-pencil">
+                {capital(chargeCodeWarning(w))}.
+              </span>
+            ))}
+          </span>
+          {editable ? (
+            <span className="min-w-0 @max-xl:order-1 @max-xl:col-span-full">
+              <AssignPicker
+                label="Asignar a…"
+                ariaLabel={`Asignar ${groupLabel(g)} a una tarea o issue`}
+                disabled={props.busy}
+                onPick={(option) => props.onAssign(g, option)}
+              />
             </span>
-            <span className={cn(cell, "flex min-w-0 flex-col gap-1 @max-[760px]:py-1")}>
-              {props.editable ? (
-                <AssignPicker
-                  label="Asignar a una tarea o issue…"
-                  ariaLabel={`Asignar ${groupLabel(g)} a una tarea o issue`}
-                  busy={false}
-                  disabled={props.busy}
-                  onPick={(option) => props.onAssign(g, option)}
-                />
-              ) : null}
-              {g.workItems.map((w) => (
-                <span key={w.id} className="type-caption pencil-red">
-                  Sin tarea: {chargeCodeWarning(w)}.
-                </span>
-              ))}
-            </span>
-            <span className={cn(cell, "@max-[760px]:hidden")} />
-            <span className={cn(cell, "num @max-[760px]:text-left")}>
-              <span className="pencil-red">{formatEuros(g.costEur)}</span>
-            </span>
-          </li>
-        );
-      })}
-    </>
+          ) : null}
+          <span className="num pencil @xl:col-start-3">{formatEuros(g.costEur)}</span>
+        </ListRow>
+      ))}
+    </List>
   );
 }
 
-function MonthSheet(props: {
+const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+
+/** El mes, de lunes a domingo: el estado de cada día y el camino a cualquiera de ellos. */
+function MonthSection(props: {
   day: IsoDay;
   today: IsoDay;
   days: readonly DaySummary[] | undefined;
@@ -751,62 +712,104 @@ function MonthSheet(props: {
   onRetry: () => void;
   onSelect: (day: IsoDay) => void;
 }) {
-  const month = monthName(parseIsoDay(props.day).month);
-  const title = `${month.charAt(0).toUpperCase()}${month.slice(1)}`;
-  if (props.failed) {
-    return (
-      <Sheet title={title}>
-        <LoadFailed what="los días del mes" onRetry={props.onRetry} />
-      </Sheet>
-    );
-  }
-  if (!props.days) {
-    return (
-      <Sheet title={title}>
-        <p className="text-graphite">Cargando…</p>
-      </Sheet>
-    );
-  }
-  const cells = monthCells(props.days, props.today);
-  const columns = { gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` };
+  const { from, to } = monthRange(props.day);
+  const title = capital(monthName(parseIsoDay(props.day).month));
   return (
-    <Sheet title={title} aside={monthNote(props.days, props.today)}>
-      <div className="grid gap-1" style={columns}>
-        {cells.map((cell) => (
-          <div key={cell.day} className="flex flex-col items-center gap-1">
-            <button
-              type="button"
-              aria-label={cell.label}
-              aria-current={cell.day === props.day ? "date" : undefined}
-              disabled={cell.kind === "future" || cell.kind === "off"}
-              onClick={() => props.onSelect(cell.day)}
-              className={cn(
-                "pen h-7 w-full cursor-pointer rounded-sm disabled:cursor-default",
-                MONTH_CELL[cell.kind],
-              )}
-            />
-            <span
-              className={cn(
-                "type-day-number rounded-sm px-0.5",
-                cell.day === props.day
-                  ? "bg-highlighter text-ink"
-                  : "text-graphite @max-[760px]:invisible",
-              )}
-            >
-              {cell.n}
-            </span>
-          </div>
+    <Section
+      title={title}
+      aside={
+        <span className="-mr-2 flex">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Mes anterior"
+            onClick={() => props.onSelect(step(from, -1))}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Mes siguiente"
+            disabled={to >= props.today}
+            onClick={() => props.onSelect(step(to, 1))}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+        </span>
+      }
+    >
+      {props.failed ? (
+        <LoadFailed what="los días del mes" onRetry={props.onRetry} />
+      ) : !props.days ? (
+        <Loading />
+      ) : (
+        <>
+          <MonthGrid
+            cells={monthCells(props.days, props.today)}
+            day={props.day}
+            today={props.today}
+            onSelect={props.onSelect}
+          />
+          <p className="type-caption mt-3 text-graphite">{monthNote(props.days, props.today)}</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
+function MonthGrid(props: {
+  cells: readonly MonthCell[];
+  day: IsoDay;
+  today: IsoDay;
+  onSelect: (day: IsoDay) => void;
+}) {
+  const first = props.cells[0]?.day ?? props.day;
+  return (
+    <div className="max-w-[420px] @max-xl:mx-auto">
+      <div aria-hidden className="type-tick mb-1 grid grid-cols-7 text-center text-graphite">
+        {["L", "M", "X", "J", "V", "S", "D"].map((d) => (
+          <span key={d}>{d}</span>
         ))}
       </div>
-    </Sheet>
+      <ol
+        className="grid grid-cols-7 gap-1 [&>li:first-child]:col-start-(--first)"
+        style={{ "--first": weekdayIndex(first) + 1 } as CSSProperties}
+      >
+        {props.cells.map((cell) => {
+          const on = cell.day === props.day;
+          return (
+            <li key={cell.day}>
+              <button
+                type="button"
+                aria-label={cell.label}
+                aria-current={on ? "date" : undefined}
+                title={cell.label}
+                onClick={() => props.onSelect(cell.day)}
+                className={cn(
+                  "pen type-caption relative flex h-8 w-full cursor-pointer items-center justify-center rounded-md tabular-nums pointer-coarse:h-11",
+                  MONTH_CELL[cell.kind],
+                  on && "outline-2 outline-offset-1 outline-ink",
+                )}
+              >
+                <span className={cell.day === props.today ? "today px-1" : undefined}>
+                  {cell.n}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
 const MONTH_CELL: Record<MonthCell["kind"], string> = {
-  confirmed: "bg-ink",
-  failed: "bg-ink shadow-[inset_0_-3px_0_var(--red-pencil)]",
-  pending: "bg-transparent shadow-[inset_0_0_0_1.5px_var(--red-pencil)]",
-  idle: "bg-transparent shadow-[inset_0_-2px_0_var(--rule)]",
-  off: "bg-transparent",
-  future: "bg-transparent",
+  confirmed: "bg-ink text-on-ink",
+  failed:
+    "bg-ink text-on-ink after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:rounded-b-md after:bg-red-pencil",
+  pending: "font-strong text-red-pencil shadow-[inset_0_0_0_1.5px_var(--red-pencil)]",
+  idle: "bg-track/60 text-graphite hover:bg-track",
+  off: "text-graphite hover:bg-hover-veil",
+  future: "text-graphite hover:bg-hover-veil",
 };

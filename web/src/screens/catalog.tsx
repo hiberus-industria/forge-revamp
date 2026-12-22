@@ -1,48 +1,42 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
+import { INSET, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx";
 import { cn } from "../lib/utils.ts";
 import { madridDate, monthName } from "../locale.ts";
-import { ClientsSheet, NEW_CLIENT_INPUT } from "./catalog-clients.tsx";
-import { type CandidateOutcome, CandidateRow, GroupHead, ModelRow } from "./catalog-decide.tsx";
+import { ClientsSection, NEW_CLIENT_INPUT } from "./catalog-clients.tsx";
+import { type CandidateOutcome, CandidateRow, DecisionRows, ModelRow } from "./catalog-decide.tsx";
 import {
   type Candidate,
   catalogHeadline,
-  formatDayWithWeekday,
   isOpenCandidate,
   type ModelAlias,
   syncedAgo,
 } from "./catalog-model.ts";
-import { ProjectsSheet } from "./catalog-projects.tsx";
+import { ProjectsSection } from "./catalog-projects.tsx";
 import { refreshCatalog, useCandidates, useClients } from "./catalog-queries.ts";
-import { SubscriptionsSheet } from "./catalog-subscriptions.tsx";
+import { SubscriptionsSection } from "./catalog-subscriptions.tsx";
 
-type Tab = "clients" | "projects" | "subscriptions";
-const TABS: readonly { id: Tab; label: string }[] = [
-  { id: "clients", label: "Clientes" },
-  { id: "projects", label: "Proyectos" },
-  { id: "subscriptions", label: "Suscripciones" },
-];
+type Tab = "decide" | "clients" | "projects" | "subscriptions";
 
 /** Tras «Sincronizar», se relee cada pocos segundos hasta que cambia la hora de la última pasada. */
 const SYNC_POLL_MS = 4_000;
 const SYNC_GIVE_UP_MS = 120_000;
 
 /**
- * Catálogo (09 § Pantallas, visual-direction § Catálogo): primero «Por decidir» (proyectos de
- * Redmine con horas recientes y sin cliente, D148, y modelos que Forge no reconoce); debajo, «El
- * catálogo» con la última sincronización con Redmine y las pestañas Clientes, Proyectos y
- * Suscripciones.
+ * Catálogo (09 § Pantallas, visual-direction § Catálogo): en pestañas, lo que espera una decisión
+ * (proyectos de Redmine con horas recientes y sin cliente, D148, y modelos que Forge no reconoce) y
+ * el catálogo: clientes, proyectos y suscripciones.
  */
 export function CatalogScreen() {
   const { api } = useApp();
   const queryClient = useQueryClient();
-  const today = madridDate(new Date());
-  const month = monthName(today.month);
-  const [tab, setTab] = useState<Tab>("clients");
+  const month = monthName(madridDate(new Date()).month);
+  const [chosen, setTab] = useState<Tab | null>(null);
 
   const aliases = useQuery({
     queryKey: ["model-aliases", "pending"],
@@ -54,7 +48,7 @@ export function CatalogScreen() {
   const candidates = useCandidates(sync ? SYNC_POLL_MS : false);
   const clients = useClients();
 
-  // Lo decidido en esta visita se queda en su sitio, en tinta (no desaparece al refrescar).
+  // Lo decidido en esta visita se queda en su sitio, subrayado (no desaparece al refrescar).
   const [decidedAliases, setDecidedAliases] = useState<ReadonlyMap<string, ModelAlias>>(new Map());
   const [outcomes, setOutcomes] = useState<ReadonlyMap<number, CandidateOutcome>>(new Map());
   const [seen, setSeen] = useState<ReadonlyMap<number, Candidate>>(new Map());
@@ -73,13 +67,10 @@ export function CatalogScreen() {
   const candidateList = candidates.data?.items ?? [];
   const projectRows = pendingCandidates(candidateList, outcomes, seen);
   const openProjects = projectRows.filter((c) => !outcomes.has(c.redmineProjectId)).length;
-  const headline = catalogHeadline(
-    {
-      projects: candidates.data ? openProjects : 0,
-      models: aliases.data ? openAliases : 0,
-    },
-    month,
-  );
+  const headline = catalogHeadline({
+    projects: candidates.data ? openProjects : 0,
+    models: aliases.data ? openAliases : 0,
+  });
   const activeClients = (clients.data ?? []).filter((c) => !c.archived);
   const onlyInternal = clients.data !== undefined && activeClients.every((c) => c.internal);
 
@@ -109,139 +100,136 @@ export function CatalogScreen() {
     });
   };
 
-  const anyToDecide = projectRows.length > 0 || aliasRows.length > 0;
+  const waiting = openProjects + openAliases;
+  // Lo decidido en esta visita sigue en su pestaña aunque ya no quede nada por decidir.
+  const decide = projectRows.length > 0 || aliasRows.length > 0;
   const loadError = aliases.error || candidates.error;
+  const loaded = aliases.data !== undefined && candidates.data !== undefined;
+  const tab = chosen ?? (loaded && !decide ? "clients" : "decide");
+  const inset = (children: ReactNode) => <div className={cn(INSET, "pb-3")}>{children}</div>;
 
   return (
     <>
       <PageHeader
-        context={`Catálogo, ${formatDayWithWeekday(today)}`}
-        title={headline.title}
-        lead={headline.lead}
+        context={
+          <span aria-live="polite">
+            {sync
+              ? "Sincronizando con Redmine…"
+              : requestSync.error
+                ? "No se pudo pedir la sincronización"
+                : syncedAgo(lastSyncAt, new Date())}
+          </span>
+        }
+        title={headline}
+        actions={
+          <Button disabled={!!sync || requestSync.isPending} onClick={() => requestSync.mutate()}>
+            <RefreshCw aria-hidden />
+            Sincronizar
+          </Button>
+        }
       />
-      <Sheets>
-        {loadError ? (
-          <Sheet title="Por decidir">
-            <LoadFailed
-              what="lo que hay por decidir"
-              onRetry={() => {
-                void aliases.refetch();
-                void candidates.refetch();
-              }}
-            />
-          </Sheet>
-        ) : anyToDecide ? (
-          <Sheet title="Por decidir">
-            {projectRows.length > 0 ? (
-              <>
-                <GroupHead
-                  label="Proyectos de Redmine sin cliente"
-                  aside={openProjects > 0 ? "Con horas en los últimos 60 días." : "hecho"}
-                />
-                {openProjects > 0 && onlyInternal ? (
-                  <p className="type-caption mt-3 text-graphite">
-                    Solo está el cliente interno.{" "}
-                    <Button variant="link" className="text-sm" onClick={goToNewClient}>
-                      Añade un cliente
-                    </Button>{" "}
-                    para los proyectos de fuera.
-                  </p>
-                ) : null}
-                <ul aria-label="Proyectos de Redmine sin cliente" className="mb-6">
-                  {projectRows.map((c) => (
-                    <CandidateRow
-                      key={c.redmineProjectId}
-                      candidate={c}
-                      clients={activeClients}
-                      outcome={outcomes.get(c.redmineProjectId)}
-                      onOutcome={(o) => setOutcome(c, o)}
-                      withNote
-                    />
-                  ))}
-                </ul>
-              </>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <TabsList aria-label="Secciones del catálogo">
+          <TabsTrigger value="decide">
+            Por decidir
+            {waiting > 0 ? (
+              <span className="type-caption font-strong text-red-pencil">{waiting}</span>
             ) : null}
-            {aliasRows.length > 0 ? (
-              <>
-                <GroupHead
-                  label="Modelos que Forge no reconoce"
-                  aside={openAliases > 0 ? `Impiden cerrar ${month}.` : "hecho"}
-                  pending={openAliases > 0}
-                />
-                <ul aria-label="Modelos que Forge no reconoce">
-                  {aliasRows.map((alias) => (
-                    <ModelRow
-                      key={alias.id}
-                      alias={alias}
-                      onDecided={(next) => setDecidedAliases((m) => new Map(m).set(next.id, next))}
-                    />
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </Sheet>
-        ) : null}
-        <section aria-labelledby="catalog-title" className="mt-6">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-            <h2 id="catalog-title" className="type-figure">
-              El catálogo
-            </h2>
-            <span className="type-caption flex items-center gap-4 text-graphite">
-              <span aria-live="polite">
-                {sync
-                  ? "Sincronizando con Redmine…"
-                  : requestSync.error
-                    ? "No se pudo pedir la sincronización."
-                    : syncedAgo(lastSyncAt, new Date())}
-              </span>
-              <Button
-                disabled={!!sync || requestSync.isPending}
-                onClick={() => requestSync.mutate()}
-              >
-                Sincronizar
-              </Button>
-            </span>
-          </div>
-          <div role="tablist" aria-label="Secciones del catálogo" className="flex">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                id={`catalog-tab-${t.id}`}
-                aria-selected={tab === t.id}
-                aria-controls={`catalog-panel-${t.id}`}
-                onClick={() => setTab(t.id)}
-                className={cn(
-                  "h-11 cursor-pointer rounded-t-md px-5",
-                  tab === t.id
-                    ? "bg-sheet font-strong shadow-[inset_0_3px_0_var(--highlighter)]"
-                    : "text-graphite",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" id={`catalog-panel-${tab}`} aria-labelledby={`catalog-tab-${tab}`}>
-            {tab === "clients" ? <ClientsSheet /> : null}
-            {tab === "projects" ? (
-              <ProjectsSheet
-                candidates={candidateList}
-                outcomes={outcomes}
-                onOutcome={(id, o) => {
-                  const c = candidateList.find((x) => x.redmineProjectId === id);
-                  if (c) setOutcome(c, o);
-                }}
-                justAdded={
-                  new Set([...outcomes].flatMap(([id, o]) => (o.kind === "assigned" ? [id] : [])))
-                }
-              />
-            ) : null}
-            {tab === "subscriptions" ? <SubscriptionsSheet /> : null}
-          </div>
-        </section>
-      </Sheets>
+          </TabsTrigger>
+          <TabsTrigger value="clients">Clientes</TabsTrigger>
+          <TabsTrigger value="projects">Proyectos</TabsTrigger>
+          <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
+        </TabsList>
+        <TabsContent value="decide" className="flex flex-col gap-6">
+          {loadError || !loaded ? (
+            <Section flush title="Por decidir">
+              {inset(
+                loadError ? (
+                  <LoadFailed
+                    what="las decisiones pendientes"
+                    onRetry={() => {
+                      void aliases.refetch();
+                      void candidates.refetch();
+                    }}
+                  />
+                ) : (
+                  <Loading />
+                ),
+              )}
+            </Section>
+          ) : decide ? null : (
+            <Section flush title="Por decidir">
+              {inset(<p className="text-graphite">Nada espera una decisión.</p>)}
+            </Section>
+          )}
+          {aliasRows.length > 0 ? (
+            <Section
+              flush
+              title="Modelos que Forge no reconoce"
+              aside={
+                openAliases > 0 ? (
+                  <span className="text-red-pencil">Impiden cerrar {month}</span>
+                ) : null
+              }
+            >
+              <DecisionRows label="Modelos que Forge no reconoce">
+                {aliasRows.map((alias) => (
+                  <ModelRow
+                    key={alias.id}
+                    alias={alias}
+                    onDecided={(next) => setDecidedAliases((m) => new Map(m).set(next.id, next))}
+                  />
+                ))}
+              </DecisionRows>
+            </Section>
+          ) : null}
+          {projectRows.length > 0 ? (
+            <Section
+              flush
+              title="Proyectos de Redmine sin cliente"
+              aside={
+                openProjects > 0 && onlyInternal ? (
+                  <Button variant="link" className="type-caption" onClick={goToNewClient}>
+                    Añadir un cliente
+                  </Button>
+                ) : null
+              }
+            >
+              <DecisionRows label="Proyectos de Redmine sin cliente">
+                {projectRows.map((c) => (
+                  <CandidateRow
+                    key={c.redmineProjectId}
+                    candidate={c}
+                    clients={activeClients}
+                    outcome={outcomes.get(c.redmineProjectId)}
+                    onOutcome={(o) => setOutcome(c, o)}
+                    keep
+                  />
+                ))}
+              </DecisionRows>
+            </Section>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="clients">
+          <ClientsSection />
+        </TabsContent>
+        <TabsContent value="projects">
+          <ProjectsSection
+            candidates={candidateList}
+            outcomes={outcomes}
+            onOutcome={(id, o) => {
+              const c = candidateList.find((x) => x.redmineProjectId === id);
+              if (c) setOutcome(c, o);
+            }}
+            justAdded={
+              new Set([...outcomes].flatMap(([id, o]) => (o.kind === "assigned" ? [id] : [])))
+            }
+          />
+        </TabsContent>
+        <TabsContent value="subscriptions">
+          <SubscriptionsSection />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

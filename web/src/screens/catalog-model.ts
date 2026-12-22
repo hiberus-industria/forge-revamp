@@ -10,41 +10,15 @@ export type Candidate = components["schemas"]["RedmineCandidate"];
 
 const WORDS = ["Nada", "Una cosa", "Dos cosas", "Tres cosas", "Cuatro cosas", "Cinco cosas"];
 
-const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+const _capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /**
  * La conclusión de la pantalla: cuántas cosas esperan una decisión (visual-direction § Catálogo).
  * Los proyectos sin cliente impiden imputar; los modelos sin decidir, valorar.
  */
-export const catalogHeadline = (
-  open: { projects: number; models: number },
-  month: string,
-): { title: string; lead: string } => {
+export const catalogHeadline = (open: { projects: number; models: number }): string => {
   const total = open.projects + open.models;
-  if (total === 0) {
-    return {
-      title: "Nada por decidir.",
-      lead: "Los proyectos de Redmine con horas recientes y los modelos que Forge no reconozca aparecerán aquí.",
-    };
-  }
-  const what = WORDS[total] ?? `${total} cosas`;
-  const goal = open.projects > 0 ? "imputar" : "valorar";
-  const parts = [
-    open.projects === 0
-      ? ""
-      : open.projects === 1
-        ? "un proyecto de Redmine sin cliente"
-        : `${open.projects} proyectos de Redmine sin cliente`,
-    open.models === 0
-      ? ""
-      : open.models === 1
-        ? "un modelo que Forge no reconoce"
-        : `${open.models} modelos que Forge no reconoce`,
-  ].filter(Boolean);
-  return {
-    title: `${what} ${total === 1 ? "espera" : "esperan"} a que decidas para ${goal} bien ${month}.`,
-    lead: `${capitalize(parts.join(" y "))}.`,
-  };
+  return total === 0 ? "Nada por decidir" : `${WORDS[total] ?? `${total} cosas`} por decidir`;
 };
 
 /** `2026-12-09` → «9 de diciembre». */
@@ -66,14 +40,14 @@ export const candidateMeta = (c: Candidate): string => {
 
 /** La hora de la última sincronización con Redmine, junto a «Sincronizar». */
 export const syncedAgo = (lastSyncAt: string | null, now: Date): string => {
-  if (lastSyncAt === null) return "Redmine, sin sincronizar";
+  if (lastSyncAt === null) return "Sin sincronizar con Redmine";
   const minutes = Math.floor((now.getTime() - Date.parse(lastSyncAt)) / 60_000);
-  if (minutes < 1) return "Redmine, hace un momento";
-  if (minutes < 60) return `Redmine, hace ${minutes} min`;
+  if (minutes < 1) return "Sincronizado con Redmine hace un momento";
+  if (minutes < 60) return `Sincronizado con Redmine hace ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Redmine, hace ${hours} h`;
+  if (hours < 24) return `Sincronizado con Redmine hace ${hours} h`;
   const day = madridDate(new Date(lastSyncAt));
-  return `Redmine, el ${day.day} de ${monthName(day.month)}`;
+  return `Sincronizado con Redmine el ${day.day} de ${monthName(day.month)}`;
 };
 
 /** Clientes activos por nombre y, al final, los archivados (visual-direction § Catálogo › Clientes). */
@@ -106,14 +80,6 @@ export const projectGroups = (
         ),
     }))
     .filter((g) => g.projects.length > 0);
-
-/** «1 proyecto», «3 proyectos» (y archivados aparte). */
-export const projectCount = (projects: readonly Project[]): string => {
-  const active = projects.filter((p) => !p.archived).length;
-  const archived = projects.length - active;
-  const main = active === 1 ? "1 proyecto" : `${active} proyectos`;
-  return archived === 0 ? main : `${main}, ${archived} archivado${archived === 1 ? "" : "s"}`;
-};
 
 /** Texto de búsqueda sin mayúsculas ni tildes. */
 export const fold = (text: string): string =>
@@ -215,7 +181,7 @@ export const SEARCH = "__search";
 export const aliasOptions = (alias: ModelAlias): { value: string; label: string }[] => [
   {
     value: "",
-    label: alias.suggestion ? "Elige modelo…" : "Ninguno se parece. Elige…",
+    label: "Elige modelo…",
   },
   ...(alias.suggestion
     ? [{ value: alias.suggestion.id, label: `Parece ${alias.suggestion.displayName}` }]

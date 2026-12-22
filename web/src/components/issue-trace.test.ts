@@ -33,9 +33,7 @@ describe("relativeTraces", () => {
       item({ id: "b", sessions: [session("2026-12-09", "1", true)] }),
     ]);
     expect(axis.days).toHaveLength(8);
-    expect(axis.labels.map((l) => l.text)).toEqual(
-      Array.from({ length: 8 }, (_, i) => `día ${i + 1}`),
-    );
+    expect(axis.labels.map((l) => l.text)).toEqual(["día 1", "día 3", "día 5", "día 7"]);
     expect(rows.get("a")?.bars.map((b) => [b.index, b.height])).toEqual([
       [2, 1],
       [0, 0.5],
@@ -55,14 +53,6 @@ describe("relativeTraces", () => {
       item({ id: "a", sessions: [session("2027-01-01", "1"), session("2027-01-20", "1")] }),
     ]);
     expect(axis.days).toHaveLength(20);
-    expect(axis.labels.map((l) => l.text)).toEqual([
-      "día 1",
-      "día 4",
-      "día 7",
-      "día 10",
-      "día 13",
-      "día 16",
-      "día 19",
-    ]);
+    expect(axis.labels.map((l) => l.text)).toEqual(["día 1", "día 6", "día 11", "día 16"]);
   });
 });

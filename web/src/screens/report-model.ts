@@ -13,6 +13,8 @@ import {
 } from "../locale.ts";
 import { periodMonthName } from "./period-close-model.ts";
 
+import { repoName } from "./timesheet-model.ts";
+
 export type ClientReport = components["schemas"]["ClientReport"];
 export type ReportProject = ClientReport["projects"][number];
 export type ReportTask = ReportProject["tasks"][number];
@@ -24,7 +26,7 @@ export type ReportLevel = "projects" | "tasks" | "prs";
 export const LEVELS: readonly { id: ReportLevel; label: string }[] = [
   { id: "projects", label: "Proyectos" },
   { id: "tasks", label: "Tareas" },
-  { id: "prs", label: "Tareas, PR y modelos" },
+  { id: "prs", label: "PR y modelos" },
 ];
 
 const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -50,12 +52,12 @@ export const reportHeadline = (r: ClientReport): { title: string; lead: string }
   const month = periodMonthName(r.period);
   return r.status === "closed"
     ? {
-        title: `Informe de ${r.client.name}, ${month}.`,
-        lead: "Cerrado y listo para enviar, sin nombres de personas.",
+        title: `Informe de ${month}`,
+        lead: "Cerrado y listo para enviar.",
       }
     : {
-        title: `Borrador para ${r.client.name}, ${month}.`,
-        lead: `${capital(month)} sigue abierto.`,
+        title: `Borrador de ${month}`,
+        lead: "Las cifras pueden cambiar hasta el cierre.",
       };
 };
 
@@ -112,13 +114,13 @@ export const taskName = (t: Pick<ReportTask, "ref" | "name">): string =>
 
 /** «gemelo-planta #212». */
 export const workItemRef = (w: Pick<ReportWorkItem, "repository" | "number">): string =>
-  w.number === null ? w.repository : `${w.repository} #${w.number}`;
+  w.number === null ? repoName(w.repository) : `${repoName(w.repository)} #${w.number}`;
 
 /** «PR #212, #215»; las de otro repositorio, con su nombre. Vacío sin PR. */
 export const pullRequestsLine = (w: ReportWorkItem): string => {
   if (w.pullRequests.length === 0) return "";
   const refs = w.pullRequests.map((p) =>
-    p.repository === w.repository ? `#${p.number}` : `${p.repository} #${p.number}`,
+    p.repository === w.repository ? `#${p.number}` : `${repoName(p.repository)} #${p.number}`,
   );
   return `PR ${refs.join(", ")}`;
 };

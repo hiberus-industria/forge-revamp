@@ -1,14 +1,17 @@
 import type { Me, MenuCounters } from "../api/client.ts";
 
 /**
- * Navegación de D95 (09 § Navegación, DESIGN.md › Layout): cuatro grupos por propósito, los
- * contadores de lo pendiente a lápiz rojo y, sin rol de manager, Gestión solo con Proyectos.
+ * Navegación de D95 (09 § Navegación, DESIGN.md › Layout): el trabajo de cada uno, la gestión del
+ * área y, al pie, Ajustes. Los contadores de lo pendiente, a lápiz rojo; sin rol de manager, Gestión
+ * solo tiene Proyectos.
  */
 export interface NavItem {
   readonly to: string;
   readonly label: string;
-  /** Texto del contador (`1 día`, `4`); `null` si no hay nada pendiente. */
-  readonly count: string | null;
+  /** Cuánto hay pendiente; 0 si nada. */
+  readonly count: number;
+  /** Qué cuenta, para quien no ve el número: «2 días sin confirmar». */
+  readonly countLabel: string | null;
   /** Rutas de detalle que marcan esta sección (la ficha marca Issues; el informe, Cierre de mes). */
   readonly sections: readonly string[];
 }
@@ -21,38 +24,48 @@ export interface NavGroup {
 
 export const isManager = (me: Pick<Me, "roles">): boolean => me.roles.includes("forge-manager");
 
-const count = (value: number | undefined): string | null =>
-  value && value > 0 ? String(value) : null;
-
-/** Horas cuenta días: «1 día», «3 días». */
-const days = (value: number): string | null =>
-  value > 0 ? `${value} ${value === 1 ? "día" : "días"}` : null;
+/** «1 día sin confirmar», «4 por decidir»; nada a cero. */
+const pending = (n: number | undefined, one: string, many: string) => ({
+  count: n ?? 0,
+  countLabel: n ? `${n} ${n === 1 ? one : many}` : null,
+});
 
 const item = (
   to: string,
   label: string,
-  pending: string | null = null,
+  waiting: Pick<NavItem, "count" | "countLabel"> = { count: 0, countLabel: null },
   sections: readonly string[] = [],
-): NavItem => ({ to, label, count: pending, sections: [to, ...sections] });
+): NavItem => ({ to, label, ...waiting, sections: [to, ...sections] });
 
 export const navigation = (me: Pick<Me, "roles"> & { counters: MenuCounters }): NavGroup[] => {
   const { counters } = me;
   const management = isManager(me)
     ? [
         item("/projects", "Proyectos"),
-        item("/period-close", "Cierre de mes", null, ["/reports"]),
-        item("/catalog", "Catálogo", count(counters.catalog)),
-        item("/health", "Salud", count(counters.health)),
+        item("/period-close", "Cierre de mes", undefined, ["/reports"]),
+        item("/catalog", "Catálogo", pending(counters.catalog, "por decidir", "por decidir")),
+        item("/health", "Salud", pending(counters.health, "problema", "problemas")),
       ]
     : [item("/projects", "Proyectos")];
   return [
     {
       label: null,
-      items: [item("/", "Tu trabajo"), item("/work-items", "Issues"), item("/team", "Equipo")],
+      items: [
+        item("/", "Tu trabajo"),
+        item("/work-items", "Issues"),
+        item("/team", "Equipo"),
+        item(
+          "/timesheet",
+          "Horas",
+          pending(counters.timesheet, "día sin confirmar", "días sin confirmar"),
+        ),
+      ],
     },
-    { label: null, items: [item("/timesheet", "Horas", days(counters.timesheet))] },
     { label: "Gestión", items: management },
-    { label: null, items: [item("/settings", "Ajustes", count(counters.settings))] },
+    {
+      label: null,
+      items: [item("/settings", "Ajustes", pending(counters.settings, "problema", "problemas"))],
+    },
   ];
 };
 

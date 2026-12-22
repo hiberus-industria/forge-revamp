@@ -1,11 +1,12 @@
-// Filas de decisión de Catálogo (DESIGN.md › Fila de decisión): qué es · la respuesta · el efecto al
-// margen. Proyectos de Redmine sin cliente (D147, D148) y modelos que Forge no reconoce (P2.1b).
+// Filas de decisión de Catálogo (DESIGN.md › Fila de decisión): qué es y la respuesta. Proyectos de Redmine sin cliente (D147, D148) y modelos que Forge no reconoce (P2.1b).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
+import { List, ListRow } from "../components/list.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { cn } from "../lib/utils.ts";
+import { Input } from "../components/ui/input.tsx";
+import { NativeSelect } from "../components/ui/native-select.tsx";
 import {
   aliasAnswer,
   aliasNote,
@@ -19,43 +20,38 @@ import {
 } from "./catalog-model.ts";
 import { refreshCatalog, statusOf } from "./catalog-queries.ts";
 
-/** Rejilla de tres columnas: qué es · la respuesta · el efecto al margen. */
-export const ROW =
-  "grid grid-cols-[minmax(220px,280px)_minmax(0,1fr)_minmax(180px,240px)] items-center gap-x-6 gap-y-2 border-b border-rule py-3.5 last:border-b-0 @max-[760px]:grid-cols-1";
-
-/** Cabecera de grupo: una sola celda con regla en tinta; el subtotal o la nota, en grafito. */
-export function GroupHead(props: { label: string; aside?: string; pending?: boolean }) {
+/** Las filas de decisión, iguales en Catálogo y en Cierre de mes: qué es y la respuesta. */
+export function DecisionRows(props: { label: string; children: ReactNode }) {
   return (
-    <h3 className="flex flex-wrap items-baseline gap-x-3 border-b border-ink py-2 text-sm leading-5 font-strong">
-      <span className={props.pending ? "text-red-pencil" : undefined}>{props.label}</span>
-      {props.aside ? <span className="font-normal text-graphite">{props.aside}</span> : null}
-    </h3>
+    <List label={props.label} columns="minmax(0, 1fr) minmax(0, 1.2fr)">
+      {props.children}
+    </List>
   );
 }
 
-const FIELD =
-  "h-10 min-w-0 flex-1 rounded-md bg-paper px-3 shadow-[inset_0_0_0_1px_var(--rule)] @max-[760px]:w-full @max-[760px]:flex-[1_1_100%]";
+/** El desplegable de una fila de decisión: ocupa lo que dejan los botones. */
+const PICK = "min-w-0 flex-[1_1_160px]";
 
-/** Lo que pasó con un candidato en esta visita: la fila se queda en su sitio, en tinta. */
+/** Lo que pasó con un candidato en esta visita: la fila se queda en su sitio, subrayada. */
 export type CandidateOutcome =
   | { readonly kind: "assigned"; readonly clientName: string }
   | { readonly kind: "dismissed" };
 
 /**
  * Un proyecto de Redmine sin dar de alta: cliente y «Asignar», o «Descartar» (D147). Descartado,
- * «Recuperar». En «Por decidir» lleva el efecto al margen; en la lista de los demás, no.
+ * «Recuperar».
  */
 export function CandidateRow(props: {
   candidate: Candidate;
   clients: readonly Client[];
   outcome: CandidateOutcome | undefined;
   onOutcome: (outcome: CandidateOutcome | null) => void;
-  withNote: boolean;
+  /** En «Por decidir», lo descartado se queda en su sitio con «Deshacer». */
+  keep: boolean;
 }) {
   const { api } = useApp();
   const queryClient = useQueryClient();
   const { candidate, outcome } = props;
-  const id = useId();
   const [clientId, setClientId] = useState("");
   const path = { params: { path: { redmineProjectId: candidate.redmineProjectId } } };
 
@@ -82,7 +78,7 @@ export function CandidateRow(props: {
       ),
     onSuccess: (_, dismissed) => {
       // Recuperar desde la lista de los demás no deja huella: la fila vuelve a su estado normal.
-      props.onOutcome(dismissed && props.withNote ? { kind: "dismissed" } : null);
+      props.onOutcome(dismissed && props.keep ? { kind: "dismissed" } : null);
       void refreshCatalog(queryClient);
     },
   });
@@ -91,7 +87,7 @@ export function CandidateRow(props: {
 
   const answer = (() => {
     if (outcome?.kind === "assigned") {
-      return <span className="ink font-strong">{outcome.clientName}</span>;
+      return <span className="font-strong">{outcome.clientName}</span>;
     }
     if (outcome?.kind === "dismissed") {
       return (
@@ -112,48 +108,38 @@ export function CandidateRow(props: {
     }
     return (
       <>
-        <label htmlFor={`${id}-client`} className="sr-only">
-          Cliente de {candidate.name}
-        </label>
-        <select
-          id={`${id}-client`}
+        <NativeSelect
+          aria-label={`Cliente de ${candidate.name}`}
+          className={PICK}
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
-          className={FIELD}
-        >
-          <option value="">Elige cliente…</option>
-          {props.clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "Elige cliente…" },
+            ...props.clients.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
         <Button disabled={!clientId || busy} onClick={() => assign.mutate()}>
           Asignar
         </Button>
-        <Button variant="link" disabled={busy} onClick={() => dismiss.mutate(true)}>
+        <Button
+          variant="ghost"
+          className="px-3"
+          disabled={busy}
+          onClick={() => dismiss.mutate(true)}
+        >
           Descartar
         </Button>
       </>
     );
   })();
 
-  const note =
-    outcome?.kind === "assigned"
-      ? "Ya se puede imputar en Horas."
-      : outcome?.kind === "dismissed"
-        ? "Sale de «Por decidir»."
-        : props.withNote
-          ? "Sus tareas aún no se pueden imputar."
-          : "";
-
   return (
-    <li className={cn(ROW, outcome && "rounded-sm bg-highlighter-soft transition-colors")}>
+    <ListRow selected={!!outcome} className="items-center">
       <span className="min-w-0">
-        <span className="block truncate font-strong">{candidate.name}</span>
+        <span className="block break-words">{candidate.name}</span>
         <span className="type-caption block text-graphite">{candidateMeta(candidate)}</span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
         {answer}
         {error ? (
           <span role="alert" className="type-caption basis-full text-red-pencil">
@@ -161,8 +147,7 @@ export function CandidateRow(props: {
           </span>
         ) : null}
       </span>
-      <span className="pencil type-caption">{note}</span>
-    </li>
+    </ListRow>
   );
 }
 
@@ -179,7 +164,7 @@ const candidateError = (error: unknown): string => {
   }
 };
 
-/** Un modelo que Forge no reconoce: la sugerencia preseleccionada y a lápiz (P2.1b). */
+/** Un modelo que Forge no reconoce: la sugerencia, preseleccionada (P2.1b). */
 export function ModelRow(props: { alias: ModelAlias; onDecided: (alias: ModelAlias) => void }) {
   const { api } = useApp();
   const queryClient = useQueryClient();
@@ -211,33 +196,27 @@ export function ModelRow(props: { alias: ModelAlias; onDecided: (alias: ModelAli
     },
   });
   const done = alias.status !== "pending";
-  const isSuggestion = !!alias.suggestion && choice === alias.suggestion.id;
 
   return (
-    <li className={cn(ROW, done && "rounded-sm bg-highlighter-soft transition-colors")}>
+    <ListRow selected={done} className="items-center">
       <span className="min-w-0">
-        <span className="mono block truncate font-strong">{alias.raw}</span>
-        <span className="type-caption block text-graphite">
-          {alias.toolKind ?? "cualquier herramienta"}
-        </span>
+        <span className="mono block break-all">{alias.raw}</span>
+        <span className="type-caption block text-graphite">{aliasNote(alias)}</span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center gap-3">
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
         {done ? (
-          <span className="ink font-strong">{aliasAnswer(alias)}</span>
+          <span className="font-strong">{aliasAnswer(alias)}</span>
         ) : (
           <>
-            <label htmlFor={`${id}-model`} className="sr-only">
-              Modelo de {alias.raw}
-            </label>
             {searching ? (
               <>
-                <input
-                  id={`${id}-model`}
+                <Input
+                  aria-label={`Modelo de ${alias.raw}`}
                   list={`${id}-options`}
                   value={query}
-                  placeholder="Busca por nombre o id del modelo"
+                  placeholder="Busca por nombre o id"
                   onChange={(e) => setQuery(e.target.value)}
-                  className={FIELD}
+                  className={PICK}
                 />
                 <datalist id={`${id}-options`}>
                   {(search.data ?? []).map((m) => (
@@ -248,24 +227,23 @@ export function ModelRow(props: { alias: ModelAlias; onDecided: (alias: ModelAli
                 </datalist>
               </>
             ) : (
-              <select
-                id={`${id}-model`}
+              <NativeSelect
+                aria-label={`Modelo de ${alias.raw}`}
+                className={PICK}
                 value={choice}
                 onChange={(e) => setChoice(e.target.value)}
-                className={cn(FIELD, isSuggestion && "pencil")}
-              >
-                {aliasOptions(alias).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                options={aliasOptions(alias)}
+              />
             )}
             <Button disabled={!picked || decide.isPending} onClick={() => decide.mutate()}>
               Asignar
             </Button>
             {searching ? (
-              <Button variant="link" onClick={() => setChoice(alias.suggestion?.id ?? "")}>
+              <Button
+                variant="ghost"
+                className="px-3"
+                onClick={() => setChoice(alias.suggestion?.id ?? "")}
+              >
                 Cancelar
               </Button>
             ) : null}
@@ -279,7 +257,6 @@ export function ModelRow(props: { alias: ModelAlias; onDecided: (alias: ModelAli
           </>
         )}
       </span>
-      <span className="pencil type-caption">{aliasNote(alias)}</span>
-    </li>
+    </ListRow>
   );
 }

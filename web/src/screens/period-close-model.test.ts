@@ -105,7 +105,7 @@ describe("periodHeadline", () => {
       title: "Diciembre se puede cerrar en cuanto decidas un modelo.",
       lead: "Pablo y Javier tienen tres días sin confirmar.",
     });
-    expect(closeNote(c, false)).toBe("Primero, el modelo de abajo.");
+    expect(closeNote(c, false)).toBe("Primero, decide el modelo pendiente.");
     expect(canClose(c)).toBe(false);
   });
 
@@ -117,7 +117,7 @@ describe("periodHeadline", () => {
     expect(periodHeadline(c, false).title).toBe(
       "Diciembre se puede cerrar en cuanto se valoren 3 usos.",
     );
-    expect(closeNote(c, false)).toBe("Primero, los usos sin valorar de abajo.");
+    expect(closeNote(c, false)).toBe("Primero, hay que valorar todos los usos.");
   });
 
   it("con días sin confirmar, se puede cerrar y antes enseña cómo queda (D50)", () => {

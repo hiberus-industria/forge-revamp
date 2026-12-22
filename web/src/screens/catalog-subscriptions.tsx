@@ -1,11 +1,13 @@
 // Catálogo › Suscripciones (P2.1b, D81): unidad, precio y su origen; el precio por crédito se
 // cambia como versión nueva desde una fecha.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { LoadFailed } from "../components/page.tsx";
+import { INSET, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Field, Input } from "../components/ui/input.tsx";
+import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
 import { cn } from "../lib/utils.ts";
 import { madridDate } from "../locale.ts";
 import {
@@ -18,11 +20,7 @@ import {
   unitLabel,
 } from "./catalog-model.ts";
 
-const CELL = "border-b border-rule py-3.5 pr-6 align-baseline last:pr-0";
-/** Columnas secundarias: se esconden en móvil (DESIGN.md › Responsive). */
-const SECONDARY = "@max-[760px]:hidden";
-
-export function SubscriptionsSheet() {
+export function SubscriptionsSection() {
   const { api } = useApp();
   const subscriptions = useQuery({
     queryKey: ["subscriptions"],
@@ -32,88 +30,77 @@ export function SubscriptionsSheet() {
   const [saved, setSaved] = useState<string | null>(null);
 
   return (
-    <section
-      aria-label="Suscripciones"
-      className="min-w-0 rounded-md rounded-tl-none bg-sheet px-7 py-6 @max-[760px]:px-4 @max-[760px]:py-5"
-    >
+    <Section flush title="Suscripciones">
       {subscriptions.error ? (
-        <LoadFailed what="las suscripciones" onRetry={() => void subscriptions.refetch()} />
+        <div className={cn(INSET, "pb-3")}>
+          <LoadFailed what="las suscripciones" onRetry={() => void subscriptions.refetch()} />
+        </div>
+      ) : !subscriptions.data ? (
+        <div className={INSET}>
+          <Loading />
+        </div>
       ) : (
-        <table className="w-full border-collapse text-left [&_tbody:last-child_tr:last-child>td]:border-b-0">
-          <thead className="type-caption text-graphite">
+        <Table aria-label="Suscripciones">
+          <thead>
             <tr>
-              <th scope="col" className={cn(CELL, "py-2 font-normal")}>
-                Suscripción
-              </th>
-              <th scope="col" className={cn(CELL, SECONDARY, "py-2 font-normal")}>
-                Unidad
-              </th>
-              <th scope="col" className={cn(CELL, "py-2 font-normal")}>
-                Precio
-              </th>
-              <th scope="col" className={cn(CELL, SECONDARY, "py-2 font-normal")}>
-                Origen
-              </th>
-              <th scope="col" className={cn(CELL, "py-2")}>
-                <span className="sr-only">Acciones</span>
-              </th>
+              <TableHead>Suscripción</TableHead>
+              <TableHead>Precio</TableHead>
+              <TableHead wide>Origen</TableHead>
             </tr>
           </thead>
-          {(subscriptions.data ?? []).map((s) => (
-            <tbody key={s.id} className={cn(saved === s.id && "bg-highlighter-soft")}>
-              <tr>
-                <td className={cn(CELL, "font-strong")}>{s.name}</td>
-                <td className={cn(CELL, SECONDARY)}>{unitLabel(s)}</td>
-                <td className={CELL}>{subscriptionPrice(s)}</td>
-                <td className={cn(CELL, SECONDARY, "type-caption text-graphite")}>
-                  {subscriptionOrigin(s)}
-                </td>
-                <td className={cn(CELL, "text-right whitespace-nowrap")}>
-                  {s.unit === "credits" && editing !== s.id ? (
-                    <Button
-                      variant="link"
-                      onClick={() => {
-                        setEditing(s.id);
-                        setSaved(null);
-                      }}
-                    >
-                      Cambiar precio
-                    </Button>
-                  ) : null}
-                </td>
-              </tr>
-              {s.unitPrices.slice(1).map((p) => (
-                <tr key={p.validFrom}>
-                  <td
-                    colSpan={5}
-                    className="type-caption border-b border-dashed border-rule py-2 text-graphite"
-                  >
-                    Antes: {formatUsd(p.unitPriceUsd)} por crédito desde el{" "}
-                    {formatIsoDay(p.validFrom)}.
-                  </td>
-                </tr>
-              ))}
-              {editing === s.id ? (
-                <tr>
-                  <td colSpan={5} className="border-b border-rule">
-                    <UnitPriceForm
-                      subscription={s}
-                      onDone={(ok) => {
-                        setEditing(null);
-                        if (ok) setSaved(s.id);
-                      }}
-                    />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          ))}
-        </table>
+          <tbody>
+            {subscriptions.data.map((s) => (
+              <Fragment key={s.id}>
+                <TableRow selected={saved === s.id}>
+                  <TableCell>
+                    {s.name}
+                    <span className="type-caption block text-graphite">
+                      en {unitLabel(s).toLowerCase()}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    {subscriptionPrice(s)}
+                    {s.unit === "credits" && editing !== s.id ? (
+                      <Button
+                        variant="link"
+                        className="ml-3"
+                        onClick={() => {
+                          setEditing(s.id);
+                          setSaved(null);
+                        }}
+                      >
+                        Cambiar
+                      </Button>
+                    ) : null}
+                    {s.unitPrices.slice(1).map((p) => (
+                      <span key={p.validFrom} className="type-caption block text-graphite">
+                        Antes, {formatUsd(p.unitPriceUsd)} desde el {formatIsoDay(p.validFrom)}
+                      </span>
+                    ))}
+                  </TableCell>
+                  <TableCell wide className="text-graphite">
+                    {subscriptionOrigin(s)}
+                  </TableCell>
+                </TableRow>
+                {editing === s.id ? (
+                  <TableRow className="has-[button]:hover:bg-transparent">
+                    <TableCell colSpan={3}>
+                      <UnitPriceForm
+                        subscription={s}
+                        onDone={(ok) => {
+                          setEditing(null);
+                          if (ok) setSaved(s.id);
+                        }}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </Fragment>
+            ))}
+          </tbody>
+        </Table>
       )}
-      <p className="pencil type-caption mt-4">
-        Cambiar un precio revalora los meses abiertos, no los cerrados.
-      </p>
-    </section>
+    </Section>
   );
 }
 
@@ -147,56 +134,51 @@ function UnitPriceForm(props: { subscription: Subscription; onDone: (saved: bool
 
   return (
     <form
-      className="flex flex-wrap items-end gap-x-4 gap-y-3 py-4"
+      className="flex flex-wrap items-start gap-3 py-1"
       onSubmit={(e) => {
         e.preventDefault();
         setTouched(true);
         if (parsed) save.mutate();
       }}
     >
-      <label className="flex flex-col gap-1" htmlFor={`${id}-from`}>
-        <span className="type-caption text-graphite">Desde</span>
-        <input
+      <Field label="Desde" htmlFor={`${id}-from`}>
+        <Input
           id={`${id}-from`}
           type="date"
           required
           value={validFrom}
           onChange={(e) => setValidFrom(e.target.value)}
-          className="h-10 rounded-md bg-paper px-3 shadow-[inset_0_0_0_1px_var(--rule)]"
         />
-      </label>
-      <label className="flex flex-col gap-1" htmlFor={`${id}-price`}>
-        <span className="type-caption text-graphite">Dólares por crédito</span>
-        <input
+      </Field>
+      <Field label="Dólares por crédito" htmlFor={`${id}-price`}>
+        <Input
           id={`${id}-price`}
           inputMode="decimal"
           placeholder="0,01"
           value={price}
           aria-invalid={touched && !parsed}
           onChange={(e) => setPrice(e.target.value)}
-          className="num h-10 w-32 rounded-md bg-paper px-3 shadow-[inset_0_0_0_1px_var(--rule)] aria-invalid:shadow-[inset_0_0_0_1px_var(--red-pencil)]"
+          className="num w-36"
         />
-      </label>
-      <Button type="submit" disabled={save.isPending}>
-        Guardar precio
-      </Button>
-      <Button type="button" variant="link" onClick={() => props.onDone(false)}>
-        Cancelar
-      </Button>
-      <p className="type-caption basis-full">
-        {touched && !parsed ? (
-          <span className="text-red-pencil">
-            Escribe un precio mayor que 0, con hasta 6 decimales.
-          </span>
-        ) : apiError ? (
-          <span className="text-red-pencil">{apiError}</span>
-        ) : (
-          <span className="pencil">
-            {replaces
-              ? `Sustituye los ${formatUsd(replaces.unitPriceUsd)} desde el ${formatIsoDay(validFrom)}.`
-              : "Vale desde ese día hasta el siguiente cambio."}
-          </span>
+      </Field>
+      <div className="flex gap-2 self-start pt-6">
+        <Button type="submit" disabled={save.isPending}>
+          Guardar precio
+        </Button>
+        <Button variant="ghost" onClick={() => props.onDone(false)}>
+          Cancelar
+        </Button>
+      </div>
+      <p
+        className={cn(
+          "type-caption basis-full",
+          (touched && !parsed) || apiError ? "text-red-pencil" : "text-graphite",
         )}
+      >
+        {touched && !parsed
+          ? "Escribe un precio mayor que 0, con hasta 6 decimales."
+          : (apiError ??
+            `${replaces ? `Sustituye los ${formatUsd(replaces.unitPriceUsd)} de ese día. ` : ""}Revalora los meses abiertos, no los cerrados.`)}
       </p>
     </form>
   );

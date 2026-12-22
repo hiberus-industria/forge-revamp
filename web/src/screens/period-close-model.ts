@@ -176,7 +176,7 @@ export const periodHeadline = (
   }
   return {
     title: `${month} está listo para cerrar.`,
-    lead: "Todo confirmado y valorado. Al cerrar, sus cifras pasan a ser definitivas.",
+    lead: "Todo está confirmado y valorado.",
   };
 };
 
@@ -192,8 +192,10 @@ export const closeNote = (c: PeriodChecklist, armed: boolean): string => {
     case "blocked": {
       const b = blockers(c);
       if (b.models > 0)
-        return b.models === 1 ? "Primero, el modelo de abajo." : "Primero, los modelos de abajo.";
-      return "Primero, los usos sin valorar de abajo.";
+        return b.models === 1
+          ? "Primero, decide el modelo pendiente."
+          : "Primero, decide los modelos pendientes.";
+      return "Primero, hay que valorar todos los usos.";
     }
     default:
       break;

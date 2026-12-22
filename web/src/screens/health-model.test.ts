@@ -88,7 +88,7 @@ describe("Salud: titular (11 § 7)", () => {
       ],
     });
     expect(healthHeadline(h, NOW).title).toBe(
-      "El portátil Windows de Pablo no se conecta desde el martes 15.",
+      "El portátil Windows de Pablo no se conecta desde el martes\u00a015.",
     );
     h.server.failedJobs = [
       { queue: "pricing.snapshot", failedAt: "2026-12-18T09:20:00Z", error: "models.dev: 503" },
@@ -112,7 +112,7 @@ describe("Salud: hojas", () => {
     const rows = versionRows([paused, untested, ok]);
     expect(rows.map((r) => [r.name, r.state, r.note, r.problem])).toEqual([
       ["Claude Code 2.2.0", "En pausa desde el 16", "Se pierde en 28 días.", true],
-      ["Copilot CLI 1.0.9", "Sin probar", "Se lee. Falta su fixture.", false],
+      ["Copilot CLI 1.0.9", "Sin probar", "Se lee, aún sin comprobar.", false],
     ]);
     expect(upToDateLine([paused, untested, ok])).toBe("Al día: opencode 2.4.3.");
   });

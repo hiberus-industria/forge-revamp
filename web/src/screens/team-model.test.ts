@@ -2,14 +2,12 @@
 // trazos típicos y las filas de las cinco vistas y de la tabla por persona.
 import { describe, expect, it } from "vitest";
 import {
-  costTable,
   type Finding,
   findingBars,
   findingNote,
   missingText,
   mixTable,
   normalRows,
-  outcomeTable,
   personTable,
   type TeamDashboard,
   type TeamPerson,
@@ -21,9 +19,9 @@ import {
   teamPeriodQuery,
   teamTitle,
   toolTable,
+  typeMatrix,
   typicalPair,
   typicalSummary,
-  workTable,
 } from "./team-model.ts";
 
 /** Las cifras llevan espacios duros; en los textos esperados se escriben normales. */
@@ -309,14 +307,10 @@ describe("trazos típicos", () => {
 
   it("el resumen es el de esa issue", () => {
     const text = (o: Partial<Typical>) => plain(typicalSummary(typical(o)));
-    expect(text({})).toBe("9,80 €, 4 días y 1 ronda de revisión.");
-    expect(text({ durationDays: 1.2, reviewRounds: 3 })).toBe(
-      "9,80 €, 1 día y 3 rondas de revisión.",
-    );
-    expect(text({ durationDays: 0.2, reviewRounds: 0 })).toBe(
-      "9,80 €, menos de un día, sin revisión.",
-    );
-    expect(text({ durationDays: null, reviewRounds: null })).toBe("9,80 €.");
+    expect(text({})).toBe("4 días y 1 ronda de revisión.");
+    expect(text({ durationDays: 1.2, reviewRounds: 3 })).toBe("1 día y 3 rondas de revisión.");
+    expect(text({ durationDays: 0.2, reviewRounds: 0 })).toBe("Menos de un día, sin revisión.");
+    expect(typicalSummary(typical({ durationDays: null, reviewRounds: null }))).toBeNull();
   });
 });
 
@@ -324,45 +318,57 @@ describe("las cinco vistas", () => {
   const cells = (row: { cells: readonly { text: string }[] } | undefined) =>
     row?.cells.map((c) => plain(c.text));
 
-  it("coste y ciclo: un tipo con menos de 10 sale «sin referencia» y con lo que le falta", () => {
-    const table = costTable(
-      team({
-        types: [
-          type("Feature", { costEur: trend(9.8, 0.25, true), durationDays: trend(4, -0.18) }),
-          short("Bug", 9),
-        ],
-      }),
+  const matrix = (d: TeamDashboard) =>
+    typeMatrix(d).groups.flatMap((g) =>
+      g.rows.map((r) => [
+        r.label,
+        ...r.cells.map((c) => plain(c.text) + (c.change ? ` (${plain(c.change.text)})` : "")),
+      ]),
     );
-    expect(table.head).toEqual([
-      "Tipo",
-      "Coste mediano",
-      "Frente a jul–sep",
-      "Ciclo",
-      "Frente a jul–sep",
+
+  it("por tipo: cada tipo con referencia en su columna y, los demás, cuánto les falta", () => {
+    const d = team({
+      types: [
+        type("Feature", { costEur: trend(9.8, 0.25, true), durationDays: trend(4, -0.18) }),
+        type("Bug"),
+        short("Task", 9),
+        short(null, 2),
+      ],
+    });
+    const m = typeMatrix(d);
+    expect(m.types.map((t) => [t.label, t.sub])).toEqual([
+      ["Feature", "12 entregadas"],
+      ["Bug", "12 entregados"],
     ]);
-    expect(cells(table.rows[0])).toEqual(["9,80 €", "+25 %", "4 días", "−18 %"]);
-    expect(table.rows[0]?.cells.map((c) => c.red)).toEqual([false, true, false, false]);
-    expect(table.rows[1]?.sub).toBe("9 entregados, hacen falta 10");
-    expect(cells(table.rows[1])).toEqual(Array(4).fill("sin referencia"));
+    expect(m.missing).toBe("Aún sin referencia: Task, 9 de 10; Sin tipo, 2 de 10.");
+    expect(m.groups[0]?.rows[0]?.cells[0]?.change?.red).toBe(true);
+    expect(matrix(d)).toEqual([
+      ["Coste mediano", "9,80 € (+25 % frente a jul–sep)", "9,80 €"],
+      ["Ciclo", "4 días (−18 % frente a jul–sep)", "4 días"],
+      ["Rondas de revisión", "1,5", "1,5"],
+      ["CI en rojo", "18 %", "18 %"],
+      ["PR sin merge", "6 %", "6 %"],
+      ["Reabiertas", "0 %", "0 %"],
+      ["Contexto máximo", "61 %", "61 %"],
+      ["Sesiones con contexto alto", "7", "7"],
+      ["Compactaciones", "0", "0"],
+      ["Turnos", "28", "28"],
+      ["Coste en subagentes", "14 %", "14 %"],
+      ["Caché", "87 %", "87 %"],
+    ]);
+    expect(typeMatrix(d).groups[1]?.rows[1]?.cells[0]?.red).toBe(true);
   });
 
-  it("sin periodo comparable (D201), sin columnas de variación", () => {
-    expect(costTable(team({ previous: null })).head).toEqual(["Tipo", "Coste mediano", "Ciclo"]);
+  it("sin periodo comparable (D201), sin variación; una medida sin muestra, «sin referencia»", () => {
+    const d = team({
+      previous: null,
+      types: [type("Feature", { costEur: trend(9.8, 0.25, true), reviewRounds: normal(null) })],
+    });
+    expect(matrix(d)[0]).toEqual(["Coste mediano", "9,80 €"]);
+    expect(matrix(d)[2]).toEqual(["Rondas de revisión", "sin referencia"]);
   });
 
-  it("qué salió y cómo se trabajó: sin fila para los que no tienen referencia, y la nota lo dice", () => {
-    const d = team({ types: [type("Feature"), short("Bug", 4), short(null, 2)] });
-    const outcome = outcomeTable(d);
-    expect(outcome.rows).toHaveLength(1);
-    expect(cells(outcome.rows[0])).toEqual(["1,5", "18 %", "6 %", "0 %"]);
-    expect(outcome.rows[0]?.cells.map((c) => c.red)).toEqual([false, true, false, false]);
-    expect(outcome.note).toContain(
-      "Bug y Sin tipo, sin referencia: tienen menos de 10 entregadas.",
-    );
-    expect(cells(workTable(d).rows[0])).toEqual(["61 %", "7", "0", "28", "14 %", "87 %"]);
-  });
-
-  it("modelo y esfuerzo: tres partes con nombre y «Otros», iguales en todos los tipos", () => {
+  it("modelo y esfuerzo: cuatro partes con nombre y «Otros», iguales en todos los tipos", () => {
     const part = (modelName: string | null, effort: string | null, value: number) => ({
       modelId: modelName,
       modelName,
@@ -378,8 +384,9 @@ describe("las cinco vistas", () => {
               part("Sonnet", "max", 0.2),
               part("Sonnet", "medium", 0.2),
               part("GPT", null, 0.1),
-              part("Haiku", "low", 0.06),
-              part(null, null, 0.04),
+              part("Haiku", "low", 0.05),
+              part("Opus", "max", 0.03),
+              part(null, null, 0.02),
             ],
           }),
           type("Bug", { mix: [part("GPT", null, 1)] }),
@@ -390,10 +397,11 @@ describe("las cinco vistas", () => {
       "GPT, sin dato de esfuerzo",
       "Sonnet, alto o máximo",
       "Sonnet, medio o bajo",
+      "Haiku, medio o bajo",
       "Otros",
     ]);
-    expect(mix.rows[0]?.parts.map((p) => Math.round(p * 100))).toEqual([10, 60, 20, 10]);
-    expect(mix.rows.map((r) => plain(r.high))).toEqual(["60 %", "0 %"]);
+    expect(mix.rows[0]?.parts.map((p) => Math.round(p * 100))).toEqual([10, 60, 20, 5, 5]);
+    expect(mix.rows.map((r) => plain(r.high))).toEqual(["63 %", "0 %"]);
     expect(plain(mix.rows[1]?.text)).toBe("GPT, sin dato de esfuerzo, 100 %");
   });
 
@@ -421,7 +429,7 @@ describe("las cinco vistas", () => {
 });
 
 describe("por persona", () => {
-  it("marca lo que llega de la API en rojo y deja sin cifras a quien no tiene 10", () => {
+  it("marca lo que llega de la API en rojo y cuenta aparte a quien no tiene 10", () => {
     const person = (o: Partial<TeamPerson>): TeamPerson => ({
       id: "p1",
       name: "Ana Ruiz",
@@ -436,28 +444,25 @@ describe("por persona", () => {
       manyHighContext: true,
       ...o,
     });
-    const table = personTable(
-      {
-        type: "Feature",
-        rows: [
-          person({}),
-          person({
-            id: "p2",
-            name: "Marta Gil",
-            delivered: 4,
-            reference: false,
-            medianCostEur: null,
-            durationDays: normal(null),
-            reviewRounds: normal(null),
-            highContextSessions: null,
-            maxEffortShare: null,
-            highCost: false,
-            manyHighContext: false,
-          }),
-        ],
-      },
-      10,
-    );
+    const table = personTable({
+      type: "Feature",
+      rows: [
+        person({}),
+        person({
+          id: "p2",
+          name: "Marta Gil",
+          delivered: 4,
+          reference: false,
+          medianCostEur: null,
+          durationDays: normal(null),
+          reviewRounds: normal(null),
+          highContextSessions: null,
+          maxEffortShare: null,
+          highCost: false,
+          manyHighContext: false,
+        }),
+      ],
+    });
     expect(table.title).toBe("Feature por persona");
     expect(table.rows[0]?.cells.map((c) => [plain(c.text), c.red])).toEqual([
       ["12,40 €", true],
@@ -466,7 +471,7 @@ describe("por persona", () => {
       ["7", true],
       ["11 %", false],
     ]);
-    expect(table.rows[1]).toMatchObject({ key: "p2", sub: "4 issues, hacen falta 10" });
-    expect(table.rows[1]?.cells.every((c) => c.missing && c.text === "sin referencia")).toBe(true);
+    expect(table.rows).toHaveLength(1);
+    expect(table.short).toEqual([{ id: "p2", name: "Marta Gil", n: 4 }]);
   });
 });

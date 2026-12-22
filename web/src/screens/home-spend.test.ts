@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatEuros, roundEuros } from "../locale.ts";
-import { forecastNote, type MonthSpend, spendCells, spendTitle } from "./home-spend.ts";
+import { forecastNote, type MonthSpend, spendBars, spendTitle } from "./home-spend.ts";
 
 const day = (n: number, costEur: string, workingDay = true) => ({
   day: `2026-12-${String(n).padStart(2, "0")}`,
@@ -36,42 +36,28 @@ describe("roundEuros", () => {
 });
 
 describe("Tu gasto del mes", () => {
-  it("el título lleva el total redondeado y la nota, la previsión", () => {
-    expect(spendTitle(spend)).toBe("Tu gasto en diciembre, 17,44 €");
-    expect(forecastNote(spend)).toBe("A este ritmo, diciembre acabará en 49,84 €.");
+  it("el título y la previsión", () => {
+    expect(spendTitle(spend)).toBe("Tu gasto en diciembre");
+    expect(spendTitle(spend, false)).toBe("Gasto en diciembre");
+    expect(forecastNote(spend)).toBe("A este ritmo, 49,84\u00a0€ a fin de mes.");
   });
 
-  it("sin gasto, ni total ni previsión", () => {
+  it("sin gasto, sin previsión", () => {
     const empty = {
       ...spend,
       totalEur: "0.000000",
       forecastEur: "0.000000",
       days: [day(1, "0.000000")],
     };
-    expect(spendTitle(empty)).toBe("Tu gasto en diciembre");
     expect(forecastNote(empty)).toBeNull();
   });
 
-  it("cada día: rayado sin confirmar, raya si era laborable, discontinua si es futuro, nada si no era laborable", () => {
-    const cells = spendCells(spend, "2026-12-11");
-    expect(cells.map((c) => c.kind)).toEqual([
-      "unconfirmed",
-      "empty",
-      "unconfirmed",
-      "off",
-      "empty",
-      "future",
-    ]);
-    expect(cells[0]).toMatchObject({ n: 1, height: 1, label: "1 de diciembre: 15,10 €" });
-    expect(cells[2]?.height).toBeCloseTo(2.344445 / 15.1);
-    expect(cells[4]).toMatchObject({ isToday: true, label: "11 de diciembre", height: 0 });
-  });
-
-  it("un día de céntimos sigue viéndose", () => {
-    const cells = spendCells(
-      { ...spend, days: [day(1, "100.000000"), day(2, "0.010000")] },
-      "2026-12-11",
-    );
-    expect(cells[1]?.height).toBeCloseTo(4 / 52);
+  it("cada día: en tinta si está confirmado, rayado si no y nada sin gasto", () => {
+    const days = [{ ...day(1, "15.100000"), confirmed: true }, ...spend.days.slice(1)];
+    const bars = spendBars({ ...spend, days }, "2026-12-11");
+    expect(bars.map((b) => b.fill)).toEqual(["ink", "none", "hatch", "none", "none", "none"]);
+    expect(bars[0]).toMatchObject({ n: 1, height: 1, label: "1 de diciembre: 15,10\u00a0€" });
+    expect(bars[2]?.height).toBeCloseTo(2.344445 / 15.1);
+    expect(bars[4]).toMatchObject({ today: true, label: "11 de diciembre", height: 0 });
   });
 });

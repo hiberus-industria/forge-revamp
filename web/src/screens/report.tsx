@@ -1,10 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Download, Printer } from "lucide-react";
 import { Fragment } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { EmptyState, LoadFailed, PageHeader, Sheet } from "../components/page.tsx";
+import { FilterBar } from "../components/filters.tsx";
+import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { NativeSelect } from "../components/ui/native-select.tsx";
+import { Segmented } from "../components/ui/segmented.tsx";
 import { cn } from "../lib/utils.ts";
 import { formatEuros, parseIsoDay } from "../locale.ts";
 import { useClients } from "./catalog-queries.ts";
@@ -41,10 +45,10 @@ export interface ReportsSearch {
 
 const CONTEXT = (
   <>
-    <Link to="/period-close" className="underline underline-offset-3">
+    <Link to="/period-close" className="link">
       Cierre de mes
     </Link>{" "}
-    › Informe de cliente
+    / Informe de cliente
   </>
 );
 
@@ -110,48 +114,36 @@ export function ReportsScreen() {
     },
   });
 
-  const failed = clients.error || periods.error || report.error;
-  if (failed) {
-    return (
-      <>
-        <PageHeader context={CONTEXT} title="Informe de cliente" />
-        <Sheet title="Informe">
-          <LoadFailed
-            what="el informe"
-            onRetry={() => {
-              void clients.refetch();
-              void periods.refetch();
-              void report.refetch();
-            }}
-          />
-        </Sheet>
-      </>
-    );
-  }
-  if (clients.data && active.length === 0) {
-    return (
-      <>
-        <PageHeader context={CONTEXT} title="Aún no hay clientes." />
-        <Sheet title="Informe">
-          <EmptyState
-            message="Los informes son por cliente."
-            why="Da de alta los clientes y sus proyectos en Catálogo."
-            action={
-              <Button asChild>
-                <Link to="/catalog">Ir a Catálogo</Link>
-              </Button>
-            }
-          />
-        </Sheet>
-      </>
-    );
-  }
   const r = report.data;
-  if (!r || !periods.data) {
+  const failed = clients.error || periods.error || report.error;
+  const nobody = clients.data !== undefined && active.length === 0;
+  if (failed || nobody || !r || !periods.data) {
     return (
       <>
         <PageHeader context={CONTEXT} title="Informe de cliente" />
-        <p className="text-graphite">Cargando…</p>
+        <Section title="Informe">
+          {failed ? (
+            <LoadFailed
+              what="los datos del informe"
+              onRetry={() => {
+                void clients.refetch();
+                void periods.refetch();
+                void report.refetch();
+              }}
+            />
+          ) : nobody ? (
+            <Empty
+              message="Los informes son por cliente y aún no hay ninguno."
+              action={
+                <Button asChild>
+                  <Link to="/catalog">Ir a Catálogo</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <Loading />
+          )}
+        </Section>
       </>
     );
   }
@@ -161,104 +153,64 @@ export function ReportsScreen() {
 
   return (
     <>
-      <div className="print:hidden">
+      <div className="flex flex-col gap-6 print:hidden">
         <PageHeader
           context={CONTEXT}
           title={headline.title}
-          lead={headline.lead}
-          action={
+          lead={excel.error ? "No se pudo descargar el Excel. Prueba otra vez." : headline.lead}
+          actions={
             <>
-              <div className="flex gap-2">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  className="flex-1"
-                  onClick={() => window.print()}
-                >
-                  {draft ? "Imprimir borrador" : "Descargar PDF"}
-                </Button>
-                <Button size="lg" disabled={excel.isPending} onClick={() => excel.mutate(r)}>
-                  Excel
-                </Button>
-              </div>
-              {excel.data ? (
-                <span
-                  role="status"
-                  className="type-caption rounded-sm bg-highlighter-soft px-2.5 py-1"
-                >
-                  Descargado {excel.data}.
-                </span>
-              ) : excel.error ? (
-                <span role="alert" className="type-caption text-red-pencil">
-                  No se pudo descargar el Excel. Prueba otra vez.
-                </span>
-              ) : (
-                <span className="type-caption text-graphite">
-                  El PDF sale del diálogo de impresión: elige «Guardar como PDF».
-                </span>
-              )}
+              <Button disabled={excel.isPending} onClick={() => excel.mutate(r)}>
+                <Download aria-hidden />
+                Excel
+              </Button>
+              <Button variant="primary" onClick={() => window.print()}>
+                <Printer aria-hidden />
+                {draft ? "Imprimir borrador" : "Guardar PDF"}
+              </Button>
             </>
           }
         />
-        <div className="mb-6 flex flex-wrap items-center gap-3 @max-[760px]:[&>select]:flex-[1_1_100%]">
-          <select
+        <FilterBar>
+          <NativeSelect
             aria-label="Cliente"
+            className="basis-44 @xl:max-w-72 @xl:basis-auto"
             value={clientId}
             onChange={(e) => setSearch({ client: e.target.value })}
-            className="h-10 min-w-0 rounded-md bg-transparent px-3 shadow-[inset_0_0_0_1px_var(--rule)]"
-          >
-            {active.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
+            options={active.map((c) => ({ value: c.id, label: c.name }))}
+          />
+          <NativeSelect
             aria-label="Mes"
+            className="basis-32 @xl:basis-auto"
             value={period}
             onChange={(e) => setSearch({ period: e.target.value })}
-            className="h-10 min-w-0 rounded-md bg-transparent px-3 shadow-[inset_0_0_0_1px_var(--rule)]"
-          >
-            {periods.data.map((p) => (
-              <option key={p.period} value={p.period}>
-                {monthOption(p.period, p.status, year)}
-              </option>
-            ))}
-          </select>
-          <fieldset className="flex flex-wrap gap-2 border-0 p-0" aria-label="Detalle">
-            {LEVELS.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                aria-pressed={level === l.id}
-                onClick={() => setSearch({ level: l.id })}
-                className={cn(
-                  "h-10 cursor-pointer rounded-md border-0 px-4",
-                  level === l.id
-                    ? "bg-highlighter font-strong text-accent-foreground"
-                    : "bg-transparent text-ink shadow-[inset_0_0_0_1px_var(--rule)]",
-                )}
-              >
-                {l.label}
-              </button>
-            ))}
-          </fieldset>
-        </div>
+            options={periods.data.map((p) => ({
+              value: p.period,
+              label: monthOption(p.period, p.status, year),
+            }))}
+          />
+          <Segmented
+            label="Detalle"
+            value={level}
+            options={LEVELS}
+            onChange={(id) => setSearch({ level: id })}
+          />
+        </FilterBar>
       </div>
-      <div className="overflow-x-auto print:overflow-visible">
-        <ReportDocument report={r} level={level} today={today} />
-      </div>
+      <ReportDocument report={r} level={level} today={today} />
     </>
   );
 }
 
 /** Tablas del documento: columnas fijas para las cifras (DESIGN.md › Reglas de detalle). */
-const TABLE = "w-full table-fixed border-collapse text-[15px] leading-5";
-const TH = "py-2 text-left text-[13px] leading-5 font-normal text-graphite";
+const TABLE = "w-full border-collapse [&_tr>*+*]:pl-3 @xl:[&_tr>*+*]:pl-5";
+const TH = "type-caption py-2 text-left align-bottom font-normal text-graphite";
 const NUM = "text-right tabular-nums whitespace-nowrap";
 const TD = "border-b border-rule py-2.5 align-baseline";
 const SUB =
-  "border-b border-dashed border-rule py-1 pl-5 align-baseline text-sm leading-5 text-graphite";
+  "type-caption border-b border-dashed border-rule py-1.5 pl-4! align-baseline text-graphite";
+/** Lo que en móvil no cabe y no hace falta para leer la fila; al imprimir, siempre. */
+const WIDE = "@max-xl:hidden print:table-cell";
 
 /** El documento A4: papel, siempre con la paleta clara (DESIGN.md › Vista previa imprimible). */
 function ReportDocument(props: { report: ClientReport; level: ReportLevel; today: string }) {
@@ -272,45 +224,41 @@ function ReportDocument(props: { report: ClientReport; level: ReportLevel; today
       data-doc
       aria-label="Vista previa del informe"
       className={cn(
-        "report-paper box-border min-w-[600px] max-w-[794px] rounded-sm px-16 pt-14 pb-12 shadow-[0_0_0_1px_var(--rule)] @max-[760px]:px-5 @max-[760px]:pt-7",
-        "print:min-w-0 print:max-w-none print:p-0 print:shadow-none",
+        "report-paper mx-auto box-border w-full max-w-[794px] rounded-lg px-4 pt-6 pb-8 @xl:px-14 @xl:pt-12 @xl:pb-12",
+        "print:max-w-none print:p-0",
         draft && "[font-variation-settings:'CASL'_1]",
       )}
     >
       {draft ? (
-        <p className="mb-6 rounded-sm px-3 py-2 text-sm leading-5 text-graphite shadow-[inset_0_0_0_1px_var(--graphite)]">
+        <p className="type-caption mb-5 hidden rounded-md px-3 py-2 text-graphite shadow-[inset_0_0_0_1px_var(--graphite)] print:block">
           Borrador: las cifras pueden cambiar hasta el cierre.
         </p>
       ) : null}
-      <div className="flex flex-wrap justify-between gap-4 text-[13px] leading-5 text-graphite">
+      <div className="type-caption flex flex-wrap justify-between gap-x-4 text-graphite">
         <span>Hiberus Industria 5.0</span>
         <span>{issuedLine(r, props.today)}</span>
       </div>
-      <h2 className="mt-7 text-[36px] leading-[44px] font-strong tracking-[-0.015em]">
-        {r.client.name}
-      </h2>
-      <p className="mt-1 text-lg leading-[26px] text-graphite">
+      <h2 className="type-display mt-6 text-balance">{r.client.name}</h2>
+      <p className="mt-1 text-graphite">
         Uso de inteligencia artificial en {periodLabel(r.period)}
       </p>
       {empty ? (
-        <p className="mt-5 max-w-[600px] text-lg leading-7">
+        <p className="mt-4 max-w-[600px] text-[17px] leading-[26px] text-pretty">
           Sin uso de IA imputado a {r.client.name} en {periodLabel(r.period)}.
         </p>
       ) : (
         <>
-          <p className="mt-5 max-w-[600px] text-lg leading-7">{reportSummary(r)}</p>
+          <p className="mt-4 max-w-[600px] text-[17px] leading-[26px] text-pretty">
+            {reportSummary(r)}
+          </p>
           <ProjectsTable report={r} />
           {r.adjustments.length > 0 ? <AdjustmentsTable report={r} /> : null}
           {showTasks
             ? r.projects.map((p) => (
                 <section key={p.projectId} className="mt-9 break-inside-avoid-page">
-                  <h3 className="border-b border-ink pb-1.5 text-lg leading-6 font-strong">
-                    {p.name}
-                  </h3>
+                  <h3 className="type-title border-b border-ink pb-1.5">{p.name}</h3>
                   {showPRs && projectModels(p) ? (
-                    <p className="mt-1.5 text-sm leading-5 text-graphite">
-                      Modelos: {projectModels(p)}
-                    </p>
+                    <p className="type-caption mt-1.5 text-graphite">Modelos: {projectModels(p)}</p>
                   ) : null}
                   <TasksTable project={p} showPRs={showPRs} />
                 </section>
@@ -318,7 +266,7 @@ function ReportDocument(props: { report: ClientReport; level: ReportLevel; today
             : null}
         </>
       )}
-      <footer className="mt-10 border-t border-rule pt-4 text-[13px] leading-5 text-graphite">
+      <footer className="type-caption mt-10 border-t border-rule pt-4 text-pretty text-graphite">
         <p>
           <strong className="font-strong">Cómo leer este informe.</strong> El coste de IA es lo que
           Hiberus paga por ese uso a cada proveedor: créditos a su precio o tarifa por token. La
@@ -347,31 +295,17 @@ function ReportDocument(props: { report: ClientReport; level: ReportLevel; today
   );
 }
 
-/** Columnas del resumen: proyecto y cuatro cifras. */
-function SummaryCols() {
-  return (
-    <colgroup>
-      <col className="w-[40%]" />
-      <col className="w-[15%]" />
-      <col className="w-[15%]" />
-      <col className="w-[15%]" />
-      <col className="w-[15%]" />
-    </colgroup>
-  );
-}
-
 function ProjectsTable(props: { report: ClientReport }) {
   const r = props.report;
   return (
     <table aria-label="Por proyecto" className={cn(TABLE, "mt-7")}>
-      <SummaryCols />
       <thead>
         <tr className="border-b border-ink">
           <th className={TH}>Proyecto</th>
           <th className={cn(TH, "text-right")}>Horas</th>
           <th className={cn(TH, "text-right")}>Coste de IA</th>
-          <th className={cn(TH, "text-right")}>IA por hora</th>
-          <th className={cn(TH, "text-right")}>Tarifa API</th>
+          <th className={cn(TH, "text-right", WIDE)}>IA por hora</th>
+          <th className={cn(TH, "text-right", WIDE)}>Tarifa API</th>
         </tr>
       </thead>
       <tbody>
@@ -381,8 +315,8 @@ function ProjectsTable(props: { report: ClientReport }) {
               <td className={cn(TD, "font-strong")}>{p.name}</td>
               <td className={cn(TD, NUM)}>{formatReportHours(p.hours)}</td>
               <td className={cn(TD, NUM, "font-strong")}>{formatEuros(p.costEur)}</td>
-              <td className={cn(TD, NUM)}>{formatPerHour(p.eurPerHour)}</td>
-              <td className={cn(TD, NUM, "text-graphite")}>{formatEuros(p.apiCostEur)}</td>
+              <td className={cn(TD, NUM, WIDE)}>{formatPerHour(p.eurPerHour)}</td>
+              <td className={cn(TD, NUM, WIDE, "text-graphite")}>{formatEuros(p.apiCostEur)}</td>
             </tr>
             {p.unpricedEvents > 0 ? (
               <tr>
@@ -399,8 +333,10 @@ function ProjectsTable(props: { report: ClientReport }) {
           <td className="py-2.5">Total</td>
           <td className={cn("py-2.5", NUM)}>{formatReportHours(r.totals.hours)}</td>
           <td className={cn("py-2.5", NUM)}>{formatEuros(r.totals.costEur)}</td>
-          <td className={cn("py-2.5", NUM)}>{formatPerHour(r.totals.eurPerHour)}</td>
-          <td className={cn("py-2.5 text-graphite", NUM)}>{formatEuros(r.totals.apiCostEur)}</td>
+          <td className={cn("py-2.5", NUM, WIDE)}>{formatPerHour(r.totals.eurPerHour)}</td>
+          <td className={cn("py-2.5 text-graphite", NUM, WIDE)}>
+            {formatEuros(r.totals.apiCostEur)}
+          </td>
         </tr>
       </tfoot>
     </table>
@@ -411,15 +347,13 @@ function ProjectsTable(props: { report: ClientReport }) {
 function AdjustmentsTable(props: { report: ClientReport }) {
   return (
     <table aria-label="Ajustes de meses anteriores" className={cn(TABLE, "mt-6")}>
-      <SummaryCols />
       <thead>
         <tr className="border-b border-ink">
           <th className={TH} colSpan={2}>
             Ajustes de meses anteriores
           </th>
           <th className={cn(TH, "text-right")}>Coste de IA</th>
-          <th className={TH} />
-          <th className={cn(TH, "text-right")}>Tarifa API</th>
+          <th className={cn(TH, "text-right", WIDE)}>Tarifa API</th>
         </tr>
       </thead>
       <tbody>
@@ -429,8 +363,7 @@ function AdjustmentsTable(props: { report: ClientReport }) {
               {a.projectName}, {periodLabel(a.adjustsPeriod)}
             </td>
             <td className={cn(TD, NUM)}>{signedEuros(a.costEur)}</td>
-            <td className={TD} />
-            <td className={cn(TD, NUM, "text-graphite")}>{signedEuros(a.apiCostEur)}</td>
+            <td className={cn(TD, NUM, WIDE, "text-graphite")}>{signedEuros(a.apiCostEur)}</td>
           </tr>
         ))}
       </tbody>
@@ -443,18 +376,12 @@ function TasksTable(props: { project: ReportProject; showPRs: boolean }) {
   const p = props.project;
   return (
     <table aria-label={`Tareas de ${p.name}`} className={cn(TABLE, "mt-2")}>
-      <colgroup>
-        <col className="w-[46%]" />
-        <col className="w-[18%]" />
-        <col className="w-[18%]" />
-        <col className="w-[18%]" />
-      </colgroup>
       <thead>
         <tr className="border-b border-rule">
           <th className={TH}>Tarea de Redmine</th>
           <th className={cn(TH, "text-right")}>Horas</th>
           <th className={cn(TH, "text-right")}>Coste de IA</th>
-          <th className={cn(TH, "text-right")}>IA por hora</th>
+          <th className={cn(TH, "text-right", WIDE)}>IA por hora</th>
         </tr>
       </thead>
       <tbody>
@@ -464,19 +391,18 @@ function TasksTable(props: { project: ReportProject; showPRs: boolean }) {
               <td className={cn(TD, "py-2")}>{taskName(t)}</td>
               <td className={cn(TD, NUM, "py-2")}>{formatReportHours(t.hours)}</td>
               <td className={cn(TD, NUM, "py-2")}>{formatEuros(t.costEur)}</td>
-              <td className={cn(TD, NUM, "py-2")}>{formatPerHour(t.eurPerHour)}</td>
+              <td className={cn(TD, NUM, WIDE, "py-2")}>{formatPerHour(t.eurPerHour)}</td>
             </tr>
             {props.showPRs
               ? t.workItems.map((w) => (
                   <tr key={w.workItemId}>
                     <td className={SUB} colSpan={2}>
-                      <span className="mono text-[13px]">{workItemRef(w)}</span> {w.title}
-                      {pullRequestsLine(w) ? (
-                        <span className="block text-[13px]">{pullRequestsLine(w)}</span>
-                      ) : null}
+                      <span className="block text-ink">{w.title}</span>
+                      {workItemRef(w)}
+                      {pullRequestsLine(w) ? `, ${pullRequestsLine(w)}` : ""}
                     </td>
-                    <td className={cn(SUB, NUM, "pl-0")}>{formatEuros(w.costEur)}</td>
-                    <td className={SUB} />
+                    <td className={cn(SUB, NUM)}>{formatEuros(w.costEur)}</td>
+                    <td className={cn(SUB, WIDE)} />
                   </tr>
                 ))
               : null}

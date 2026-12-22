@@ -4,7 +4,7 @@ import type { components } from "../api/schema.gen.ts";
 import {
   addIsoDays,
   formatHours,
-  formatLongDay,
+  formatWeekdayDay,
   type IsoDay,
   isoDay,
   madridDate,
@@ -42,10 +42,7 @@ export const collectorSource = (kind: string): string => SOURCES[kind] ?? "Datos
 const dayOf = (iso: string): IsoDay => isoDay(madridDate(new Date(iso)));
 
 /** «martes 15». */
-const shortDay = (iso: string): string => {
-  const day = dayOf(iso);
-  return formatLongDay(day).split(" ").slice(0, 2).join(" ");
-};
+const shortDay = (iso: string): string => formatWeekdayDay(dayOf(iso));
 
 export type DeviceState =
   | { readonly kind: "waiting" }
@@ -140,7 +137,7 @@ export const collectorName = (c: Collector): string =>
 export const pausedNote = (c: Collector): string => {
   const tool = toolName(c.toolKind);
   const version = c.harnessVersion ? ` ${c.harnessVersion}` : "";
-  return `Forge aún no entiende ${tool}${version}. Lo que uses se queda guardado en ${tool} y se enviará solo cuando actualices Forge. Ya está avisado quien mantiene Forge.`;
+  return `Forge aún no entiende ${tool}${version}. Lo que uses se queda guardado y se enviará al actualizar Forge.`;
 };
 
 /** Usos descartados por canales que no paga Hiberus (D58). */
@@ -189,14 +186,19 @@ export const settingsHeadline = (
       tab: "devices",
     };
   }
+  if (devices.length === 0) {
+    return {
+      title: "Aún no tienes dispositivos.",
+      lead: "Añade uno para que Forge recoja tu uso de IA.",
+      tab: "devices",
+    };
+  }
   return {
     title: "Todo al día.",
     lead:
-      devices.length === 0
-        ? "Aún no tienes dispositivos: añade uno para que Forge recoja tu uso de IA."
-        : key === "unavailable"
-          ? "Tus dispositivos envían."
-          : "Tus dispositivos envían y Redmine recibe tus horas.",
+      key === "unavailable"
+        ? "Tus dispositivos envían."
+        : "Tus dispositivos envían y Redmine recibe tus horas.",
     tab: null,
   };
 };
@@ -250,9 +252,12 @@ export const dayRanges = (days: readonly IsoDay[]): string[] => {
     const d = parseIsoDay(iso);
     return `${d.day} de ${monthName(d.month)}`;
   };
-  return ranges.map((r) =>
-    r.from === r.to ? label(r.from) : `del ${label(r.from)} al ${label(r.to)}`,
-  );
+  // En el mismo mes, el mes una sola vez: «del 13 al 15 de octubre».
+  const start = (r: { from: IsoDay; to: IsoDay }) =>
+    parseIsoDay(r.from).month === parseIsoDay(r.to).month
+      ? String(parseIsoDay(r.from).day)
+      : label(r.from);
+  return ranges.map((r) => (r.from === r.to ? label(r.from) : `del ${start(r)} al ${label(r.to)}`));
 };
 
 /**
@@ -278,10 +283,16 @@ export const reducedRanges = (year: WorkCalendarYear): string[] => {
   );
 };
 
-export const holidays = (year: WorkCalendarYear): string[] =>
-  year.days
-    .filter((d) => d.kind === "holiday")
-    .map((d) => {
-      const c = parseIsoDay(d.day);
-      return `${c.day} de ${monthName(c.month)}`;
-    });
+/** Los festivos, por meses: «1, 6 y 29 de enero», «5 de marzo». */
+export const holidays = (year: WorkCalendarYear): string[] => {
+  const months = new Map<number, number[]>();
+  for (const d of year.days) {
+    if (d.kind !== "holiday") continue;
+    const { month, day } = parseIsoDay(d.day);
+    months.set(month, [...(months.get(month) ?? []), day]);
+  }
+  return [...months].map(([month, days]) => {
+    const list = days.length < 2 ? days : [`${days.slice(0, -1).join(", ")} y ${days.at(-1)}`];
+    return `${list} de ${monthName(month)}`;
+  });
+};

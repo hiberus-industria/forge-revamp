@@ -59,6 +59,6 @@ test("sin rol de manager, Salud no está en el menú y la ruta lo explica", asyn
   await expect(nav.getByRole("link", { name: "Proyectos" })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Salud/ })).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { level: 1, name: "Salud es para managers." }),
+    page.getByRole("heading", { level: 1, name: "Salud es para managers" }),
   ).toBeVisible();
 });

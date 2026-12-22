@@ -69,53 +69,6 @@ const ADVICE: Record<Note["rule"], string> = {
 /** La nota completa (Tu trabajo, ficha): hecho + consejo fijo de su regla. */
 export const noteText = (note: Note): string => `${noteFact(note)} ${ADVICE[note.rule]}`;
 
-/** Peso de una nota en el coste (para elegir la de más peso de la semana); sin cifra, 0. */
-const noteWeight = (note: Note): number =>
-  note.rule === "high_context"
-    ? (note.facts.weightPct ?? 0)
-    : note.rule === "short_high_effort"
-      ? note.facts.weightPct
-      : 0;
-
-/** El hecho común de las issues caras (11 § 5): la regla que comparten todas. */
-const COMMON: Partial<Record<Note["rule"], string>> = {
-  high_context: "el contexto se llenó",
-  many_compactions: "se compactó muchas veces",
-  low_cache: "la caché fue baja",
-};
-
-interface Annotated {
-  readonly type: string | null;
-  readonly note: Note | null;
-  readonly expensive: boolean;
-}
-
-/**
- * Entradilla de Tu trabajo (11 § 5): si hay issues caras, cuántas y lo que comparten; si no, el
- * hecho de la nota de más peso de la semana. Nula si no hay nada que decir.
- */
-export const weekLead = (items: readonly Annotated[]): string | null => {
-  const expensive = items.filter((i) => i.expensive);
-  if (expensive.length > 0) {
-    const n = expensive.length;
-    const types = new Set(expensive.map((i) => i.type));
-    const [type] = types;
-    const forType = types.size === 1 && type ? ` para una ${type}` : "";
-    const rules = new Set(expensive.map((i) => i.note?.rule ?? null));
-    const [rule] = rules;
-    const fact = rules.size === 1 && rule ? COMMON[rule] : undefined;
-    const tail = fact ? `, y ${n === 1 ? "" : n === 2 ? "en las dos " : "en todas "}${fact}` : "";
-    const head = n === 1 ? "Una costó" : `${n} costaron`;
-    return `${head} más del doble de lo normal${forType}${tail}.`;
-  }
-  const notes = items.flatMap((i) => (i.note ? [i.note] : []));
-  const heaviest = notes.reduce<Note | null>(
-    (best, note) => (best === null || noteWeight(note) > noteWeight(best) ? note : best),
-    null,
-  );
-  return heaviest ? noteFact(heaviest) : null;
-};
-
 /** Suma de importes redondeados (como se ven), en euros. */
 export const sumEuros = (amounts: readonly string[]): number =>
   amounts.reduce((total, a) => total + roundEuros(a), 0);

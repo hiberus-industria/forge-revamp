@@ -2,8 +2,8 @@
 // sin React.
 import type { components } from "../api/schema.gen.ts";
 import {
-  formatLongDay,
   formatNumber,
+  formatWeekdayDay,
   isoDay,
   madridDate,
   monthName,
@@ -48,11 +48,7 @@ const listOf = (names: readonly string[]): string => {
 };
 
 /** «martes 15». */
-const shortDay = (iso: string): string =>
-  formatLongDay(isoDay(madridDate(new Date(iso))))
-    .split(" ")
-    .slice(0, 2)
-    .join(" ");
+const shortDay = (iso: string): string => formatWeekdayDay(isoDay(madridDate(new Date(iso))));
 
 /** «20 nov». */
 const shortDate = (day: string): string => {
@@ -83,7 +79,7 @@ export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
           meta: plural(v.devices, "dispositivo", "dispositivos"),
           state: "Sin probar",
           problem: false,
-          note: "Se lee. Falta su fixture.",
+          note: "Se lee, aún sin comprobar.",
         };
       }
       const since = v.paused.map((p) => p.since).sort()[0];
@@ -200,7 +196,7 @@ export const chargeCodeRow = (i: ChargeCodeIssue): Row => ({
   meta: i.title,
   state: CHARGE_CODE_ERRORS[i.error](i.chargeCodeRef ? `La tarea #${i.chargeCodeRef}` : "Su tarea"),
   problem: true,
-  note: "Sus usos no se imputan a ninguna tarea.",
+  note: "",
   link: { to: "/work-items/$id", id: i.workItemId },
 });
 
@@ -217,6 +213,7 @@ const JOBS: Record<string, string> = {
   "timesheets.exportPending": "Envío pendiente de horas",
   "attribution.recompute": "Reimputación",
   "reporting.prComment": "Comentario de coste en las PRs",
+  "reporting.refresh": "Cifras de Equipo y Proyectos",
 };
 
 export const jobName = (job: string): string => JOBS[job] ?? job;

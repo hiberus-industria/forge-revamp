@@ -5,34 +5,50 @@ import {
   lazyRouteComponent,
   type RouteComponent,
 } from "@tanstack/react-router";
+import { type ComponentType, lazy, Suspense } from "react";
 import { useCurrentMe } from "./app-context.tsx";
 import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
+import { ManagerOnly, NotFoundScreen } from "./screens/placeholders.tsx";
 import type { ProjectsSearch } from "./screens/projects.tsx";
 import type { ReportsSearch } from "./screens/report.tsx";
 import type { TeamSearch } from "./screens/team.tsx";
 
-/**
- * Rutas de 09 § Pantallas. Cada pantalla se carga al abrirla (lazy loading); el AppShell (menú y
- * `/v1/me`) va en el chunk principal.
- */
-const screens = () => import("./screens/placeholders.tsx");
-const NotFound = lazyRouteComponent(screens, "NotFoundScreen");
-const ManagerOnly = lazyRouteComponent(screens, "ManagerOnly");
+// Rutas de 09 § Pantallas. Cada pantalla se carga al abrirla (lazy loading); el AppShell (menú y
+// `/v1/me`) va en el chunk principal.
+
+// Las pantallas de Gestión se pintan dentro de `ManagerScreen` y no como `component` de su ruta:
+// `lazyRouteComponent` solo sabe suspender ahí (fuera, React avisa de un `use()` a medias).
+const PeriodClose = lazy(async () => ({
+  default: (await import("./screens/period-close.tsx")).PeriodCloseScreen,
+}));
+const Reports = lazy(async () => ({
+  default: (await import("./screens/report.tsx")).ReportsScreen,
+}));
+const Catalog = lazy(async () => ({
+  default: (await import("./screens/catalog.tsx")).CatalogScreen,
+}));
+const Health = lazy(async () => ({
+  default: (await import("./screens/health.tsx")).HealthScreen,
+}));
 
 /** Pantallas de Gestión que solo ve un manager (D63, D95): sin el rol, se explica sin enseñarlas. */
-const managerOnly = (screen: string, Screen: RouteComponent): RouteComponent =>
-  function ManagerScreen() {
-    const me = useCurrentMe();
-    return isManager(me) ? <Screen /> : <ManagerOnly screen={screen} />;
-  };
+function ManagerScreen({ name, screen: Screen }: { name: string; screen: ComponentType }) {
+  const me = useCurrentMe();
+  if (!isManager(me)) return <ManagerOnly screen={name} />;
+  return (
+    <Suspense fallback={null}>
+      <Screen />
+    </Suspense>
+  );
+}
 
 // Una ruta que no existe se explica dentro de la app, con su menú.
 const root = createRootRoute({
   component: RootShell,
   notFoundComponent: () => (
     <AppShell>
-      <NotFound />
+      <NotFoundScreen />
     </AppShell>
   ),
 });
@@ -118,7 +134,7 @@ const appRoutes = app.addChildren([
   createRoute({
     getParentRoute: () => app,
     path: "/projects",
-    // Periodo, cifra y proyecto abierto en la URL; sin ellos, el mes en curso, coste y el primero.
+    // Periodo, cifra y proyecto abierto en la URL; sin ellos, el mes en curso, coste y ninguno.
     validateSearch: (search: Record<string, unknown>): ProjectsSearch => {
       const project = text(search.project);
       return {
@@ -131,13 +147,7 @@ const appRoutes = app.addChildren([
     },
     component: lazyRouteComponent(() => import("./screens/projects.tsx"), "ProjectsScreen"),
   }),
-  route(
-    "/period-close",
-    managerOnly(
-      "Cierre de mes",
-      lazyRouteComponent(() => import("./screens/period-close.tsx"), "PeriodCloseScreen"),
-    ),
-  ),
+  route("/period-close", () => <ManagerScreen name="Cierre de mes" screen={PeriodClose} />),
   createRoute({
     getParentRoute: () => app,
     path: "/reports",
@@ -152,25 +162,10 @@ const appRoutes = app.addChildren([
         ...(level === "projects" || level === "tasks" || level === "prs" ? { level } : {}),
       };
     },
-    component: managerOnly(
-      "Informe de cliente",
-      lazyRouteComponent(() => import("./screens/report.tsx"), "ReportsScreen"),
-    ),
+    component: () => <ManagerScreen name="Informe de cliente" screen={Reports} />,
   }),
-  route(
-    "/catalog",
-    managerOnly(
-      "Catálogo",
-      lazyRouteComponent(() => import("./screens/catalog.tsx"), "CatalogScreen"),
-    ),
-  ),
-  route(
-    "/health",
-    managerOnly(
-      "Salud",
-      lazyRouteComponent(() => import("./screens/health.tsx"), "HealthScreen"),
-    ),
-  ),
+  route("/catalog", () => <ManagerScreen name="Catálogo" screen={Catalog} />),
+  route("/health", () => <ManagerScreen name="Salud" screen={Health} />),
   createRoute({
     getParentRoute: () => app,
     path: "/settings",

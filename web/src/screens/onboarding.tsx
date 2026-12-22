@@ -1,13 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp, useMe } from "../app-context.tsx";
-import { EmptyState, PageHeader, Sheet } from "../components/page.tsx";
+import { DayBars } from "../components/day-bars.tsx";
+import { Empty, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Frame, Main } from "../layout/app-shell.tsx";
+import { Segmented } from "../components/ui/segmented.tsx";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarItem,
+  SidebarTrigger,
+} from "../components/ui/sidebar.tsx";
+import { Brand, Frame, Main, MobileBar } from "../layout/app-shell.tsx";
 import { cn } from "../lib/utils.ts";
-import { type CivilDate, isoDay, madridDate } from "../locale.ts";
+import { isoDay, madridDate } from "../locale.ts";
 import {
   connectedDevices,
   connectedText,
@@ -25,9 +36,9 @@ import {
   reachable,
   STEPS,
   type StepNumber,
-  type StripCell,
 } from "./onboarding-model.ts";
 import { KEY_QUERY, RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
+import { Points } from "./settings.tsx";
 import { collectorName, type Device } from "./settings-model.ts";
 
 /** Mientras se espera al CLI (primer heartbeat, fin de la recuperación) se pregunta cada 3 s. */
@@ -65,7 +76,7 @@ export function OnboardingScreen() {
         old ? { ...old, onboarding: next } : old,
       ),
   });
-  if (!onboarding) return <Frame>{null}</Frame>;
+  if (!onboarding) return null;
 
   const limit = reachable(onboarding.steps, visited);
   const go = (n: StepNumber) => {
@@ -81,6 +92,7 @@ export function OnboardingScreen() {
   return (
     <Frame>
       <StepsNav onboarding={onboarding} current={step} limit={limit} onGo={go} />
+      <MobileBar place={`Primeros pasos, ${step} de ${STEPS.length}`} />
       <Main>
         <Step
           n={step}
@@ -92,9 +104,12 @@ export function OnboardingScreen() {
             go(2);
           }}
           later={
-            <Button variant="link" className="type-caption self-end" onClick={() => void later()}>
-              Terminar más tarde
-            </Button>
+            // En el último ya no queda nada que dejar para luego.
+            step === STEPS.length ? null : (
+              <Button variant="link" className="flex-none!" onClick={() => void later()}>
+                Terminar más tarde
+              </Button>
+            )
           }
         />
       </Main>
@@ -102,62 +117,55 @@ export function OnboardingScreen() {
   );
 }
 
-/** Columna de pasos: hechos en tinta con ✓, el actual subrayado, los futuros a lápiz y bloqueados. */
+/** Los pasos en el sitio del menú: hechos con ✓ y, los que aún no tocan, bloqueados. */
 function StepsNav(props: {
   onboarding: Onboarding;
   current: StepNumber;
   limit: StepNumber;
   onGo: (n: StepNumber) => void;
 }) {
-  // En móvil la columna es una fila que se desplaza: el paso actual siempre a la vista.
-  const currentRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (props.current) currentRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [props.current]);
   return (
-    <nav
-      aria-label="Primeros pasos"
-      className="flex flex-[0_0_240px] flex-col gap-7 px-6 py-9 @max-[760px]:sticky @max-[760px]:top-0 @max-[760px]:z-10 @max-[760px]:flex-[1_1_100%] @max-[760px]:flex-row @max-[760px]:items-center @max-[760px]:gap-5 @max-[760px]:overflow-x-auto @max-[760px]:bg-paper @max-[760px]:px-4 @max-[760px]:py-3 @max-[760px]:whitespace-nowrap @max-[760px]:[mask-image:linear-gradient(90deg,#000_82%,transparent)] @max-[760px]:[scrollbar-width:none]"
-    >
-      <Link to="/" className="type-brand no-underline @max-[760px]:mr-1 @max-[760px]:text-xl">
-        forge
-      </Link>
-      <div className="flex flex-col gap-0.5 @max-[760px]:flex-row @max-[760px]:items-center">
-        <span className="type-caption py-1 text-graphite @max-[760px]:hidden">Primeros pasos</span>
-        <ol className="flex flex-col gap-0.5 @max-[760px]:flex-row @max-[760px]:gap-4 @max-[760px]:pr-16">
+    <Sidebar label="Primeros pasos">
+      <SidebarHeader>
+        <span className="px-2 group-data-[state=collapsed]:hidden">
+          <Brand />
+        </span>
+        <SidebarTrigger className="max-md:hidden" />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup label="Primeros pasos">
           {STEPS.map((s, i) => {
             const n = (i + 1) as StepNumber;
             const done = props.onboarding.steps[s.key];
-            const current = n === props.current;
             return (
-              <li key={s.key}>
+              <SidebarItem
+                key={s.key}
+                active={n === props.current}
+                label={s.label}
+                icon={
+                  <span
+                    className={cn(
+                      "type-tick flex size-5 flex-none items-center justify-center rounded-sm font-strong",
+                      done ? "bg-ink text-on-ink" : "shadow-[inset_0_0_0_1px_var(--graphite)]",
+                    )}
+                  >
+                    {done ? "✓" : n}
+                    {done ? <span className="sr-only">Hecho:</span> : null}
+                  </span>
+                }
+              >
                 <button
-                  ref={current ? currentRef : undefined}
                   type="button"
                   disabled={n > props.limit}
-                  aria-current={current ? "step" : undefined}
+                  aria-current={n === props.current ? "step" : undefined}
                   onClick={() => props.onGo(n)}
-                  className={cn(
-                    "pen flex cursor-pointer items-baseline gap-3 border-0 bg-transparent py-1.5 text-left disabled:cursor-default @max-[760px]:py-2.5",
-                    done || current ? "ink" : "pencil",
-                    current && "font-strong",
-                  )}
-                >
-                  <span className="type-caption w-4 flex-none text-center font-strong">
-                    {done ? "✓" : n}
-                  </span>
-                  <span className={current ? "highlight-label" : undefined}>{s.label}</span>
-                  {done ? <span className="sr-only">(hecho)</span> : null}
-                </button>
-              </li>
+                />
+              </SidebarItem>
             );
           })}
-        </ol>
-      </div>
-      <span className="type-caption mt-auto text-graphite @max-[760px]:hidden">
-        Te llevará unos 5 minutos.
-      </span>
-    </nav>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
   );
 }
 
@@ -171,10 +179,10 @@ function Step(props: {
 }) {
   const header = (title: string, lead: string) => (
     <PageHeader
-      context={`Primeros pasos, paso ${props.n} de 4`}
+      context={`Paso ${props.n} de ${STEPS.length}`}
       title={title}
       lead={lead}
-      action={props.later}
+      actions={props.later}
     />
   );
   switch (props.n) {
@@ -183,7 +191,7 @@ function Step(props: {
         <>
           {header(
             "Antes de empezar",
-            "Forge anota cuánto cuesta tu uso de IA y a qué tarea va, para que no tengas que apuntarlo.",
+            "Forge anota cuánto cuesta tu uso de IA y a qué tarea va, para que no lo apuntes tú.",
           )}
           <IntroStep onContinue={props.onIntro} />
         </>
@@ -191,10 +199,7 @@ function Step(props: {
     case 2:
       return (
         <>
-          {header(
-            "Instala Forge en tu dispositivo",
-            "Un comando en una terminal. No pide permisos de administrador.",
-          )}
+          {header("Instala Forge en tu dispositivo", "Un comando, sin permisos de administrador.")}
           <InstallStep
             devices={props.devices}
             installed={props.onboarding.steps.install}
@@ -205,10 +210,7 @@ function Step(props: {
     case 3:
       return (
         <>
-          {header(
-            "Conecta Redmine",
-            "Con tu clave, Forge envía a Redmine las horas que confirmas.",
-          )}
+          {header("Conecta Redmine", "Con tu clave, las horas que confirmes llegan a Redmine.")}
           <RedmineStep onNext={props.onNext} />
         </>
       );
@@ -222,31 +224,23 @@ function Step(props: {
 function IntroStep(props: { onContinue: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Sheet title="Qué recoge Forge">
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-12 gap-y-6">
-        <div>
-          <h3 className="mb-2 font-strong">Lo que recoge</h3>
-          <ul className="list-disc pl-5">
-            <li>Herramienta, modelo, tokens y coste</li>
-            <li className="mt-1">Repositorio, rama y carpeta</li>
-            <li className="mt-1">Hora y dispositivo</li>
-          </ul>
-        </div>
-        <div>
-          <h3 className="mb-2 font-strong">Lo que nunca lee ni envía</h3>
-          <ul className="list-disc pl-5">
-            <li>Tus prompts</li>
-            <li className="mt-1">Las respuestas del modelo</li>
-            <li className="mt-1">Tu código y tus documentos</li>
-          </ul>
-        </div>
+    <Section title="Qué recoge Forge">
+      <div className="grid gap-6 @xl:grid-cols-2">
+        <Points
+          title="Recoge"
+          points={[
+            "Herramienta, modelo, tokens y coste",
+            "Repositorio, rama y carpeta",
+            "Hora y dispositivo",
+          ]}
+        />
+        <Points
+          title="Nunca lee ni envía"
+          points={["Tus prompts", "Las respuestas del modelo", "Tu código y tus documentos"]}
+        />
       </div>
-      <Foot>
-        <p className="type-caption flex-[1_1_280px] text-graphite">
-          Tu detalle lo ves tú y los managers. El resto del equipo ve totales sin nombres.
-        </p>
+      <Foot note="Tu detalle lo ves tú y los managers. El resto del equipo ve totales sin nombres.">
         <Button
-          size="lg"
           variant="primary"
           disabled={busy}
           onClick={() => {
@@ -257,7 +251,7 @@ function IntroStep(props: { onContinue: () => Promise<void> }) {
           Entendido, continuar
         </Button>
       </Foot>
-    </Sheet>
+    </Section>
   );
 }
 
@@ -282,85 +276,53 @@ function InstallStep(props: {
   ];
   const ready = props.installed && connected.length > 0;
   return (
-    <Sheet
+    <Section
       title="Pega esto en una terminal"
       aside={
-        <div role="tablist" aria-label="Sistema operativo" className="flex flex-wrap gap-1">
-          {(
-            [
-              ["unix", "macOS, Linux y WSL"],
-              ["windows", "Windows"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={os === id}
-              onClick={() => {
-                setOs(id);
-                setCopied(false);
-              }}
-              className={cn(
-                "h-10 cursor-pointer rounded-md border-0 px-3.5 text-base text-ink",
-                os === id
-                  ? "bg-highlighter font-strong"
-                  : "bg-transparent shadow-[inset_0_0_0_1px_var(--rule)]",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Sistema operativo"
+          value={os}
+          options={[
+            { id: "unix", label: "macOS, Linux y WSL" },
+            { id: "windows", label: "Windows" },
+          ]}
+          onChange={(id) => {
+            setOs(id);
+            setCopied(false);
+          }}
+        />
       }
     >
-      <div className="flex items-center gap-3 rounded-md bg-paper py-2 pr-2 pl-4 shadow-[inset_0_0_0_1px_var(--rule)]">
-        <code className="mono type-caption min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-ink">
-          {command}
-        </code>
+      <div className="flex flex-wrap items-center gap-3 rounded-md bg-paper p-3">
+        <code className="mono min-w-0 flex-[1_1_240px] break-all">{command}</code>
         <Button
-          variant={copied ? "secondary" : "primary"}
           onClick={() => {
             void navigator.clipboard?.writeText(command).catch(() => {});
             setCopied(true);
           }}
         >
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           {copied ? "Copiado" : "Copiar"}
         </Button>
       </div>
-      <div role="status" aria-live="polite" className="mt-6">
-        <p className={cn("type-title font-normal", ready ? "ink" : "pencil")}>
-          {ready
-            ? connectedText(connected)
-            : copied
-              ? "Esperando a tu dispositivo…"
-              : connectedText([])}
-        </p>
-        {ready && tools.length > 0 ? (
-          <>
-            <p className="type-caption mt-3 text-graphite">Herramientas detectadas:</p>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {tools.map((t) => (
-                <li
-                  key={t}
-                  className="type-caption rounded-md px-2.5 py-1 shadow-[inset_0_0_0_1px_var(--rule)]"
-                >
-                  {t}
-                </li>
+      {ready ? (
+        <div role="status" className="mt-4">
+          <p className="font-strong">{connectedText(connected)}</p>
+          {tools.length > 0 ? (
+            <ul aria-label="Herramientas detectadas" className="text-graphite">
+              {tools.map((x) => (
+                <li key={x}>{x}</li>
               ))}
             </ul>
-          </>
-        ) : null}
-      </div>
-      <Foot>
-        <p className="type-caption flex-[1_1_280px] text-graphite">
-          ¿Más dispositivos? Repite el comando en cada uno.
-        </p>
-        <Button size="lg" variant="primary" disabled={!ready} onClick={props.onNext}>
+          ) : null}
+        </div>
+      ) : null}
+      <Foot note="¿Más dispositivos? Repite el comando en cada uno.">
+        <Button variant="primary" disabled={!ready} onClick={props.onNext}>
           {ready ? "Continuar" : "Esperando a tu dispositivo…"}
         </Button>
       </Foot>
-    </Sheet>
+    </Section>
   );
 }
 
@@ -370,26 +332,19 @@ function RedmineStep(props: { onNext: () => void }) {
   const key = useRedmineKey();
   const queryClient = useQueryClient();
   const saved = key.query.data && key.state === "ok" ? key.query.data : null;
+  const done = saved || key.state === "unavailable";
   return (
-    <Sheet title="Tu clave de Redmine" aside="Está en Redmine › Mi cuenta. Se guarda cifrada.">
+    <Section title="Tu clave de Redmine">
       {key.query.isPending ? (
-        <p className="text-graphite">Cargando…</p>
+        <Loading />
       ) : key.state === "unavailable" ? (
-        <EmptyState
-          message="Este servidor de Forge no está conectado a Redmine."
-          why="No hace falta tu clave: puedes seguir."
-        />
+        <Empty message="Este servidor no está conectado a Redmine: puedes seguir." />
       ) : saved ? (
-        <EmptyState
-          message={`Tu clave ya está guardada: entras en Redmine como ${saved.login}.`}
-          why="La puedes cambiar cuando quieras en Ajustes › Cuenta."
-        />
+        <Empty message={`Clave guardada: entras en Redmine como ${saved.login}.`} />
       ) : (
         <>
           {key.state === "invalid" ? (
-            <p className="pencil-red type-caption mb-3">
-              Redmine rechazó la clave que tenías guardada. Pega la de ahora.
-            </p>
+            <p className="mb-3 text-red-pencil">Redmine rechazó la que tenías guardada.</p>
           ) : null}
           <RedmineKeyForm
             onSaved={() => void queryClient.invalidateQueries({ queryKey: KEY_QUERY })}
@@ -397,23 +352,16 @@ function RedmineStep(props: { onNext: () => void }) {
         </>
       )}
       <Foot>
-        {saved || key.state === "unavailable" ? (
-          <span />
-        ) : (
-          <Button variant="link" onClick={props.onNext}>
+        {done ? null : (
+          <Button variant="ghost" onClick={props.onNext}>
             Lo haré más tarde
           </Button>
         )}
-        <Button
-          size="lg"
-          variant="primary"
-          disabled={!saved && key.state !== "unavailable"}
-          onClick={props.onNext}
-        >
+        <Button variant="primary" disabled={!done} onClick={props.onNext}>
           Continuar
         </Button>
       </Foot>
-    </Sheet>
+    </Section>
   );
 }
 
@@ -441,38 +389,37 @@ function MonthStep(props: {
   return (
     <>
       {props.header(title, lead)}
-      <Sheet title={monthTitle(today)} aside={monthAside(state, summary.active)}>
-        <MonthStrip today={today} cells={monthStrip(today, list)} />
-        <Foot>
-          <p
-            role="status"
-            aria-live="polite"
-            className="type-caption flex-[1_1_280px] text-graphite"
-          >
-            {state === "done"
-              ? "Recuperación terminada."
+      <Section title={monthTitle(today)} aside={monthAside(state, summary.active)}>
+        <DayBars label="Horas de cada día" bars={monthStrip(today, list)} height={104} />
+        <Foot
+          note={
+            state === "done"
+              ? undefined
               : state === "running"
-                ? "Recuperando… los días aparecen a medida que llegan."
+                ? "Los días aparecen a medida que llegan."
                 : state === "unknown"
-                  ? "Tu versión de Forge no informa del avance: actualízala con forge update."
-                  : "Empezará cuando tu dispositivo envíe su primera señal."}
-          </p>
+                  ? "Tu versión de Forge no informa del avance: ejecuta forge update."
+                  : "Empezará con la primera señal de tu dispositivo."
+          }
+        >
           {state === "done" || state === "unknown" ? (
-            <span className="flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link to="/">Ir a Tu trabajo</Link>
+            <>
+              <Button asChild>
+                <Link to="/" search={{}}>
+                  Ir a Tu trabajo
+                </Link>
               </Button>
               {summary.firstDay ? (
-                <Button asChild size="lg" variant="primary">
+                <Button asChild variant="primary">
                   <Link to="/timesheet" search={{ day: summary.firstDay }}>
                     Revisar el primer día
                   </Link>
                 </Button>
               ) : null}
-            </span>
+            </>
           ) : null}
         </Foot>
-      </Sheet>
+      </Section>
     </>
   );
 }
@@ -490,49 +437,14 @@ const monthAside = (state: MonthState, active: number): string => {
   return state === "done" ? `${days} recuperados.` : `${days} por ahora`;
 };
 
-/** Alto de la tira en px (120 px, como el prototipo). */
-const STRIP_MAX = 112;
-
-function MonthStrip(props: { today: CivilDate; cells: readonly StripCell[] }) {
+/** Pie de la hoja: una nota y, a la derecha, seguir. */
+function Foot(props: { note?: string | undefined; children: ReactNode }) {
   return (
-    <div aria-hidden="true">
-      <div className="grid h-[120px] grid-cols-[repeat(31,minmax(0,1fr))] items-end gap-1">
-        {props.cells.map((cell) =>
-          cell.kind === "active" ? (
-            <span
-              key={cell.n}
-              className="hatch block w-full rounded-t-[2px] transition-[height] duration-400 motion-reduce:transition-none"
-              style={{ height: `${Math.round(cell.height * STRIP_MAX)}px` }}
-            />
-          ) : cell.kind === "empty" ? (
-            <span key={cell.n} className="block h-0.5 w-full bg-rule" />
-          ) : (
-            <span key={cell.n} className="block w-full border-t-2 border-dashed border-rule" />
-          ),
-        )}
-      </div>
-      <div className="mt-1.5 grid grid-cols-[repeat(31,minmax(0,1fr))] gap-1 border-t border-rule pt-1">
-        {props.cells.map((cell) => (
-          <span
-            key={cell.n}
-            className={cn(
-              "type-day-number rounded-[2px] text-center",
-              cell.isToday ? "highlight-label text-ink" : "text-graphite @max-[760px]:invisible",
-            )}
-          >
-            {cell.n}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Pie de la hoja: la explicación a la izquierda y la acción a la derecha. */
-function Foot(props: { children: ReactNode }) {
-  return (
-    <div className="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-      {props.children}
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+      <p role="status" className="type-caption min-w-0 flex-[1_1_200px] text-graphite">
+        {props.note}
+      </p>
+      <div className="flex gap-2 @max-xl:w-full @max-xl:flex-col-reverse">{props.children}</div>
     </div>
   );
 }

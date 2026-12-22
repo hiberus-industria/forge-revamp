@@ -139,7 +139,7 @@ const open = async (page: Page, user: { username: string; password: string }, pa
   await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible();
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    /^Las sesiones con el contexto lleno cuestan \d+,\d veces más\.$/,
+    /^Las sesiones con el contexto lleno cuestan \d+,\d veces más$/,
   );
 };
 
@@ -149,13 +149,11 @@ test("un manager ve el hallazgo, las vistas y la comparación entre personas", a
   await expect(pair.getByText("Feature con el contexto lleno")).toBeVisible();
   await expect(pair.getByText("Feature sin contexto lleno")).toBeVisible();
 
-  // Un tipo por debajo de 10, sin referencia y con lo que le falta.
-  const bug = page
-    .getByRole("table", { name: "Coste y ciclo" })
-    .getByRole("row")
-    .filter({ hasText: "Bug" });
-  await expect(bug).toContainText("3 entregados, hacen falta 10");
-  await expect(bug).toContainText("sin referencia");
+  // Un tipo por debajo de 10 no tiene columna: sin referencia y con lo que le falta.
+  const byType = page.getByRole("table", { name: "Por tipo de issue" });
+  await expect(byType.getByRole("columnheader", { name: /^Feature/ })).toBeVisible();
+  await expect(byType.getByRole("columnheader", { name: /^Bug/ })).toHaveCount(0);
+  await expect(page.getByText("Aún sin referencia: Bug, 3 de 10.")).toBeVisible();
   await expect(page.getByRole("table", { name: "Por herramienta" })).toContainText("Claude Code");
 
   const people = page.getByRole("table", { name: "Feature por persona" });
@@ -163,10 +161,14 @@ test("un manager ve el hallazgo, las vistas y la comparación entre personas", a
   await expect(people.getByRole("link", { name: /^Ana/ })).toBeVisible();
 
   // Los filtros van en la URL; por persona quedan sus 10 y ya no hay con qué comparar.
-  await page.getByRole("combobox", { name: "Persona" }).selectOption(marta.id);
+  const pickPerson = async (option: string | RegExp) => {
+    await page.getByRole("button", { name: /^Persona: / }).click();
+    await page.getByRole("option", { name: option }).click();
+  };
+  await pickPerson(/^Marta/);
   await expect(page).toHaveURL(new RegExp(`person=${marta.id}`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/^Una Feature cuesta/);
-  await page.getByRole("combobox", { name: "Persona" }).selectOption({ label: "Todo el equipo" });
+  await pickPerson("Todo el equipo");
 
   await people.getByRole("link", { name: /^Ana/ }).click();
   await expect(page).toHaveURL(new RegExp(`/\\?person=${ana.id}$`));
@@ -177,8 +179,8 @@ test("sin rol de manager, el agregado sin personas, ni en la pantalla ni en la A
 }) => {
   // Con `?person=` en la URL se ignora: ni filtra ni falla.
   await open(page, NON_MANAGER, `/team?person=${marta.id}`);
-  await expect(page.getByRole("table", { name: "Coste y ciclo" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Persona" })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Por tipo de issue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Persona: / })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Feature por persona" })).toHaveCount(0);
   await expect(page.getByText("Marta")).toHaveCount(0);
 

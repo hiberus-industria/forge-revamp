@@ -1,24 +1,19 @@
 // Catálogo › Clientes (D86, visual-direction § Catálogo): son de Forge, Redmine no interviene.
-// Alta por nombre al pie, «Renombrar» en línea, «Archivar» solo sin proyectos y «Recuperar».
+// Alta por nombre en la cabecera, «Renombrar» en línea, «Archivar» solo sin proyectos y «Recuperar».
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
-import { LoadFailed } from "../components/page.tsx";
+import { INSET, LoadFailed, Section } from "../components/page.tsx";
+import { RowMenu } from "../components/row-menu.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Table, TableCell, TableHead, TableRow } from "../components/ui/table.tsx";
 import { cn } from "../lib/utils.ts";
 import { type Client, sortClients } from "./catalog-model.ts";
 import { problemText, refreshCatalog, statusOf, useClients } from "./catalog-queries.ts";
 
 export const NEW_CLIENT_INPUT = "catalog-new-client";
-
-/** Celdas de las tablas de Catálogo: regla bajo cada fila salvo la última (la hoja ya cierra). */
-export const TD = "border-b border-rule py-3.5 pr-6 align-middle last:pr-0";
-export const TH = "type-caption border-b border-rule py-2 pr-6 text-left font-normal text-graphite";
-/** La última fila de la tabla no lleva regla. */
-export const LAST_ROW = "[&>tr:last-child>td]:border-b-0";
-const INPUT =
-  "h-10 min-w-0 flex-1 rounded-md bg-paper px-3 shadow-[inset_0_0_0_1px_var(--rule)] aria-invalid:shadow-[inset_0_0_0_1px_var(--red-pencil)]";
 
 const nameError = (error: unknown): string => {
   switch (statusOf(error)) {
@@ -31,42 +26,37 @@ const nameError = (error: unknown): string => {
   }
 };
 
-export function ClientsSheet() {
+export function ClientsSection() {
   const clients = useClients();
   const [added, setAdded] = useState<string | null>(null);
   const rows = sortClients(clients.data ?? []);
-
   return (
-    <section
-      aria-label="Clientes"
-      className="min-w-0 rounded-md rounded-tl-none bg-sheet px-7 py-6 @max-[760px]:px-4 @max-[760px]:py-5"
-    >
+    <Section flush title="Clientes" aside={<NewClientForm onAdded={setAdded} />}>
       {clients.error ? (
-        <LoadFailed what="los clientes" onRetry={() => void clients.refetch()} />
+        <div className={cn(INSET, "pb-3")}>
+          <LoadFailed what="los clientes" onRetry={() => void clients.refetch()} />
+        </div>
       ) : (
-        <table className="w-full border-collapse">
+        <Table aria-label="Clientes">
           <thead>
             <tr>
-              <th scope="col" className={TH}>
-                Cliente
-              </th>
-              <th scope="col" className={cn(TH, "w-[120px] text-right @max-[760px]:hidden")}>
+              <TableHead>Cliente</TableHead>
+              <TableHead num wide>
                 Proyectos
-              </th>
-              <th scope="col" className={cn(TH, "pr-0")}>
+              </TableHead>
+              <TableHead>
                 <span className="sr-only">Acciones</span>
-              </th>
+              </TableHead>
             </tr>
           </thead>
-          <tbody className={LAST_ROW}>
+          <tbody>
             {rows.map((client) => (
               <ClientRow key={client.id} client={client} justAdded={client.id === added} />
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
-      <NewClientForm onAdded={setAdded} />
-    </section>
+    </Section>
   );
 }
 
@@ -94,39 +84,34 @@ function ClientRow(props: { client: Client; justAdded: boolean }) {
         : "";
 
   return (
-    <tr
-      className={cn(props.justAdded && "bg-highlighter-soft", client.archived && "text-graphite")}
-    >
-      <td className={TD} colSpan={editing ? 3 : 1}>
+    <TableRow selected={props.justAdded} className={cn(client.archived && "text-graphite")}>
+      <TableCell colSpan={editing ? 3 : 1}>
         {editing ? (
           <form
-            className="flex w-full flex-wrap items-center gap-x-3 gap-y-2"
+            className="flex w-full flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (name.trim() === client.name) return setEditing(false);
               change.mutate({ name });
             }}
           >
-            <label htmlFor={`${id}-name`} className="sr-only">
-              Nombre de {client.name}
-            </label>
-            <input
+            <Input
               id={`${id}-name`}
+              aria-label={`Nombre de ${client.name}`}
               value={name}
               autoComplete="off"
-              // biome-ignore lint/a11y/noAutofocus: el campo aparece al pulsar «Renombrar».
               autoFocus
               aria-invalid={!!change.error}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setEditing(false);
               }}
-              className={cn(INPUT, "max-w-[420px]")}
+              className="max-w-[420px] flex-[1_1_200px]"
             />
             <Button type="submit" disabled={change.isPending}>
               Guardar
             </Button>
-            <Button type="button" variant="link" onClick={() => setEditing(false)}>
+            <Button variant="ghost" onClick={() => setEditing(false)}>
               Cancelar
             </Button>
             {change.error ? (
@@ -137,7 +122,7 @@ function ClientRow(props: { client: Client; justAdded: boolean }) {
           </form>
         ) : (
           <>
-            <span className={client.archived ? undefined : "font-strong"}>{client.name}</span>
+            {client.name}
             {note ? <span className="type-caption text-graphite"> {note}</span> : null}
             {change.error ? (
               <span role="alert" className="type-caption block text-red-pencil">
@@ -146,40 +131,37 @@ function ClientRow(props: { client: Client; justAdded: boolean }) {
             ) : null}
           </>
         )}
-      </td>
+      </TableCell>
       {editing ? null : (
         <>
-          <td className={cn(TD, "num text-right @max-[760px]:hidden")}>{client.projects}</td>
-          <td className={cn(TD, "text-right whitespace-nowrap")}>
-            <span className="inline-flex gap-4">
-              {client.archived ? (
-                <Button variant="link" onClick={() => change.mutate({ archived: false })}>
-                  Recuperar
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    variant="link"
-                    onClick={() => {
-                      change.reset();
-                      setName(client.name);
-                      setEditing(true);
-                    }}
-                  >
-                    Renombrar
-                  </Button>
-                  {!client.internal && client.projects === 0 ? (
-                    <Button variant="link" onClick={() => change.mutate({ archived: true })}>
-                      Archivar
-                    </Button>
-                  ) : null}
-                </>
-              )}
-            </span>
-          </td>
+          <TableCell num wide>
+            {client.projects}
+          </TableCell>
+          <TableCell className="w-px py-0 align-middle">
+            <RowMenu
+              of={client.name}
+              actions={
+                client.archived
+                  ? [{ label: "Recuperar", run: () => change.mutate({ archived: false }) }]
+                  : [
+                      {
+                        label: "Renombrar",
+                        run: () => {
+                          change.reset();
+                          setName(client.name);
+                          setEditing(true);
+                        },
+                      },
+                      ...(!client.internal && client.projects === 0
+                        ? [{ label: "Archivar", run: () => change.mutate({ archived: true }) }]
+                        : []),
+                    ]
+              }
+            />
+          </TableCell>
         </>
       )}
-    </tr>
+    </TableRow>
   );
 }
 
@@ -204,43 +186,35 @@ function NewClientForm(props: { onAdded: (id: string) => void }) {
 
   return (
     <form
-      className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-2 border-t border-ink pt-5"
+      className="flex flex-wrap items-center justify-end gap-2 @max-xl:w-full"
       onSubmit={(e) => {
         e.preventDefault();
         setEmpty(name.trim() === "");
         if (name.trim() !== "") add.mutate();
       }}
     >
-      <label htmlFor={NEW_CLIENT_INPUT} className="flex min-w-0 flex-[1_1_280px] flex-col gap-1">
-        <span className="type-caption text-graphite">Cliente nuevo</span>
-        <input
-          id={NEW_CLIENT_INPUT}
-          value={name}
-          autoComplete="off"
-          placeholder="Nombre del cliente"
-          aria-invalid={!!message}
-          onChange={(e) => {
-            setName(e.target.value);
-            setEmpty(false);
-            add.reset();
-          }}
-          className={cn(INPUT, "w-full flex-none")}
-        />
-      </label>
-      <Button
-        type="submit"
-        variant="primary"
-        size="lg"
-        disabled={add.isPending}
-        className="flex-none"
-      >
-        Añadir cliente
-      </Button>
       {message ? (
-        <p role="alert" className="type-caption basis-full text-red-pencil">
+        <p role="alert" className="text-red-pencil">
           {message}
         </p>
       ) : null}
+      <Input
+        id={NEW_CLIENT_INPUT}
+        aria-label="Cliente nuevo"
+        value={name}
+        autoComplete="off"
+        placeholder="Cliente nuevo"
+        aria-invalid={!!message}
+        onChange={(e) => {
+          setName(e.target.value);
+          setEmpty(false);
+          add.reset();
+        }}
+        className="w-52 @max-xl:flex-1"
+      />
+      <Button type="submit" disabled={add.isPending}>
+        Añadir
+      </Button>
     </form>
   );
 }

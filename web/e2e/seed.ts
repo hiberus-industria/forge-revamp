@@ -90,6 +90,14 @@ const reset = async (db: pg.Client, personId: string) => {
 
 const seedCatalog = async (db: pg.Client, personId: string) => {
   const c = CATALOG;
+  // En una base recién creada solo está el tipo de hoy, arrastrado, y la valoración pide uno
+  // publicado (D141): sin este, nada se valoraría hasta la foto de precios de la tarde.
+  await db.query(
+    `INSERT INTO pricing.fx_rates (date, usd_eur, source)
+     SELECT current_date - 7, usd_eur, 'published' FROM pricing.fx_rates
+     WHERE NOT EXISTS (SELECT 1 FROM pricing.fx_rates WHERE source = 'published')
+     ORDER BY date DESC LIMIT 1`,
+  );
   await db.query(
     `INSERT INTO catalog.projects (id, client_id, name) VALUES ($1, $2, 'Forge e2e')
      ON CONFLICT (id) DO NOTHING`,

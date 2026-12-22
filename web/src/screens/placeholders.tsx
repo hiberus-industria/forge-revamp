@@ -27,24 +27,6 @@ export function TeamScreen() {
   );
 }
 
-export function ProjectsScreen() {
-  return (
-    <>
-      <PageHeader
-        context={thisMonth()}
-        title="Aún no hay gasto por proyecto."
-        lead="Aquí verás cuánta IA lleva cada proyecto por hora de Redmine, de más a menos."
-      />
-      <Sheet title="Proyectos">
-        <EmptyState
-          message="Este mes no hay uso de IA imputado a ningún proyecto."
-          why="Los usos se imputan a tareas de Redmine por la rama de la issue o desde Horas."
-        />
-      </Sheet>
-    </>
-  );
-}
-
 /** Ruta de manager abierta sin el rol: se dice por qué, sin enseñar nada. */
 export function ManagerOnly(props: { screen: string }) {
   return (

@@ -1,6 +1,6 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2, y P3.3 (a y b) en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2 (a y b), y P3.3 (a y b) en paralelo.
 
 ## P3.1 · PR: coste y resultado
 
@@ -16,16 +16,24 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 
 ## P3.2 · Dashboards: Proyectos y Equipo
 
-**Objetivo:** convertir datos en decisiones (D20): rentabilidad por proyecto y prácticas del equipo (D91, D92, D93).
-**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantallas Proyectos y Equipo, Equipo: las cinco vistas, principios UX), `06-valuation.md` (§ las tres cifras), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`, `docs/design/visual-direction.md` (§ Proyectos, Equipo), `11-insights.md` (§ 1, § 2, § 3, § 5.1–5.4, § 6, § 9).
-**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F106 (proyectos (todos) enlaza al informe de cada cliente, pero el informe y los periodos son solo de manager); F107 (los proyectos Redmine sin cliente no tienen tabla, pero se cuentan y llevan importe); F109 («Coste y resultado por harness» y el filtro por herramienta no definen cómo se asigna una issue a una herramienta); F141 (la previsión lineal no tiene fórmula); F146 (los proyectos de Redmine sin cliente no tienen tabla y su importe «96,40 € sin cliente» no tiene fuente). Cada decisión se anota como nueva D en `decisions.md`.
+**Objetivo:** convertir datos en decisiones (D20): rentabilidad por proyecto y prácticas del equipo (D91, D92, D93). Dividido en dos paquetes (2026-12-22), uno por pantalla: Proyectos (P3.2a) y Equipo (P3.2b).
+**Decidido al empezar** (auditoría): F106 → D198, F107 y F146 → D199, F109 → D202, F141 → D145 (P2.2b).
+**Fuera de alcance (de los dos):** alertas, lo descartado en D94.
+
+### P3.2a · Proyectos ✅
+
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantalla Proyectos, principios UX), `06-valuation.md` (§ las tres cifras), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`, `docs/design/visual-direction.md` (§ Proyectos), `11-insights.md` (§ 1, § 5, § 6, § 9).
+**Entregables:** migración `0016` (`mv_daily_person_project`, en `reporting.refresh`); `GET /v1/dashboards/projects` con autorización por ámbito (D10, D63, D198); SPA `/projects` (por cliente y proyecto: IA por hora frente a la media, gasto diario, Coste / Tarifa API, «Sin imputar», detalle por tarea, issues con más gasto y, solo managers, por persona y el enlace al informe de cada cliente).
+**Aceptación:** un no-manager no ve detalle por persona ni el informe; cada nota de Proyectos con un caso que la dispara y otro que no; la suma de Proyectos de un mes cuadra con Σ coste de los usos imputados (más «Sin imputar»); un uso tardío no cambia un mes cerrado.
+
+### P3.2b · Equipo
+
+**Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantalla Equipo, Equipo: las cinco vistas, periodos de los filtros), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`, `docs/design/visual-direction.md` (§ Equipo, el trazo de la issue), `11-insights.md` (§ 1, § 2, § 3, § 5.1–5.4, § 9), D202.
 **Entregables:**
-- Vista `mv_daily_person_project` (refresco 5 min).
-- API `/v1/dashboards/{projects,team}` con autorización por ámbito (D10, D63, D92).
-- SPA `/projects` (por cliente y proyecto: IA por hora frente a la media, gasto diario, Coste / Tarifa API, detalle por tarea, issues con más gasto y, solo managers, por persona; enlace al informe de cada cliente) y `/team` (hallazgo del periodo del catálogo fijo, trazos típicos, lo normal de cada tipo y las cinco vistas de `09-api-spa.md`, D106, sobre las vistas de P3.4a; filtro y tabla por persona solo para managers, con enlace al Tu trabajo de cada persona).
-- Naturaleza de cada cifra (provisional con estilo lápiz; estimado y calculado con nota); paleta validada en claro/oscuro.
-**Aceptación:** tests de autorización (no-manager no ve detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra "sin referencia"; un hallazgo con un grupo de 9 issues no se evalúa y, entre dos válidos, gana el de mayor efecto; el trazo típico es la issue más cerca de la mediana; cada nota de Proyectos con un caso que la dispara y otro que no; la suma de Proyectos de un mes cuadra con Σ coste de los usos imputados (más "Sin imputar").
-**Fuera de alcance:** alertas, lo descartado en D94.
+- API `GET /v1/dashboards/team?period&clientId&tool&personId` con autorización por ámbito (D10, D63, D92). Los periodos en meses y su periodo anterior ya están en `reporting/domain/projects.ts` (`monthsOf`, `previousRange`).
+- SPA `/team` (hallazgo del periodo del catálogo fijo, trazos típicos, lo normal de cada tipo y las cinco vistas de `09-api-spa.md`, D106, sobre las vistas de P3.4a; filtro y tabla por persona solo para managers, con enlace al Tu trabajo de cada persona, `/?person=<id>`). Los chips y la barra de filtros están en `web/src/components/filters.tsx`.
+- Naturaleza de cada cifra (provisional con estilo lápiz); paleta validada en claro/oscuro.
+**Aceptación:** tests de autorización (no-manager no ve detalle ajeno ni comparaciones entre personas); un tipo con menos de 10 issues entregadas muestra "sin referencia"; un hallazgo con un grupo de 9 issues no se evalúa y, entre dos válidos, gana el de mayor efecto; el trazo típico es la issue más cerca de la mediana; una issue hecha con dos herramientas cuenta una vez, en la de más coste, y su coste se reparte (D202).
 
 ## P3.3 · Cierre mensual e informe cliente
 

@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
+import { Chip, Toolbar } from "../components/filters.tsx";
 import { axis, bars } from "../components/issue-trace.ts";
 import { TraceGroup, TraceLegend, TraceList, TraceRow } from "../components/issue-trace.tsx";
 import { EmptyState, LoadFailed, PageHeader, Sheet, Sheets } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { cn } from "../lib/utils.ts";
 import { formatEuros, formatMonth, madridDate } from "../locale.ts";
 import { issuesTitle as sheetTitle } from "./home-issues.ts";
 import {
@@ -192,33 +191,6 @@ function IssuesSheet(props: { data: WorkItemsList; scope: Scope; filtered: boole
         ))}
       </TraceList>
     </Sheet>
-  );
-}
-
-/** Barra de filtros (DESIGN.md › Layout): sobre el papel, entre la cabecera y la primera hoja. */
-function Toolbar(props: { children: ReactNode }) {
-  return (
-    <div className="mb-6 flex flex-wrap items-center gap-3 @max-[760px]:[&>select]:flex-1">
-      {props.children}
-    </div>
-  );
-}
-
-function Chip(props: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={props.on}
-      onClick={props.onClick}
-      className={cn(
-        "h-10 cursor-pointer rounded-md px-4",
-        props.on
-          ? "font-strong bg-highlighter text-ink"
-          : "shadow-[inset_0_0_0_1px_var(--rule)] hover:bg-[var(--hover-veil)]",
-      )}
-    >
-      {props.children}
-    </button>
   );
 }
 

@@ -43,8 +43,8 @@ func strPtr(s string) *string {
 	return &s
 }
 
-// FileIdentity es la identidad de un fichero (dispositivo e inodo, o volumen e
-// índice en Windows): distingue un fichero recreado con el mismo nombre, como
+// FileIdentity es la identidad de un fichero (dispositivo, inodo y fecha de
+// creación, o volumen e índice en Windows): distingue un fichero recreado con el mismo nombre, como
 // una base de datos que el harness borra y vuelve a crear.
 func FileIdentity(path string) (string, error) {
 	f, err := os.Open(path)

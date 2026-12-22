@@ -31,6 +31,12 @@ export interface ReadingThresholds {
   readonly minSample: number;
   /** Ventana de lo normal en meses móviles (D183). */
   readonly normalWindowMonths: number;
+  /** Proyectos: IA por hora sobre la media del área, en rojo (estrictamente mayor, 11 § 6). */
+  readonly projectRateOver: number;
+  /** Proyectos, P1: cambio de la IA por hora frente al periodo anterior. */
+  readonly projectVariation: number;
+  /** Proyectos, P2: parte del gasto en una sola tarea. */
+  readonly projectConcentration: number;
 }
 
 export const DEFAULT_THRESHOLDS: ReadingThresholds = {
@@ -44,6 +50,9 @@ export const DEFAULT_THRESHOLDS: ReadingThresholds = {
   mentionShare: 0.3,
   minSample: 10,
   normalWindowMonths: 6,
+  projectRateOver: 0.3,
+  projectVariation: 0.25,
+  projectConcentration: 0.5,
 };
 
 // ── Lo normal (11 § 1 y § 3) ──────────────────────────────────────────────────────────────────

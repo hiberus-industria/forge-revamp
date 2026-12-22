@@ -13,10 +13,12 @@ import type { TeamHealth } from "../identity/index.ts";
 import { clientReportRoutes } from "./adapters/in/client-report-http.ts";
 import { healthRoutes } from "./adapters/in/health-http.ts";
 import { contextRoutes, dashboardRoutes } from "./adapters/in/http.ts";
+import { projectsRoutes } from "./adapters/in/projects-http.ts";
 import { workItemRoutes, workItemsDashboardRoutes } from "./adapters/in/work-units-http.ts";
 import { postgresClientReportRepository } from "./adapters/out/postgres-client-report-repository.ts";
 import { postgresHealthRepository } from "./adapters/out/postgres-health-repository.ts";
 import { postgresPrCommentRepository } from "./adapters/out/postgres-pr-comments.ts";
+import { postgresProjectsRepository } from "./adapters/out/postgres-projects-repository.ts";
 import { postgresReadModels } from "./adapters/out/postgres-read-models.ts";
 import { postgresReportingRepository } from "./adapters/out/postgres-reporting-repository.ts";
 import { postgresWorkUnitRepository } from "./adapters/out/postgres-work-unit-repository.ts";
@@ -31,6 +33,7 @@ import {
   type PullRequestComments,
   publishPrComments,
 } from "./application/pr-comments.ts";
+import { getProjectsDashboard } from "./application/projects.ts";
 import { type RefreshResult, refreshReadModels } from "./application/refresh.ts";
 import {
   annotateWeekIssues,
@@ -118,8 +121,9 @@ export const createReportingModule = (deps: {
   closedPeriods?: () => Promise<ReadonlySet<Period>>;
 }): ReportingModule => {
   const launchPeriod = deps.launch ? periodOf(deps.launch) : null;
+  const closedPeriods = deps.closedPeriods ?? (async () => new Set<Period>());
   const closeState = async (): Promise<CloseState> => ({
-    closed: deps.closedPeriods ? await deps.closedPeriods() : new Set(),
+    closed: await closedPeriods(),
     first: launchPeriod,
   });
   const repository = postgresReportingRepository(deps.db);
@@ -139,6 +143,13 @@ export const createReportingModule = (deps: {
     clock: deps.clock,
     annotate: annotateWeekIssues(units),
   });
+  const projects = getProjectsDashboard({
+    repository: postgresProjectsRepository(deps.db),
+    closedPeriods,
+    launch: launchPeriod,
+    thresholds: units.config.thresholds,
+    clock: deps.clock,
+  });
   const serverHealth = health({
     repository: postgresHealthRepository(deps.db),
     team: deps.team ?? (async () => EMPTY_TEAM),
@@ -148,10 +159,12 @@ export const createReportingModule = (deps: {
   });
   return {
     routes: {
-      dashboards: dashboardRoutes({ home, personExists: deps.personExists }).route(
-        "/work-items",
-        workItemsDashboardRoutes({ list: getWorkItems(units), clock: deps.clock }),
-      ),
+      dashboards: dashboardRoutes({ home, personExists: deps.personExists })
+        .route(
+          "/work-items",
+          workItemsDashboardRoutes({ list: getWorkItems(units), clock: deps.clock }),
+        )
+        .route("/projects", projectsRoutes({ get: projects, clock: deps.clock })),
       workItems: workItemRoutes(getWorkUnit(units)),
       health: healthRoutes(serverHealth),
       reports: clientReportRoutes(getClientReport(postgresClientReportRepository(deps.db))),

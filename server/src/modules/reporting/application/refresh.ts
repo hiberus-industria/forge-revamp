@@ -9,8 +9,8 @@ export interface ReadModels {
    * «Horas» y horas de Redmine): si no cambia, no hay nada que rehacer.
    */
   fingerprint(): Promise<string>;
-  /** `REFRESH MATERIALIZED VIEW CONCURRENTLY` de llamadas, sesiones e issues, en ese orden. */
-  refresh(): Promise<void>;
+  /** `REFRESH MATERIALIZED VIEW CONCURRENTLY` de cada vista, en orden; devuelve cuántas rehizo. */
+  refresh(): Promise<number>;
 }
 
 export interface RefreshResult {
@@ -29,12 +29,13 @@ export const refreshReadModels =
       return { refreshed: false };
     }
     await deps.sweeps.started(REFRESH_JOB);
+    let views: number;
     try {
-      await deps.models.refresh();
+      views = await deps.models.refresh();
     } catch (error) {
       await deps.sweeps.failed(REFRESH_JOB, error instanceof Error ? error.message : String(error));
       throw error;
     }
-    await deps.sweeps.succeeded(REFRESH_JOB, { processed: 3, configHash: fingerprint });
+    await deps.sweeps.succeeded(REFRESH_JOB, { processed: views, configHash: fingerprint });
     return { refreshed: true };
   };

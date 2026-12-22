@@ -1,6 +1,6 @@
 # Progreso
 
-> Documento vivo. Cada sesión lo lee al empezar y lo actualiza al terminar. Mantenerlo corto: lo cerrado se resume en una línea.
+> Documento vivo. Al empezar se leen *Sesión en curso* y las casillas abiertas de *Dudas abiertas*; el resto es registro y se consulta buscando el paquete (`PN.x`) o la decisión (`Dn`). Se actualiza al terminar cada sesión.
 
 ## Estado
 

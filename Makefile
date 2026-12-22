@@ -1,4 +1,4 @@
-# Forge — tareas del monorepo. Requiere Node 22+, pnpm 9, Go 1.25+, la CLI de Aspire y Docker.
+# Forge — tareas del monorepo. Requiere Node 22+, pnpm 9, Go 1.26+, la CLI de Aspire y Docker.
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 

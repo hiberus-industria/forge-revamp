@@ -7,7 +7,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 ## Cómo trabajar (economía de sesión)
 
 1. **Una sesión = un paquete de trabajo** (`docs/phases/phase-N.md`, apartado `PN.x`). No encadenes paquetes en la misma sesión.
-2. Al empezar: lee `docs/progress.md` → el paquete asignado → **solo** los documentos listados en su "Lee". No explores el repo entero.
+2. Al empezar: lee de `docs/progress.md` *Sesión en curso* y las casillas abiertas (`- [ ]`) de *Dudas abiertas*; del resto, busca solo las líneas de tu paquete → el paquete asignado → **solo** los documentos listados en su "Lee". No explores el repo entero.
 3. Una duda sobre **cómo se comporta un harness** (Claude Code, Copilot CLI, opencode) no se pregunta ni se anota: se comprueba con `tools/harness-probe/probe.py` (añade un escenario si falta) y el resultado va a `docs/research/harness-probes.md` (D113).
 4. Si algo no está decidido en los docs, **no inventes**: anótalo en `docs/progress.md` › *Dudas abiertas* y elige la opción más simple y reversible.
 5. Al terminar: tests en verde, actualiza `docs/progress.md` (estado, decisiones tomadas, siguiente paso) y haz un commit por paquete (Conventional Commits).
@@ -40,18 +40,6 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/phases/README.md` | Plan por fases y paquetes. |
 | `docs/progress.md` | Estado vivo del proyecto (actualízalo siempre). |
 
-## Estructura del repo
-
-```
-apphost/    TypeScript: AppHost de Aspire (topología local y de publicación, D129)
-cli/        Go: CLI + daemon + TUI (Bubble Tea) + recolectores (ACL de harnesses)
-server/     TypeScript: API + worker (monolito modular hexagonal)
-web/        TypeScript: SPA React
-contracts/  Contratos compartidos: usage-event.v1.schema.json, openapi.yaml
-deploy/     compose generado por Aspire (deploy/compose/), config Keycloak, guía de despliegue
-docs/       Documentación
-```
-
 ## Reglas no negociables
 
 - **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`, `integrations/`) y en el CLI (`cli/internal/collect/`, `cli/internal/harnesscfg/`).
@@ -74,11 +62,11 @@ docs/       Documentación
 
 ## Comandos
 
-Requisitos: Node 22+ con pnpm 9 (`corepack enable`), Go 1.25+, Docker y la CLI de Aspire 17 (`curl -sSL https://aspire.dev/install.sh | bash`).
+Requisitos: Node 22+ con pnpm 9 (`corepack enable`), Go 1.26+, Docker y la CLI de Aspire 17 (`curl -sSL https://aspire.dev/install.sh | bash`).
 
 ```
 make install        # pnpm install + aspire restore (SDK del AppHost) + go mod download
-make gen            # genera Zod (server) y tipos Go (cli) desde contracts/; commitea el resultado
+make gen            # regenera desde contracts/: Zod (server), tipos Go (cli) y cliente de la API (web, de openapi.yaml); commitea el resultado
 make test           # todos los tests (server, web, cli)
 make lint           # biome, tsc (también del AppHost), redocly, golangci-lint
 make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173) y dashboard
@@ -88,6 +76,6 @@ aspire otel traces forge-api   # trazas (también logs, spans) del entorno local
 cd cli && go test ./...
 ```
 
-Un cambio en `contracts/usage-event.v1.schema.json` exige `make gen` y un ejemplo en `contracts/examples/` (ver `contracts/README.md`).
+Un cambio en `contracts/usage-event.v1.schema.json` exige `make gen` y al menos un ejemplo válido y otro inválido en `contracts/examples/` (ver `contracts/README.md`).
 
 Skills de diseño para agentes (frontend-design, design-taste-frontend, shadcn, find-skills): no se versionan; se instalan desde `skills-lock.json` con `npx skills install`.

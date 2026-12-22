@@ -56,10 +56,12 @@ Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esa opció
 | Radio | 6 px en hojas y paneles (`rounded-lg`), 4 px en controles (`rounded-md`), 2 px en barras y celdas (`rounded-sm`) |
 | Sombras | Ninguna: `--shadow-*` a `0 0 #0000`. El borde de un control es `inset 0 0 0 1px rule`; lo que flota lleva 1 px en grafito |
 | Controles | 36 px de alto; 44 px con `pointer: coarse` |
-| Página | 1200 px como mucho, 32 px a los lados (16 en móvil) y 24 px entre bloques |
+| Página | 1360 px como mucho, 32 px a los lados (16 en móvil) y 24 px entre bloques |
 | Hoja | 24 px a los lados (16 en móvil): `INSET` en `components/page.tsx`; las filas y tablas lo llevan dentro |
 | Barra lateral | 240 px; plegada, 56 px |
-| Columna de al lado | 296 px desde 896 px de página |
+| Columna de al lado | 320 px desde 896 px de página |
+| Detalle de una lista | 30 % de la página (mínimo 320 px) desde 896 px; la lista enseña todas sus columnas desde 1100 px (`--container-beside`) |
+| Fijo al desplazar | A 32 px del borde de la ventana |
 
 ## Movimiento
 

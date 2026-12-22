@@ -45,13 +45,13 @@ spacing:
   page-padding: "32px 32px 48px (móvil: 20px 16px 48px)"
   block-gap: 24px
   sheet-inset: "24px (móvil: 16px)"
-  row-padding: "12px arriba y abajo; 10px en tablas"
-  content-max: 1200px
+  row-padding: "10px arriba y abajo; dos líneas como mucho"
+  content-max: 1360px
   sidebar: { expanded: 240px, collapsed: 56px }
-  aside: 296px
+  aside: "320px; el detalle de una lista, 30 % (mínimo 320px)"
 breakpoints:
   viewport: { mobile: "< 768: menú en un panel", compact: "768–1099: barra plegada al entrar", wide: "≥ 1100: barra desplegada, recuerda la elección" }
-  page-container: { "@xl": "576px: tablas completas y filtros en línea", "@4xl": "896px: columna de al lado" }
+  page-container: { "@xl": "576px: tablas completas y filtros en línea", "@4xl": "896px: columna de al lado y detalle", "@beside": "1100px: todas las columnas de una lista con su detalle al lado" }
 controls: { height: 36px, coarse-pointer: 44px }
 elevation: none
 ---
@@ -64,12 +64,14 @@ Especificación visual de la SPA (`web/`) para personas y agentes. Los valores d
 
 Forge es un **cuaderno de trabajo**, un libro de obra. Una cifra está **a lápiz** mientras es provisional y pasa **a tinta** cuando alguien la confirma o se cierra el mes. El elemento que une el producto es **el trazo de la issue**: sus sesiones sobre un calendario, en Tu trabajo, Issues, la ficha y Equipo.
 
-Cuatro reglas, por orden:
+Seis reglas, por orden:
 
 1. **Una cosa, una vez.** Si el título lo dice, la entradilla no lo repite; si lo dice la columna, no lo dice la fila. Antes de añadir un texto, se busca cuál sobra.
-2. **La misma pieza para lo mismo.** Una lista es `List`, una tabla de cifras es `Table`, un filtro va en `FilterBar`, un estado es `Status`. No se escriben variantes en una pantalla.
-3. **Primero la conclusión.** El título de la pantalla es el hallazgo, con cifras. Debajo, las pruebas.
-4. **La metáfora tiene función.** Rayado, letra a mano, subrayador y rojo significan algo. Nada se pone de adorno.
+2. **Una fila, dos líneas como mucho.** Enseña datos, cada uno en su columna, y usa todo el ancho. Lo que explica (qué pasó, por qué, qué hacer) va en su detalle.
+3. **Una respuesta, una acción.** Si varias filas esperan lo mismo, se marcan y se responde una vez. Nunca un selector por fila.
+4. **La misma pieza para lo mismo.** Una lista es `List`, una tabla de cifras es `Table`, un filtro va en `FilterBar`, un estado es `Status`. No se escriben variantes en una pantalla.
+5. **Primero la conclusión.** El título de la pantalla es el hallazgo, con cifras. Debajo, las pruebas.
+6. **La metáfora tiene función.** Rayado, letra a mano, subrayador y rojo significan algo. Nada se pone de adorno.
 
 Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro entre cifra y unidad.
 
@@ -77,13 +79,13 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 
 | Token | Uso | Nunca |
 |---|---|---|
-| `paper` | Fondo de la app; dentro de una hoja, el detalle desplegado de una fila | — |
+| `paper` | Fondo de la app | Una caja dentro de una hoja |
 | `sheet` | Hojas, controles y lo que flota (menús, paneles). Las capas se distinguen por tono | Sombras |
 | `ink` | Texto, lo confirmado, botón principal | — |
 | `graphite` | Lo secundario y lo provisional | Texto principal |
 | `red-pencil` | **Pendiente, error o umbral fijo**: contadores del menú, «Sin tarea», herramienta en pausa, campo inválido, contexto ≥ 70 %, una issue a más de 2× lo normal | Categoría, gasto del mes, «mucho» sin umbral |
 | `highlighter` | **Dónde estás**: hoy, la pantalla del menú, la opción o la pestaña elegida | Decoración, botones |
-| `highlighter-soft` | Fila abierta, seleccionada o recién cambiada | Fondos de sección |
+| `highlighter-soft` | Fila elegida (la del detalle), marcada o recién cambiada | Fondos de sección |
 | `rule` | Reglas entre filas y borde de los controles | — |
 | `track` | Pista de una barra, hueco de carga, botón desactivado, laborable sin uso | — |
 | `pencil-ink` | El rayado de lo que sigue en curso | Texto |
@@ -123,12 +125,29 @@ Todas las pantallas tienen la misma anatomía y salen de `web/src/components/pag
 2. **`PageHeader`**: de qué periodo o de dónde (`context`), el título y, solo si añade algo, una frase. Las acciones, a la derecha; en móvil, debajo y a lo ancho.
 3. **`FilterBar`**, si se filtra: primero periodo o alcance (`Segmented`), después los filtros. Siempre entre la cabecera y la primera hoja.
 4. **Hojas** (`Section`), separadas 24 px y nunca una dentro de otra. Título y, en la misma línea, su leyenda, una nota breve o su acción.
-5. **`Columns`** si hay algo que acompaña: a la derecha, 296 px. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
+5. A la derecha, una de dos, y las dos **acompañan al desplazarse**:
+   - **`Columns`**: lo que va con la lista (el mes, el gasto, cerrar). Si es más alta que la ventana, primero se deja leer hasta el final. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
+   - **`ListDetail`**: el detalle de la fila elegida.
 
 El único margen entre bloques son esos 24 px: ningún bloque trae margen propio. Las filas y las tablas van de borde a borde de su hoja y llevan el margen dentro, así sus reglas y su fondo cruzan la hoja entera.
 
+### Lista y detalle
+
+Cómo se enseña más de una fila (`ListDetail`). Sustituye a los desplegables: una fila nunca se abre debajo de sí misma, ni hay una hoja dentro de otra.
+
+- A la izquierda, la lista densa; a la derecha, el detalle de la fila elegida, resaltada. Sin elegir nada está la primera, o la que tiene un problema: el panel nunca está vacío.
+- El detalle dice de dónde es, su nombre, la nota que lo lee, sus partes (`DetailBlock`, `DetailRow`) y lo que se puede hacer. Si no cabe, se desplaza por dentro.
+- Con menos de 896 px, el detalle es un panel que se abre al pulsar la fila y se cierra.
+- Lo que tiene pantalla propia (una issue) no lleva panel: la fila abre su ficha. Su nota está tras un icono, para leerla sin salir.
+
+### Responder
+
+Lo que espera una decisión es una cola (`Queue`): una casilla por fila y **una sola acción** en la cabecera («Asignar a…», «Asignar 3 a…», «Asignar todo a…»). Está marcada la primera; al responder, se marca la siguiente. Así, responder una a una no cuesta más que con un selector por fila, y responder varias cuesta lo mismo que una. Lo respondido en esta visita se queda en su sitio con su respuesta.
+
+### Listas y tablas
+
 - **`List`**: filas con varias cosas dentro. Una rejilla común y cada fila una subrejilla: las columnas casan entre filas y grupos sin medidas fijas. Declara sus columnas para página ancha, media y móvil.
-- **`Table`**: cifras que se comparan. En móvil esconde las columnas `wide` y su dato pasa a la línea de debajo del nombre.
+- **`Table`**: cifras que se comparan. En móvil esconde las columnas `wide`.
 - **Cabecera de grupo**: nombre y total sobre una regla en tinta. La última fila no lleva regla.
 
 ## Components
@@ -139,13 +158,20 @@ El único margen entre bloques son esos 24 px: ningún bloque trae margen propio
 | Botón desactivado | Mantiene su nombre; el motivo, al lado, en una línea |
 | `CallToAction` | Lo que hay que saber y su botón: apilados en la columna de al lado y en móvil, en línea si hay ancho |
 | `Segmented` | Opciones excluyentes y pocas (periodo, alcance, detalle). La elegida, con subrayador |
-| `FilterBar` y sus filtros | Un filtro sin elegir dice qué filtra («Cliente»); elegido, su valor en negrita con una ✕. Con 8 opciones o más, buscador. Con uno o más, «Limpiar». Con menos de 576 px, un botón «Filtros (2)» que abre un panel desde abajo. Todo va en la URL |
+| `FilterBar` y sus filtros | Un filtro sin elegir dice qué filtra («Cliente»); elegido, su valor en negrita con una ✕. Con pocas opciones, un menú; con 8 o más, un `Command`. Con uno o más, «Limpiar». Con menos de 576 px, un botón «Filtros (2)» que abre un panel desde abajo. Todo va en la URL |
+| `Command` (cmdk) y `Picker` | Elegir de una lista larga o que se busca: tareas, modelos, clientes. Si lo escrito no existe y se puede crear, se crea ahí («Crear el cliente «…»») |
+| `Checkbox` | Marcar filas de una cola. A medias si solo hay algunas |
 | `NativeSelect` | Los desplegables de un formulario. El `Select` de Radix no se usa: inyecta estilos en línea que la CSP bloquea |
 | `Tabs` | Subrayado con el subrayador. Un número en rojo si hay algo pendiente dentro |
 | `RowMenu` | Lo que se puede hacer con una fila, tras «⋯». Si es una sola cosa, un enlace junto a su dato |
 | `Status` | Cuadro y palabra: rojo si pide algo, tinta si va bien, hueco si no dice nada |
 | `Hint` y `Term` | Definiciones: un icono de ayuda en la cabecera o un término con subrayado de puntos. Se abren al pasar, al enfocar y al tocar. Sustituyen a los párrafos que explican una tabla |
-| `Notice` | Lo que acaba de pasar, en su sitio |
+| `Dialog` | Un formulario corto o una confirmación (`alert`) que diga la consecuencia. Nunca un formulario que se abre dentro de la hoja |
+| `toast` | Lo que acaba de pasar, sin mover la página. El último sustituye al anterior |
+| `CopyField` | Un comando que se pega en una terminal, con su botón |
+| `Breadcrumb` | De qué lista cuelga la pantalla |
+| `Kbd` | Una tecla, en una ayuda |
+| `Notice` | El resultado que tiene que seguir a la vista en su hoja |
 | `Empty` | Qué pasa y el siguiente paso con su botón. El porqué, solo si no se sobreentiende |
 | `Loading`, `LoadFailed` | El hueco de unas filas, quieto; qué no se pudo cargar y «Reintentar» |
 | Trazo de la issue | `components/issue-trace.tsx`. Ver `visual-direction.md` |
@@ -158,14 +184,14 @@ Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el 
 
 - La ventana decide el **menú** (768 y 1100 px); la **página** decide todo lo demás con *container queries* (576 y 896 px), así que plegar el menú aprovecha el ancho que deja.
 - El tamaño de los controles lo decide el dedo, no el ancho: 36 px con ratón y 44 px con `pointer: coarse`.
-- En móvil no se pierde ningún dato: las columnas que no caben pasan a la segunda línea de la fila.
+- En móvil la fila sigue teniendo dos líneas: qué es y lo que decide (el coste, el estado). Lo demás está en su detalle o en su ficha.
 - Nada se desplaza en horizontal salvo una fila de pestañas que no cabe.
 
 ## Accesibilidad
 
 - Foco de 2 px en tinta. Una fila entera se pulsa con un solo enlace o botón estirado (`after:absolute after:inset-0`), con un solo foco.
 - Los dibujos llevan `aria-hidden` y, al lado, su texto en `sr-only`.
-- `modal={false}` en paneles y menús: el bloqueo de página de Radix inyecta estilos que la CSP no admite; lo hace el CSS.
+- `modal={false}` en paneles, diálogos y menús: el modo modal de Radix inyecta estilos que la CSP no admite. Mientras hay uno abierto, la app de detrás queda `inert`.
 
 ## Do's and Don'ts
 
@@ -181,4 +207,4 @@ make demo                               # datos de un equipo entero (borra la BD
 make audit                              # cada pantalla en 7 anchos, claro y oscuro
 ```
 
-`make audit` guarda las capturas en `web/e2e/.audit/` y falla si algo desborda, se corta, se solapa, no llega a AA, se sale de la escala tipográfica, es pequeño para el dedo o escribe un error en la consola. No sustituye a mirarlo.
+`make audit` guarda las capturas en `web/e2e/.audit/` y falla si algo desborda, se corta, se solapa, se desplaza por dentro sin querer, no llega a AA, se sale de la escala tipográfica, es pequeño para el dedo o escribe un error en la consola. No sustituye a mirarlo.

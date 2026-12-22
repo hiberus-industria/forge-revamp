@@ -91,7 +91,7 @@ Dónde se ve: trazo (banda gris), etiqueta de la issue, ficha, comentario de la 
 
 Se evalúan sobre los usos de la persona en la semana (lunes a domingo). Cada regla produce como mucho una nota por issue y la issue muestra **una**: la de mayor peso en el coste; si empatan, va primero la que aparece antes en la tabla. Las notas van en grafito y a lápiz aunque comenten algo marcado en rojo.
 
-**Forma de la nota**: **hecho** (con cifras) + **consejo** (frase fija de la regla). Tu trabajo e Issues muestran solo el hecho; la ficha, entera bajo su trazo (D207).
+**Forma de la nota**: **hecho** (con cifras) + **consejo** (frase fija de la regla). En Tu trabajo e Issues se lee al pasar por el icono de su fila; en la ficha, bajo su trazo (D208).
 
 | # | Regla | Se cumple si… | Hecho (plantilla) | Consejo fijo |
 |---|---|---|---|---|
@@ -99,7 +99,7 @@ Se evalúan sobre los usos de la persona en la semana (lunes a domingo). Cada re
 | R2 | **Muchas compactaciones** | La issue acumula ≥ 3 compactaciones en la semana | «{N} compactaciones en {M} sesiones.» | «Partir el trabajo en sesiones más cortas evita resumir tantas veces.» |
 | R3 | **Esfuerzo alto en turnos cortos** | > 30 % del coste de la issue en la semana va a turnos de ≤ 3 llamadas con `effort` `high` o `max` | «Esfuerzo {máximo \| alto} en {N} turnos de una a tres llamadas: {importe}, el {peso} % de su coste esta semana.» | «Para preguntas cortas, con el esfuerzo medio basta.» |
 | R4 | **Caché baja** | Una sesión de ≥ 10 llamadas con tasa de caché < 50 % | «{Una sesión \| N sesiones} con el {tasa} % de caché.» | «Cambiar de modelo o de instrucciones a mitad de sesión rompe la caché.» |
-| R5 | **Issue cara** | Coste > 2× lo normal de su tipo (con referencia). Vale también en curso, con el coste hasta hoy | No es nota al margen: «{X,X} veces lo normal» en rojo junto al coste | — |
+| R5 | **Issue cara** | Coste > 2× lo normal de su tipo (con referencia). Vale también en curso, con el coste hasta hoy | No es una nota: «{X,X}×» en rojo en la columna «Normal» (en texto, «{X,X} veces lo normal») | — |
 
 R5 no es una nota: su cifra ya va en rojo junto al coste.
 
@@ -162,7 +162,7 @@ Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el 
 Son correlaciones: las plantillas describen («cuestan»), no atribuyen causa («porque»). Las comparaciones entre personas son solo para managers (D92).
 
 ### 5.3 Trazos típicos
-«Dos {tipo} típicas» (una por grupo del hallazgo) y «Cómo es una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). El resumen es el de esa issue: «{días} días y {rondas} {ronda \| rondas} de revisión.», con su coste a la derecha (sin revisiones: «sin revisión»; sin PR mergeada, solo el coste). El eje es relativo: el día 1 es el de su primera sesión.
+«Dos {tipo} típicas» (una por grupo del hallazgo) y «Cómo es una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). Los días, las rondas y el coste son los de esa issue, cada uno en su columna (sin PR mergeada, una raya). El eje es relativo: el día 1 es el de su primera sesión.
 
 ### 5.4 Feature por persona (solo managers)
 Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfuerzo `max`, con ≥ 10 issues de la persona; quien tiene menos sale aparte, con cuántas lleva («4 de 10») y sin cifras. Una issue es de su persona de más coste (D203). Las sesiones y el esfuerzo son solo de sus usos en esas issues. La tabla sigue los filtros de periodo, cliente y herramienta, pero no el de persona. Rojo: coste mediano > 1,25× el del equipo, o ≥ 5 sesiones con contexto alto en el periodo.
@@ -170,16 +170,16 @@ Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfue
 ## 6. Grupo D · Proyectos
 
 - **IA por hora** = gasto en IA ÷ horas de Redmine del periodo. Rojo si supera en más de un 30 % la media del área. **Media del área** = Σ gasto ÷ Σ horas de los proyectos con horas en el periodo (la misma cifra de la entradilla «Total del área»). Un proyecto con horas y sin gasto cuenta en la media; uno con gasto y sin horas, no, y sale al final con «sin horas». El rojo vale también para cada tarea en el detalle.
-- **Notas al margen** (como mucho una por proyecto, en este orden):
+- **Nota del detalle** (como mucho una por proyecto, en este orden):
   - **P1 Variación**: cambio ≥ 25 % de la IA por hora frente al periodo anterior: «{Sube \| Baja} un {%} % desde {periodo anterior}.» ({noviembre \| los 3 meses anteriores}) o, desde el doble, «Sube a {X,X} veces lo de {periodo anterior}.»; solo si todo el periodo anterior es posterior al lanzamiento (D201). Si además se cumple P2, se encadena: «… El {%} % es {tarea}.».
   - **P2 Concentración**: el proyecto tiene al menos dos tareas de Redmine con gasto y una acumula ≥ 50 % del gasto («Sin tarea» no cuenta como tarea): «El {%} % es {tarea}, con el {%h} % de las horas.».
-- **Detalle del proyecto**: por tarea de Redmine, issues con más gasto y, solo managers, por persona. Sin frase propia: sus cifras ya están en la fila (D207).
+- **Detalle del proyecto**: por tarea de Redmine, issues con más gasto y, solo managers, por persona. Sin frase propia: sus cifras ya están en la fila, también cuánto se separa de la media (D208).
 
 ## 7. Grupo E · Salud y dispositivos
 
 El estado de un dispositivo sale del **último heartbeat** y del **último uso recibido**, nunca de comparar dispositivos entre sí.
 
-| Estado | Se cumple si… | Color | Texto (Ajustes, para la persona / Salud, al margen) |
+| Estado | Se cumple si… | Color | Texto (Ajustes, para la persona / Salud, en su detalle) |
 |---|---|---|---|
 | **Sin conexión** | Dos días laborables enteros sin heartbeat (calendario laboral, D172); si otro dispositivo de la persona se conecta, en grafito y sin contar | rojo | «Tu {dispositivo} no se conecta desde el {día}.» / «Lo que uses en él llegará cuando vuelva. Si está encendido, ejecuta `forge doctor` en él.» Si otro dispositivo de la persona sí se conecta, se añade el hecho: «{Otro dispositivo} sí envía.» |
 | **Sin uso** | Heartbeat al día, sin usos > 48 h y ningún recolector en pausa | grafito | «Sin uso desde el {día}.» (no cuenta como problema) |

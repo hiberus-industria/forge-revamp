@@ -11,12 +11,12 @@
 | Marca | Identidad propia (sin la guía corporativa de Hiberus). |
 | Elemento común | **El trazo de la issue**: cada issue dibujada sobre un calendario, con sus sesiones y sus hitos. Se repite en Tu trabajo, Issues, la ficha y Equipo. |
 | Momento orquestado | Confirmar el día en Horas: las cifras pasan de provisionales a confirmadas. Es la única animación orquestada. |
-| Comodidad | Una sola anatomía y las mismas piezas en todas las pantallas (D207). Cada dato se dice una vez y en su sitio; lo que no ayuda a decidir, no sale. |
+| Comodidad | Una sola anatomía y las mismas piezas en todas las pantallas (D207). Filas de dos líneas llenas de datos, con las explicaciones en el detalle (D208). |
 | Modo de color | Claro y oscuro al mismo nivel; sigue al sistema. |
 
 ## Idea central
 
-Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en tinta**. Confirmar el día es pasar el lápiz a tinta; cerrar el mes, pasar a tinta todo el mes. La metáfora codifica la naturaleza de cada cifra (provisional, estimada, cerrada) sin llenar la pantalla de badges. Las notas que leen un dato van escritas a mano, debajo de lo que comentan.
+Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en tinta**. Confirmar el día es pasar el lápiz a tinta; cerrar el mes, pasar a tinta todo el mes. La metáfora codifica la naturaleza de cada cifra (provisional, estimada, cerrada) sin llenar la pantalla de badges. Las notas que leen un dato van escritas a mano, en el detalle de lo que comentan.
 
 La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en Horas) y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el 17», «Se quedan como están, sin horas en Redmine», «Cerrado y listo para enviar».
 
@@ -58,31 +58,31 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada). Sus ejes hacen el 
 
 ## Superficies y jerarquía
 
-Tres planos y nada más: **papel** (menú, cabecera y filtros), **hojas** (cada objeto de datos, en la suya) y **filas** dentro de la hoja. El detalle de una fila se abre sobre papel, dentro de la hoja: se ve que sale de ella.
+Tres planos y nada más: **papel** (menú, cabecera y filtros), **hojas** (cada objeto de datos, en la suya) y **filas** dentro de la hoja. Nunca una hoja dentro de otra: el detalle de una fila es la hoja de al lado (D208).
 
 - Los mismos 24 px entre todos los bloques. El ritmo lo da la repetición, no medidas distintas en cada pantalla.
-- Lo que se lee va a la izquierda; lo que acompaña o se hace, en la columna de al lado (Tu trabajo, ficha, Equipo, Horas, Cierre de mes y Salud). En móvil baja, salvo la acción pendiente, que sube.
-- Una pantalla de una sola lista (Issues, Proyectos, Catálogo) usa todo el ancho.
+- A la derecha va lo que acompaña a la lista (Tu trabajo, ficha, Equipo, Horas y Cierre de mes) o el detalle de la fila elegida (Proyectos, Salud y Dispositivos). Sigue a la vista al desplazarse: la lista puede ser larga y su contexto no se pierde arriba.
+- Issues y Catálogo usan todo el ancho: la issue tiene su ficha y una decisión no necesita más que su fila.
 - No hay cajas de aviso: lo pendiente se marca donde está (el día en el mes, la fila, el contador del menú).
 
 ## El trazo de la issue
 
-El elemento que une el producto. Tres columnas, las mismas en todas las filas: **qué es | trazo | cuánto**.
+El elemento que une el producto. Las mismas columnas en todas las filas y dos líneas como mucho: **qué es | de quién | trazo | cuánto**.
 
 ```
-                                      30 nov   7 dic   14 dic  hoy
-En curso                                                                   53,12 €
-Migrar autenticación a OIDC            ───────▮▮─█▮─█▮──▮──▮▮●             31,40 €
-portal-proveedores #142, Feature              ░░░░░░░░            3,2 veces lo normal
-2 sesiones por encima del 70 % de contexto, hasta el 88 %.
+Issue                              Quién           7 dic  14 dic  hoy   Sesiones     Coste  Normal
+En curso                                                                           53,12 €
+Migrar autenticación a OIDC   ✎    Ana Usuaria   ───▮▮─█▮─█▮──▮▮●            2/7   31,40 €    3,2×
+portal-proveedores #142, Feature                      ░░░░░░
 ```
 
-- **Qué es**: el título abre la ficha y toda la fila lo pulsa; debajo, de quién es (si se mira el equipo), repo, número y tipo; y la nota, si la hay, a mano.
+- **Qué es**: el título abre la ficha y toda la fila lo pulsa; debajo, repo, número y tipo. Si hay algo que contar, un icono: la nota se lee ahí al pasar y, entera, en la ficha (D208).
+- **De quién**, solo si se mira el equipo.
 - **Trazo**, sobre un calendario común a todas las filas: cada **sesión** es una barra más alta cuanto más costó, en tinta si la issue está entregada, rayada si sigue en curso y en rojo si llenó el contexto (3 o más llamadas por encima del 70 %, D106). El punto es el merge. La **banda gris** es lo que dura una issue normal de su tipo.
-- **Cuánto**: el coste y, si pasa de 2× lo normal, «N veces lo normal» en rojo.
+- **Cuánto**: las sesiones (en rojo, las que llenaron el contexto), el coste y cuántas veces lo normal («3,2×»; en rojo, más del doble).
 - La leyenda solo nombra lo que sale en ese dibujo y no se explica solo; el resto está en «Cómo se lee».
 - PR lista, revisiones y CI en rojo solo se dibujan en la ficha, donde el trazo es grande y hay sitio para nombrarlos. En Equipo, el eje es relativo («día 1, día 6…»).
-- En móvil, el título va a todo el ancho y el calendario, debajo.
+- En móvil quedan el título y sus datos, el coste y las veces; el calendario está en la ficha.
 
 ## Navegación (D95, D207)
 
@@ -98,14 +98,14 @@ portal-proveedores #142, Feature              ░░░░░░░░          
 La semana de la persona contada por sus issues (D36).
 
 - El título dice la semana: «Entregaste tres issues por 68,30 €». Sin entradilla: los porqués están en cada fila.
-- **Issues**: «Entregadas» y «En curso», cada grupo con su total, con su trazo y su nota.
+- **Issues**: «Entregadas» y «En curso», cada grupo con su total, y cada issue con su trazo y sus cifras.
 - Al lado, **Horas**, solo si queda algo: cuántas sin confirmar, si el cierre se acerca y «Confirmar el jueves 17». Y **Tu gasto en diciembre** (D82): el total, la previsión, un día por columna y lo de cada suscripción.
 - Un manager ve la semana de cualquier persona desde Equipo (D92), sin lo pendiente de Horas.
 
 ## Issues (`/work-items`, todos)
 
 - «21 issues, 6 en curso y 15 entregadas». Filtros: Mías / Todo el equipo, tipo y proyecto.
-- La misma lista que Tu trabajo, a todo el ancho; de cada nota, solo el hecho. En «Todo el equipo», la línea de datos empieza por la persona: el nombre para managers y «Tú» u «Otra persona» para el resto (D92).
+- La misma lista que Tu trabajo, a todo el ancho. En «Todo el equipo», una columna dice de quién es: el nombre para managers y «Tú» u «Otra persona» para el resto (D92).
 
 ## Ficha de la issue (`/work-items/:id`, todos)
 
@@ -130,23 +130,23 @@ Pensada para la retro mensual.
 La revisión diaria (D62): el único sitio donde se confirma.
 
 - El título es el día; debajo, su estado. Se cambia de día con las flechas (saltan el fin de semana), «Hoy» o el mes, que está al lado y enseña de un vistazo qué falta. Las pestañas de la semana repetían lo que ya dice el mes.
-- **La hoja del día**: una línea por tarea de Redmine (qué, de dónde sale, − horas + y su coste). Debajo, **«Sin tarea»** en rojo, agrupado por repositorio y rama o por carpeta (D85), cada grupo con su «Asignar a…» y uno para todo.
+- **La hoja del día**: una línea por tarea de Redmine (qué, de dónde sale, − horas + y su coste). Debajo, **«Sin tarea»** en rojo, agrupado por repositorio y rama o por carpeta (D85): se marca qué y se asigna con un solo «Asignar a…» (D208). Un selector por grupo llenaba la hoja de cajas iguales.
 - Al pie, la jornada en una barra (lo del día, lo que ya está en Redmine y la marca de la jornada) con su frase, y «Confirmar y enviar a Redmine», que no cambia de nombre: con algo sin tarea está desactivado y el motivo es la cabecera en rojo.
-- **Confirmar** (`Ctrl ↵`): las cifras pasan de lápiz a tinta de fila en fila y el día se rellena en el mes. Teclado: `j`/`k`, `+`/`−`, `Ctrl ↵`.
+- **Confirmar** (`Ctrl ↵`): las cifras pasan de lápiz a tinta de fila en fila y el día se rellena en el mes. Teclado: `j`/`k`, `+`/`−`, `Ctrl ↵`; están en la ayuda de la hoja.
 - Ningún aviso de la jornada es rojo: que falten horas no es un error. La jornada sale del calendario laboral (D84, D108).
 
 ## Proyectos (`/projects`, todos; Gestión)
 
 - «Optimización de hornos usa 2,3 veces la IA por hora de la media»; la entradilla da el total del área. Filtros: periodo y Coste / Tarifa API.
-- **Por cliente**, de más a menos IA por hora: cada cliente con su total y, para managers, su último informe (D198); cada proyecto con su nota (`11-insights.md` § 6), sus días, gasto, horas y la IA por hora como cifra principal. En rojo, más de un 30 % sobre la media. Al pie, lo que está sin imputar (D199) y el área.
-- La fila entera abre su detalle debajo, uno cada vez y cerrado al entrar: por tarea de Redmine, issues con más gasto y, solo managers, por persona (D10).
+- **Por cliente**, de más a menos IA por hora: cada cliente con su total; cada proyecto con sus días, gasto, horas, la IA por hora como cifra principal y cuánto se separa de la media. En rojo, más de un 30 % por encima. Al pie, el área y lo que está sin imputar (D199).
+- **El detalle**, al lado: el cliente con su último informe (solo managers, D198), la nota de lo que ha cambiado (`11-insights.md` § 6), por tarea de Redmine, issues con más gasto y, solo managers, por persona (D10). Empieza en el primero, que es el del título.
 
 ## Cierre de mes (`/period-close`, manager; Gestión)
 
 El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - El título dice qué falta: «Noviembre se puede cerrar en cuanto decidas un modelo». Al lado, **Cerrar noviembre**, desactivado con su motivo mientras haya bloqueos.
-- **Modelos sin decidir**: la misma fila que en Catálogo.
+- **Modelos sin decidir**: la misma lista que en Catálogo.
 - **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». Debajo del nombre, solo si hay algo: qué días faltan o qué dispositivo no envía (D104, D105). El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: «Cerrar» primero enseña cómo quedará el mes, con las filas afectadas marcadas y sus días en cuadro hueco. Entonces, «Cerrar así» o «Esperar». La consecuencia se ve en los datos, no en un texto legal.
 - Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes. **Reabrir** pide un motivo y solo vale para el último.
@@ -161,18 +161,18 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - «Cinco cosas por decidir». «Sincronizar» a la derecha.
 - Cuatro pestañas: **Por decidir** (con su número; se abre en ella si hay algo), **Clientes** (D86), **Proyectos** y **Suscripciones** (D81).
-- **Por decidir**: qué es, un desplegable y «Asignar». La sugerencia viene elegida («Parece GPT-5.3 Codex») y explicada; nada se aplica solo. Al asignar, la fila se resuelve en su sitio y dice la consecuencia.
-- En Clientes y Proyectos, lo que se puede hacer con cada fila va en su «⋯»: repetir «Cambiar cliente» y «Archivar» en cada una tapaba los nombres. Los demás proyectos de Redmine, plegados al pie con buscador (D148).
+- **Por decidir**: dos colas, cada una con una sola acción (D208). En modelos, la sugerencia sale en la fila («Parece GPT-5.3 Codex») y la primera al asignar; nada se aplica solo. En proyectos, se elige un cliente, se crea ahí mismo o se descartan. Lo respondido se queda en su sitio con su respuesta.
+- En Clientes y Proyectos, lo que se puede hacer con cada fila va en su «⋯», y lo que pide un dato o confirmar, en un diálogo. Los demás proyectos de Redmine son la otra vista de Proyectos (D148).
 
 ## Salud (`/health`, manager; Gestión; D105)
 
-¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo. Una hoja por problema (versiones, dispositivos, issues con una tarea que no vale), solo si lo hay; cada fila, qué es con quién debajo y, a la derecha, su estado con su consecuencia. Al lado, el servidor: cada trabajo con su última pasada. «Pedir relectura» abre su formulario en la misma hoja (D170). Un dispositivo conectado sin uso no es un problema.
+¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo. Una hoja por problema (versiones, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas y el servidor; cada fila, qué es, de quién y su estado. **El detalle**, al lado: qué pasa con los datos, el comando que lo arregla y a quién afecta. Empieza en lo del título. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema.
 
 ## Ajustes (`/settings`, todos)
 
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
 - **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura.
-- **Dispositivos**: una fila por dispositivo, desplegada si pide algo. Cada herramienta con su versión y su estado: «Leyendo», «Versión no probada» o «En pausa desde el 14» en rojo, con qué pasa con los datos (D104). Si otro dispositivo de la persona sí envía, se dice como un hecho (D172).
+- **Dispositivos**: una fila por dispositivo y, al lado, el detalle del que pide algo. Cada herramienta con su versión y su estado: «Leyendo», «Versión no probada» o «En pausa desde el 14» en rojo, con qué pasa con los datos (D104). Si otro dispositivo de la persona sí envía, se dice como un hecho (D172).
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 
 ## Primeros pasos (`/onboarding`)
@@ -197,13 +197,15 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Barras que se comparan entre sí comparten escala.
 - Si no hay sugerencia, no se ofrece aceptarla.
 - Un estado confirmado cambia también el texto, no solo el color.
-- Una columna que en móvil no cabe no se pierde: pasa a la segunda línea de la fila con su nombre.
+- Un nombre largo se corta con puntos suspensivos y se lee entero al pasar y en su detalle.
 - Voz activa y el mismo verbo en el botón y en lo que pasa después.
 - **Menos texto**: cada frase se gana su sitio. Antes de añadir una, se busca cuál sobra.
 
 ## Lo que evitamos a propósito
 
 - La plantilla genérica de panel: tarjetas blancas idénticas con una cifra grande, azul corporativo y una fuente cualquiera. La primera propuesta del rediseño (D207) cayó ahí y se descartó.
+- Tarjetas dentro de tarjetas y filas que se abren empujando a las demás (D208): se pierde de vista la lista justo cuando se compara.
+- Un selector por fila: N veces la misma pregunta (D208).
 - El cuaderno como disfraz: cuadrícula de fondo, margen rojo doble, puntos guía. Se probaron y eran ruido; la metáfora se queda en lo que codifica algo.
 - Crema + serif + terracota, y negro con un acento ácido.
 - Explicar con un párrafo lo que se puede definir en el sitio (`Term`, `Hint`).

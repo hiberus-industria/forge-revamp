@@ -1028,6 +1028,84 @@ def opencode_otel_total():
     check("session.get trae la carpeta", w in json.dumps(live[sid].get("location")))
 
 
+def service_version(rx):
+    """`service.version` del recurso OTel: con qué versión del harness se generó cada señal."""
+    out = set()
+    for d in map(json.loads, rx.raw):
+        for r in d.get("resourceLogs", []) + d.get("resourceSpans", []):
+            out |= {a["value"].get("stringValue") for a in r["resource"].get("attributes", []) if a["key"] == "service.version"}
+    return sorted(out - {None})
+
+
+def claude_otel_fields():
+    """Campos del contrato que usa la SPA, y carpeta de un subagente que trabaja en su propio worktree."""
+    w, rx = workspace(), OtlpReceiver()
+    subprocess.run("git add -A && git -c user.name=probe -c user.email=probe@example.com commit -qm init", shell=True, cwd=w)
+    log = os.path.join(w, "hooks.jsonl")
+    hook = os.path.join(w, "hook.py")  # de la entrada del hook, solo ids y carpeta
+    open(hook, "w").write("import sys, json\nd = json.load(sys.stdin)\n"
+                          f"open({log!r}, 'a').write(json.dumps({{k: d.get(k) for k in ('hook_event_name', 'agent_id', 'cwd')}}) + chr(10))\n")
+    entry = [{"hooks": [{"type": "command", "command": f"python3 {hook}"}]}]
+    agents = {"wt": {"description": "worker", "prompt": "Ejecuta lo que te pidan con Bash.", "model": "haiku", "isolation": "worktree"}}
+    settings = {"env": {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+                        "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url, "OTEL_LOGS_EXPORT_INTERVAL": "500"},
+                "hooks": {"UserPromptSubmit": entry, "SubagentStart": entry}}
+    sh(["claude", "-p", "No uses Bash tú. Llama a la herramienta Agent con subagent_type=wt, en primer plano, para que ejecute `pwd`. Después responde solo: ok",
+        "--model", "sonnet", "--effort", "high", "--agents", json.dumps(agents), "--settings", json.dumps(settings), "--dangerously-skip-permissions"], w)
+    time.sleep(1)
+    calls = rx.named("api_request")
+    need = ("effort", "speed", "duration_ms", "context_window_size", "cache_creation_5m_tokens", "cache_creation_1h_tokens", "request_id")
+    main = [a for a in calls if not a.get("agent_id")]
+    check("cada llamada principal trae " + ", ".join(need), main and all(a.get(k) is not None for a in main for k in need),
+          str({k: sum(a.get(k) is not None for a in main) for k in need}) + f" de {len(main)}")
+    check("no trae message.id ni desglose de razonamiento", not any("message" in k or "thinking" in k or "reasoning" in k for a in calls for k in a))
+    subs = {a["agent_id"] for a in calls if a.get("agent_id")}
+    dirs = {h["agent_id"]: h["cwd"] for h in read_jsonl(log) if h["hook_event_name"] == "SubagentStart"}
+    check("la carpeta del worktree del subagente sale uniendo `agent_id` con el hook SubagentStart",
+          bool(subs) and all("/worktrees/" in dirs.get(i, "") for i in subs), f"{len(subs)} subagente")
+    check("service.version", bool(service_version(rx)), str(service_version(rx)))
+
+
+def copilot_otel_fields():
+    w, rx, home = workspace(), OtlpReceiver(), cp_home()
+    sh(["copilot", "-p", PROMPT, "--model", "gpt-5.6-luna", "--effort", "high", "--allow-all-tools", "--trust-folder", "-C", w, "-s", "--no-auto-update"],
+       w, {"COPILOT_HOME": home, "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url})
+    time.sleep(2)
+    rows = snapshot_db(os.path.join(home, "session-store.db")).execute(
+        "select initiator, reasoning_effort, reasoning_tokens, event_id from assistant_usage_events order by rowid").fetchall()
+    chats = [a for k, n, a in rx.items if k == "span" and n.startswith("chat")]
+    otel = Counter((a.get("github.copilot.initiator"), a.get("gen_ai.request.reasoning.level"), int(a.get("gen_ai.usage.reasoning.output_tokens") or 0)) for a in chats)
+    check("initiator, esfuerzo y razonamiento iguales a la BD", rows and otel == Counter((i, e, r or 0) for i, e, r, _ in rows), str(dict(otel)))
+    ids = {r[3] for r in rows} - {None}
+    body = "".join(rx.raw)
+    check("el `event_id` de la BD viene en OTel (sirve para no duplicar el histórico)", bool(ids) and all(i in body for i in ids), f"{sum(i in body for i in ids)} de {len(ids)}")
+    limits = sorted({k for _, _, a in rx.items for k in a if "limit" in k or "max_prompt" in k or "context_window" in k})
+    check("trae el límite de contexto", bool(limits), str(limits))
+    check("service.version", bool(service_version(rx)), str(service_version(rx)))
+
+
+def opencode_otel_fields():
+    """Turnos de la persona y esfuerzo, que las lecturas de la SPA necesitan."""
+    w, rx = workspace(), OtlpReceiver()
+    env = oc_isolated(rx)
+    title = f"forge-probe-{os.getpid()}"
+    model = ["-m", CHEAP["opencode"][1] + "#high"]
+    try:
+        sh(["opencode", "run", *model, "--auto", "--title", title, SUBAGENT_PROMPT], w, env)
+        sid = snapshot_db(OPENCODE_DB).execute("select id from session_v2 where title = ?", (title,)).fetchone()[0]
+        sh(["opencode", "run", *model, "--auto", "-s", sid, PROMPT], w, env)
+        time.sleep(6)
+        session = json.loads(sh(["opencode", "api", "--standalone", "session.get", "--param", f"sessionID={sid}"], w, env))
+    finally:
+        sh(["opencode", "service", "stop"], w, env)
+    # La primera llamada de una traza no sirve para contar turnos: el aviso de fin de un subagente a veces abre otra.
+    prompts = [a.get("session.id") for a in rx.named("Session.prompt")]  # los dos de la persona y el que recibe el subagente
+    check("los mensajes de la persona (`Session.prompt`) dicen de qué sesión son", len(prompts) == 3 and all(prompts), f"{sum(map(bool, prompts))} de {len(prompts)}")
+    check("el esfuerzo (variant) viene en OTel", any("variant" in k or "effort" in k for _, _, a in rx.items for k in a))
+    check("el esfuerzo de la sesión sale de session.get", (session.get("data") or session)["model"].get("variant") == "high")
+    check("service.version", bool(service_version(rx)), str(service_version(rx)))
+
+
 SCENARIOS = {
     ("claude", "turns"): claude_turns,
     ("claude", "compaction"): claude_compaction,
@@ -1038,9 +1116,11 @@ SCENARIOS = {
     ("claude", "otel-outage"): claude_otel_outage,
     ("claude", "otel-context"): claude_otel_context,
     ("claude", "otel-socket"): claude_otel_socket,
+    ("claude", "otel-fields"): claude_otel_fields,
     ("copilot", "turns"): copilot_turns,
     ("copilot", "otel"): copilot_otel,
     ("copilot", "otel-http"): copilot_otel_http,
+    ("copilot", "otel-fields"): copilot_otel_fields,
     ("opencode", "turns"): opencode_turns,
     ("opencode", "compaction"): opencode_compaction,
     ("opencode", "plugin"): opencode_plugin,
@@ -1048,6 +1128,7 @@ SCENARIOS = {
     ("opencode", "otel-gap"): opencode_otel_gap,
     ("opencode", "otel-plugin"): opencode_otel_plugin,
     ("opencode", "otel-total"): opencode_otel_total,
+    ("opencode", "otel-fields"): opencode_otel_fields,
 }
 VERSIONS = {"claude": ["claude", "--version"], "copilot": ["copilot", "--version"], "opencode": ["opencode", "--version"]}
 

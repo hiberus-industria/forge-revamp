@@ -45,7 +45,7 @@
 | Issue #3 Estabilidad de los tests | ✅ | 2026-12-16 | Rama `test/3-stable-tests`. Pool con `on("error")`; un Postgres por ejecución con base plantilla; cada test aislado y en orden aleatorio; `buildTestApp` sobre `composeApi`; relojes fijos en Go y D187; CI comprueba los parámetros del release y corre `go test -race` |
 
 Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
-| Interfaz: replanteamiento desde los primitivos | 🔎 | 2026-12-22 | D207 a D209. Rama `feat/ui-polish`, sin publicar: pendiente de que el usuario la vea. Primitivos sobre shadcn (barra lateral, filtros, listas, tablas, paneles, ayudas), todas las pantallas rehechas y `DESIGN.md` nuevo. `make demo` (un equipo de 8 personas con cuatro meses de trabajo) y `make audit` (cada pantalla en 7 anchos, claro y oscuro). Servidor: corregido el contador «sin enviar a Redmine» de Tu trabajo, que sumaba las horas de todo el equipo |
+| Interfaz: replanteamiento desde los primitivos | 🔎 | 2026-12-22 | D207 a D210. Rama `feat/ui-polish`, en la PR 17: pendiente de que el usuario la vea. Primitivos sobre shadcn (barra lateral, filtros, listas, tablas, paneles, ayudas), todas las pantallas rehechas y `DESIGN.md` nuevo. `make demo` (un equipo de 8 personas con cuatro meses de trabajo) y `make audit` (cada pantalla en 7 anchos, claro y oscuro). Servidor: corregido el contador «sin enviar a Redmine» de Tu trabajo, que sumaba las horas de todo el equipo |
 
 ## Sesión en curso
 
@@ -257,6 +257,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-22 · interfaz · D209, tras usarla el usuario: saltos al navegar, acciones sin criterio, panel lateral para todo, alta de cliente pobre y tamaños de letra distintos. Medido antes de tocar: la barra de desplazamiento quitaba 15 px en la mitad de las pantallas, el titular iba de 22 a 28 px y la primera hoja empezaba en ocho alturas. `e2e/shell.spec.ts` comprueba ahora que la cabecera no se mueve en ninguna pantalla.
 - 2026-12-22 · interfaz · Bug del servidor encontrado al sembrar datos de varias personas: en `GET /v1/dashboards/home`, los minutos sin confirmar venían de una subconsulta correlacionada con las columnas sin calificar y sumaban las horas de todas las personas y días. Ahora se agrupan por hoja; el test de integración añade horas de otra persona y de otro día.
 - 2026-12-22 · interfaz · `FORGE_LAUNCH_DATE` se puede dar al arrancar el entorno local (`apphost.mts`, solo en modo `run`) para tener meses que cerrar y periodos que comparar; el compose publicado no cambia.
+- 2026-12-22 · interfaz · D210: tema Claro, Oscuro o Sistema en el menú de la persona (sustituye al «sin selector» de P2.1a). Un control segmentado dentro del menú no convenció; queda el submenú de shadcn. Comprobado en local y con la versión compilada bajo la CSP real: los mismos colores que antes en los dos temas y sin parpadeo al cargar.
 
 ## Dudas abiertas
 

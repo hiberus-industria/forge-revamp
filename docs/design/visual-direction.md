@@ -12,7 +12,7 @@
 | Elemento común | **El trazo de la issue**: cada issue dibujada sobre un calendario, con sus sesiones y sus hitos. Se repite en Tu trabajo, Issues, la ficha y Equipo. |
 | Momento orquestado | Confirmar el día en Horas: las cifras pasan de provisionales a confirmadas. Es la única animación orquestada. |
 | Comodidad | Una sola anatomía y las mismas piezas en todas las pantallas (D207). Filas de dos líneas llenas de datos, con las explicaciones aparte (D208), y un marco que no se mueve al navegar (D209). |
-| Modo de color | Claro y oscuro al mismo nivel; sigue al sistema. |
+| Modo de color | Claro y oscuro al mismo nivel; sigue al sistema, o lo que elija la persona en su menú (D210). |
 
 ## Idea central
 
@@ -87,7 +87,7 @@ portal-proveedores #142, Feature                      ░░░░░░
 ## Navegación (D95, D207, D209)
 
 - **Buscar** (`Ctrl K`), lo primero del menú: pantallas y, al escribir, issues, proyectos y, para un manager, la semana de una persona.
-- Barra lateral de shadcn, plegable a iconos (`Ctrl B`), que recuerda cómo se dejó. Horas va con Tu trabajo, Issues y Equipo: es de todos los días. Detrás, Gestión; al pie, Ajustes y la persona.
+- Barra lateral de shadcn, plegable a iconos (`Ctrl B`), que recuerda cómo se dejó. Horas va con Tu trabajo, Issues y Equipo: es de todos los días. Detrás, Gestión; al pie, Ajustes y la persona, cuyo menú lleva «Tema» (un submenú que no se cierra al elegir) y «Salir».
 - Sin rol de manager, Gestión solo tiene Proyectos (D105).
 - **Contadores en rojo**, sin fondo, a la derecha: días sin confirmar, cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
 - La pantalla en la que estás va con el fondo del subrayador. La ficha marca Issues y el informe de cliente, Cierre de mes.

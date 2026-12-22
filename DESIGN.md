@@ -94,7 +94,7 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 
 - Solo dos colores significan algo: el lápiz rojo y el subrayador. Lo demás es tinta y grafito.
 - Contraste AA (≥ 4,5:1) en claro y en oscuro, también sobre `highlighter-soft`. Lo mide `web/e2e/audit.ts`.
-- **Oscuro = «plano azul»**: la misma hoja de noche. Sigue al sistema.
+- **Oscuro = «plano azul»**: la misma hoja de noche. Sigue al sistema salvo que la persona elija Claro u Oscuro en su menú (D210).
 - **El informe de cliente** va siempre en claro: es papel.
 - Los repartos usan tonos de `ink` (100, 66, 42 y 24 %); «Otros», en `rule`.
 

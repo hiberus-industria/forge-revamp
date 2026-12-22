@@ -4,7 +4,7 @@ Cómo se expresan en `web/src/styles.css` los valores de `DESIGN.md` (frontmatte
 
 ## Color
 
-Los tokens de Forge son variables propias (`--paper`, `--sheet`, `--ink`, `--on-ink`, `--graphite`, `--red-pencil`, `--highlighter`, `--highlighter-soft`, `--rule`, `--track`, `--pencil-ink`) y las de shadcn/ui apuntan a ellas. El modo oscuro sigue al sistema (`prefers-color-scheme`): no hay clase `.dark`.
+Los tokens de Forge son variables propias (`--paper`, `--sheet`, `--ink`, `--on-ink`, `--graphite`, `--red-pencil`, `--highlighter`, `--highlighter-soft`, `--rule`, `--track`, `--pencil-ink`) y las de shadcn/ui apuntan a ellas. Cada uno lleva sus dos valores en `light-dark(claro, oscuro)` y decide `color-scheme`: el del sistema o, si la persona elige tema (D210), el de `data-theme` en `<html>`, que pone `public/theme.js` antes de pintar. No hay clase `.dark` ni se usa la variante `dark:` de Tailwind, que solo mira al sistema.
 
 | Token | Variable shadcn |
 |---|---|

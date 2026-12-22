@@ -77,6 +77,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/dashboards/team": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Equipo (lo que se aprende de las issues entregadas)
+     * @description Equipo (09 § Pantallas, D91): los hallazgos del periodo, lo normal de cada tipo de issue y
+     *     las cinco vistas, sobre las issues entregadas en el periodo filtrado (11 § 5.1–5.4). Con
+     *     menos de 10 issues en una medida, su cifra es nula («sin referencia», invariante 11). Cada
+     *     issue cuenta en su herramienta de más coste, y su coste se reparte entre todas (D202, D206).
+     *     Las comparaciones entre personas, solo para managers (D92): `persons` y `facets.persons`
+     *     son nulos para el resto y `personId` responde 403.
+     */
+    get: operations["getTeamDashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/work-items/{id}/unit": {
     parameters: {
       query?: never;
@@ -1767,6 +1792,188 @@ export interface components {
         projects: components["schemas"]["ProjectSpend"][];
       }[];
     };
+    TeamDashboard: {
+      from: string;
+      to: string;
+      /**
+       * Format: date
+       * @description Hoy en Madrid.
+       */
+      today: string;
+      /**
+       * @description `closed`: todos los meses del periodo cerrados, cifras definitivas.
+       * @enum {string}
+       */
+      status: "open" | "closed";
+      /**
+       * @description Los mismos meses desplazados, con los que se compara; nulo si no son todos posteriores al
+       *     lanzamiento (D201).
+       */
+      previous: {
+        from: string;
+        to: string;
+      } | null;
+      /** @description Issues que hacen falta para tener referencia (invariante 11). */
+      minSample: number;
+      /** @description Issues entregadas en el periodo que cumplen los filtros (D99, D179). */
+      delivered: number;
+      /** @description Lo que ofrecen los filtros, de las entregadas del periodo sin filtrar. */
+      facets: {
+        clients: components["schemas"]["TeamFacet"][];
+        toolKinds: string[];
+        /** @description Solo para managers (D92); nulo para el resto. */
+        persons: components["schemas"]["TeamFacet"][] | null;
+      };
+      /**
+       * @description Como mucho tres, de más a menos efecto y uno por regla (11 § 5.2, D204, D205): el titular
+       *     y dos hojas.
+       */
+      findings: components["schemas"]["TeamFinding"][];
+      /** @description De más a menos entregadas; «Sin tipo», al final. */
+      types: components["schemas"]["TeamType"][];
+      /** @description Por herramienta (D202, D206), de más a menos issues. */
+      tools: components["schemas"]["TeamTool"][];
+      /** @description Tabla por persona (11 § 5.4), solo para managers (D92); nula para el resto. */
+      persons: {
+        /** @description Tipo de issue que compara la tabla. */
+        type: string;
+        rows: components["schemas"]["TeamPerson"][];
+      } | null;
+    };
+    TeamFacet: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
+    /**
+     * @description Una parte de 0 a 1 (PRs o issues), con su muestra en issues; nula con menos de 10. `red`: 10 %
+     *     o más en CI en rojo y reabiertas (11 § 9).
+     */
+    TeamShare: {
+      share: number | null;
+      sample: number;
+      red: boolean;
+    };
+    /** @description Mediana del periodo y su cambio frente al anterior (0,26 = sube un 26 %). */
+    TeamTrend: {
+      median: number | null;
+      sample: number;
+      /** @description Nulo sin 10 issues en los dos periodos o sin periodo comparable (D201). */
+      change: number | null;
+      /** @description Subida del 25 % o más, en rojo. */
+      rise: boolean;
+    };
+    /** @description Un tipo de issue en las vistas 1 a 4 (11 § 5.1). */
+    TeamType: {
+      /** @description Nulo = «Sin tipo» (D93). */
+      type: string | null;
+      delivered: number;
+      /** @description Al menos `minSample` entregadas; sin ella, «sin referencia». */
+      reference: boolean;
+      costEur: components["schemas"]["TeamTrend"];
+      durationDays: components["schemas"]["TeamTrend"];
+      reviewRounds: components["schemas"]["Normal"];
+      ciRed: components["schemas"]["TeamShare"];
+      closedUnmerged: components["schemas"]["TeamShare"];
+      reopened: components["schemas"]["TeamShare"];
+      peakContextPct: components["schemas"]["Normal"];
+      /** @description Total del periodo, cada sesión una vez; nulo sin referencia. */
+      highContextSessions: number | null;
+      compactions: components["schemas"]["Normal"];
+      userTurns: components["schemas"]["Normal"];
+      subagentShare: components["schemas"]["Normal"];
+      cacheRate: components["schemas"]["Normal"];
+      /** @description Reparto del coste por modelo y esfuerzo, de más a menos; vacío sin referencia. */
+      mix: {
+        modelId: string | null;
+        modelName: string | null;
+        effort: string | null;
+        share: number;
+      }[];
+      /** @description La entregada más cerca de la mediana de coste (11 § 5.3); nula sin referencia. */
+      typical: null | components["schemas"]["TypicalIssue"];
+    };
+    /** @description Una herramienta en la vista 5. */
+    TeamTool: {
+      toolKind: string;
+      /** @description Issues en las que es la herramienta de más coste (D202). */
+      issues: number;
+      /** @description Mediana de su parte del coste en las issues donde se usó (D206). */
+      costEur: components["schemas"]["Normal"];
+      reviewRounds: components["schemas"]["Normal"];
+      ciRed: components["schemas"]["TeamShare"];
+      reopened: components["schemas"]["TeamShare"];
+    };
+    /**
+     * @description Un hallazgo del catálogo fijo (11 § 5.2): dos grupos de entregadas del mismo tipo, con 10 o
+     *     más issues cada uno. La SPA rellena la plantilla (11 § 10).
+     */
+    TeamFinding: {
+      /** @enum {string} */
+      rule: "full_context" | "effort" | "trend" | "compactions";
+      type: string | null;
+      /** @description Coste mediano de `group` ÷ el de `rest`. */
+      ratio: number;
+      /**
+       * @description Las que tienen lo que se mira: contexto lleno, esfuerzo alto o máximo, el periodo actual,
+       *     3 compactaciones o más.
+       */
+      group: components["schemas"]["TeamFindingGroup"];
+      /** @description Con lo que se comparan; en `trend`, el periodo anterior. */
+      rest: components["schemas"]["TeamFindingGroup"];
+      /** @description Solo en `trend`: coste mediano de cada mes de los dos periodos. */
+      months: {
+        period: string;
+        costEur: components["schemas"]["Normal"];
+      }[];
+    };
+    TeamFindingGroup: {
+      issues: number;
+      medianCostEur: number;
+      /** @description Mediana; nula si a alguno de los dos grupos le falta muestra. */
+      reviewRounds: number | null;
+      durationDays: number | null;
+      /** @description Solo en el primer hallazgo, el del titular. */
+      typical: null | components["schemas"]["TypicalIssue"];
+    };
+    /** @description Una issue con su trazo, sin personas (D92). */
+    TypicalIssue: {
+      /** Format: uuid */
+      id: string;
+      repository: string;
+      number: number;
+      title: string;
+      costEur: components["schemas"]["Euros"];
+      /** @description De la rama al merge (D182); nulo sin PR mergeada. */
+      durationDays: number | null;
+      reviewRounds: number | null;
+      sessions: components["schemas"]["TraceSession"][];
+      milestones: components["schemas"]["Milestones"];
+      /**
+       * Format: date-time
+       * @description Primer CI en rojo antes del merge (D90).
+       */
+      ciRedAt: string | null;
+    };
+    /** @description Una persona en la tabla de Equipo (11 § 5.4, D203); con menos de 10, sin cifras. */
+    TeamPerson: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      delivered: number;
+      reference: boolean;
+      medianCostEur: number | null;
+      durationDays: components["schemas"]["Normal"];
+      reviewRounds: components["schemas"]["Normal"];
+      /** @description Sus sesiones con contexto alto en esas issues. */
+      highContextSessions: number | null;
+      /** @description Parte de su coste en esas issues con esfuerzo `max`, de 0 a 1. */
+      maxEffortShare: number | null;
+      /** @description Coste mediano por encima de 1,25× el del equipo, en rojo. */
+      highCost: boolean;
+      /** @description 5 o más sesiones con contexto alto, en rojo. */
+      manyHighContext: boolean;
+    };
     ProjectSpend: {
       /** Format: uuid */
       id: string;
@@ -2933,6 +3140,43 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
+      default: components["responses"]["Problem"];
+    };
+  };
+  getTeamDashboard: {
+    parameters: {
+      query?: {
+        /**
+         * @description Un mes (`AAAA-MM`) o varios (`AAAA-MM..AAAA-MM`, como mucho 12), hasta el mes en curso;
+         *     por defecto, el mes en curso.
+         */
+        period?: string;
+        /** @description Solo las issues de los proyectos de este cliente. */
+        clientId?: string;
+        /** @description Solo las issues cuya herramienta de más coste es esta (D202), p. ej. `claude_code`. */
+        tool?: string;
+        /** @description Solo las issues cuya persona de más coste es esta (D203). Solo managers (D92). */
+        personId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Lo que dicen las issues entregadas del periodo. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TeamDashboard"];
+        };
+      };
+      400: components["responses"]["Problem"];
+      401: components["responses"]["Unauthorized"];
+      403: components["responses"]["Problem"];
+      404: components["responses"]["Problem"];
       default: components["responses"]["Problem"];
     };
   };

@@ -153,12 +153,14 @@ La semana de la persona contada por sus issues (D36).
 Pensada para la retro mensual: tres patrones y un experimento.
 
 - Contexto «De septiembre a noviembre, 82 issues entregadas». El `h1` es el hallazgo de mayor efecto del catálogo fijo (`architecture/11-insights.md` § 5.2, D106; p. ej. «Las sesiones con el contexto lleno cuestan 2,1 veces más.») y la entradilla, su segunda medida. Sin hallazgo con muestra suficiente, la vista 1.
-- Barra de filtros: periodo (último mes, 3 meses, 6 meses), cliente, herramienta y, solo managers, persona.
+- Barra de filtros: periodo (último mes, 3 meses, 6 meses; sin elegir, 3 meses), cliente, herramienta y, solo managers, persona. Van en la URL.
 - **«Dos Feature típicas, día a día»**: una issue por grupo del hallazgo, la entregada más cerca de la mediana de coste de su grupo, uno al lado del otro sobre un eje relativo, con su resumen («9,80 €, 4 días y una ronda de revisión»).
-- Los dos hallazgos siguientes del catálogo, cada uno en su hoja con su gráfico pequeño (p. ej. el coste de las Feature por mes; esfuerzo máximo frente a medio en los Bug) y la línea de su plantilla. Describen, no atribuyen causa.
+- Los dos hallazgos siguientes del catálogo, cada uno en su hoja con su gráfico pequeño (p. ej. el coste de las Feature por mes, en columnas; esfuerzo alto o máximo frente a medio o bajo en los Bug, en barras) y la línea de su plantilla. Describen, no atribuyen causa.
 - **«Cómo es una issue normal de cada tipo»**: el trazo típico de cada tipo con referencia (la entregada más cerca de la mediana de coste).
-- **Las cifras**: las cinco vistas de `09-api-spa.md`, una hoja cada una, sin pestañas, para recorrerlas en la retro. Filas por tipo de issue con el número de entregadas debajo del nombre; cada vista acaba con una nota que la lee o define la métrica. Los tipos sin referencia no aparecen como filas: la nota lo dice.
-- El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría.
+- **Las cifras**: las cinco vistas de `09-api-spa.md`, una hoja cada una, sin pestañas, para recorrerlas en la retro. Filas por tipo de issue con el número de entregadas debajo del nombre; cada vista acaba con una nota que la lee o define la métrica. Un tipo con menos de 10 entregadas sale en «Coste y ciclo» con lo que le falta y «sin referencia», y no ocupa fila en las demás.
+- **Sin referencia en ningún tipo** (lo primero que ve el equipo): en lugar de vistas vacías, una hoja «Cuánto falta para comparar» con una fila por tipo, sus entregadas como marcas sobre 10 huecos, «sin referencia» y cuántas faltan. «Por herramienta» sale en cuanto una herramienta llega a 10.
+- El reparto por modelo y esfuerzo es una barra apilada en la escala de tintas, sin colores de categoría: las tres partes de más coste (modelo con esfuerzo «alto o máximo», «medio o bajo» o «sin dato de esfuerzo») y «Otros», con la misma leyenda en todos los tipos.
+- Una fila sin ninguna cifra lleva un solo «sin referencia», no uno por columna. En móvil, cada fila de las tablas se apila con el nombre de su columna junto a la cifra.
 - **«Feature por persona»** (solo managers, D92): coste mediano, días, rondas, sesiones con contexto alto y coste en esfuerzo máximo; con menos de 10 issues, «sin referencia». Cada nombre abre su Tu trabajo.
 
 ## Horas (`/timesheet`, todos)

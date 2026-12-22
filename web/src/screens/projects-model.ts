@@ -25,11 +25,12 @@ export type AmountMode = ProjectsDashboard["mode"];
 /** Filtro de periodo en la URL: sin él, el mes en curso. */
 export type PeriodFilter = "month" | "previous" | "quarter";
 
-const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+export const capital = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 const pct = (share: number): string => `${Math.round(Math.abs(share) * 100)}\u00a0%`;
 const monthOf = (period: string): string => monthName(Number(period.slice(5, 7)));
 
-const shift = (d: CivilDate, months: number): string => {
+/** El mes de `d` desplazado, `AAAA-MM`. */
+export const shift = (d: CivilDate, months: number): string => {
   const index = d.year * 12 + (d.month - 1) + months;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 };
@@ -54,7 +55,7 @@ export const periodOptions = (today: CivilDate): { id: PeriodFilter; label: stri
 ];
 
 /** «diciembre» o «de octubre a diciembre». */
-const rangeName = (r: { from: string; to: string }): string =>
+export const rangeName = (r: { from: string; to: string }): string =>
   r.from === r.to ? monthOf(r.from) : `de ${monthOf(r.from)} a ${monthOf(r.to)}`;
 
 /** Línea de contexto: «Proyectos del área, diciembre (abierto)». */

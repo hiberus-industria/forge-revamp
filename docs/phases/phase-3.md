@@ -17,7 +17,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 ## P3.2 · Dashboards: Proyectos y Equipo
 
 **Objetivo:** convertir datos en decisiones (D20): rentabilidad por proyecto y prácticas del equipo (D91, D92, D93). Dividido en dos paquetes (2026-12-22), uno por pantalla: Proyectos (P3.2a) y Equipo (P3.2b).
-**Decidido al empezar** (auditoría): F106 → D198, F107 y F146 → D199, F109 → D202, F141 → D145 (P2.2b).
+**Decidido al empezar** (auditoría): F106 → D198, F107 y F146 → D199, F109 → D202 (y D203–D206), F141 → D145 (P2.2b).
 **Fuera de alcance (de los dos):** alertas, lo descartado en D94.
 
 ### P3.2a · Proyectos ✅
@@ -26,7 +26,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Entregables:** migración `0016` (`mv_daily_person_project`, en `reporting.refresh`); `GET /v1/dashboards/projects` con autorización por ámbito (D10, D63, D198); SPA `/projects` (por cliente y proyecto: IA por hora frente a la media, gasto diario, Coste / Tarifa API, «Sin imputar», detalle por tarea, issues con más gasto y, solo managers, por persona y el enlace al informe de cada cliente).
 **Aceptación:** un no-manager no ve detalle por persona ni el informe; cada nota de Proyectos con un caso que la dispara y otro que no; la suma de Proyectos de un mes cuadra con Σ coste de los usos imputados (más «Sin imputar»); un uso tardío no cambia un mes cerrado.
 
-### P3.2b · Equipo
+### P3.2b · Equipo ✅
 
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ pantalla Equipo, Equipo: las cinco vistas, periodos de los filtros), `07-data-model.md` (§ vistas de lectura), `DESIGN.md`, `docs/design/visual-direction.md` (§ Equipo, el trazo de la issue), `11-insights.md` (§ 1, § 2, § 3, § 5.1–5.4, § 9), D202.
 **Entregables:**

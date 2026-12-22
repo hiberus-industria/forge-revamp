@@ -112,7 +112,7 @@ Forge es un **cuaderno de trabajo**, un libro de obra. Cada cifra está **a láp
 - Contraste: todo el texto ≥ 5:1 en ambos modos (el mínimo es el grafito sobre `paper` en claro, 5,03:1).
 - **Modo oscuro = «plano azul»**: la misma hoja de noche, no negro con un acento ácido.
 - **El informe de cliente** se pinta siempre con la paleta clara, aunque la app esté en oscuro: es papel.
-- Gráficos: tintas (`ink` al 100 / 62 / 34 % y `graphite`), nunca un color por categoría.
+- Gráficos: tintas (`ink` al 100 / 62 / 34 % y `graphite`), nunca un color por categoría. En un reparto, «Otros» va en `ink` al 14 %: `graphite` se confunde con el 62 %.
 
 ### Patrones
 

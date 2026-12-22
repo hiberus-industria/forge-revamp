@@ -2,6 +2,7 @@ import type { Day, Decimal, Id, Period } from "../../../shared/kernel/index.ts";
 import type { DailyCost } from "../domain/month-spend.ts";
 import type { WeekIssueFacts } from "../domain/reading-rules.ts";
 import type { SweepRun } from "../domain/server-health.ts";
+import type { TeamChangeRequest, TeamSession, TeamUse } from "../domain/team.ts";
 import type { IssueCandidate, IssueSession } from "../domain/week-issues.ts";
 import type { WorkUnit } from "../domain/work-units.ts";
 
@@ -191,4 +192,15 @@ export interface WorkUnitRepository {
   labelsOf(workItemId: string): Promise<readonly string[]>;
   /** Personas con usos en cada issue. */
   personsOf(ids: readonly string[]): Promise<ReadonlyMap<string, Id<"Person">[]>>;
+}
+
+/** Lo que Equipo lee de unas issues, además de `WorkUnitRepository` (P3.2b). */
+export interface TeamRepository {
+  /** Coste por issue, persona, herramienta, modelo y esfuerzo. */
+  uses(workItemIds: readonly string[]): Promise<TeamUse[]>;
+  /** Sesiones (raíz) con llamadas de cada issue. */
+  sessions(workItemIds: readonly string[]): Promise<TeamSession[]>;
+  /** PRs de cada issue: CI en rojo antes del merge y cerradas sin merge (D90). */
+  changeRequests(workItemIds: readonly string[]): Promise<TeamChangeRequest[]>;
+  clientNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

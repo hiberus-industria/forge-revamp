@@ -10,14 +10,13 @@ import { AppShell, RootShell } from "./layout/app-shell.tsx";
 import { isManager } from "./layout/navigation.ts";
 import type { ProjectsSearch } from "./screens/projects.tsx";
 import type { ReportsSearch } from "./screens/report.tsx";
+import type { TeamSearch } from "./screens/team.tsx";
 
 /**
  * Rutas de 09 § Pantallas. Cada pantalla se carga al abrirla (lazy loading); el AppShell (menú y
  * `/v1/me`) va en el chunk principal.
  */
 const screens = () => import("./screens/placeholders.tsx");
-const lazy = (name: Exclude<keyof Awaited<ReturnType<typeof screens>>, "ManagerOnly">) =>
-  lazyRouteComponent(screens, name);
 const NotFound = lazyRouteComponent(screens, "NotFoundScreen");
 const ManagerOnly = lazyRouteComponent(screens, "ManagerOnly");
 
@@ -89,7 +88,23 @@ const appRoutes = app.addChildren([
     "/work-items/$id",
     lazyRouteComponent(() => import("./screens/work-item.tsx"), "WorkItemScreen"),
   ),
-  route("/team", lazy("TeamScreen")),
+  createRoute({
+    getParentRoute: () => app,
+    path: "/team",
+    // Periodo, cliente, herramienta y, a un manager, persona (D92); sin ellos, 3 meses y todos.
+    validateSearch: (search: Record<string, unknown>): TeamSearch => {
+      const client = text(search.client);
+      const tool = text(search.tool);
+      const person = text(search.person);
+      return {
+        ...(search.period === "month" || search.period === "half" ? { period: search.period } : {}),
+        ...(client && UUID.test(client) ? { client } : {}),
+        ...(tool && /^[a-z0-9_]{1,40}$/.test(tool) ? { tool } : {}),
+        ...(person && UUID.test(person) ? { person } : {}),
+      };
+    },
+    component: lazyRouteComponent(() => import("./screens/team.tsx"), "TeamScreen"),
+  }),
   createRoute({
     getParentRoute: () => app,
     path: "/timesheet",

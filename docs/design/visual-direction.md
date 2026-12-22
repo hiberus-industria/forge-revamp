@@ -92,7 +92,7 @@ portal-proveedores #142, Feature                      ░░░░░░
 - **Contadores en rojo**, sin fondo, a la derecha: días sin confirmar, cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
 - La pantalla en la que estás va con el fondo del subrayador. La ficha marca Issues y el informe de cliente, Cierre de mes.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes.
-- **Arriba, una barra** con el nombre de la pantalla, el periodo y las acciones de la página; en móvil abre el menú en un panel. La fila de enlaces con desplazamiento que había escondía la mitad del menú.
+- **Arriba, una barra** con el nombre de la pantalla y el periodo: dice dónde se está, no lo que se puede hacer. En móvil abre el menú en un panel. La fila de enlaces con desplazamiento que había escondía la mitad del menú.
 
 ## Tu trabajo (`/`, todos)
 
@@ -110,7 +110,7 @@ La semana de la persona contada por sus issues (D36).
 
 ## Ficha de la issue (`/work-items/:id`, todos)
 
-- En la barra, «Issues › osiris-platform #1150» y «Ver en GitHub»; bajo el título, «Feature, entregada el viernes 18».
+- En la barra, «Issues › osiris-platform #1150»; bajo el título, «Feature, entregada el viernes 18» y, a su lado, «Ver en GitHub».
 - **Día a día**: el trazo grande, un día por columna, con los hitos nombrados debajo y la nota con su consejo. Pulsar una sesión la marca también en la tabla.
 - **Sesiones**: el día, una vez por día; persona (solo managers), herramienta, llamadas, contexto y coste.
 - Al lado, **Frente a una Feature normal**: una tabla con cada medida y lo normal de su tipo, en rojo lo que pasa del doble. Una lista corta se compara mejor que cuatro cifras grandes y ocho barras. **Modelos**: el reparto y, en una línea, el esfuerzo. **Datos**: cliente, proyecto, tarea y el tamaño de la PR.
@@ -140,7 +140,7 @@ La revisión diaria (D62): el único sitio donde se confirma.
 
 - «Optimización de hornos usa 2,3 veces la IA por hora de la media»; la entradilla da el total del área. Filtros: periodo y Coste / Tarifa API.
 - **Por cliente**, de más a menos IA por hora: cada cliente con su total; cada proyecto con sus días, gasto, horas, la IA por hora como cifra principal y cuánto se separa de la media. En rojo, más de un 30 % por encima. Al pie, el área y lo que está sin imputar (D199).
-- **La ficha de un proyecto** (D209): el gasto día a día, por tarea de Redmine e issues con más gasto; al lado, su IA por hora frente al área y, solo managers, por persona (D10). El titular es su nombre y, debajo, lo que ha cambiado (`11-insights.md` § 6). En la barra, su último informe (solo managers, D198). Conserva el periodo y la cifra elegidos.
+- **La ficha de un proyecto** (D209): el gasto día a día, por tarea de Redmine e issues con más gasto; al lado, su IA por hora frente al área y, solo managers, por persona (D10). El titular es su nombre y, debajo, lo que ha cambiado (`11-insights.md` § 6). Junto a él, su último informe (solo managers, D198). Conserva el periodo y la cifra elegidos.
 
 ## Cierre de mes (`/period-close`, manager; Gestión)
 

@@ -126,8 +126,8 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 Todas las pantallas tienen la misma anatomía y salen de `web/src/components/page.tsx`:
 
 1. **Barra lateral** (`ui/sidebar`, de shadcn): 240 px, plegable a iconos (`Ctrl B`). Arriba, **Buscar** (`Ctrl K`); después, Tu trabajo, Issues, Equipo y Horas; Gestión; al pie, Ajustes y la persona. Lo pendiente es un número en rojo a la derecha; plegada, un punto. En el móvil es un panel.
-2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto), el periodo y, a la derecha, las acciones de la página. Mide siempre 56 px.
-3. **Cabecera** (`PageHeader`): el titular en una línea y otra debajo, que ocupa su sitio aunque no haya nada que decir. Mientras llega el dato, su hueco mide lo mismo. Un nombre largo se recorta en el titular, no lo parte.
+2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto) y el periodo. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
+3. **Cabecera** (`PageHeader`): el titular en una línea, otra debajo, que ocupa su sitio aunque no haya nada que decir, y a la derecha las acciones de la página, alineadas con el borde del contenido. Los botones no suman alto. Mientras llega el dato, su hueco mide lo mismo. Un nombre largo se recorta en el titular, no lo parte.
 4. **`FilterBar`** o pestañas, si las hay: 36 px. Primero periodo o alcance (`Segmented`), después los filtros y, al final, el orden (`SortMenu`).
 5. **Hojas** (`Section`), separadas 20 px y nunca una dentro de otra. Título y, en la misma línea, su leyenda, una nota breve o su acción. Una lista llega hasta el borde de su hoja: la última fila, también resaltada, acaba donde acaba la hoja.
 6. **`Columns`** si algo acompaña a lo principal: a la derecha, 320 px, y sigue al desplazarse. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
@@ -138,7 +138,7 @@ Todo mide lo mismo en todas las pantallas (1360 px como mucho), también el info
 
 | Afecta a | Dónde | Ejemplo |
 |---|---|---|
-| La página | A la derecha de su barra. En móvil, solo el icono | Sincronizar, Guardar PDF, Añadir dispositivo |
+| La página | A la derecha de su titular, que es lo que nombra aquello sobre lo que actúan. En móvil, solo el icono | Sincronizar, Guardar PDF, Añadir dispositivo |
 | Una hoja | En su cabecera, un botón | Nuevo cliente, Pedir relectura |
 | Una fila | Tras «⋯», en la última columna, **siempre**, aunque sea una sola cosa (`RowMenu`) | Renombrar…, Cambiar el precio…, Deshacer la asignación |
 | Lo marcado | En la **barra flotante** (`SelectionBar`), que solo existe mientras hay algo marcado | Asignar a…, Descartar |

@@ -94,11 +94,12 @@ export function Sidebar(props: { label: string; children: React.ReactNode }) {
     );
   }
   return (
+    // `dvh` y no `svh`: al desplazarse, Safari pliega su barra y la ventana crece; el menú, con ella.
     <nav
       aria-label={props.label}
       data-slot="sidebar"
       data-state={open ? "expanded" : "collapsed"}
-      className="group sticky top-0 flex h-svh w-(--sidebar) flex-none flex-col border-r border-rule transition-[width] duration-200"
+      className="group sticky top-0 flex h-dvh w-(--sidebar) flex-none flex-col border-r border-rule transition-[width] duration-200"
     >
       {props.children}
     </nav>

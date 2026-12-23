@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -23,6 +25,9 @@ func openDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	if err := device.Save(context.Background(), db, device.Registration{ID: "dev-1"}); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
@@ -54,6 +59,9 @@ type fakeIngester struct {
 	reject   map[int]string // posición en el lote → motivo
 	received []string       // eventIds aceptados
 	batches  []int          // tamaño de cada lote
+	devices  []string       // deviceId de cada aceptado
+	revoked  string         // deviceId que rechaza con 403
+	onReject func()         // se llama antes de ese 403
 }
 
 func (f *fakeIngester) Ingest(_ context.Context, events []json.RawMessage) (api.IngestResult, error) {
@@ -68,10 +76,18 @@ func (f *fakeIngester) Ingest(_ context.Context, events []json.RawMessage) (api.
 			continue
 		}
 		var e struct {
-			EventID string `json:"eventId"`
+			EventID  string `json:"eventId"`
+			DeviceID string `json:"deviceId"`
 		}
 		_ = json.Unmarshal(raw, &e)
+		if f.revoked != "" && e.DeviceID == f.revoked {
+			if f.onReject != nil {
+				f.onReject()
+			}
+			return api.IngestResult{}, problem(http.StatusForbidden, "urn:forge:device-not-allowed")
+		}
 		f.received = append(f.received, e.EventID)
+		f.devices = append(f.devices, e.DeviceID)
 		res.Accepted++
 	}
 	return res, nil
@@ -297,6 +313,87 @@ func TestOnlyThreeCausesBlockSendingAndKeepQueue(t *testing.T) {
 				t.Fatalf("after unblock res=%+v err=%v", res, err)
 			}
 		})
+	}
+}
+
+// Los usos encolados con un dispositivo quitado salen con el nuevo y sin otro
+// cambio (D123).
+func TestQueuedEventsAreSentWithTheCurrentDevice(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 3)); err != nil {
+		t.Fatal(err)
+	}
+	ing := &fakeIngester{revoked: "dev-1"}
+	s := NewSender(db, q, ing)
+	if _, err := s.Flush(ctx); !errors.Is(err, api.ErrDeviceNotAllowed) {
+		t.Fatalf("flush: %v", err)
+	}
+	if b, _ := ReadBlocked(ctx, db); b == nil || b.Reason != BlockedDeviceRevoked {
+		t.Fatalf("blocked = %+v", b)
+	}
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unblock(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Enqueue(ctx, evs(t, 3, 5)); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Flush(ctx); err != nil || res.Accepted != 5 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	for _, id := range ing.devices {
+		if id != "dev-2" {
+			t.Fatalf("devices = %v", ing.devices)
+		}
+	}
+}
+
+// Al poner el deviceId, el resto del evento queda igual.
+func TestStampOnlyChangesTheDevice(t *testing.T) {
+	want := ev(t, 1, 3)
+	want.Tokens.Input = 123456789
+	raw, err := json.Marshal(&want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := stamp([]Item{{EventID: want.EventID, Payload: raw}}, "dev-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want.DeviceID = "dev-2"
+	wantRaw, err := json.Marshal(&want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, expected any
+	if json.Unmarshal(out[0], &got) != nil || json.Unmarshal(wantRaw, &expected) != nil || !reflect.DeepEqual(got, expected) {
+		t.Fatalf("got  %s\nwant %s", out[0], wantRaw)
+	}
+}
+
+// forge login registra otro dispositivo mientras un lote viaja con el anterior:
+// el 403 no para el envío y el lote sale enseguida con el nuevo.
+func TestRejectionOfAReplacedDeviceDoesNotBlock(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	if _, err := q.Enqueue(ctx, evs(t, 0, 2)); err != nil {
+		t.Fatal(err)
+	}
+	ing := &fakeIngester{revoked: "dev-1", onReject: func() {
+		if err := device.Save(ctx, db, device.Registration{ID: "dev-2"}); err != nil {
+			t.Error(err)
+		}
+	}}
+	if res, err := NewSender(db, q, ing).Flush(ctx); err != nil || res.Accepted != 2 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if b, err := ReadBlocked(ctx, db); err != nil || b != nil {
+		t.Fatalf("blocked = %+v err=%v", b, err)
 	}
 }
 

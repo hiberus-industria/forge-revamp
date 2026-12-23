@@ -13,6 +13,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -60,7 +61,7 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 	case !errors.Is(err, credentials.ErrNotLoggedIn):
 		return s, err
 	}
-	if s.DeviceID, err = optional(statedb.Get(ctx, db, daemon.DeviceIDKey)); err != nil {
+	if s.DeviceID, err = optional(device.ID(ctx, db)); err != nil {
 		return s, err
 	}
 	if s.Blocked, err = queue.ReadBlocked(ctx, db); err != nil {
@@ -98,8 +99,9 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 	return s, nil
 }
 
+// optional deja vacío un ajuste que falta o el id de un equipo sin registrar.
 func optional(v string, err error) (string, error) {
-	if errors.Is(err, statedb.ErrNotFound) {
+	if errors.Is(err, statedb.ErrNotFound) || errors.Is(err, device.ErrNotRegistered) {
 		return "", nil
 	}
 	return v, err

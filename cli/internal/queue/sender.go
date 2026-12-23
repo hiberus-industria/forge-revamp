@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
 
@@ -136,13 +137,21 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 		if len(batch) == 0 {
 			return res, nil
 		}
-		payloads := make([]json.RawMessage, len(batch))
-		for i, it := range batch {
-			payloads[i] = it.Payload
+		deviceID, err := device.ID(ctx, s.db)
+		if err != nil {
+			return res, err
+		}
+		payloads, err := stamp(batch, deviceID)
+		if err != nil {
+			return res, err
 		}
 		out, err := s.api.Ingest(ctx, payloads)
 		if err != nil {
-			return res, s.fail(ctx, batch, err)
+			replaced, err := s.fail(ctx, batch, deviceID, err)
+			if replaced {
+				continue // el mismo lote, con el dispositivo nuevo
+			}
+			return res, err
 		}
 		dead := make([]DeadLetter, len(out.Rejected))
 		for i, r := range out.Rejected {
@@ -160,10 +169,34 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 	}
 }
 
+// stamp prepara el lote con el deviceId vigente, sea cual sea el que hubiera al
+// encolar: forge login puede dar de alta otro con usos pendientes (D123).
+func stamp(batch []Item, deviceID string) ([]json.RawMessage, error) {
+	id, err := json.Marshal(deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("encode device id: %w", err)
+	}
+	out := make([]json.RawMessage, len(batch))
+	for i, it := range batch {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(it.Payload, &fields); err != nil {
+			return nil, fmt.Errorf("decode queued event %s: %w", it.EventID, err)
+		}
+		fields["deviceId"] = id
+		if out[i], err = json.Marshal(fields); err != nil {
+			return nil, fmt.Errorf("encode queued event %s: %w", it.EventID, err)
+		}
+	}
+	return out, nil
+}
+
 // fail decide qué hacer con un lote que no se ha podido enviar (08 § Daemon).
-func (s *Sender) fail(ctx context.Context, batch []Item, cause error) error {
-	if reason := BlockReason(cause); reason != "" {
-		return errors.Join(cause, Block(ctx, s.db, reason, cause, s.now()))
+// replaced dice que el dispositivo rechazado ya no es el registrado: se puede
+// repetir enseguida.
+func (s *Sender) fail(ctx context.Context, batch []Item, deviceID string, cause error) (replaced bool, err error) {
+	if BlockReason(cause) != "" {
+		stopped, err := Stop(ctx, s.db, deviceID, cause, s.now())
+		return !stopped && err == nil, errors.Join(cause, err)
 	}
 	var he *api.HTTPError
 	if errors.As(cause, &he) && rejectsBatch(he.Status) {
@@ -173,10 +206,10 @@ func (s *Sender) fail(ctx context.Context, batch []Item, cause error) error {
 		for i := range batch {
 			dead[i] = DeadLetter{Index: i, Reason: fmt.Sprintf("http_%d", he.Status), Detail: he.Problem.Detail}
 		}
-		return errors.Join(cause, s.q.Settle(ctx, batch, dead))
+		return false, errors.Join(cause, s.q.Settle(ctx, batch, dead))
 	}
 	s.backoff.Fail(s.now(), cause)
-	return cause
+	return false, cause
 }
 
 // rejectsBatch dice si el estado es un rechazo de Forge al lote entero (400,
@@ -191,7 +224,24 @@ func rejectsBatch(status int) bool {
 	return status >= 400 && status < 500
 }
 
-// Block para el envío con un motivo (también lo usa el heartbeat).
+// Stop para el envío por un fallo de los que lo paran (BlockReason), del envío o
+// del heartbeat. No lo para si el servidor rechazó un dispositivo que ya no es
+// el registrado: forge login acaba de dar de alta otro y de reanudar el envío.
+func Stop(ctx context.Context, db *sql.DB, deviceID string, cause error, now time.Time) (stopped bool, err error) {
+	reason := BlockReason(cause)
+	if reason == BlockedDeviceRevoked {
+		current, err := device.ID(ctx, db)
+		if err != nil {
+			return false, err
+		}
+		if current != deviceID {
+			return false, nil
+		}
+	}
+	return true, Block(ctx, db, reason, cause, now)
+}
+
+// Block guarda el envío como parado con un motivo.
 func Block(ctx context.Context, db *sql.DB, reason string, cause error, now time.Time) error {
 	b := Blocked{Reason: reason, Detail: cause.Error(), Since: now.UTC()}
 	raw, err := json.Marshal(b)

@@ -499,7 +499,7 @@ function RemoveDialog(props: {
       <DialogContent
         alert
         title={`Quitar ${device.label}`}
-        description="Deja de enviar y su uso pendiente se pierde. Lo ya recibido se queda."
+        description="Deja de enviar. Lo que tenga pendiente se envía si vuelves a entrar en él con forge login. Lo ya recibido se queda."
         footer={
           <>
             <DialogClose asChild>

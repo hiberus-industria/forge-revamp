@@ -14,6 +14,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -93,7 +94,7 @@ func doctorDeps(ctx context.Context, l local, db *sql.DB, version, source string
 	if err != nil {
 		return doctor.Deps{}, err
 	}
-	deviceID, err := optional(statedb.Get(ctx, db, daemon.DeviceIDKey))
+	deviceID, err := optional(device.ID(ctx, db))
 	if err != nil {
 		return doctor.Deps{}, err
 	}

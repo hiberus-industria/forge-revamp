@@ -17,6 +17,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/login"
 	"github.com/hiberus-industria/forge/cli/internal/machine"
+	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/tui"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
@@ -58,7 +59,8 @@ func newLoginCmd() *cobra.Command {
 func loginDeps(l local, db *sql.DB, noBrowser bool) login.Deps {
 	deps := login.Deps{
 		ServerURL: l.server, HTTP: httpClient(), Store: l.credentials(), DB: db,
-		MachineHash: machine.Hash, DeviceLabel: machine.Label(), Now: time.Now,
+		MachineHash: machine.Hash, DeviceLabel: machine.Label(),
+		DeviceOS: string(service.DetectPlatform()), Now: time.Now,
 	}
 	if !noBrowser {
 		deps.OpenBrowser = browser.Open

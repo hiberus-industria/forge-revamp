@@ -24,6 +24,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/channels"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
@@ -33,8 +34,6 @@ import (
 
 // Ajustes del daemon en settings.
 const (
-	// DeviceIDKey es el deviceId registrado (lo escribe forge login).
-	DeviceIDKey = "device_id"
 	// LastPassKey es la hora (RFC 3339) de la última pasada completa.
 	LastPassKey = "daemon_last_pass_at"
 	// LastSentKey es la hora de la última pasada que envió algún lote.
@@ -49,9 +48,6 @@ const (
 	// la primera pasada completa con la cola vacía (D168).
 	BackfillDoneKey = "backfill_done_at"
 )
-
-// ErrNotRegistered indica que el equipo aún no tiene dispositivo: no se lee nada.
-var ErrNotRegistered = errors.New("device is not registered: run forge login")
 
 // ErrIdle indica que el daemon se para por inactividad (WSL, 08 § Servicio
 // sin administrador): no hubo uso en las fuentes durante Config.IdleExit.
@@ -210,21 +206,25 @@ func (d *Daemon) QuickContexts(ctx context.Context) {
 	if d.contexts == nil {
 		return
 	}
-	deviceID, err := statedb.Get(ctx, d.db, DeviceIDKey)
-	if err != nil {
+	if _, err := device.ID(ctx, d.db); err != nil {
 		return
 	}
 	if b, err := d.sender.Blocked(ctx); err != nil || b != nil {
 		return
 	}
-	d.refreshContexts(ctx, deviceID, true)
+	d.refreshContexts(ctx, true)
 }
 
 // refreshContexts refresca la caché de contexto (05 § Contexto para
 // statusline / toast). Un fallo solo se registra: la caché vieja sigue
 // sirviendo.
-func (d *Daemon) refreshContexts(ctx context.Context, deviceID string, onlyMissing bool) {
+func (d *Daemon) refreshContexts(ctx context.Context, onlyMissing bool) {
 	if d.contexts == nil || d.contextAPI == nil {
+		return
+	}
+	deviceID, err := device.ID(ctx, d.db)
+	if err != nil {
+		d.log.WarnContext(ctx, "context refresh skipped", "error", err)
 		return
 	}
 	wanted, err := d.contexts.Wanted()
@@ -274,18 +274,15 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 	ctx, span := d.tracer.Start(ctx, "forge.daemon.pass")
 	defer func() { endSpan(span, err) }()
 
-	deviceID, err := statedb.Get(ctx, d.db, DeviceIDKey)
-	if errors.Is(err, statedb.ErrNotFound) {
-		return ErrNotRegistered
-	}
-	if err != nil {
+	// Sin dispositivo no se lee nada.
+	if _, err := device.ID(ctx, d.db); err != nil {
 		return err
 	}
 
 	if err := d.startBackfill(ctx); err != nil {
 		return err
 	}
-	complete, err := d.collect(ctx, deviceID)
+	complete, err := d.collect(ctx)
 	if err != nil {
 		return err
 	}
@@ -299,8 +296,8 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 	if b == nil {
-		d.heartbeat(ctx, deviceID)
-		d.refreshContexts(ctx, deviceID, false)
+		d.heartbeat(ctx)
+		d.refreshContexts(ctx, false)
 	}
 	// El heartbeat puede haber bloqueado el envío (sesión caducada).
 	if b, err = d.sender.Blocked(ctx); err != nil {
@@ -396,7 +393,7 @@ func (d *Daemon) SetClock(now func() time.Time) {
 // collect pasa por todos los recolectores. complete dice si todos leyeron:
 // sin lista de canales o con algún recolector fallido, la pasada no cuenta
 // para dar por terminada la recuperación del mes.
-func (d *Daemon) collect(ctx context.Context, deviceID string) (complete bool, err error) {
+func (d *Daemon) collect(ctx context.Context) (complete bool, err error) {
 	filter, err := d.channels.Refresh(ctx, d.api, channelsMaxAge)
 	if errors.Is(err, channels.ErrNoList) {
 		d.log.InfoContext(ctx, "no channel list yet: collection deferred", "error", err)
@@ -407,7 +404,7 @@ func (d *Daemon) collect(ctx context.Context, deviceID string) (complete bool, e
 	}
 	complete = true
 	for _, c := range d.registry {
-		if err := d.collectOne(ctx, c, deviceID, filter); err != nil {
+		if err := d.collectOne(ctx, c, filter); err != nil {
 			// Un fallo pasajero de un recolector no para a los demás; su
 			// cursor no se movió.
 			d.log.WarnContext(ctx, "collector failed", "collector", c.Kind(), "error", err)
@@ -468,7 +465,7 @@ func (d *Daemon) backfill(ctx context.Context) (*api.Backfill, error) {
 	return b, nil
 }
 
-func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, deviceID string, filter channels.Filter) (err error) {
+func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, filter channels.Filter) (err error) {
 	kind := attribute.String("forge.collector", c.Kind())
 	ctx, span := d.tracer.Start(ctx, "forge.collector.collect", trace.WithAttributes(kind))
 	defer func() { endSpan(span, err) }()
@@ -486,7 +483,7 @@ func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, deviceID s
 		}
 		return channels.AddDiscardedTo(ctx, tx, discarded)
 	}
-	out, err := d.runner.Run(ctx, c, deviceID, sink)
+	out, err := d.runner.Run(ctx, c, sink)
 	span.SetAttributes(attribute.String("forge.collector.status", out.Status), attribute.Bool("forge.collector.ran", out.Ran))
 	if err != nil {
 		return err
@@ -534,7 +531,7 @@ func (d *Daemon) flush(ctx context.Context) {
 
 // heartbeat envía el estado del dispositivo. Un fallo sigue las reglas del
 // envío (D216): lo para solo por sus tres motivos; el resto espera y se repite.
-func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
+func (d *Daemon) heartbeat(ctx context.Context) {
 	if !d.beat.Ready(d.now()) {
 		return
 	}
@@ -559,6 +556,12 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		return
 	}
 	backfill, err := d.backfill(ctx)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
+	// Se lee aquí y no al empezar la pasada: forge login puede haberlo cambiado.
+	deviceID, err := device.ID(ctx, d.db)
 	if err != nil {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
@@ -588,8 +591,13 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 			d.log.WarnContext(ctx, "cannot clear confirmed resyncs", "error", err)
 		}
 	case reason != "":
-		d.log.WarnContext(ctx, "sending stopped", "reason", reason, "error", err)
-		d.blockOn(ctx, reason, err)
+		stopped, serr := queue.Stop(ctx, d.db, deviceID, err, d.now())
+		if serr != nil {
+			d.log.ErrorContext(ctx, "cannot record blocked state", "error", serr)
+		}
+		if stopped {
+			d.log.WarnContext(ctx, "sending stopped", "reason", reason, "error", err)
+		}
 	default:
 		d.beat.Fail(d.now(), err)
 		d.log.WarnContext(ctx, "heartbeat failed", "error", err)
@@ -677,12 +685,6 @@ func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
 		if err := collect.RequestResync(ctx, d.db, collect.Resync{ID: r.ID, Kind: r.ToolKind, Since: since}, d.now()); err != nil {
 			d.log.WarnContext(ctx, "cannot record resync", "error", err)
 		}
-	}
-}
-
-func (d *Daemon) blockOn(ctx context.Context, reason string, cause error) {
-	if err := queue.Block(ctx, d.db, reason, cause, d.now()); err != nil {
-		d.log.ErrorContext(ctx, "cannot record blocked state", "error", err)
 	}
 }
 

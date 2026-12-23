@@ -16,6 +16,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -45,13 +46,13 @@ func TestInvalidGrantBlocksSendingAndKeepsQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-1"}); err != nil {
+		t.Fatal(err)
+	}
 	q := queue.New(db)
 	batch, _, err := fake.NewGenerator("anthropic", 3).Collect(ctx, collect.Env{}, collect.Cursor{}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
-	}
-	for i := range batch.Events {
-		batch.Events[i].DeviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
 	}
 	if _, err := q.Enqueue(ctx, batch.Events); err != nil {
 		t.Fatal(err)
@@ -102,6 +103,9 @@ func TestRejectedTokenIsRenewedAndSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-1"}); err != nil {
+		t.Fatal(err)
+	}
 	q := queue.New(db)
 	batch, _, err := fake.NewGenerator("anthropic", 2).Collect(ctx, collect.Env{}, collect.Cursor{}, time.Time{})
 	if err != nil {

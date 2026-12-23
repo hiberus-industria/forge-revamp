@@ -21,19 +21,18 @@ Decisiones: D211 a D215. Diseño: `docs/architecture/12-telemetry.md`. Evidencia
 Además de su «Lee», cada paquete lee sus filas de § Código que se borra y las decisiones que cita (una fila cada una en `docs/grilling/decisions.md`).
 
 ```
-P4.1a ─► P4.1b ─┬─► P4.2a ─┐
-                ├─► P4.2b ─┼─► P4.3 ─► P4.5 ─► P4.6 ─► P4.7
-                └─► P4.2c ─┘    ▲       ▲
-P4.4a ─┬────────────────────────┘       │
-       └─► P4.4b ───────────────────────┘
+P4.1a ─► P4.1b ─► P4.2a ─┬─► P4.2b ─┬─► P4.3 ─► P4.5 ─► P4.6 ─► P4.7
+                         └─► P4.2c ─┘    ▲       ▲
+P4.4a ─┬─────────────────────────────────┘       │
+       └─► P4.4b ────────────────────────────────┘
 ```
 
-P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4.4). P4.4a va antes de P4.3: sin su canal, el CLI descarta los usos de Codex, y sin `tools` en el contrato el servidor rechaza el heartbeat. La parte del CLI y de las sondas de § Código que se borra sigue en su sitio hasta el corte (P4.6), salvo la parada en WSL (P4.3): sirve para comparar resultados. La del servidor y la SPA se borra en P4.4a y P4.4b, salvo lo que espera a P4.7.
+P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta. Esas dos pueden ir en paralelo, y también la pista del servidor (P4.4). P4.4a va antes de P4.3: sin su canal, el CLI descarta los usos de Codex, y sin `tools` en el contrato el servidor rechaza el heartbeat. La parte del CLI y de las sondas de § Código que se borra sigue en su sitio hasta el corte (P4.6), salvo la parada en WSL (P4.3): sirve para comparar resultados. La del servidor y la SPA se borra en P4.4a y P4.4b, salvo lo que espera a P4.7.
 
 ### P4.1a · Receptor y diario en macOS y Linux
 
 **Objetivo:** recibir y guardar señales sin perder ninguna aunque Forge se caiga.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad y, para la lista blanca, § Carpeta, § Equivalencias, § Una llamada y § Cuando no llega algo), `08-cli.md` (§ Daemon, § Servicio, § Centro), `tools/otlp-viability/rx/`.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad y, para la lista blanca, § Carpeta, § Equivalencias, § Una llamada y § Cuando no llega algo), `08-cli.md` (§ Daemon, § Servicio, § Centro, § Actualización), `tools/otlp-viability/rx/`.
 **Entregables:**
 - `cli/internal/receiver`: escucha OTLP/HTTP JSON, lista blanca, diario con rotación diaria y 30 días; responde 200 solo tras escribir.
 - `cli/internal/service`: LaunchAgent con `Sockets` y `.socket` de systemd.
@@ -56,7 +55,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.2a · Traductores de Claude Code y Codex
 
 **Objetivo:** convertir sus señales en usos con tarea.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, Claude Code), D213.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § Claude Code, § Codex), `08-cli.md` (§ Comandos, § Daemon), D213.
 **Entregables:** `cli/internal/translate` con la tabla de cada herramienta y su ejecutor (diario → cola), con la espera de la carpeta; hooks de carpeta de Claude Code; fixtures con la forma de señales reales, sin datos reales; `make dev` genera señales falsas de Claude Code por el receptor.
 **Aceptación:** la misma sesión de Claude Code da los mismos tokens con el traductor y con `cli/internal/collect/claudecode` (herramienta, subagente, compactación, reanudar), salvo las sugerencias (`prompt_suggestion`), que solo llegan por telemetría; repetir la traducción no duplica; un subagente en su worktree sale con su carpeta; Codex da carpeta y tokens con compactación incluida.
 **Fuera de alcance:** configurar las herramientas.
@@ -72,7 +71,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.2c · Traductor de opencode
 
 **Objetivo:** opencode v2 completo, con la compactación.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ opencode), `docs/research/harness-probes.md` (filas `otel-total`).
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § opencode), `docs/research/harness-probes.md` (filas `otel-total`).
 **Entregables:** traductor; carpeta, esfuerzo y sesión padre con `session.get`; compactación = total de la sesión − lo recibido.
 **Aceptación:** el total por sesión coincide con el de opencode en tokens y coste, con herramienta, subagente y compactación; una sesión empezada antes de activar la telemetría no mete su gasto anterior; con el servicio de opencode parado, espera hasta 24 h y no inventa; sin compactación, solo faltan los títulos (el 0,05 %, D101).
 **Fuera de alcance:** opencode v1.
@@ -81,7 +80,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 
 **Objetivo:** que nadie tenga que configurar nada a mano.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Carpeta, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
-**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de Copilot CLI (`managed`, solo si se ve en su fichero de política; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
+**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
 **Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta (en Copilot CLI, la aplicación del terminal), llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
 **Fuera de alcance:** configuración impuesta por la organización.
 
@@ -130,7 +129,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 **Orden del corte**, todo a primera hora del mismo día:
 1. Copia de seguridad, recuentos y confirmación del usuario.
 2. `make publish` con la `FORGE_LAUNCH_DATE` de ese día, y el compose copiado y levantado en el servidor **antes** de etiquetar `server-v*`, que se despliega sola. Se comprueba que `forge-api` y `forge-worker` corren con la imagen y la fecha nuevas: con la fecha anterior se admitirían usos viejos y, tras borrar, quedarían a 0,00 € los comentarios de PRs recientes.
-3. Con `forge-worker` parado, el borrado en una sola transacción, con un script que se ejecuta a mano. En esa transacción, con `daily_timesheets` y `time_entry_exports` bloqueadas, el script repite antes las comprobaciones de la aceptación, porque entre los pasos 1 y 3 la gente sigue confirmando: filas `pending` o `failed` de días confirmados, días pasados con uso sin confirmar y días confirmados del propio día del corte. Si sale algo que no está en la lista que aceptó el usuario, no borra nada, se arranca `forge-worker` y se vuelve al paso 1. Nunca una migración: `forge-api` la aplicaría al arrancar, sin confirmación.
+3. Con `forge-worker` parado, el borrado en una sola transacción, con un script que se ejecuta a mano. En esa transacción, con `daily_timesheets` y `time_entry_exports` bloqueadas, el script repite antes las comprobaciones de la aceptación, porque entre los pasos 1 y 3 la gente sigue confirmando: filas `pending` o `failed` de días confirmados, días pasados con uso sin confirmar y días confirmados del propio día del corte. Si sale algo que no está en la lista que aceptó el usuario, no borra nada, se arranca `forge-worker` y se vuelve al paso 1; si el corte se deja para otro día, se levanta otra vez el compose con la `FORGE_LAUNCH_DATE` anterior. Nunca una migración: `forge-api` la aplicaría al arrancar, sin confirmación.
 4. Se arranca `forge-worker`.
 5. Se etiqueta `cli-v*` y, cuando el servidor ya sirve esa versión, se sube `MIN_CLI_VERSION`: publicado antes de borrar, se perderían sus primeros usos.
 

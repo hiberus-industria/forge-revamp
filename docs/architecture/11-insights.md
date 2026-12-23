@@ -2,7 +2,7 @@
 
 > Decisiones D106 (reglas de lectura) y D107 (límite de contexto y compactaciones).
 >
-> Reúne **todo texto o color que Forge calcula** a partir de los datos: qué regla lo produce, con qué datos, qué umbral y qué frase sale. Nada de lo que muestre la SPA puede quedar fuera de este documento. Si una pantalla necesita un texto que no está aquí, primero se añade la regla.
+> Reúne **todo texto o color que Forge calcula** a partir de los datos: qué regla lo produce, con qué datos, qué umbral y qué frase sale. Nada de lo que la SPA calcule puede quedar fuera de este documento, salvo lo que dice § 12. Si una pantalla necesita un texto que no está aquí, primero se añade la regla.
 
 ## 0. Resumen
 
@@ -18,7 +18,7 @@ Reglas de redacción: cifras exactas («3,8 veces lo normal», «el 46 % del cos
 | Sesión | Las llamadas con el mismo `sessionId` del harness. Los subagentes cuentan en la sesión padre: si el harness les abre sesión propia, se agrupan en la raíz por `session.parentExternalId` (D109). Reanudar una sesión (`--resume`) es la misma sesión | `sessionId` |
 | Contexto de una llamada | `input + cacheRead + cacheWrite`, sobre el **límite efectivo** | tokens |
 | Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto antes de la llamada para el mismo proveedor y modelo o, si no hay, el primero posterior (D184); `models.context_window` (models.dev). Solo Claude Code da el suyo; Copilot recorta el prompt por debajo de la ventana del modelo, así que su % sale algo bajo. Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
-| **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
+| **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Para esto y para el pico solo cuentan las llamadas del hilo principal: ni las de subagentes ni las de compactación (D185). Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
 | Compactación | Llamada `initiator = compaction`. No se deduce del contexto: una herramienta que no la marca no cuenta compactaciones | `initiator` |
 | Tasa de caché | `cacheRead / contexto`, sumado en la sesión | tokens |
 | Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra una raya (en las tablas de Equipo, «sin referencia» para un lector de pantalla) o «sin horas», y la regla no se evalúa | — |
@@ -120,7 +120,7 @@ Tal cual en `09-api-spa.md` (coste y ciclo, qué salió, cómo se trabajó, mode
 
 ### 5.2 Equipo · hallazgos (catálogo fijo)
 
-Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues** y si su efecto (|ratio − 1|) es de **al menos el 10 %** (D204). De cada hallazgo se queda el tipo con más efecto (D205); se elige como titular el de mayor efecto y los dos siguientes ocupan las otras hojas. Si empatan, va primero el que aparece antes en la tabla. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y define lo que se compara (p. ej. «Coste mediano de las Feature entregadas en cada mes.»): Forge no explica por qué ni propone el experimento, eso es de la retro (D93). Si no queda ninguno, el titular es la vista 1: «Una {tipo} cuesta {mediana} de mediana y tarda {días}.».
+Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues** y si su efecto (|ratio − 1|) es de **al menos el 10 %** (D204). De cada hallazgo se queda el tipo con más efecto (D205); se elige como titular el de mayor efecto y los dos siguientes ocupan las otras hojas. Si empatan, va primero el que aparece antes en la tabla. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y define lo que se compara (p. ej. «Coste mediano de las Feature entregadas en cada mes.»): Forge no explica por qué ni propone el experimento, eso es de la retro (D93). Si no queda ninguno, el titular es la vista 1: «Una {tipo} cuesta {mediana} de mediana{ y tarda {días}}.».
 
 | # | Hallazgo | Grupos | Medidas | Titular | Entradilla | Nota de su hoja |
 |---|---|---|---|---|---|---|
@@ -161,12 +161,12 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | **Recibiendo** | Herramienta en `ok` (D104) | — | «Recibiendo» |
 | **Sin uso** | Heartbeat al día, sin usos > 48 h y ninguna herramienta en los dos estados siguientes | tinta | «Sin uso desde el {día}.» (no cuenta como problema) |
 | **No llega telemetría** | Alguna herramienta en `no_telemetry` (D104) | rojo | «No llega la telemetría de {herramienta} desde el {día}.» + «Ejecuta `forge doctor --fix` en él.» Si va a otro sitio por decisión de la persona o de su empresa (D30, D211): «Envías la telemetría de {herramienta} a otro sitio: ese uso no se cuenta.» o «La configura tu empresa: ese uso no se cuenta.», en grafito y sin contar |
-| **Faltan llamadas** | Alguna herramienta en `missing_calls` (D104) | rojo | «Faltan llamadas de {herramienta} desde el {día}.» + Sin tokens: «Forge guarda las señales {N} días más: se recuperarán al corregirlo.» Con huecos en la numeración: «Algunas señales no llegaron y no se pueden recuperar.» |
+| **Faltan llamadas** | Alguna herramienta en `missing_calls` (D104) | rojo | «Faltan llamadas de {herramienta} desde el {día}.» + Sin tokens: «Forge guarda {N} días más lo que reconoció de las señales: al corregirlo se recupera lo que se pueda.» Con huecos en la numeración: «Algunas señales no llegaron y no se pueden recuperar.» |
 | **Forge antiguo** | CLI < `minCliVersion` | rojo | Solo en Salud: «Forge {versión}, por debajo del mínimo», «No recibe relecturas. Se actualiza con:» `forge update` |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | Ajustes: «Ha descartado {N} usos de {herramienta} con {canal}: no los paga Hiberus y no han salido del dispositivo.» Salud: «{N} usos descartados», «{herramienta} con {canal}: no lo paga Hiberus.» |
 | **Envío a Redmine fallido** (de la persona, no del dispositivo) | Sin clave o clave inválida (401) | rojo | Clave inválida: «Redmine ya no acepta tu clave. Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Sin clave: «Falta tu clave de Redmine. Los días se confirman igual, pero las horas quedan pendientes de envío hasta que la pongas.» Cuenta en el contador de Ajustes. Un envío **rechazado** se ve en su día de Horas y cuenta en el contador de Horas (D167) |
 
-Salud además lista, en este orden (D105): herramientas por revisar (en «Faltan llamadas» sin tokens, con «Se pierde en {días} días.» según lo que queda de diario), dispositivos, issues con una tarea que no vale, relecturas y, al lado, servidor (job periódico atrasado: sin terminar bien en su plazo (§ 9), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
+Salud además lista, en este orden (D105): herramientas por revisar (en «Faltan llamadas» sin tokens, con «Lo guardado se borra en {días} días.» según lo que queda de diario), dispositivos, issues con una tarea que no vale, relecturas y, al lado, servidor (job periódico atrasado: sin terminar bien en su plazo (§ 9), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 
 `h1` de Salud, por este orden: la herramienta con menos días de margen, un trabajo fallido («{Trabajo} ha fallado.»), un job atrasado («{Trabajo} va con retraso.») y un dispositivo sin conexión. `h1` de Ajustes: el primer problema de la persona.
 
@@ -244,6 +244,7 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Todas · hace cuánto | Tiempo desde un instante | «hace un momento» · «hace {N} min» · «hace {N} h» · desde 24 h, «el {día}» |
 | Notas · duración | Si la nota es de una sola sesión (§ 4) | «de 1 día», «de {N} días» o «de {N} h»; nada por debajo de media hora |
 | Trazo de la issue · lo que oye un lector de pantalla | Sesiones e hitos (D90) | «Sesión del {día}, {importe}{, contexto por encima del 70 %}» · «PR lista», «revisión», «CI en rojo», «merge» |
+| Menú y «Buscar» · pendientes | Contadores del menú; el de Horas suma los días con un envío rechazado (D167) | «{N} días sin confirmar» · «{N} por decidir» · «{N} problemas» |
 | Tu trabajo · Horas | El día más antiguo sin confirmar o, si no hay, el primero con un envío rechazado; y el cierre (D164) | «Confirmar el {día}», «{h}», «sin confirmar» o «sin confirmar en {N} días» · «Revisar el {día}», «Redmine no aceptó parte de tus horas.» · «Cierre de {mes} en {N} días.», «Cierre de {mes} hoy.» o «Cierre de {mes} pendiente.» |
 | Tu trabajo · Primeros pasos | Pasos sin terminar | «Te falta 1 de los 3 primeros pasos.» o «Te faltan {N} de los 3 primeros pasos.», con el primero que falte: «Sin Forge en ningún dispositivo, tu mes seguirá en blanco.» · «Sin tu clave de Redmine, las horas que confirmes quedan pendientes de envío.» · «Te queda leer qué recoge Forge y qué no lee nunca.» |
 | Primeros pasos · dispositivos | Los que han enviado alguna señal | «{dispositivo} conectado.» · «{dispositivo} y {dispositivo} conectados.» |
@@ -259,6 +260,7 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Horas · cifra del día | Suma de sus líneas | «{h} en {N} tareas» · «Sin tareas todavía» · «Sin uso de IA» |
 | Horas · jornada | Jornada − horas de Forge − lo que ya hay en Redmine (`05-attribution.md`). Nunca en rojo | «Te faltan {h} para tu jornada de {h}.» · «Te pasas {h} de tu jornada de {h}.» · «Jornada completa.», con « Cuenta {h} que ya tienes en Redmine.» si las hay · «Festivo: no hay jornada.» · «Día sin jornada.» |
 | Horas · pie de un día confirmado | Estado del envío | «{h} en {N} tareas.» · «{h} enviadas a Redmine en {N} tareas.» · «{h} en {N} tareas, enviándose a Redmine.» · «…, sin enviar a Redmine.» · «{h} en {N} tareas. Parte no se pudo enviar: Forge lo reintenta cada hora.» · «Redmine no acepta {N} tareas. Reabre el día para corregirlas.» |
+| Horas · botón de confirmar | Queda uso sin tarea | Al pasar por él, «Antes, asigna lo que está sin tarea» |
 | Horas · línea que no se envió | Error del envío (D160) | «Redmine no la acepta: {error}. Reabre el día para corregirla.» · «No se pudo enviar. Forge lo reintenta cada hora.» |
 | Horas · usos tras confirmar | Usos llegados después de confirmar (D150) | «Hay {N} usos nuevos desde que confirmaste. No cambian las horas enviadas: reabre el día si quieres repartirlos.» |
 | Horas · issue sin tarea válida | Campo «Redmine» de la issue (D67) | «la issue #{n} no tiene tarea Redmine: su campo «Redmine» está vacío», «su campo «Redmine» no es una tarea que Forge conozca», «su campo «Redmine» tiene dos valores», «su tarea está cerrada» o «su tarea es de un proyecto que no está en Forge» |
@@ -270,7 +272,7 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Cierre de mes · días por persona | Días confirmados sobre días con uso | «{n} de {N}» · para un lector de pantalla, «{persona}: {n} de {N} días confirmados» |
 | Cierre de mes · unidades de una suscripción | Créditos o usos | «{N} créditos» o «{N} usos» |
 | Cierre de mes · meses cerrados | Historial | «Cerrado el {fecha} por {persona \| ti}.» · «Reabierto el {fecha} por {persona \| ti}: «{motivo}».» |
-| Catálogo · modelos | Alias pendiente o recién decidido | «Impiden cerrar {mes}», en rojo · «Parece {modelo}» · «{N} usos» · decidido: «{modelo}», «Se valora a su precio.» o «Sin precio», «Sin tarifa API; sin coste si la herramienta no lo reporta.» |
+| Catálogo · modelos | Alias pendiente o recién decidido | «Impiden cerrar {mes}», en rojo · la herramienta del alias o «En cualquier herramienta» · «Parece {modelo}» · «{N} usos» · decidido: «{modelo}», «Se valora a su precio.» o «Sin precio», «Sin tarifa API; sin coste si la herramienta no lo reporta.» |
 | Catálogo · proyectos de Redmine | Últimas horas | «Redmine #{n}», con «horas el {día}», «sin horas recientes» o «descartado» |
 | Catálogo · clientes y proyectos | Estado | «interno», «archivado» o «recién añadido» · «archivado», «recién dado de alta» o «cerrado en Redmine» |
 | Catálogo · suscripciones | Precio vigente y su origen | «{X} $ por crédito» o «Sin precio por crédito» · «Tarifa API del modelo» · «Lo que reporta la herramienta o la tarifa de {proveedor}» · «manual, desde el {fecha}» o «models.dev, cada día» · en su diálogo, «{X} $ desde el {fecha}» |
@@ -279,17 +281,20 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Ajustes · titular | El primer problema: clave, dispositivo, herramienta (§ 7) | «Forge no puede enviar tus horas a Redmine.» (clave sin poner o no válida) · «Aún no tienes dispositivos.», con «Añade uno para que Forge recoja tu uso de IA.» · «Todo al día.», con «Tus dispositivos envían y Redmine recibe tus horas.» («Tus dispositivos envían.» si el servidor no tiene Redmine) |
 | Ajustes · última señal y último envío | Último heartbeat y último envío a Redmine | «{SO}, Forge {versión}, última señal {hace cuánto}» · «{día}, a las {hora}» o «Ninguno todavía» |
 | Ajustes · calendario laboral | Jornada, festivos y jornada reducida del año (D108) | «{h} de {día} a {día}, {h} los {día}» · «{d}, {d} y {d} de {mes}» · «Del {d} de {mes} al {d} de {mes}, {h}» · «Ninguno», «Ninguna» o «Aún sin cargar» |
+| Ajustes · acceso | Rol | «Manager» o «Persona del equipo» |
 | Ajustes · dispositivo recién añadido | Sin heartbeat todavía | «Esperando su primera señal» |
 | Informe · titular, emisión y pie | Estado del mes | «Informe de {mes}», «Cerrado y listo para enviar.», «Emitido el {fecha}» y, al pie, «Cifras cerradas el {fecha}{, versión {N}}.» · «Borrador de {mes}», «Las cifras pueden cambiar hasta el cierre.», «Borrador del {fecha}» y, al pie, «Cifras provisionales a {fecha}.» |
 | Informe · resumen | Totales del informe (D194) | «{coste} de IA en {h} horas de trabajo: {€/h} por hora, en {N} proyectos.» o, sin horas, «{coste} de IA en {N} proyectos, sin horas en Redmine.» + «A la tarifa API de los proveedores serían {importe}.» + con ajustes, «Además, {importe} de ajustes de {meses}.» · «{N} usos sin precio, a 0 €» (D103) |
 | Informe · notas y modelos | Usos sin precio, ajustes y reparto del coste | «Los usos con un modelo sin precio cuentan a 0 €: no hay tarifa con la que valorarlos.» · «Los ajustes son usos de meses ya cerrados que llegaron o cambiaron después de su cierre.» · «{modelo} ({%} %), {modelo} ({%} %), otros ({%} %)» |
 | Proyectos · frente a la media | Diferencia redondeada; en rojo si la IA por hora supera en más de un 30 % la media del área (§ 6) | «+{%} %», «−{%} %» o «igual» · en la ficha, si es igual: «Igual que la media del área, {€/h} €.» |
+| Proyectos e informe · mes sin cerrar | Estado del mes | «{Mes}, mes abierto» · en el filtro del informe, «{Mes} (abierto)» |
 | Proyectos · entradilla y total | Varios meses, sin gasto o con proyectos sin horas | «De {mes} a {mes}, el área…» · «Los usos se imputan por la rama de la issue o desde Horas.» · «La media cuenta {importe}: los proyectos con horas.» |
 | Proyectos · días, para un lector de pantalla | Días con gasto | «{N} días con gasto; el mayor, {importe} el {día}.» · «Sin gasto en el periodo.» |
 | Proyectos · botón del informe | Último mes cerrado o, si no hay, el abierto (D198) | «Informe de {mes}» o «Borrador de {mes}» |
 | Ficha de issue · estado y tipo | Estado en GitHub | «en curso», «entregada el {día}» o «cerrada sin completar» · sin tipo: «Ponle tipo en GitHub y Forge la comparará con las de su tipo.» |
 | Ficha de issue · hitos | Los de sus PR | «PR lista», «{N}.ª revisión», «CI en rojo» y «Merge»; con varias PR, «PR #{n} lista» y «Merge de la PR #{n}» |
 | Ficha de issue · datos y sesiones | CI, reaperturas y número de sesiones (D90) | «En rojo antes del merge», en rojo · «Reabierta: {N} veces» · «Una sesión» o «{N} sesiones» |
+| Ficha de issue · horas | Estimación de la tarea, si la tiene (D181) | «{h} est.» |
 | Ficha de issue · esfuerzo y PR | Reparto del coste y tamaño | «alto {%} %, medio {%} %, sin dato {%} %» o «Sin datos» · «Modelo sin identificar» y «Otros {N} modelos» · «+{N} −{N} líneas en {N} ficheros» o «Tamaño sin datos» |
 | Equipo · variación | Frente al periodo anterior | «{±%} % frente a {periodo}» o «igual frente a {periodo}» |
 | Equipo · grupos de un hallazgo | Los dos lados de § 5.2 | «{Tipo} con el contexto lleno» y «{Tipo} sin contexto lleno» · «{Tipo} con esfuerzo alto o máximo» y «{Tipo} con esfuerzo medio o bajo» · «{Tipo} con 3 compactaciones o más» y «{Tipo} con menos de 3 compactaciones» · «{Tipo} en {mes}» o «{Tipo} de {mes} a {mes}», en cada periodo · sin tipo: «Issues sin tipo», «una issue sin tipo» |

@@ -17,13 +17,14 @@ Siete reglas, siempre con la misma salida para los mismos ficheros:
             pantalla, objetivo de make o comando de forge que no existe; o hay en el contrato,
             en las migraciones o en el compose algo que su documento no recoge; o una columna
             admite nulo y el modelo de datos no lo dice.
-  text      la SPA (`web/src/screens` y `web/src/components`) calcula un texto que `11-insights.md`
-            no recoge (D106). De los `.tsx` mira las plantillas, no el texto escrito en el JSX.
+  text      la SPA (`web/src/{screens,components,layout}`, sin `components/ui`) calcula un texto que
+            `11-insights.md` no recoge (D106). De los `.tsx` mira las plantillas: ni el texto escrito
+            en el JSX ni las cadenas sueltas.
   reads     un paquete por hacer nombra un documento que no está en su «Lee»: quien lo
             implemente no lo leería (AGENTS.md, regla 2).
 
-Las excepciones están en ALLOW, cada una con su motivo; una excepción que ya no hace falta
-también es un error, para que la lista no crezca sola.
+Las excepciones están en ALLOW, EXTERNAL, PENDING, PENDING_COMMANDS, LEGACY_COLUMNS y TEXTS, cada
+una con su motivo; una que ya no hace falta también es un error, para que no crezcan solas.
 """
 
 from __future__ import annotations
@@ -41,8 +42,8 @@ DECISIONS = "docs/grilling/decisions.md"
 ADR = "docs/architecture/adr.md"
 PROGRESS = "docs/progress.md"
 
-# Evidencia con fecha: cuenta lo que se vio un día, no el diseño. No pasa `change` ni
-# `retired`; sí `id`. Nada más queda fuera.
+# Evidencia con fecha: cuenta lo que se vio un día, no el diseño. Solo pasa `id` y las citas
+# «fichero.md › Título»; `docs/review/`, ni eso.
 EVIDENCE = (
     "docs/review/",  # auditoría del 2026-12-09, generada por extract.py y report.py
     "docs/research/",  # sondas y viabilidad, con versión y fecha
@@ -139,12 +140,11 @@ EXTERNAL = {
 # Nombres del diseño que aún no están en el código, con el paquete que los crea. Cuando el
 # código los tiene, dejarlos aquí es un error.
 PENDING = {
-    "P4.1b": "tool_state missing_calls_after config_missing other_destination sessions_without_calls no_tokens "
-    "sequence_gaps",
     "P4.2a": "waiting_calls",
     "P4.2c": "session_baselines",
-    "P4.4a": "paid_by_company",
-    "P4.5": "no_telemetry missing_calls",
+    "P4.3": "tool_state missing_calls_after config_missing other_destination sessions_without_calls no_tokens "
+    "sequence_gaps",
+    "P4.4a": "paid_by_company no_telemetry missing_calls",
 }
 # Comandos de `forge` que aún no existen, igual.
 PENDING_COMMANDS = {"receiver": "P4.1a", "hook": "P4.2a", "branch": "backlog, D69"}
@@ -158,8 +158,6 @@ TEXTS = {
         Antes de empezar
         Instala Forge
         Conecta Redmine
-        Ningún dispositivo conectado todavía
-        lun {}
         Más recientes
         Más veces lo normal
         Más sesiones
@@ -253,6 +251,8 @@ TEXTS = {
     "se calculan y ninguna pantalla los enseña": """
         Sus usos esperan para valorarse
         No ha descartado nada
+        Ningún dispositivo conectado todavía
+        lun {}
         Llevan más de 1 h sin valorar y sin motivo
         Llevan más de 1 h sin imputar
         No termina bien desde hace más de
@@ -262,6 +262,7 @@ TEXTS = {
         Sin él, enero cuenta los festivos como laborables
     """,
     "se borran en P4.4b": """
+        se pierde en
         {} días con actividad
         {} por ahora
         {} recuperados
@@ -526,6 +527,8 @@ def check_code(files: list[str], lines: list[tuple[str, int, str]]):
             yield "deploy/README.md", 0, f"falta el parámetro {name}"
     for name in sorted((external | pending | set(PENDING_COMMANDS)) - named):
         yield "tools/doc-audit/check.py", 0, f"excepción sin uso: {name}"
+    for name in sorted(LEGACY_COLUMNS - {f"{t}.{n}" for t, columns in schema.items() for n in columns}):
+        yield "tools/doc-audit/check.py", 0, f"excepción sin uso: {name}"
     for name in sorted((pending & words) | (set(PENDING_COMMANDS) & commands)):
         yield "tools/doc-audit/check.py", 0, f"{name} ya está en el código: quítalo de PENDING"
 
@@ -538,7 +541,7 @@ def computed_texts(source: str) -> set[str]:
     """Trozos fijos, de dos palabras o más, de las cadenas de un módulo de la SPA."""
     source = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", source, flags=re.S).replace("\\u00a0", " ")
     # `plural(n, "uso", "usos")`: el documento usa el plural.
-    source = re.sub(r'\b(plural|count)\(([^,()]+),\s*"[^"]*",', r"\1(\2,", source)
+    source = re.sub(r'\b(plural|count|pending)\(([^,()]+),\s*"[^"]*",', r"\1(\2,", source)
     found = set()
     for quoted, template in re.findall(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`', source):
         for part in re.split(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", quoted or template):
@@ -588,8 +591,13 @@ def templates(source: str) -> list[str]:
 
 def is_text(template: str) -> bool:
     return bool(re.search(r"(?<![\w-])[a-zñáéíóú]{3}", template)) and not re.search(
-        r"[<>=$/_\[\]|]|--|\w\(|\dpx|max-content|\.xlsx", template
+        r"[<>=$/_\[\]|]|\w:\{|--|\w\(|\dpx|max-content|\.xlsx", template
     )
+
+
+def has(document: str, text: str) -> bool:
+    """Con palabras enteras: «{} est» no está en «{} está listo»."""
+    return bool(re.search(rf"(?<!\w){re.escape(text)}(?!\w)", document))
 
 
 def check_texts(files: list[str]):
@@ -598,7 +606,7 @@ def check_texts(files: list[str]):
     listed = {plain(t.strip()).strip(" .,:;"): t.strip() for block in TEXTS.values() for t in block.strip().split("\n")}
     needed: set[str] = set()
     for f in files:
-        if re.match(r"web/src/(?:screens|components)/[\w-]+\.ts$", f):
+        if re.match(r"web/src/(?:screens|components|layout)/[\w-]+\.ts$", f):
             for text in sorted(computed_texts((ROOT / f).read_text())):
                 text = plain(text).strip(" .,:;")
                 if text in document:
@@ -606,13 +614,15 @@ def check_texts(files: list[str]):
                 needed.add(text)
                 if text not in listed:
                     yield INSIGHTS, 0, f"falta «{text}» ({f})"
-        if re.match(r"web/src/(?:screens|components)/[\w-]+\.tsx?$", f):
+        if re.match(r"web/src/(?:screens|components|layout)/[\w-]+\.tsx?$", f):
             for template in sorted(set(templates((ROOT / f).read_text()))):
                 text = plain(template).strip(" .,:;")
                 fixed = [p.strip(" .,:;«»()") for p in text.split("{}")]
                 long = [p for p in fixed if len(p) >= 8 and " " in p]
                 # Con trozos largos basta con que estén; en un `.ts` ya los ha mirado lo de arriba.
-                if not is_text(text) or text in shapes or (long and (f.endswith(".ts") or all(p in document for p in long))):
+                if not is_text(text) or has(shapes, text) or (
+                    long and (f.endswith(".ts") or all(p in document for p in long))
+                ):
                     continue
                 needed.add(text)
                 if text not in listed:

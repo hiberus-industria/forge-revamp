@@ -222,7 +222,7 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo
 ## Vistas de lectura (`reporting`)
 
 - `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo): `cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales (D142), y con `LEFT JOIN` `attribution_status` (nulo si aún no se imputó), `attribution_source`, `charge_code_id`, `project_id`, `client_id`, `work_item_id`, `work_item_source` y `frozen_at`.
-- `mv_daily_person_project` (P3.2a, D200): gasto valorado por día de Madrid, persona, proyecto (nulo = sin imputar), tarea, issue y herramienta; coste, tarifa API y usos. Sin el cliente, que se toma de `projects` al leer (puede cambiar sin usos nuevos, D86). Base de Proyectos en los meses abiertos y del gasto por día en todos.
+- `mv_daily_person_project` (P3.2a, D200): gasto valorado por día de Madrid, persona, proyecto (nulo = sin imputar), tarea, issue y herramienta; coste, tarifa API y usos. Sin el cliente, que se toma de `projects` al leer (puede cambiar sin usos nuevos, D86). Base de Proyectos en los meses abiertos y del gasto por día en todos, salvo si el periodo incluye un mes cerrado anterior a `FORGE_LAUNCH_DATE` (D214).
 - `v_change_request_costs`: coste por PR, herramienta y partida (ventana de la rama salvo ramas de integración, D75, D83, D122). Vista normal: la lee el comentario de la PR cada 15 min; se materializa si alguna lectura lo pide.
 - `v_context_limits` (D107, D184): tramos de vigencia del `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117): un tramo empieza cuando el límite cambia y el primero vale también hacia atrás. Límite efectivo de una llamada = `coalesce(usage_events.context_limit, el tramo vigente en su occurred_at, models.context_window)`: el % de una llamada pasada no cambia al llegar un límite nuevo.
 - `mv_call_stats` (P3.4a): una fila por llamada con su sesión raíz, su esfuerzo, su tramo entre compactaciones, el contexto, el límite efectivo y su fracción, si es del hilo principal (ni subagente ni compactación, D185), su coste y su issue. Base de las otras dos vistas y de las notas de la semana.
@@ -232,7 +232,7 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo
 
 Las notas de la semana, los hallazgos de Equipo y las notas de Proyectos no se guardan: se calculan al pedir el dashboard con las reglas de `11-insights.md` (D106) sobre estas vistas. La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla.
 
-Proyectos y el informe de cliente leen los meses cerrados de `period_snapshots` (en Proyectos, el gasto por día siempre de lo vivo, D200). El resto de pantallas lee siempre las vistas vivas.
+Proyectos, el informe de cliente y Cierre de mes leen los meses cerrados de `period_snapshots` (en Proyectos, el gasto por día siempre de lo vivo, D200, y sin él si el periodo incluye un mes cerrado anterior a `FORGE_LAUNCH_DATE`, D214). El resto de pantallas lee siempre las vistas vivas.
 
 ## Retención
 

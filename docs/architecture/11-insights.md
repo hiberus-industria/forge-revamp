@@ -21,7 +21,7 @@ Reglas de redacción: cifras exactas («3,8 veces lo normal», «el 46 % del cos
 | **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
 | Compactación | Llamada `initiator = compaction`. No se deduce del contexto: una herramienta que no la marca no cuenta compactaciones | `initiator` |
 | Tasa de caché | `cacheRead / contexto`, sumado en la sesión | tokens |
-| Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra una raya («sin referencia» para un lector de pantalla) o «sin horas», y la regla no se evalúa | — |
+| Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra una raya (en las tablas de Equipo, «sin referencia» para un lector de pantalla) o «sin horas», y la regla no se evalúa | — |
 | Umbral frente a cifra mostrada | Los umbrales se comparan con el **valor exacto**; la cifra se muestra redondeada (un decimal en «veces», % entero). Puede verse «2,0 veces» en rojo si el valor es 2,04 | — |
 | Coste de una issue | Suma de lo valorado de los usos imputados a la issue (D98), en € a coste para Hiberus | `valuation` |
 | Issue entregada | D99 | GitHub |
@@ -138,7 +138,7 @@ Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el 
 Son correlaciones: las plantillas describen («cuestan»), no atribuyen causa («porque»). Las comparaciones entre personas son solo para managers (D92).
 
 ### 5.3 Trazos típicos
-«Dos {tipo} típicas, día a día» (una por grupo del hallazgo) y «Una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). Los días, las rondas y el coste son los de esa issue, cada uno en su columna (sin PR mergeada, una raya). El eje es relativo: el día 1 es el de su primera sesión.
+«Dos {tipo} típicas, día a día» (una por grupo del hallazgo) y «Una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). Los días, las rondas y el coste son los de esa issue, cada uno en su columna (sin PR mergeada, una raya; los días, enteros y 1 como mínimo, D182). El eje es relativo («día {N}»): el día 1 es el de su primera sesión.
 
 ### 5.4 Feature por persona (solo managers)
 Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfuerzo `max`, con ≥ 10 issues de la persona; quien tiene menos sale aparte, con cuántas lleva («4 de 10») y sin cifras. Una issue es de su persona de más coste (D203). Las sesiones y el esfuerzo son solo de sus usos en esas issues. La tabla sigue los filtros de periodo, cliente y herramienta, pero no el de persona. Rojo: coste mediano > 1,25× el del equipo, o ≥ 5 sesiones con contexto alto en el periodo.
@@ -177,7 +177,7 @@ Salud además lista, en este orden (D105): herramientas por revisar (en «Faltan
 | Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |
 | Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, herramienta sin telemetría o con llamadas que faltan (D33, D50, D104), envío parado | según D33 |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
-| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión, o herramienta sin telemetría o con llamadas que faltan, desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «No llega la telemetría de {herramienta} desde el {d}.», «Faltan llamadas de {herramienta} desde el {d}.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito (D197) | — |
+| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión, o herramienta sin telemetría (salvo si va a otro sitio porque lo decidió la persona o lo fija su empresa) o con llamadas que faltan, desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «No llega la telemetría de {herramienta} desde el {d}.», «Faltan llamadas de {herramienta} desde el {d}.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito (D197) | — |
 | Tu gasto del mes | Previsión lineal (D82, D145: total ÷ laborables transcurridos, hoy incluido, × laborables del mes; solo el mes de hoy): «A este ritmo, {importe} a fin de mes.» Sin rojo | — |
 
 ## 9. Todos los umbrales
@@ -237,7 +237,7 @@ Configuración de `reporting` (servidor), salvo los del CLI; el 70 % y las 3 lla
 
 ## 12. Grupo G · Estados y restas de cada pantalla
 
-Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótulos fijos, los vacíos y los errores de carga no son reglas: están en `DESIGN.md` y en cada pantalla.
+Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótulos fijos, los vacíos, los errores de carga, los avisos de lo que se acaba de hacer y la consecuencia que enseña un diálogo no son reglas: están en `DESIGN.md` y en cada pantalla.
 
 | Dónde | Regla | Texto |
 |---|---|---|
@@ -246,17 +246,19 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Trazo de la issue · lo que oye un lector de pantalla | Sesiones e hitos (D90) | «Sesión del {día}, {importe}{, contexto por encima del 70 %}» · «PR lista», «revisión», «CI en rojo», «merge» |
 | Tu trabajo · Horas | El día más antiguo sin confirmar o, si no hay, el primero con un envío rechazado; y el cierre (D164) | «Confirmar el {día}», «{h}», «sin confirmar» o «sin confirmar en {N} días» · «Revisar el {día}», «Redmine no aceptó parte de tus horas.» · «Cierre de {mes} en {N} días.», «Cierre de {mes} hoy.» o «Cierre de {mes} pendiente.» |
 | Tu trabajo · Primeros pasos | Pasos sin terminar | «Te falta 1 de los 3 primeros pasos.» o «Te faltan {N} de los 3 primeros pasos.», con el primero que falte: «Sin Forge en ningún dispositivo, tu mes seguirá en blanco.» · «Sin tu clave de Redmine, las horas que confirmes quedan pendientes de envío.» · «Te queda leer qué recoge Forge y qué no lee nunca.» |
+| Primeros pasos · dispositivos | Los que han enviado alguna señal | «{dispositivo} conectado.» · «{dispositivo} y {dispositivo} conectados.» |
 | Tu trabajo e Issues · coste compartido | Tu coste no es el total de la issue (D190) | «de {total}» |
 | Issues · quién | Personas de la issue (D92) | «Tú», el nombre, «Otra persona» u «otras {N} personas» |
 | Horas · clave | Sin poner o no válida (D162) | «Sin clave, tus horas no llegan a Redmine.» · «Redmine ya no acepta tu clave.»; con horas en espera, « Las que esperan se enviarán al guardarla.» |
 | Horas · origen de una línea | De dónde sale la tarea (D71) | «Issue #{n}» o «Su issue» · «forge use, issue #{n}» o «forge use» · «A mano, issue #{n}» o «A mano» |
-| Horas · grupo «Sin tarea» | Con qué se reconoce | La rama («sin rama» si no se sabe) · la carpeta («sin carpeta») · «Sin carpeta» |
+| Horas · grupo «Sin tarea» | Con qué se reconoce y cuánto uso tiene | La rama («sin rama» si no se sabe) · la carpeta («sin carpeta») · «Sin carpeta» · «{N} llamadas» |
+| Horas · a qué se puede asignar | Tareas e issues de la persona | «Issue #{n} {título}», con «{repo}, tarea {tarea}» · si se corrigen las horas de una línea, al pasar por ellas, «Sugeridas: {h}» |
 | Horas · asignado, pero sin tarea | La issue asignada no tiene una tarea válida (D67) | «Asignado a {issue}, pero sigue «Sin tarea»: {motivo}.» |
 | Horas · días del mes | Estado del día, en el color y para un lector de pantalla | «confirmado», en tinta · «confirmado, Redmine no aceptó parte de las horas», en tinta con una raya roja · «sin confirmar», número y borde en rojo · «sin uso» y «sin jornada», en grafito |
 | Horas · estado del día | Usos, confirmación, envío a Redmine (D160) y clave (D162) | «Sin uso de IA» · «Sin confirmar» · «Mes cerrado» · «Confirmado y enviado a Redmine» · «Confirmado, enviando a Redmine…» · «Confirmado, a la espera de tu clave de Redmine» · «Confirmado, pero Redmine no aceptó parte de las horas» · «Confirmado» |
 | Horas · cifra del día | Suma de sus líneas | «{h} en {N} tareas» · «Sin tareas todavía» · «Sin uso de IA» |
 | Horas · jornada | Jornada − horas de Forge − lo que ya hay en Redmine (`05-attribution.md`). Nunca en rojo | «Te faltan {h} para tu jornada de {h}.» · «Te pasas {h} de tu jornada de {h}.» · «Jornada completa.», con « Cuenta {h} que ya tienes en Redmine.» si las hay · «Festivo: no hay jornada.» · «Día sin jornada.» |
-| Horas · pie de un día confirmado | Estado del envío | «{h} enviadas a Redmine en {N} tareas.» · «{h} en {N} tareas, enviándose a Redmine.» · «…, sin enviar a Redmine.» · «{h} en {N} tareas. Parte no se pudo enviar: Forge lo reintenta cada hora.» · «Redmine no acepta {N} tareas. Reabre el día para corregirlas.» |
+| Horas · pie de un día confirmado | Estado del envío | «{h} en {N} tareas.» · «{h} enviadas a Redmine en {N} tareas.» · «{h} en {N} tareas, enviándose a Redmine.» · «…, sin enviar a Redmine.» · «{h} en {N} tareas. Parte no se pudo enviar: Forge lo reintenta cada hora.» · «Redmine no acepta {N} tareas. Reabre el día para corregirlas.» |
 | Horas · línea que no se envió | Error del envío (D160) | «Redmine no la acepta: {error}. Reabre el día para corregirla.» · «No se pudo enviar. Forge lo reintenta cada hora.» |
 | Horas · usos tras confirmar | Usos llegados después de confirmar (D150) | «Hay {N} usos nuevos desde que confirmaste. No cambian las horas enviadas: reabre el día si quieres repartirlos.» |
 | Horas · issue sin tarea válida | Campo «Redmine» de la issue (D67) | «la issue #{n} no tiene tarea Redmine: su campo «Redmine» está vacío», «su campo «Redmine» no es una tarea que Forge conozca», «su campo «Redmine» tiene dos valores», «su tarea está cerrada» o «su tarea es de un proyecto que no está en Forge» |
@@ -265,27 +267,33 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Cierre de mes · nota del botón | Por qué no se puede cerrar o qué pasa al cerrar | «{Mes} aún no ha terminado.» · «Es anterior al lanzamiento de Forge.» · «Primero, el mes anterior.» · «Primero, decide el modelo pendiente.» o «Primero, decide los modelos pendientes.» · «Primero, hay que valorar todos los usos.» · «Antes de cerrar, verás cómo queda.» · «Las cifras de {mes} pasan a ser definitivas.» |
 | Cierre de mes · modelos y usos | Lo que bloquea (D192) | «{N} modelos sin decidir» o «Modelos decididos» · «{N} usos sin valorar», por motivo: «Sin suscripción», «Sin precio», «Sin precio por crédito» o «Sin tipo de cambio» |
 | Cierre de mes · coste por suscripción | Usos sin precio (D103) y ajustes (D194) | «{N} usos sin precio, a 0 €.» · «Ajuste de {mes}», «{N} usos que cambiaron tras cerrar {mes}.» |
+| Cierre de mes · días por persona | Días confirmados sobre días con uso | «{n} de {N}» · para un lector de pantalla, «{persona}: {n} de {N} días confirmados» |
+| Cierre de mes · unidades de una suscripción | Créditos o usos | «{N} créditos» o «{N} usos» |
 | Cierre de mes · meses cerrados | Historial | «Cerrado el {fecha} por {persona \| ti}.» · «Reabierto el {fecha} por {persona \| ti}: «{motivo}».» |
 | Catálogo · modelos | Alias pendiente o recién decidido | «Impiden cerrar {mes}», en rojo · «Parece {modelo}» · «{N} usos» · decidido: «{modelo}», «Se valora a su precio.» o «Sin precio», «Sin tarifa API; sin coste si la herramienta no lo reporta.» |
 | Catálogo · proyectos de Redmine | Últimas horas | «Redmine #{n}», con «horas el {día}», «sin horas recientes» o «descartado» |
 | Catálogo · clientes y proyectos | Estado | «interno», «archivado» o «recién añadido» · «archivado», «recién dado de alta» o «cerrado en Redmine» |
-| Catálogo · suscripciones | Precio vigente y su origen | «{X} $ por crédito» o «Sin precio por crédito» · «Tarifa API del modelo» · «Lo que reporta la herramienta o la tarifa de {proveedor}» · «manual, desde el {fecha}» o «models.dev, cada día» |
+| Catálogo · suscripciones | Precio vigente y su origen | «{X} $ por crédito» o «Sin precio por crédito» · «Tarifa API del modelo» · «Lo que reporta la herramienta o la tarifa de {proveedor}» · «manual, desde el {fecha}» o «models.dev, cada día» · en su diálogo, «{X} $ desde el {fecha}» |
 | Ajustes · clave no válida | 401 de Redmine | «Redmine ya no la acepta. Al cambiarla se envían las horas pendientes.», en rojo |
 | Ajustes · dispositivo | § 7 | «Al día» · «Sin conexión desde el {día}» · «Sin uso desde el {día}» |
 | Ajustes · titular | El primer problema: clave, dispositivo, herramienta (§ 7) | «Forge no puede enviar tus horas a Redmine.» (clave sin poner o no válida) · «Aún no tienes dispositivos.», con «Añade uno para que Forge recoja tu uso de IA.» · «Todo al día.», con «Tus dispositivos envían y Redmine recibe tus horas.» («Tus dispositivos envían.» si el servidor no tiene Redmine) |
+| Ajustes · última señal y último envío | Último heartbeat y último envío a Redmine | «{SO}, Forge {versión}, última señal {hace cuánto}» · «{día}, a las {hora}» o «Ninguno todavía» |
+| Ajustes · calendario laboral | Jornada, festivos y jornada reducida del año (D108) | «{h} de {día} a {día}, {h} los {día}» · «{d}, {d} y {d} de {mes}» · «Del {d} de {mes} al {d} de {mes}, {h}» · «Ninguno», «Ninguna» o «Aún sin cargar» |
 | Ajustes · dispositivo recién añadido | Sin heartbeat todavía | «Esperando su primera señal» |
 | Informe · titular, emisión y pie | Estado del mes | «Informe de {mes}», «Cerrado y listo para enviar.», «Emitido el {fecha}» y, al pie, «Cifras cerradas el {fecha}{, versión {N}}.» · «Borrador de {mes}», «Las cifras pueden cambiar hasta el cierre.», «Borrador del {fecha}» y, al pie, «Cifras provisionales a {fecha}.» |
 | Informe · resumen | Totales del informe (D194) | «{coste} de IA en {h} horas de trabajo: {€/h} por hora, en {N} proyectos.» o, sin horas, «{coste} de IA en {N} proyectos, sin horas en Redmine.» + «A la tarifa API de los proveedores serían {importe}.» + con ajustes, «Además, {importe} de ajustes de {meses}.» · «{N} usos sin precio, a 0 €» (D103) |
 | Informe · notas y modelos | Usos sin precio, ajustes y reparto del coste | «Los usos con un modelo sin precio cuentan a 0 €: no hay tarifa con la que valorarlos.» · «Los ajustes son usos de meses ya cerrados que llegaron o cambiaron después de su cierre.» · «{modelo} ({%} %), {modelo} ({%} %), otros ({%} %)» |
-| Proyectos · frente a la media | Diferencia redondeada; en rojo si lo marca la nota de § 6 | «+{%} %», «−{%} %» o «igual» · en la ficha, si es igual: «Igual que la media del área, {€/h} €.» |
+| Proyectos · frente a la media | Diferencia redondeada; en rojo si la IA por hora supera en más de un 30 % la media del área (§ 6) | «+{%} %», «−{%} %» o «igual» · en la ficha, si es igual: «Igual que la media del área, {€/h} €.» |
 | Proyectos · entradilla y total | Varios meses, sin gasto o con proyectos sin horas | «De {mes} a {mes}, el área…» · «Los usos se imputan por la rama de la issue o desde Horas.» · «La media cuenta {importe}: los proyectos con horas.» |
 | Proyectos · días, para un lector de pantalla | Días con gasto | «{N} días con gasto; el mayor, {importe} el {día}.» · «Sin gasto en el periodo.» |
 | Proyectos · botón del informe | Último mes cerrado o, si no hay, el abierto (D198) | «Informe de {mes}» o «Borrador de {mes}» |
 | Ficha de issue · estado y tipo | Estado en GitHub | «en curso», «entregada el {día}» o «cerrada sin completar» · sin tipo: «Ponle tipo en GitHub y Forge la comparará con las de su tipo.» |
 | Ficha de issue · hitos | Los de sus PR | «PR lista», «{N}.ª revisión», «CI en rojo» y «Merge»; con varias PR, «PR #{n} lista» y «Merge de la PR #{n}» |
-| Ficha de issue · esfuerzo y PR | Reparto del coste y tamaño | «alto {%} %, medio {%} %, sin dato {%} %» o «Sin datos» · «Modelo sin identificar» · «+{N} −{N} líneas en {N} ficheros» o «Tamaño sin datos» |
+| Ficha de issue · datos y sesiones | CI, reaperturas y número de sesiones (D90) | «En rojo antes del merge», en rojo · «Reabierta: {N} veces» · «Una sesión» o «{N} sesiones» |
+| Ficha de issue · esfuerzo y PR | Reparto del coste y tamaño | «alto {%} %, medio {%} %, sin dato {%} %» o «Sin datos» · «Modelo sin identificar» y «Otros {N} modelos» · «+{N} −{N} líneas en {N} ficheros» o «Tamaño sin datos» |
 | Equipo · variación | Frente al periodo anterior | «{±%} % frente a {periodo}» o «igual frente a {periodo}» |
-| Equipo · grupos de un hallazgo | Los dos lados de § 5.2 | «{Tipo} con el contexto lleno» y «{Tipo} sin contexto lleno» · «{Tipo} con esfuerzo alto o máximo» y «{Tipo} con esfuerzo medio o bajo» · «{Tipo} con 3 compactaciones o más» y «{Tipo} con menos de 3 compactaciones» · sin tipo: «Issues sin tipo», «una issue sin tipo» |
+| Equipo · grupos de un hallazgo | Los dos lados de § 5.2 | «{Tipo} con el contexto lleno» y «{Tipo} sin contexto lleno» · «{Tipo} con esfuerzo alto o máximo» y «{Tipo} con esfuerzo medio o bajo» · «{Tipo} con 3 compactaciones o más» y «{Tipo} con menos de 3 compactaciones» · «{Tipo} en {mes}» o «{Tipo} de {mes} a {mes}», en cada periodo · sin tipo: «Issues sin tipo», «una issue sin tipo» |
+| Equipo · muestra de cada columna o fila | Issues entregadas del periodo | «{N} entregadas» |
 | Equipo · medidas | Mediana de días y de rondas | «menos de un día», «1 día» o «{N} días» · «1 ronda de revisión» o «{N} rondas de revisión» |
 | Equipo · herramientas y esfuerzo | Muestra y reparto | «{N} issues, hacen falta 10» · «en ninguna issue es la de más coste» · «{%} % alto o máximo» · «{modelo}, alto o máximo», «{modelo}, medio o bajo» o «{modelo}, sin dato de esfuerzo» |
 | Ficha de proyecto · titular | Fijo; la entradilla es la nota de § 6 | El nombre del proyecto · «Este proyecto no tiene uso de IA en el periodo» |

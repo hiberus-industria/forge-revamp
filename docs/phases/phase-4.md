@@ -18,6 +18,8 @@ Decisiones: D211 a D215. Diseño: `docs/architecture/12-telemetry.md`. Evidencia
 
 ## Orden
 
+Además de su «Lee», cada paquete lee sus filas de § Código que se borra y las decisiones que cita (una fila cada una en `docs/grilling/decisions.md`).
+
 ```
 P4.1a ─► P4.1b ─┬─► P4.2a ─┐
                 ├─► P4.2b ─┼─► P4.3 ─► P4.5 ─► P4.6 ─► P4.7
@@ -26,12 +28,12 @@ P4.4a ─┬──────────────────────�
        └─► P4.4b ───────────────────────┘
 ```
 
-P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4.4). P4.4a va antes de P4.3: sin su canal, el CLI descarta los usos de Codex, y sin `tools` en el contrato el servidor rechaza el heartbeat. La parte del CLI y de las sondas de § Código que se borra sigue en su sitio hasta el corte (P4.6): sirve para comparar resultados. La del servidor y la SPA se borra en P4.4a y P4.4b, salvo lo que espera a P4.7.
+P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4.4). P4.4a va antes de P4.3: sin su canal, el CLI descarta los usos de Codex, y sin `tools` en el contrato el servidor rechaza el heartbeat. La parte del CLI y de las sondas de § Código que se borra sigue en su sitio hasta el corte (P4.6), salvo la parada en WSL (P4.3): sirve para comparar resultados. La del servidor y la SPA se borra en P4.4a y P4.4b, salvo lo que espera a P4.7.
 
 ### P4.1a · Receptor y diario en macOS y Linux
 
 **Objetivo:** recibir y guardar señales sin perder ninguna aunque Forge se caiga.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad), `08-cli.md` (§ Daemon, § Servicio, § Centro), `tools/otlp-viability/rx/`.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad y, para la lista blanca, § Carpeta, § Equivalencias, § Una llamada y § Cuando no llega algo), `08-cli.md` (§ Daemon, § Servicio, § Centro), `tools/otlp-viability/rx/`.
 **Entregables:**
 - `cli/internal/receiver`: escucha OTLP/HTTP JSON, lista blanca, diario con rotación diaria y 30 días; responde 200 solo tras escribir.
 - `cli/internal/service`: LaunchAgent con `Sockets` y `.socket` de systemd.
@@ -62,7 +64,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.2b · Traductores de Copilot CLI y VS Code
 
 **Objetivo:** una llamada de Copilot, un uso, venga de donde venga.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias, § Una llamada), `04-acl.md` (§ Copilot, § Quién paga en VS Code).
+**Lee:** `AGENTS.md`, D187, `12-telemetry.md` (§ Seguridad y privacidad, § Activación, § Carpeta, § Equivalencias, § Una llamada), `08-cli.md` (§ Daemon), `04-acl.md` (§ ACL de harnesses, § Copilot, § Quién paga en VS Code).
 **Entregables:** lector del fichero de Copilot CLI (por posición y vaciado); traductor común de spans `chat`; hook `agentStop`; regla contra el doble conteo; quién paga Claude y Codex dentro de VS Code.
 **Aceptación:** mismos tokens y créditos que `cli/internal/collect/copilotcli`; vaciar el fichero con una sesión abierta no pierde nada, salvo la ventana de D187; una respuesta de más de 60 s sale con su carpeta. **Con una cuenta real de Copilot en VS Code**: los agentes Copilot, Codex, Claude y Local dan cada llamada una sola vez, con su carpeta (en Local, su repo y rama) y con quien la paga; si Claude no trae ahí `request_id`, se fija de qué sale su clave; Remote-WSL también, o queda como excepción aceptada.
 **Fuera de alcance:** Remote-SSH (D76).
@@ -78,20 +80,20 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.3 · Activación automática
 
 **Objetivo:** que nadie tenga que configurar nada a mano.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
-**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de Copilot CLI (`managed`, solo si se ve en su fichero de política; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Carpeta, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
+**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de Copilot CLI (`managed`, solo si se ve en su fichero de política; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
 **Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta (en Copilot CLI, la aplicación del terminal), llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
 **Fuera de alcance:** configuración impuesta por la organización.
 
 ### P4.4a · Contrato y servidor
 
 **Objetivo:** que el contrato y el servidor sean los del diseño (D104, D212, D213).
-**Lee:** `AGENTS.md`, D212, D213, `contracts/README.md`, `06-valuation.md`, `07-data-model.md` (§ usage, § identity), `11-insights.md` (§ 2, § 3, § 4).
+**Lee:** `AGENTS.md`, D104, D212, D213, `contracts/README.md`, `06-valuation.md`, `07-data-model.md` (§ usage, § identity, § Vistas de lectura), `09-api-spa.md` (§ API REST), `11-insights.md` (§ 2, § 3, § 4, § 7, § 8, § 9), `12-telemetry.md` (§ Equivalencias, § Cuando no llega algo).
 **Entregables:**
 - Contrato: `initiator` documentado con `agent`, `subagent` y `compaction`; `user`, que solo emite un CLI anterior, se sigue aceptando y se guarda como `agent` (v1 solo cambia de forma aditiva, D112). `tokens.reasoning` no cambia en el schema: los traductores mandan 0 (D111). `make gen` y ejemplos.
 - Migración: suscripción de Codex (`paid_by_company`) y sus dos canales, `codex` + `openai` → Codex y `codex` + `github-copilot` → Copilot; columna `device_status.tools` con los estados de D104. Las columnas (también las de las vistas) y los valores que § Código que se borra deja para P4.7 siguen aquí sin uso: la imagen anterior los lee si hay que volver atrás (D125).
 - El heartbeat de un CLI anterior se acepta (sin `tools` y con campos que se ignoran) y recibe `minCliVersion`: es lo que hace que se actualice solo.
-- Vistas, reglas (R1, R2, R4, R5) y API como en `07-data-model.md` y `11-insights.md`.
+- Vistas, reglas (R1, R2, R4, R5) y API como en `07-data-model.md`, `09-api-spa.md` y `11-insights.md`; «Codex» con su nombre en el comentario de la PR (`server/src/main/pr-comment.ts`).
 - Se borra la parte del servidor de § Código que se borra.
 **Aceptación:** un uso de Codex de terminal vale 0 € y muestra su tarifa API; no suma en el informe del cliente; el Codex de VS Code va a Copilot; un CLI anterior sigue mandando su heartbeat y sus usos; `grep` sin restos de esa lista en `server/`, salvo `server/drizzle/` y lo que espera a P4.7.
 **Fuera de alcance:** las pantallas. De la SPA solo se cambia lo justo para que compile y pase sus tests con el cliente regenerado.
@@ -99,7 +101,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.4b · SPA
 
 **Objetivo:** que las pantallas sean las de `09-api-spa.md`.
-**Lee:** `AGENTS.md`, `DESIGN.md`, `docs/design/visual-direction.md`, `09-api-spa.md` (§ Pantallas), `11-insights.md` (§ 7).
+**Lee:** `AGENTS.md`, `DESIGN.md`, `docs/design/visual-direction.md`, `09-api-spa.md` (§ Pantallas), `11-insights.md` (§ 5, § 7, § 8, § 12).
 **Entregables:** Salud y Ajustes con «No llega telemetría» y «Faltan llamadas»; Primeros pasos con sus tres pasos; Codex con su nombre y a 0 €. Se borra la parte de la SPA de § Código que se borra.
 **Aceptación:** e2e en verde; `make audit` revisado en claro, oscuro y móvil.
 **Fuera de alcance:** rediseñar pantallas.
@@ -115,7 +117,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.6 · Corte
 
 **Objetivo:** publicar para todos los equipos y empezar de cero (D214).
-**Lee:** `AGENTS.md`, D214, `deploy/README.md`, `10-cross-cutting.md` (§ Despliegue), `07-data-model.md`, `05-attribution.md`, `06-valuation.md` (§ Cierre), `08-cli.md` (§ Daemon, § Actualización).
+**Lee:** `AGENTS.md`, D192, D200, D201, D214, `deploy/README.md`, `10-cross-cutting.md` (§ Despliegue), `07-data-model.md`, `05-attribution.md`, `06-valuation.md` (§ Cierre), `08-cli.md` (§ Daemon, § Actualización), `09-api-spa.md` (§ API REST, § Pantallas), `DESIGN.md`, `docs/design/visual-direction.md`.
 **Entregables:**
 - Se borra la parte del CLI y de las herramientas de § Código que se borra.
 - Publicación del servidor y del CLI (`FORGE_MIN_CLI_VERSION`), en el orden de más abajo, y borrado de usos y sesiones, valoraciones y pendientes de valorar, imputaciones, asignaciones manuales, contextos activos, y días de Horas con sus líneas y confirmaciones. Se conservan `time_entry_exports`, el registro de lo ya enviado a Redmine, y los meses cerrados con sus snapshots.
@@ -132,9 +134,9 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 4. Se arranca `forge-worker`.
 5. Se etiqueta `cli-v*` y, cuando el servidor ya sirve esa versión, se sube `MIN_CLI_VERSION`: publicado antes de borrar, se perderían sus primeros usos.
 
-Tras borrar no se vuelve a una imagen anterior a esta (excepción a D125): pondría a cero los comentarios y publicaría ajustes de lo borrado. Se corrige hacia delante o se restaura la copia del paso 1 (`deploy/README.md`, «Restaurar una copia»). Antes del paso 5, con la copia vuelven también la imagen y el compose anteriores, porque no hay nada borrado. Después del paso 5 se mantiene la imagen nueva: la anterior rechaza el heartbeat de los CLI ya actualizados.
+Tras borrar no se vuelve a una imagen anterior a esta (excepción a D125): pondría a cero los comentarios y publicaría ajustes de lo borrado. Se corrige hacia delante o se restaura la copia del paso 1 (`deploy/README.md`, «Restaurar una copia»). Antes del paso 5, con la copia vuelven también la imagen y el compose anteriores, porque no hay nada borrado. Después del paso 5 se mantiene la imagen nueva, porque la anterior rechaza el heartbeat de los CLI ya actualizados, pero con el compose publicado otra vez con la `FORGE_LAUNCH_DATE` de antes del corte: los usos han vuelto y sus meses se tienen que poder cerrar.
 
-**Aceptación:** **antes de borrar se pide confirmación al usuario**, con la copia de seguridad hecha y el recuento de lo que se borra; clientes, proyectos, suscripciones, personas, dispositivos, claves y datos de GitHub, intactos; antes de borrar no queda en `time_entry_exports` ninguna fila `pending` ni `failed` de un día confirmado, o el usuario acepta la lista de las que se pierden (sin su día, no se envían nunca); cada persona ha confirmado sus días pasados con uso, también la víspera, o el usuario acepta la lista de los que quedan (sin sus usos no se pueden confirmar y sus horas no llegan a Redmine); volver a confirmar el día del corte no duplica horas en Redmine; el corte se hace a primera hora, antes de que nadie confirme ese día: reconfirmar un día ya enviado, sin sus usos anteriores, bajaría o borraría sus horas en Redmine; el primer cierre posterior no trae ajustes de meses anteriores al corte; `FORGE_LAUNCH_DATE` pasa al día del corte, así que los meses anteriores no se cierran. **Consecuencia que hay que recordar al pedir la confirmación:** si diciembre de 2026 no se ha cerrado antes, se queda sin cierre ni informe de cliente; y las PRs abiertas ese día no suman en su comentario lo que gasten después; y, si el corte no cae en día 1, ese mes sale incompleto en el informe y en Proyectos: su gasto empieza ese día y sus horas de Redmine son las del mes entero.
+**Aceptación:** **antes de borrar se pide confirmación al usuario**, con la copia de seguridad hecha y el recuento de lo que se borra; clientes, proyectos, suscripciones, personas, dispositivos, claves y datos de GitHub, intactos; antes de borrar no queda en `time_entry_exports` ninguna fila `pending` ni `failed` de un día confirmado, o el usuario acepta la lista de las que se pierden (sin su día, no se envían nunca); cada persona ha confirmado sus días pasados con uso, también la víspera, o el usuario acepta la lista de los que quedan (sin sus usos no se pueden confirmar y sus horas no llegan a Redmine); volver a confirmar el día del corte no duplica horas en Redmine; el corte se hace a primera hora, antes de que nadie confirme ese día: reconfirmar un día ya enviado, sin sus usos anteriores, bajaría o borraría sus horas en Redmine; el primer cierre posterior no trae ajustes de meses anteriores al corte; `FORGE_LAUNCH_DATE` pasa al día del corte, así que los meses anteriores no se cierran. **Consecuencia que hay que recordar al pedir la confirmación:** si diciembre de 2026 no se ha cerrado antes, se queda sin cierre ni informe de cliente; y las PRs abiertas ese día no suman en su comentario lo que gasten después; las issues en curso solo cuentan lo que gasten desde ese día, y rebajan «lo normal» de su tipo durante 6 meses; y, si el corte no cae en día 1, ese mes sale incompleto en el informe y en Proyectos: su gasto empieza ese día y sus horas de Redmine son las del mes entero.
 **Fuera de alcance:** recuperar uso anterior al corte.
 
 ### P4.7 · Limpieza posterior al corte
@@ -153,6 +155,7 @@ El único sitio, aparte de las comparaciones de P4.2a y P4.2b, donde se nombra l
 |---|---|---|
 | Servidor | `notRereadable` y la lista `known` sin `codex` de `server/src/main/health.ts`; estados `untested` y `paused`; la retención por herramienta de `server/src/main/health.ts`; turnos y la regla de esfuerzo en turnos cortos (`reading-rules.ts`, consultas y `openapi.yaml`); el paso de recuperación del mes en `onboarding.ts` | P4.4a |
 | SPA | Los textos y pantallas de lo anterior (`onboarding-model.ts`, `health-model.ts`, `settings-model.ts`, `period-close-model.ts`, `work-unit-text.ts`) | P4.4b |
-| CLI | `cli/internal/collect/` y sus tests; `forge debug schema` y `forge debug fixtures` con `~/forge/diagnostics/`; `[collectors]` de `config.toml`; `~/forge/telemetry/vscode/`; la ventana de contexto en `state/claude-context/`; los estados `paused` y `untested` en `internal/{ctxcache,daemon,doctor,hint,tui,harnesscfg/opencode}` y `Collectors` y `Backfill` en `internal/api`; `--fake-collector`, `--fake-tool` y `--fake-count` (también en `apphost/apphost.mts`); el backfill de `forge setup`; `collector_state` y `backfill_*` en `state.db`; el exportador a fichero (su ruta viaja con Settings Sync y no vale en otro equipo) y `server-env-setup` de `cli/internal/harnesscfg/vscode/` (se borra lo que los escribe; lo que los quita se queda, porque lo usan la actualización y `uninstall`); la parada a los 30 min en WSL | P4.6 |
+| CLI | `cli/internal/collect/` y sus tests; `forge debug schema` y `forge debug fixtures` con `~/forge/diagnostics/`; `[collectors]` de `config.toml`; `~/forge/telemetry/vscode/`; la ventana de contexto en `state/claude-context/`; los estados `paused` y `untested` en `internal/{ctxcache,daemon,doctor,hint,tui,harnesscfg/opencode}` y `Collectors` y `Backfill` en `internal/api`; `--fake-collector`, `--fake-tool` y `--fake-count` (también en `apphost/apphost.mts`); el backfill de `forge setup`; `collector_state` y `backfill_*` en `state.db`; el exportador a fichero (su ruta viaja con Settings Sync y no vale en otro equipo) y `server-env-setup` de `cli/internal/harnesscfg/vscode/` (se borra lo que los escribe; lo que los quita se queda, porque lo usan la actualización y `uninstall`) | P4.6 |
+| CLI | La parada del daemon a los 30 min en WSL (`--idle-exit`), que mira la actividad de los recolectores | P4.3 |
 | Sondas | Los escenarios de `tools/harness-probe/probe.py` que leen ficheros internos | P4.6 |
 | Base de datos | `device_status.collectors`, `device_status.backfill`, `user` en el CHECK de `initiator` y las columnas de turnos de `mv_call_stats`, `mv_session_stats` y `mv_work_units`; y en la ingesta, aceptar el heartbeat de un CLI anterior al corte | P4.7 |

@@ -1,5 +1,5 @@
-// El menú, los filtros y las ayudas en cada tamaño (DESIGN.md › Layout): la barra se pliega y lo
-// recuerda; en el móvil, el menú y los filtros son paneles y las ayudas se abren al tocar. Contra
+// El marco en cada tamaño (DESIGN.md › Layout): la barra se pliega y lo recuerda, la cabecera no se
+// mueve, el tema se recuerda y, en el móvil, el menú y los filtros son paneles. Contra
 // `make dev`; ver e2e/README.md. No siembra nada: vale con cualquier dato.
 import { devices, expect, type Page, test } from "@playwright/test";
 import { USER } from "./seed.ts";

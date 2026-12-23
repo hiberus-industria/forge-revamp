@@ -116,8 +116,8 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 
 - `pencil` (`CASL 1`, grafito) para cifras provisionales; `handwritten` (`CASL 1`, `CRSV 1`, inclinada) solo para notas; `mono` para código, rutas, comandos y nombres de modelo sin identificar.
 - `num` para toda cifra en columna: tabular, a la derecha y sin partirse.
-- **Un tamaño por papel**, el mismo en todas las pantallas: 22 el titular y la cifra grande, 17 el título de una hoja o de un diálogo y el resumen del informe, 15 todo lo que se lee en una fila, 13 su segunda línea, las cabeceras de columna, las leyendas y las notas, 12 los ejes, las teclas, las iniciales y los números de paso. Ningún texto cambia de tamaño por ser largo.
-- **650** para títulos, cabeceras de grupo, botones, contadores, lo elegido (pantalla, pestaña, opción o filtro), lo respondido en Catálogo, las cifras en rojo de Equipo, lo que va en rojo en el mes de Horas, el total del informe y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400, salvo el del proyecto en el informe.
+- **Un tamaño por papel**, el mismo en todas las pantallas: 22 el titular y la cifra grande, 17 el título de una hoja o de un diálogo y el resumen del informe, 15 todo lo que se lee en una fila, 13 su segunda línea, las cabeceras de columna (salvo el nombre del tipo en la tabla de Equipo, 15 en 650), las leyendas y las notas, 12 los ejes, las teclas, las iniciales y los números de paso. Ningún texto cambia de tamaño por ser largo.
+- **650** para títulos, cabeceras de grupo, botones (salvo `ghost`, `link` y los de la barra flotante), contadores, lo elegido (pantalla, pestaña, opción o filtro), lo respondido en Catálogo, las cifras en rojo de Equipo (no su variación, que va debajo), lo que va en rojo en el mes de Horas, el total del informe y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400, salvo el del proyecto en el informe.
 - Los títulos van siempre en tinta y **sin punto final**.
 - Lo que no se debe partir lleva espacio duro: `lunes 21`, `4,37 €`, `7 h 30`. Un código corto con guiones (`HIB-LT-04512`) no se parte en un título.
 
@@ -126,7 +126,7 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 Todas las pantallas tienen la misma anatomía y salen de `web/src/components/page.tsx`:
 
 1. **Barra lateral** (`ui/sidebar`, de shadcn): 240 px, plegable a iconos (`Ctrl B`). Arriba, **Buscar** (`Ctrl K`); después, Tu trabajo, Issues, Equipo y Horas; Gestión; al pie, Ajustes y la persona. Lo pendiente es un número en rojo a la derecha (en tinta, en la pantalla en la que estás); plegada, un punto. En el móvil es un panel.
-2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto; en un proyecto, su cliente) y el periodo; en Tu trabajo e Issues, la semana o el mes van bajo el titular. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
+2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto; en un proyecto, su cliente) y el periodo, si lo hay (en Cierre de mes y Salud, la fecha de hoy); en Tu trabajo e Issues, la semana o el mes van bajo el titular. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
 3. **Cabecera** (`PageHeader`): el titular en una línea, otra debajo, que ocupa su sitio aunque no haya nada que decir, y a la derecha las acciones de la página, alineadas con el borde del contenido. Los botones no suman alto. Mientras llega el dato, su hueco mide lo mismo. Desde 896 px de página, un titular largo se recorta a una línea y el nombre de una ficha, a dos; con menos ancho se leen enteros.
 4. **`FilterBar`** o pestañas, si las hay: 36 px. Primero periodo o alcance (`Segmented`), después los filtros y, al final, el orden (`SortMenu`).
 5. **Hojas** (`Section`), separadas 20 px y nunca una dentro de otra. Título y, en la misma línea, su leyenda, una nota breve o su acción. Una lista llega hasta el borde de su hoja: la última fila, también resaltada, acaba donde acaba la hoja.
@@ -200,8 +200,8 @@ Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el 
 
 - La ventana decide el **menú** (768 y 1100 px), lo que cabe en la barra de la página (el nombre corto desde 768 px y el periodo desde 1024) y si un botón de la página o de la barra flotante va solo con su icono (por debajo de 768); la **página** decide todo lo demás con *container queries* (576 y 896 px), así que plegar el menú aprovecha el ancho que deja.
 - El tamaño de los controles lo decide el dedo, no el ancho: 36 px con ratón y 44 px con `pointer: coarse`.
-- En móvil la fila sigue teniendo dos líneas: qué es y lo que decide (el coste, el estado). Lo demás está en su detalle o en su ficha.
-- Nada se desplaza en horizontal salvo una fila de pestañas que no cabe.
+- En móvil la fila sigue teniendo dos líneas: qué es y lo que decide (el coste, el estado). Lo demás está en su detalle o en su ficha. Hay una línea más en las tablas de Equipo, donde el resto de cifras baja bajo el nombre, y en los días por persona de Cierre de mes.
+- Nada se desplaza en horizontal salvo una fila de pestañas que no cabe y, en Privacidad, el JSON de un uso.
 
 ## Accesibilidad
 

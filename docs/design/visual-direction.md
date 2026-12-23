@@ -92,7 +92,7 @@ portal-proveedores #142, Feature                      ░░░░░░
 - **Contadores en rojo**, sin fondo, a la derecha (en tinta, en la pantalla en la que estás): días sin confirmar o con un envío rechazado (D167), cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
 - La pantalla en la que estás va con el fondo del subrayador. La ficha marca Issues y el informe de cliente, Cierre de mes.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes.
-- **Arriba, una barra** con el nombre de la pantalla y el periodo (en Tu trabajo e Issues, la semana o el mes van bajo el título): dice dónde se está, no lo que se puede hacer. En móvil abre el menú en un panel.
+- **Arriba, una barra** con el nombre de la pantalla y el periodo, si lo hay (en Cierre de mes y Salud, la fecha de hoy; en Tu trabajo e Issues, la semana o el mes van bajo el título): dice dónde se está, no lo que se puede hacer. En móvil abre el menú en un panel.
 
 ## Tu trabajo (`/`, todos)
 
@@ -139,8 +139,8 @@ La revisión diaria (D62): el único sitio donde se confirma.
 ## Proyectos (`/projects`, todos; Gestión)
 
 - «Optimización de hornos usa 2,3 veces la IA por hora de la media»; la entradilla da el total del área. Filtros: periodo y Coste / Tarifa API.
-- **Por cliente**, de más a menos IA por hora: cada cliente con su total; cada proyecto con sus días, gasto, horas, la IA por hora como cifra principal y cuánto se separa de la media. En rojo, más de un 30 % por encima. Al pie, el área y lo que está sin imputar (D199).
-- **La ficha de un proyecto** (D209): el gasto día a día, por tarea de Redmine e issues con más gasto; al lado, su IA por hora frente al área y, solo managers, por persona (D10). El titular es su nombre y, debajo, lo que ha cambiado (`11-insights.md` § 6). Junto a él, su último informe (solo managers, D198). Conserva el periodo y la cifra elegidos.
+- **Por cliente**, de más a menos IA por hora: cada cliente con su total; cada proyecto con su gasto por días (por semanas, con «3 meses»), su total, horas, la IA por hora como cifra principal y cuánto se separa de la media. En rojo, más de un 30 % por encima. Al pie, el área y lo que está sin imputar (D199).
+- **La ficha de un proyecto** (D209): el gasto día a día (semana a semana, con «3 meses»), por tarea de Redmine e issues con más gasto; al lado, su IA por hora frente al área y, solo managers, por persona (D10). El titular es su nombre y, debajo, lo que ha cambiado (`11-insights.md` § 6). Junto a él, su último informe (solo managers, D198). Conserva el periodo y la cifra elegidos.
 
 ## Cierre de mes (`/period-close`, manager; Gestión)
 

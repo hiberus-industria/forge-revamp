@@ -85,10 +85,10 @@ Sin pantalla ni endpoint: con siete personas se hace a mano.
 
 ## Restaurar una copia (D127)
 
-Solo si la BD se ha perdido o corrompido: volver a una imagen anterior no lo requiere.
+Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/phases/phase-4.md` § P4.6). Volver a cualquier otra imagen anterior no lo requiere.
 
 1. Parar `forge-worker` y `forge-api`.
-2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h).
+2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h) o, para deshacer el corte de F4, desde la que se hizo en su paso 1: las diarias posteriores no tienen los usos.
 3. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
 4. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde.
 5. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.

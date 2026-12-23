@@ -4,7 +4,7 @@
     python3 tools/doc-audit/check.py            # falla (1) si hay algún problema
     python3 tools/doc-audit/check.py --summary  # solo el recuento por fichero y regla
 
-Seis reglas, siempre con la misma salida para los mismos ficheros:
+Siete reglas, siempre con la misma salida para los mismos ficheros:
 
   change    un documento cuenta un cambio («antes», «ya no», «sustituye a D…») en vez de
             describir lo que hay. El histórico está en git.
@@ -17,8 +17,10 @@ Seis reglas, siempre con la misma salida para los mismos ficheros:
             pantalla, objetivo de make o comando de forge que no existe; o hay en el contrato,
             en las migraciones o en el compose algo que su documento no recoge; o una columna
             admite nulo y el modelo de datos no lo dice.
-  text      la SPA calcula un texto (los `.ts` de `web/src/screens` y `web/src/components`) que
-            `11-insights.md` no recoge (D106). Los textos escritos en un `.tsx` no los mira.
+  text      la SPA (`web/src/screens` y `web/src/components`) calcula un texto que `11-insights.md`
+            no recoge (D106). De los `.tsx` mira las plantillas, no el texto escrito en el JSX.
+  reads     un paquete por hacer nombra un documento que no está en su «Lee»: quien lo
+            implemente no lo leería (AGENTS.md, regla 2).
 
 Las excepciones están en ALLOW, cada una con su motivo; una excepción que ya no hace falta
 también es un error, para que la lista no crezca sola.
@@ -157,6 +159,7 @@ TEXTS = {
         Instala Forge
         Conecta Redmine
         Ningún dispositivo conectado todavía
+        lun {}
         Más recientes
         Más veces lo normal
         Más sesiones
@@ -168,7 +171,6 @@ TEXTS = {
         Tus tareas abiertas en Redmine
         Rama a merge
         Registros descartados
-        Última señal
         Precios y tipo de cambio
         Sincronización con GitHub
         Avisos de GitHub
@@ -197,6 +199,57 @@ TEXTS = {
         En esfuerzo máximo
         Cada issue es de la persona que más gastó en ella, con su coste total. Las sesiones y el esfuerzo son solo de sus usos
     """,
+    "botones, nombres y avisos de lo que se acaba de hacer o se va a hacer (11 § 12)": """
+        Copiar {}
+        Buscar {}
+        Ordenar: {}
+        Quitar el filtro {}
+        No se pudieron cargar {}
+        Acciones de {}
+        Ahora se llama {}
+        Asignar {} a un cliente
+        Asignar {} a un modelo
+        Asignar {} a una tarea o issue
+        Marcar {}
+        Se le asigna {}
+        Se le asignan los {} proyectos marcados
+        {} pasa a este cliente
+        Archivar {}
+        Otros de Redmine ({})
+        Precio de {}
+        Sustituye los {} de ese día
+        {}Revalora los meses abiertos, no los cerrados
+        Tu gasto en {}
+        Clave guardada: entras en Redmine como {}
+        Paso {} de {}
+        Informes de {}
+        Ningún cliente tuvo uso de IA en {}
+        No se pudo leer el cierre de {}
+        Reabrir {}
+        {} es para managers
+        Herramientas de {}
+        Quitar {}
+        {} quitado
+        Ver la issue #{}
+    """,
+    "el documento los escribe con sus variantes resueltas": """
+        {}, descartado
+        Confirmar {}
+        Revisar {}
+        {} {} por {}
+        {}: {} confirmados
+        Sube a {} lo de {}
+        {} un {} desde {}
+        otros ({})
+        {} los {}{}
+        {} {} de {} con {}
+        {} cuestan {} que {}
+        {} entregad{}
+        {} un {} menos
+        A mano, {}
+        +{} −{} líneas{}
+        {} revisión
+    """,
     "se calculan y ninguna pantalla los enseña": """
         Sus usos esperan para valorarse
         No ha descartado nada
@@ -209,6 +262,9 @@ TEXTS = {
         Sin él, enero cuenta los festivos como laborables
     """,
     "se borran en P4.4b": """
+        {} días con actividad
+        {} por ahora
+        {} recuperados
         Última versión probada
         Versión no probada
         Sin probar
@@ -275,6 +331,11 @@ SECTION_REF = re.compile(
 ARROW_REF = re.compile(r"\b((?:[\w.-]+/)*[\w-]+\.md) › ([^.;:,()|»\n]+)")
 METRIC = re.compile(r"`(forge\.(?!devhi\b)[a-z_]+(?:\.[a-z_]+)*)`")
 CODE_SUFFIXES = {".go", ".ts", ".tsx", ".mts", ".py", ".sql", ".yaml", ".yml", ".sh", ".ps1", ".css"}
+
+
+# Fases con paquetes por hacer: su «Lee» tiene que bastar.
+OPEN_PHASES = ("docs/phases/phase-4.md",)
+DOC_NAME = re.compile(r"`((?:[\w.-]+/)*[\w-]+\.md)`")
 
 
 def tracked() -> list[str]:
@@ -489,20 +550,91 @@ def computed_texts(source: str) -> set[str]:
     return found
 
 
+def templates(source: str) -> list[str]:
+    """Las plantillas de un módulo, también las anidadas, con `{}` en cada interpolación."""
+    source = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", source, flags=re.S).replace("\\u00a0", " ")
+    # Clases y claves de React no son textos.
+    source = re.sub(r"(?:className|key)=\{(?:[^{}]|\{[^{}]*\})*\}", "", source)
+    found: list[str] = []
+
+    def text(i: int) -> int:
+        kept = ""
+        while i < len(source) and source[i] != "`":
+            if source.startswith("${", i):
+                i, kept = code(i + 2), kept + "{}"
+            else:
+                i, kept = i + 1, kept + source[i]
+        found.append(kept)
+        return i + 1
+
+    def code(i: int, nested: bool = True) -> int:
+        depth = 0
+        while i < len(source):
+            c = source[i]
+            if c == "`":
+                i = text(i + 1)
+                continue
+            if nested and c in "\"'":
+                i = source.find(c, i + 1)
+            elif nested and c == "}" and depth == 0:
+                return i + 1
+            depth += (c == "{") - (c == "}")
+            i += 1
+        return i
+
+    code(0, nested=False)
+    return [t for t in found if "{}" in t]
+
+
+def is_text(template: str) -> bool:
+    return bool(re.search(r"(?<![\w-])[a-zñáéíóú]{3}", template)) and not re.search(
+        r"[<>=$/_\[\]|]|--|\w\(|\dpx|max-content|\.xlsx", template
+    )
+
+
 def check_texts(files: list[str]):
     document = plain((ROOT / INSIGHTS).read_text())
-    listed = {plain(t.strip()): t.strip() for block in TEXTS.values() for t in block.strip().split("\n")}
+    shapes = re.sub(r"\{[^{}]*\}", "{}", document)
+    listed = {plain(t.strip()).strip(" .,:;"): t.strip() for block in TEXTS.values() for t in block.strip().split("\n")}
     needed: set[str] = set()
     for f in files:
         if re.match(r"web/src/(?:screens|components)/[\w-]+\.ts$", f):
             for text in sorted(computed_texts((ROOT / f).read_text())):
-                if plain(text) in document:
+                text = plain(text).strip(" .,:;")
+                if text in document:
                     continue
-                needed.add(plain(text))
-                if plain(text) not in listed:
+                needed.add(text)
+                if text not in listed:
                     yield INSIGHTS, 0, f"falta «{text}» ({f})"
+        if re.match(r"web/src/(?:screens|components)/[\w-]+\.tsx?$", f):
+            for template in sorted(set(templates((ROOT / f).read_text()))):
+                text = plain(template).strip(" .,:;")
+                fixed = [p.strip(" .,:;«»()") for p in text.split("{}")]
+                long = [p for p in fixed if len(p) >= 8 and " " in p]
+                # Con trozos largos basta con que estén; en un `.ts` ya los ha mirado lo de arriba.
+                if not is_text(text) or text in shapes or (long and (f.endswith(".ts") or all(p in document for p in long))):
+                    continue
+                needed.add(text)
+                if text not in listed:
+                    yield INSIGHTS, 0, f"falta «{template.strip()}» ({f})"
     for text in sorted(set(listed) - needed):
         yield "tools/doc-audit/check.py", 0, f"excepción sin uso: «{listed[text]}»"
+
+
+def check_reads():
+    for f in OPEN_PHASES:
+        text = (ROOT / f).read_text()
+        for m in re.finditer(r"^### (P[\d.]+\w*) .*?(?=^##|\Z)", text, re.M | re.S):
+            listed, body = set(), []
+            for i, line in enumerate(m[0].split("\n"), text[: m.start()].count("\n") + 1):
+                if line.startswith("**Lee:**"):
+                    listed = {Path(d).name for d in DOC_NAME.findall(line)}
+                elif not line.startswith("**Fuera de alcance"):
+                    body.append((i, line))
+            for i, line in body:
+                for doc in DOC_NAME.findall(line):
+                    if Path(doc).name not in listed | {Path(f).name}:
+                        yield f, i, f"{m[1]} no tiene {doc} en su «Lee»"
 
 
 def main() -> int:
@@ -575,6 +707,7 @@ def main() -> int:
 
     problems += [(f, n, "code", what) for f, n, what in check_code(files, design)]
     problems += [(f, n, "text", what) for f, n, what in check_texts(files)]
+    problems += [(f, n, "reads", what) for f, n, what in check_reads()]
 
     for i, (f, text, _) in enumerate(ALLOW):
         if i not in used:

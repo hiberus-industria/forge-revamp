@@ -104,7 +104,7 @@ forge/
 
 1. `domain` solo importa su propio `domain` y `shared/kernel`. Sin I/O, sin fechas del sistema (usa `Clock`), sin librerías externas.
 2. `application` importa su `domain` y la API pública (`index.ts`) de otros módulos. Nunca el `domain` interno de otro módulo.
-3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Los términos externos (*issue*, *time_entry*) solo aparecen aquí y en `adapters/`; los de cada herramienta (*nano_aiu*), en el CLI.
+3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Los formatos externos (*time_entry*) solo aparecen aquí y en `adapters/`; los de cada herramienta (*nano_aiu*), en el CLI. «Issue» es vocabulario propio (`03-domain.md` § Lenguaje ubicuo).
 4. `main/` es el único que conoce todo (composición manual, sin contenedor DI).
 5. Módulos se comunican por **llamadas síncronas a su API pública** o por **jobs** (pg-boss) para trabajo asíncrono. Sin bus de eventos externo.
 

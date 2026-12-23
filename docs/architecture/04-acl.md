@@ -1,6 +1,6 @@
 # 04 · Capas anticorrupción (ACL)
 
-Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en ambos sentidos** entre ese idioma y el dominio, de forma que ningún concepto externo (issue, time_entry, nano_aiu, providerID…) contamine `domain/` ni `application/`.
+Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en ambos sentidos** entre ese idioma y el dominio, de forma que ningún formato externo (time_entry, nano_aiu, providerID…) contamine `domain/` ni `application/`. «Issue» es vocabulario propio (`03-domain.md` § Lenguaje ubicuo).
 
 ## Principios
 

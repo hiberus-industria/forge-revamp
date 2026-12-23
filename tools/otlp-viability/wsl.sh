@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Prepara una distro Ubuntu de WSL recién instalada y lanza la batería como usuario normal.
+set -euo pipefail
+echo "PID 1: $(ps -p 1 -o comm=) · $(grep -A1 '^\[boot\]' /etc/wsl.conf 2>/dev/null | tr '\n' ' ') · $(uname -r)"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq golang-go python3 git curl ca-certificates dbus-user-session >/dev/null
+curl -fsSL https://nodejs.org/dist/v22.21.0/node-v22.21.0-linux-x64.tar.gz | tar xz -C /usr/local --strip-components=1
+export PATH=/usr/local/bin:$PATH
+npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"
+mkdir -p /opt/oc && curl -fsSL "https://opencode.ai/files/bin/$OPENCODE/opencode-linux-x64.tar.gz" | tar xz -C /opt/oc
+ln -sf "$(find /opt/oc -type f -name opencode | head -1)" /usr/local/bin/opencode
+useradd -m -s /bin/bash probe && loginctl enable-linger probe && sleep 3
+cp -r "$(dirname "$0")" /home/probe/suite && chown -R probe /home/probe/suite
+sed -i 's/^go 1.26$/go 1.22/' /home/probe/suite/rx/go.mod
+cd /home/probe && sudo -u probe env HOME=/home/probe XDG_RUNTIME_DIR="/run/user/$(id -u probe)" PATH=/usr/local/bin:/usr/bin:/bin python3 suite/suite.py

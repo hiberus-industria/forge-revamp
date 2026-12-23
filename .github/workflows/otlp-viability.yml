@@ -1,0 +1,74 @@
+name: Viabilidad de OpenTelemetry
+
+# Harnesses reales contra un modelo simulado, sin cuentas ni secretos. Ver tools/otlp-viability/suite.py.
+on:
+  push:
+    branches: [research/otlp-viability]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CLAUDE: "2.1.345"
+  CODEX: "0.169.0"
+  COPILOT: "1.0.124"
+  OPENCODE: "2.5.0"
+
+jobs:
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, asset: opencode-linux-x64.tar.gz }
+          - { os: macos-latest, asset: opencode-darwin-arm64.zip }
+          - { os: windows-latest, asset: opencode-windows-x64.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Instalar los harnesses
+        run: |
+          npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"
+          mkdir -p "$HOME/oc" && cd "$HOME/oc" && curl -fsSLO "https://opencode.ai/files/bin/$OPENCODE/${{ matrix.asset }}"
+          case "${{ matrix.asset }}" in *.zip) unzip -q ./*.zip ;; *) tar xzf ./*.tar.gz ;; esac
+          bin=$(dirname "$(find "$HOME/oc" -type f \( -name opencode -o -name opencode.exe \) | head -1)")
+          if command -v cygpath >/dev/null; then cygpath -w "$bin"; else echo "$bin"; fi >> "$GITHUB_PATH"
+      - name: Sesión de systemd del usuario
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER" && sleep 2
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: python3 tools/otlp-viability/suite.py
+        if: runner.os != 'Windows'
+      - run: python tools/otlp-viability/suite.py
+        if: runner.os == 'Windows'
+        env: { PYTHONUTF8: "1" }
+
+  wsl:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - name: Instalar Ubuntu en WSL
+        shell: pwsh
+        run: |
+          wsl --version
+          wsl --install -d Ubuntu-24.04 --no-launch --web-download
+          ubuntu2404.exe install --root
+          wsl --list --verbose
+      - name: Batería dentro de WSL
+        shell: pwsh
+        run: |
+          $env:WSLENV = "CLAUDE:CODEX:COPILOT:OPENCODE"
+          wsl -d Ubuntu-24.04 -u root -- bash tools/otlp-viability/wsl.sh

@@ -32,7 +32,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 ### P4.1a · Receptor y diario en macOS y Linux
 
 **Objetivo:** recibir y guardar señales sin perder ninguna aunque Forge se caiga.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad y, para la lista blanca, § Carpeta, § Equivalencias, § Una llamada y § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Servicio, § Centro, § Actualización), `tools/otlp-viability/rx/`.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad y, para la lista blanca, § Carpeta, § Equivalencias, § Una llamada y § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Servicio, § Centro, § Actualización), `deploy/README.md`, `tools/otlp-viability/rx/`.
 **Entregables:**
 - `cli/internal/receiver`: escucha OTLP/HTTP JSON, lista blanca, diario con rotación diaria y 30 días; responde 200 solo tras escribir; `GET /healthz` para saber si el puerto atiende.
 - `cli/internal/service`: LaunchAgent con `Sockets` y `.socket` de systemd.

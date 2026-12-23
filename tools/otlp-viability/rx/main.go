@@ -57,6 +57,7 @@ func main() {
 	h := func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil || !json.Valid(b) {
+			fmt.Fprintf(os.Stderr, "petición cortada: %s, %d de %d bytes, %v\n", r.URL.Path, len(b), r.ContentLength, err)
 			http.Error(w, "bad body", http.StatusBadRequest)
 			return
 		}

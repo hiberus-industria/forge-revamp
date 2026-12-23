@@ -13,11 +13,14 @@ var setInformationFile = syscall.NewLazyDLL("ntdll.dll").NewProc("NtSetInformati
 // detach suelta el puerto de la cola de E/S (IOCP) del receptor anterior. La atadura es del puerto y no del
 // proceso ni del duplicado: sin soltarla, el receptor siguiente falla con «The parameter is incorrect».
 func detach(h syscall.Handle) error {
-	const fileReplaceCompletionInformation = 61 // Windows 8.1 o posterior
+	const (
+		fileReplaceCompletionInformation = 61         // Windows 8.1 o posterior
+		statusInvalidParameter           = 0xC000000D // no había nada que soltar: el primer receptor
+	)
 	var status, none [2]uintptr
 	r, _, _ := setInformationFile.Call(uintptr(h), uintptr(unsafe.Pointer(&status)), uintptr(unsafe.Pointer(&none)),
 		unsafe.Sizeof(none), fileReplaceCompletionInformation)
-	if r != 0 {
+	if r != 0 && uint32(r) != statusInvalidParameter {
 		return syscall.Errno(r)
 	}
 	return nil

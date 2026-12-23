@@ -105,7 +105,7 @@ Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/
    ```
 
 4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
-5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde y, al deshacer el corte de F4, también lo anterior a que ese equipo se actualizara. Solo llega a los dispositivos que ya constan con esa herramienta en su último heartbeat: al deshacer el corte de F4 la copia no trae ese dato, así que se pide cuando lo hayan enviado. Se repite cuando vuelvan los que faltaban, también los del paso 8 (o `forge resync` en el propio equipo): repetir no duplica.
+5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde y, al deshacer el corte de F4 con el CLI ya publicado, también lo anterior a que ese equipo se actualizara. Solo llega a los dispositivos que ya constan con esa herramienta en su último heartbeat: al deshacer el corte de F4 la copia no trae ese dato, así que se pide cuando lo hayan enviado. Se repite cuando vuelvan los que faltaban, también los del paso 8 (o `forge resync` en el propio equipo): repetir no duplica.
 6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
 7. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
 8. Avisar al equipo: un dispositivo dado de alta después de la copia recibe 403 hasta que ejecute `forge login`, y los días confirmados después de la copia hay que confirmarlos otra vez.

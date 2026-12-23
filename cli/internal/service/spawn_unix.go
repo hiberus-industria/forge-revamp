@@ -13,6 +13,7 @@ import (
 // terminal) y sin entrada ni salida (el daemon escribe en ~/forge/logs).
 func Spawn(exe string, args ...string) error {
 	cmd := exec.Command(exe, args...)
+	cmd.Env = daemonEnv(os.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	devnull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {

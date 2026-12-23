@@ -41,7 +41,7 @@ func openOnline(ctx context.Context) (online, error) {
 	if _, err := l.credentials().Load(); err != nil {
 		return online{}, fmt.Errorf("no hay sesión: ejecuta forge login (%w)", err)
 	}
-	o := online{local: l, client: api.New(l.server, credentials.CurrentSource{Store: l.credentials()})}
+	o := online{local: l, client: api.New(l.server, credentials.CurrentSource{Store: l.credentials(), Server: l.server})}
 	db, err := statedb.Open(ctx, l.home.StateDB())
 	if err != nil {
 		return o, err
@@ -59,6 +59,8 @@ func apiError(err error) error {
 	switch {
 	case errors.Is(err, api.ErrUnauthorized):
 		return errNoSession
+	case errors.Is(err, credentials.ErrOtherServer):
+		return errors.New("tu sesión es de otro servidor de Forge: ejecuta forge login")
 	case errors.As(err, &h) && h.Problem.Detail != "":
 		return fmt.Errorf("%s: %s", h.Problem.Title, h.Problem.Detail)
 	case errors.As(err, &h) && h.Problem.Title != "":

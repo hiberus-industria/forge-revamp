@@ -65,8 +65,9 @@ function Install-Forge {
             # Ya instalado: un .exe en uso no se puede sobrescribir. `forge update` verifica la
             # firma, aparta los binarios en uso y reinicia el daemon.
             Write-Host "Forge ya está instalado en ${dir}: actualizando..."
+            $previousServer = $env:FORGE_SERVER_URL
             $env:FORGE_SERVER_URL = $url
-            & $exe update
+            try { & $exe update } finally { $env:FORGE_SERVER_URL = $previousServer }
             if ($LASTEXITCODE -ne 0) { throw 'forge: no se pudo actualizar; prueba "forge doctor"' }
         } else {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -80,11 +81,20 @@ function Install-Forge {
     }
 
     Add-ForgeToUserPath $dir
-    Register-ForgeApp $dir $exe $version
+    Register-ForgeApp $dir $exe (Get-ForgeVersion $exe $version)
 
-    # Solo si el servidor no es el de siempre (pruebas).
-    if ($url -ne $defaultUrl) { $env:FORGE_SERVER_URL = $url }
-    & $exe setup
+    # Solo si la persona dio FORGE_URL: setup lo guarda en ~/forge/config.toml, de donde lo leen el
+    # daemon y los demás comandos. Sin FORGE_URL se queda el que hubiera.
+    $previousServer = $env:FORGE_SERVER_URL
+    if ($env:FORGE_URL) { $env:FORGE_SERVER_URL = $url }
+    try { & $exe setup } finally { $env:FORGE_SERVER_URL = $previousServer }
+}
+
+# Versión que dice el binario instalado: con Forge ya instalado, `forge update` va a la última y no
+# a FORGE_VERSION. Si no se puede leer, la descargada.
+function Get-ForgeVersion([string] $exe, [string] $downloaded) {
+    if ("$(& $exe --version)" -match '\d+\.\d+\.\d+') { return $Matches[0] }
+    return $downloaded
 }
 
 # PATH del usuario (HKCU\Environment). Se escribe en el registro conservando el tipo del valor

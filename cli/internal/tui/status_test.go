@@ -80,3 +80,19 @@ func TestStatusCollectors(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusServer(t *testing.T) {
+	if out := render(t, Status{LoggedIn: true, DeviceID: "d"}); strings.Contains(out, "Servidor") {
+		t.Errorf("con el servidor por defecto no se enseña:\n%s", out)
+	}
+	out := render(t, Status{Server: "https://forge.example.com", LoggedIn: true, DeviceID: "d"})
+	if !strings.Contains(out, "https://forge.example.com") || !strings.Contains(out, "✓ enviando") {
+		t.Errorf("otro servidor:\n%s", out)
+	}
+	out = render(t, Status{Server: "https://b.example.com", SessionServer: "https://a.example.com", LoggedIn: true, DeviceID: "d"})
+	for _, want := range []string{"https://b.example.com", "de otro servidor: ejecuta forge login", "https://a.example.com", "en espera de forge login"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("falta %q en:\n%s", want, out)
+		}
+	}
+}

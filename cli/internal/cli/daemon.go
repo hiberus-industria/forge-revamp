@@ -107,9 +107,9 @@ type daemonOpts struct {
 	exe      string
 }
 
-// errRestart: forge update instaló un binario nuevo y pidió el reinicio
-// (internal/control). runDaemon ya cerró todo; falta volver a arrancar.
-var errRestart = errors.New("restart requested by forge update")
+// errRestart: forge update instaló un binario nuevo, o forge login cambió de
+// servidor, y pidió el reinicio (internal/control). runDaemon ya cerró todo; falta volver a arrancar.
+var errRestart = errors.New("restart requested")
 
 // signalPoll es cada cuánto mira el daemon las señales de update y uninstall.
 const signalPoll = 2 * time.Second
@@ -155,7 +155,7 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	defer func() { err = errors.Join(err, db.Close()) }()
 
 	// El daemon es el único proceso que refresca el token (08 § Centro Forge).
-	tokens := &credentials.DaemonSource{Store: l.credentials(), Refresh: refresh}
+	tokens := &credentials.DaemonSource{Store: l.credentials(), Server: l.server, Refresh: refresh}
 	client := api.New(l.server, tokens)
 	contexts := ctxcache.New(l.home.State())
 	d, err := daemon.New(daemon.Config{
@@ -167,7 +167,7 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	if err != nil {
 		return err
 	}
-	if err := control.WriteDaemonInfo(l.home, control.DaemonInfo{PID: os.Getpid(), Version: version, StartedAt: time.Now().UTC()}); err != nil {
+	if err := control.WriteDaemonInfo(l.home, control.DaemonInfo{PID: os.Getpid(), Version: version, Server: l.server, StartedAt: time.Now().UTC()}); err != nil {
 		log.WarnContext(ctx, "cannot write daemon info", "error", err)
 	}
 	log.InfoContext(ctx, "daemon started", "version", version, "server", l.server, "home", l.home.Root(),
@@ -178,7 +178,7 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 		}
 		return nil
 	}
-	// forge update (reinicio) y forge uninstall (parada) avisan con una
+	// forge update y forge login (reinicio) y forge uninstall (parada) avisan con una
 	// señal: la pasada en curso termina y el daemon sale limpio.
 	runCtx, cancelRun := context.WithCancel(ctx)
 	defer cancelRun()
@@ -200,7 +200,7 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	case err != nil:
 		return err
 	case got == control.Restart:
-		log.InfoContext(ctx, "restarting with the updated binary")
+		log.InfoContext(ctx, "restarting on request")
 		return errRestart
 	case got == control.Stop:
 		log.InfoContext(ctx, "daemon stopped by forge uninstall")

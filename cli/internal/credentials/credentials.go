@@ -32,6 +32,11 @@ var ErrNotLoggedIn = fmt.Errorf("%w: not logged in", api.ErrSessionExpired)
 // copiado de otro usuario o equipo en Windows).
 var ErrUnreadable = errors.New("credentials are unreadable")
 
+// ErrOtherServer indica que la sesión guardada es de otro servidor (D217): su
+// token no se manda a este. No para el envío: pasa entre que forge login cambia
+// de servidor y el daemon se reinicia, y si alguien edita server_url sin entrar.
+var ErrOtherServer = errors.New("the saved session belongs to another server")
+
 // Credentials es la sesión guardada. Nunca se registra ni se envía.
 type Credentials struct {
 	ServerURL    string    `json:"serverUrl"`
@@ -43,6 +48,14 @@ type Credentials struct {
 	Email        string    `json:"email,omitempty"`
 	Name         string    `json:"name,omitempty"`
 	LoggedInAt   time.Time `json:"loggedInAt"`
+}
+
+// For comprueba que la sesión es de server ("" en cualquiera de los dos: no se sabe).
+func (c Credentials) For(server string) error {
+	if server != "" && c.ServerURL != "" && c.ServerURL != server {
+		return fmt.Errorf("%w (%s, not %s)", ErrOtherServer, c.ServerURL, server)
+	}
+	return nil
 }
 
 // Store es el fichero de credenciales y su lock.
@@ -155,7 +168,9 @@ const renewEvery = 15 * time.Minute
 // DaemonSource es la fuente de token del daemon: el único proceso que refresca.
 // Relee el fichero en cada llamada, así ve al momento un forge login nuevo.
 type DaemonSource struct {
-	Store   Store
+	Store Store
+	// Server es el servidor al que va el token.
+	Server  string
 	Refresh Refresher
 	Now     func() time.Time
 
@@ -174,6 +189,9 @@ var (
 func (d *DaemonSource) Token(ctx context.Context) (string, error) {
 	c, err := d.Store.Load()
 	if err != nil {
+		return "", err
+	}
+	if err := c.For(d.Server); err != nil {
 		return "", err
 	}
 	if d.fresh(c) {
@@ -207,6 +225,9 @@ func (d *DaemonSource) refresh(ctx context.Context, valid func(Credentials) bool
 		// Otro proceso pudo refrescar mientras se esperaba el lock.
 		cur, err := d.Store.Load()
 		if err != nil {
+			return err
+		}
+		if err := cur.For(d.Server); err != nil {
 			return err
 		}
 		if valid(cur) {
@@ -244,7 +265,11 @@ func (d *DaemonSource) now() time.Time {
 
 // CurrentSource da el access token vigente sin refrescarlo (08 § Centro
 // Forge: solo el daemon refresca). Si ha caducado, la API responde 401.
-type CurrentSource struct{ Store Store }
+type CurrentSource struct {
+	Store Store
+	// Server es el servidor al que va el token.
+	Server string
+}
 
 var _ api.TokenSource = CurrentSource{}
 
@@ -252,6 +277,9 @@ var _ api.TokenSource = CurrentSource{}
 func (s CurrentSource) Token(context.Context) (string, error) {
 	c, err := s.Store.Load()
 	if err != nil {
+		return "", err
+	}
+	if err := c.For(s.Server); err != nil {
 		return "", err
 	}
 	return c.AccessToken, nil

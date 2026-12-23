@@ -125,6 +125,14 @@ func TestServiceStoppedIsAFixableFailure(t *testing.T) {
 func TestSessionProblems(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)
+	other := healthy(t, db, nil)
+	other.Server = "https://b"
+	other.Session = func() (credentials.Credentials, error) {
+		return credentials.Credentials{ServerURL: "https://a"}, nil
+	}
+	if f := byID(doctor.Run(ctx, other))["forge.session"]; f.Status != collect.CheckFail || f.Code != "session_other_server" || f.Fix != "forge login" {
+		t.Fatalf("other server = %+v", f)
+	}
 	d := healthy(t, db, nil)
 	d.Session = func() (credentials.Credentials, error) { return credentials.Credentials{}, credentials.ErrNotLoggedIn }
 	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "not_logged_in" || f.Fix != "forge login" {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"strings"
 	"time"
 
@@ -77,7 +76,7 @@ func Load(path string) (Config, error) {
 // ResolveServerURL resuelve el servidor: FORGE_SERVER_URL, después server_url de
 // config.toml y, si no hay ninguna, el de Hiberus. Sin barra final.
 func (c Config) ResolveServerURL() string {
-	for _, v := range []string{os.Getenv(ServerURLEnv), c.ServerURL, DefaultServerURL} {
+	for _, v := range []string{ServerFromEnv(), c.ServerURL, DefaultServerURL} {
 		if v = strings.TrimSpace(v); v != "" {
 			return strings.TrimRight(v, "/")
 		}

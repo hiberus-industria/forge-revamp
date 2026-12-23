@@ -1,5 +1,6 @@
 // Package control avisa al daemon y al supervisor de Windows de que deben
-// reiniciarse (forge update, 08 § Actualización) o pararse (forge uninstall).
+// reiniciarse (forge update, 08 § Actualización; forge login y forge setup, si
+// cambia el servidor) o pararse (forge uninstall).
 //
 // Cada señal es un fichero en ~/forge/state/ con un valor único. Un proceso
 // anota el valor que había al arrancar y reacciona cuando cambia: así nadie
@@ -26,7 +27,7 @@ type Kind string
 
 // Señales.
 const (
-	// Restart: terminar limpio y volver con el binario nuevo.
+	// Restart: terminar limpio y volver, con el binario y el servidor vigentes.
 	Restart Kind = "restart"
 	// Stop: terminar limpio y no volver (el supervisor tampoco relanza).
 	Stop Kind = "stop"
@@ -115,6 +116,7 @@ func read(p string) string {
 type DaemonInfo struct {
 	PID       int       `json:"pid"`
 	Version   string    `json:"version"`
+	Server    string    `json:"server"` // al que envía: lo lee solo al arrancar
 	StartedAt time.Time `json:"startedAt"`
 }
 

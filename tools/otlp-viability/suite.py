@@ -9,7 +9,8 @@ Lanza los harnesses reales, con configuración aislada y sin cuentas, contra un 
 
 Casos: plain (el puerto es del receptor y se cierra 15 s: se espera pérdida), kill (el receptor muere
 antes de cada turno), slow (muere y tarda 45 s en atender), exit (igual, y la sesión se cierra antes de
-que vuelva). En kill, slow y exit el puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un
+que vuelva), crash (cuatro sesiones: el receptor muere al acabar el turno y la sesión se cierra en ese
+instante; es el peor momento). En kill, slow, exit y crash el puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un
 proceso guardián (Windows, y WSL sin systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (turnos sueltos) y rotate (Forge
 aparta el fichero con la sesión abierta).
 """
@@ -113,7 +114,7 @@ class Receiver:
 class Claude:
     def __init__(self, name, rx):
         home = os.path.join(ROOT, name)
-        os.makedirs(home + "/cfg")
+        os.makedirs(home + "/cfg", exist_ok=True)
         with open(home + "/cfg/settings.json", "w") as f:
             json.dump({"env": {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "none", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
                                "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url, "OTEL_EXPORTER_OTLP_HEADERS": f"x-forge-token={TOKEN}"}}, f)
@@ -141,7 +142,7 @@ class Opencode:
     def __init__(self, name, rx):
         self.home = os.path.join(ROOT, name)
         self.env = {**clean_env(), **{f"XDG_{k}_HOME": os.path.join(self.home, k.lower()) for k in ("CONFIG", "STATE", "DATA", "CACHE")}, "OPENCODE_DISABLE_AUTOUPDATE": "1"}
-        os.makedirs(self.home + "/config/opencode")
+        os.makedirs(self.home + "/config/opencode", exist_ok=True)
         with open(self.home + "/config/opencode/opencode.json", "w") as f:
             json.dump({"provider": {"mock": {"npm": "@ai-sdk/openai-compatible", "name": "mock", "options": {"baseURL": MODEL + "/v1", "apiKey": name},
                                              "models": {"m": {"name": "m", "limit": {"context": 100000, "output": 1000}, "cost": {"input": 1, "output": 1}}}}}}, f)
@@ -169,7 +170,7 @@ class Opencode:
 class Codex:
     def __init__(self, name, rx):
         self.home = os.path.join(ROOT, name)
-        os.makedirs(self.home + "/w")
+        os.makedirs(self.home + "/w", exist_ok=True)
         self.env = {**clean_env(), "CODEX_HOME": self.home, "PROBE_KEY": name}
         with open(self.home + "/config.toml", "w") as f:
             f.write(f'model = "mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "{MODEL}/v1"\nenv_key = "PROBE_KEY"\nwire_api = "responses"\n'
@@ -214,7 +215,16 @@ def network_case(tool, case):
     try:
         h = cls(name, rx)
         h.turn(1)
-        time.sleep(WAIT)
+        if case == "crash":
+            for n in (2, 3, 4):
+                kills.append(rx.kill())
+                h.close()
+                time.sleep(2)
+                h = cls(name, rx)
+                h.turn(n)
+            kills.append(rx.kill())
+        else:
+            time.sleep(WAIT)
         if case == "plain":
             kills.append(rx.kill())
             h.turn(2)
@@ -227,7 +237,7 @@ def network_case(tool, case):
                 kills.append(rx.kill())
                 h.turn(n)
                 time.sleep(WAIT)
-        else:
+        elif case != "crash":
             with open(rx.out + ".delay", "w") as f:
                 f.write(str(DOWN))
             kills.append(rx.kill())
@@ -292,7 +302,8 @@ def copilot_case(case):
     return report(name, got, {"files": len(parts), "broken_lines": broken, "errors": sorted({str(e) for e in errs if e})[:3]})
 
 
-CASES = {**{t: ("plain", "kill", "slow", "exit") for t in ("claude", "codex", "opencode")}, "copilot": ("file", "rotate")}
+NET_CASES = ("plain", "kill", "crash", "slow", "exit")
+CASES = {**{t: NET_CASES for t in ("claude", "codex", "opencode")}, "copilot": ("file", "rotate")}
 
 
 def one(tool, case, rows):

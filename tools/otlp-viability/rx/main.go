@@ -3,7 +3,8 @@
 //	rx launchd out          puerto heredado de launchd (inetdCompatibility, fd 0)
 //	rx systemd out          puerto heredado de systemd (LISTEN_FDS, fd 3)
 //	rx own out port         abre el puerto él mismo
-//	rx guard out port       (Windows) lanza `own` y lo relanza en cuanto muere
+//	rx guard out port       abre el puerto, se lo presta a un hijo (`inherit`) y lo relanza en cuanto muere:
+//	                        lo que hacen launchd y systemd, para Windows y para WSL sin systemd
 //
 // Si existe out.delay, espera esos segundos antes de atender: simula un arranque lento.
 package main
@@ -15,7 +16,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,15 +27,8 @@ const token = "forge-probe-token"
 func main() {
 	mode, out := os.Args[1], os.Args[2]
 	if mode == "guard" {
-		for {
-			c := exec.Command(os.Args[0], "own", out, os.Args[3])
-			c.Stderr = os.Stderr
-			_ = c.Run()
-			if _, err := os.Stat(out + ".stop"); err == nil {
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
+		guard(out, os.Args[3])
+		return
 	}
 	var l net.Listener
 	var err error
@@ -44,6 +37,9 @@ func main() {
 		l, err = net.FileListener(os.NewFile(0, "launchd"))
 	case "systemd":
 		l, err = net.FileListener(os.NewFile(3, "systemd"))
+	case "inherit":
+		h, _ := strconv.ParseUint(os.Args[3], 10, 64)
+		l, err = net.FileListener(os.NewFile(uintptr(h), "guard"))
 	default:
 		l, err = net.Listen("tcp", "127.0.0.1:"+os.Args[3])
 	}
@@ -84,4 +80,27 @@ func main() {
 	// Sin conexiones persistentes: una conexión reutilizada con un receptor muerto falla en el envío siguiente.
 	srv.SetKeepAlivesEnabled(os.Getenv("RX_KEEPALIVE") == "1")
 	_ = srv.Serve(l)
+}
+
+// guard conserva el puerto abierto mientras el hijo no está: las conexiones esperan en la cola del sistema.
+func guard(out, port string) {
+	l, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	f, err := l.(*net.TCPListener).File()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for {
+		c := child(out, f)
+		c.Stderr = os.Stderr
+		_ = c.Run()
+		if _, err := os.Stat(out + ".stop"); err == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }

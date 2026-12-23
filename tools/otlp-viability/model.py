@@ -80,5 +80,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(200, "".join(f"event: {t}\ndata: {json.dumps({'type': t, **d})}\n\n" for t, d in ev).encode(), "text/event-stream", h)
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):  # un cliente que se cierra no es un fallo de la prueba
+        pass
+
+
 if __name__ == "__main__":  # model.py <puerto> <fichero de llamadas>
-    http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+    Server(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()

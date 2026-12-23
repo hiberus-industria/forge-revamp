@@ -4,7 +4,7 @@
     python3 tools/doc-audit/check.py            # falla (1) si hay algún problema
     python3 tools/doc-audit/check.py --summary  # solo el recuento por fichero y regla
 
-Cinco reglas, siempre con la misma salida para los mismos ficheros:
+Seis reglas, siempre con la misma salida para los mismos ficheros:
 
   change    un documento cuenta un cambio («antes», «ya no», «sustituye a D…») en vez de
             describir lo que hay. El histórico está en git.
@@ -17,6 +17,8 @@ Cinco reglas, siempre con la misma salida para los mismos ficheros:
             pantalla, objetivo de make o comando de forge que no existe; o hay en el contrato,
             en las migraciones o en el compose algo que su documento no recoge; o una columna
             admite nulo y el modelo de datos no lo dice.
+  text      la SPA calcula un texto (los `.ts` de `web/src/screens` y `web/src/components`) que
+            `11-insights.md` no recoge (D106). Los textos escritos en un `.tsx` no los mira.
 
 Las excepciones están en ALLOW, cada una con su motivo; una excepción que ya no hace falta
 también es un error, para que la lista no crezca sola.
@@ -115,6 +117,7 @@ RETIRED = [
 ALLOW: list[tuple[str, str, str]] = [
     ("docs/architecture/11-insights.md", "«Redmine ya no acepta tu clave.", "es el texto de un aviso"),
     ("docs/architecture/11-insights.md", "«Ya no publica {proveedores}»", "es el texto de un aviso"),
+    ("docs/architecture/11-insights.md", "«Redmine ya no la acepta.", "es el texto de un aviso"),
     (PROGRESS, "crear `server/config/work-calendar/2027.yaml`", "la duda pide crear ese fichero"),
 ]
 
@@ -137,6 +140,7 @@ PENDING = {
     "P4.1b": "tool_state missing_calls_after config_missing other_destination sessions_without_calls no_tokens "
     "sequence_gaps",
     "P4.2a": "waiting_calls",
+    "P4.2c": "session_baselines",
     "P4.4a": "paid_by_company",
     "P4.5": "no_telemetry missing_calls",
 }
@@ -144,6 +148,101 @@ PENDING = {
 PENDING_COMMANDS = {"receiver": "P4.1a", "hook": "P4.2a", "branch": "backlog, D69"}
 # Columnas que siguen en las migraciones y no en el diseño (phase-4.md § Código que se borra).
 LEGACY_COLUMNS = {"device_status.backfill", "device_status.collectors"}
+
+# Textos de la SPA que no van en `11-insights.md`, uno por línea y sin lo que se interpola.
+INSIGHTS = "docs/architecture/11-insights.md"
+TEXTS = {
+    "rótulos fijos, nombres y explicaciones de columna (11 § 12)": """
+        Antes de empezar
+        Instala Forge
+        Conecta Redmine
+        Ningún dispositivo conectado todavía
+        Más recientes
+        Más veces lo normal
+        Más sesiones
+        PR y modelos
+        Copilot CLI
+        Copilot en VS Code
+        Confirmar y enviar a Redmine
+        Usadas estos días
+        Tus tareas abiertas en Redmine
+        Rama a merge
+        Registros descartados
+        Última señal
+        Precios y tipo de cambio
+        Sincronización con GitHub
+        Avisos de GitHub
+        Sincronización con Redmine
+        Envío de horas a Redmine
+        Envío pendiente de horas
+        Comentario de coste en las PRs
+        Cifras de Equipo y Proyectos
+        Precios de respaldo
+        Webhooks de GitHub
+        Lo que cuesta en IA la issue de en medio
+        De la rama creada al merge
+        Commits distintos revisados por personas, sin bots
+        PR con el CI en rojo antes del merge
+        PR sin merge
+        PR cerradas sin integrar
+        Issues reabiertas tras cerrarse
+        El pico de sus sesiones, sobre el límite del modelo
+        En total: 3 o más llamadas por encima del 70 %
+        Veces que hubo que resumir la conversación
+        Parte del coste que no es del hilo principal
+        Contexto que ya estaba leído
+        Coste por issue
+        El coste es la mediana de lo que costó la herramienta en las issues donde se usó. Lo demás cuenta en la herramienta de más coste de cada issue. Mezcla tipos de issue: compárese con cuidado
+        El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato (versiones antiguas, parte de Copilot en VS Code) van aparte
+        En esfuerzo máximo
+        Cada issue es de la persona que más gastó en ella, con su coste total. Las sesiones y el esfuerzo son solo de sus usos
+    """,
+    "se calculan y no se pintan (la hoja Servidor de Salud solo muestra el estado)": """
+        Llevan más de 1 h sin valorar y sin motivo
+        Llevan más de 1 h sin imputar
+        No termina bien desde hace más de
+        Se reintentará en su próxima pasada
+        Se valora con su último precio conocido
+        Sin recibir
+        Sin él, enero cuenta los festivos como laborables
+    """,
+    "se borran en P4.4b": """
+        Última versión probada
+        Versión no probada
+        Sin probar
+        Se lee, aún sin comprobar
+        En pausa
+        En pausa desde el
+        en pausa desde
+        herramientas en pausa desde
+        llegará como ajuste
+        llegarán como ajuste
+        no borra nada
+        no borra nada: llegará todo cuando se arregle
+        Ya puede haber datos perdidos
+        para arreglarlo antes de que
+        borre esos datos
+        Forge no lee
+        Forge aún no entiende
+        Lo que uses se queda guardado y se enviará al actualizar Forge
+        y llegará cuando actualices Forge
+        Ficheros de sesión
+        Telemetría a fichero
+        Base de datos local
+        Datos locales
+        Te falta 1 de los 4 primeros pasos
+        de los 4 primeros pasos
+        Forge aún no ha terminado de recuperar tu mes
+        No hay uso de IA este mes en tus dispositivos. Lo que hagas desde hoy aparecerá en Horas
+        se imputó solo
+        se imputaron solos
+        hay consumos sin tarea: te los pediremos en Horas
+        Mensajes de la persona
+        de una a tres llamadas
+        de su coste esta semana
+        Para preguntas cortas, con el esfuerzo medio basta
+    """,
+}
 
 # Rutas de las API de Redmine y GitHub, que también se citan como «GET /…».
 EXTERNAL_PATH = re.compile(r"\.json$|^/(?:orgs|app|pulls|commits|actions|issues|time_entries|repos)\b")
@@ -368,6 +467,42 @@ def check_code(files: list[str], lines: list[tuple[str, int, str]]):
         yield "tools/doc-audit/check.py", 0, f"{name} ya está en el código: quítalo de PENDING"
 
 
+def plain(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[`*\\]", "", text.replace("\u00a0", " "))).lower()
+
+
+def computed_texts(source: str) -> set[str]:
+    """Trozos fijos, de dos palabras o más, de las cadenas de un módulo de la SPA."""
+    source = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", source, flags=re.S).replace("\\u00a0", " ")
+    # `plural(n, "uso", "usos")`: el documento usa el plural.
+    source = re.sub(r'\b(plural|count)\(([^,()]+),\s*"[^"]*",', r"\1(\2,", source)
+    found = set()
+    for quoted, template in re.findall(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`', source):
+        for part in re.split(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", quoted or template):
+            part = re.sub(r"\s+", " ", part).strip(" .,:;«»()")
+            if len(part) >= 8 and " " in part and re.search(r"[a-zñáéíóú]{3}", part):
+                # Clases de CSS, SQL, marcas y comandos no son textos.
+                if not re.search(r"[{}<>=$/_\[\]]|--|var\(|^curl ", part):
+                    found.add(part)
+    return found
+
+
+def check_texts(files: list[str]):
+    document = plain((ROOT / INSIGHTS).read_text())
+    listed = {plain(t.strip()): t.strip() for block in TEXTS.values() for t in block.strip().split("\n")}
+    needed: set[str] = set()
+    for f in files:
+        if re.match(r"web/src/(?:screens|components)/[\w-]+\.ts$", f):
+            for text in sorted(computed_texts((ROOT / f).read_text())):
+                if plain(text) in document:
+                    continue
+                needed.add(plain(text))
+                if plain(text) not in listed:
+                    yield INSIGHTS, 0, f"falta «{text}» ({f})"
+    for text in sorted(set(listed) - needed):
+        yield "tools/doc-audit/check.py", 0, f"excepción sin uso: «{listed[text]}»"
+
+
 def main() -> int:
     files = tracked()
     docs = [f for f in files if f.endswith(".md")]
@@ -437,6 +572,7 @@ def main() -> int:
                 problems.append((f, n, "id", " · ".join(dict.fromkeys(missing))))
 
     problems += [(f, n, "code", what) for f, n, what in check_code(files, design)]
+    problems += [(f, n, "text", what) for f, n, what in check_texts(files)]
 
     for i, (f, text, _) in enumerate(ALLOW):
         if i not in used:

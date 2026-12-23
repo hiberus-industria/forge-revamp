@@ -28,10 +28,10 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Objetivo:** implementar las fórmulas de `06-valuation.md` y valorar todo lo ingerido.
 **Lee:** `AGENTS.md`, `06-valuation.md` (completo), `03-domain.md` (§ invariantes, § Bounded contexts), `07-data-model.md` (§ periods, § valuation).
 **Entregables:**
-- Módulo `periods` (D115): tabla `periods` y `isClosed(period)`; el cierre lo pone P3.3.
+- Módulo `periods` (D115): tabla `periods` y `isClosed(period)`; el cierre es de P3.3a.
 - Módulo `valuation`: `valueEvent` (puro) según la unidad de la suscripción (créditos × precio por crédito, o USD medidos, D81), `tokensCost` con tramos y *fast mode*, motivos de un uso sin valorar (D144).
 - Comprobar al empezar que models.dev publica precios > 0 para `github-copilot` (Copilot calculado por tokens, agente Claude vía proxy); si no, usar `api_price_provider` y anotarlo en `progress.md`.
-- Job `valuation.value` como **barrido** (D102, D143): valora por lotes todo consumo sin valoración vigente, leyendo la lista de cambios de `usage` con su cursor; la ingesta lo despierta (cola `stately`) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido en F1. Vista `reporting.v_event_costs` solo con la valoración (evento × valoración en EUR); P2.3b la amplía con `LEFT JOIN` a la imputación y el catálogo.
+- Job `valuation.value` como **barrido** (D102, D143): valora por lotes todo consumo sin valoración vigente, leyendo la lista de cambios de `usage` con su cursor; la ingesta lo despierta (cola `stately`) y un cron lo lanza cada 5 min. Al desplegar, valora todo lo ingerido en F1. Vista `reporting.v_event_costs` solo con la valoración (evento × valoración en EUR); la imputación y el catálogo son de P2.3b.
 - Usar lo que deja P2.1b: `pricing.resolveModel({raw, toolKind, subscriptionId})` (crea los alias, D139) y `pricing.reference` (`priceAt`, `unitPriceAt`, `publishedFxAt`). Revalorar los meses abiertos al decidir un alias o cambiar un precio por crédito (D117, D140, D143) y dar a Catálogo el efecto de cada modelo por decidir («N usos sin valorar», D144).
 **Aceptación:** tests de dominio: Copilot con `credits` reportados, Copilot calculado por tokens, cambio de precio por crédito a mitad de mes (cada uso con el de su fecha), fast mode (D57), Claude Ent con y sin coste reportado, LiteLLM con coste 0 → `fallback_price_provider`, el coste de un uso no cambia al llegar otros usos del mismo mes, FX de fin de semana; consumos ingeridos antes de desplegar el paquete quedan valorados sin pasos manuales; repetir el barrido no cambia nada; un uso cuya transacción confirma después de otra más nueva no se pierde.
 **Fuera de alcance:** cierre (F3); «Tu gasto» (P2.2b).
@@ -41,9 +41,9 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Objetivo:** que cada persona vea en Tu trabajo lo que lleva gastado este mes.
 **Lee:** `AGENTS.md`, `06-valuation.md` (§ Conversión a EUR, D141, D142), `07-data-model.md` (§ Vistas de lectura), `09-api-spa.md` (§ API REST: dashboards; § Pantallas: Tu trabajo), `11-insights.md` (§ 8), `DESIGN.md`, `docs/design/visual-direction.md` (§ Tu trabajo: «Tu gasto»).
 **Entregables:**
-- `GET /v1/dashboards/home`, solo la parte de gasto: gasto del mes por día y por suscripción (de `reporting.v_event_costs`), total y previsión lineal a fin de mes (D82); el mes de hoy si la semana es la actual y, si no, el mes de su domingo. El resto de Tu trabajo (issues, notas de la semana, día pendiente) llega con P2.4b y P3.4b.
+- `GET /v1/dashboards/home`, solo la parte de gasto: gasto del mes por día y por suscripción (de `reporting.v_event_costs`), total y previsión lineal a fin de mes (D82); el mes de hoy si la semana es la actual y, si no, el mes de su domingo. El resto de Tu trabajo (issues, notas de la semana, día pendiente) es de P2.4b y P3.4b.
 - `WorkCalendar` en `shared/kernel` y su carga en `main/` desde `server/config/work-calendar/*.yaml` (D108), con validación Zod del fichero: lo usa la previsión (D145).
-- Tu trabajo: hoja «Tu gasto en <mes>» (gasto diario, total, previsión lineal a fin de mes y coste por suscripción, D82). Sin días confirmados (P2.4a1), todos se dibujan sin confirmar. Los importes se redondean al presentar (D142).
+- Tu trabajo: hoja «Tu gasto en <mes>» (gasto diario, total, previsión lineal a fin de mes y coste por suscripción, D82). Los días confirmados van en tinta; el resto, rayado. Los importes se redondean al presentar (D142).
 **Aceptación:** con usos valorados en local, la hoja muestra el total del mes igual al redondeo de la suma exacta de `v_event_costs`; la previsión es lineal; sin rojo; claro, oscuro y móvil.
 **Fuera de alcance:** el resto de Tu trabajo.
 
@@ -57,7 +57,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 - `integrations/redmine` (lectura): `GET/PUT/DELETE /v1/me/credentials/redmine` (cifrada con el anillo `FORGE_ENCRYPTION_KEYS`; valida con `/users/current.json` y fija el usuario de Redmine de la persona, D116; el email debe ser el de la persona, D120), `GET /v1/redmine/candidates`, `PATCH /v1/redmine/candidates/{id}` (descartar, D147), `POST /v1/catalog/redmine-sync` («Sincronizar», con la hora de la última pasada de `sweep_runs`), `GET /v1/projects`, `POST /v1/projects` y `PATCH /v1/projects/{id}` (alta de un candidato con su cliente, cambio de cliente y archivo), job `catalog.syncRedmine` (D146: proyectos, miembros, tareas abiertas y cerradas con sus horas estimadas (D90), horas de todo el proyecto, D52).
 - API `/v1/clients` (alta, renombrar, archivar/recuperar; D86).
 **Aceptación:** una clave cuyo email no es el de la persona → 422; tests de ACL Redmine con fixtures (tarea que pasa a cerrada → `closed` y sus work items con `charge_code_error = closed`; tarea borrada → `deleted_at`; tarea movida a otro proyecto del catálogo → `project_id` nuevo y aviso de recálculo; miembro que falta → se borra; entrada de horas borrada → `deleted_at`; D119); un proyecto Redmine nuevo aparece como candidato hasta que un manager le asigna cliente o lo descarta; no se puede archivar un cliente con proyectos ni el cliente interno; nombre de cliente duplicado → 409.
-**Fuera de alcance:** la SPA y el CLI (P2.3a2); mover los usos de días sin confirmar a «Sin tarea» (el recálculo llega con P2.3b: catalog ya avisa de las partidas que cambian); «Horas», GitHub.
+**Fuera de alcance:** la SPA y el CLI (P2.3a2); mover los usos de días sin confirmar a «Sin tarea» (el recálculo es de P2.3b; catalog avisa de las partidas que cambian); «Horas», GitHub.
 
 ## P2.3a2 · Catálogo en la SPA y clave de Redmine en `forge setup`
 
@@ -80,7 +80,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 ## P2.3c · GitHub: issues, ramas y campo Redmine
 
-**Objetivo:** cerrar la cadena rama → issue → tarea para que la imputación sea automática desde el despliegue (D37, D67, D75, D85).
+**Objetivo:** cerrar la cadena rama → issue → tarea para que la imputación sea automática desde el despliegue (D47, D67, D75, D85).
 **Lee:** `AGENTS.md`, `04-acl.md` (§ GitHub), `05-attribution.md` (§ cadena, algoritmo paso 3, § Recálculo), `07-data-model.md` (§ catalog), ADR-10.
 **Entregables:**
 - `integrations/github` (`fetch` + Zod: REST y GraphQL): auth de App, webhooks con HMAC, deduplicados por `X-GitHub-Delivery` y que solo disparan la relectura del recurso (D121) (`issues`, incluidos `transferred` y `deleted`; `create`; `repository`, `renamed` y `transferred`; `projects_v2_item`; D118), traductores con fixtures y sincronización periódica de respaldo.
@@ -118,7 +118,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Decidido al empezar:** D164 (F159), D165 (F185), D166 (F052) y D167 (envío rechazado en el contador de Horas); F095 ya estaba en D162. **Auditoría original** (`python3 tools/doc-audit/show.py <id>`): F095 (la clave Redmine no tiene estados inválida ni quitada); F159 (no se define si la cuenta atrás es en días naturales o laborables, ni qué pasa del día 1 al objetivo); F185 (la SPA de P2.4b necesita datos que no construye ningún paquete anterior); F052 (baja de una persona y revocación de sus dispositivos sin actor ni vía). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - SPA `/timesheet` (flechas, «Hoy» y mes; una línea por tarea con de dónde viene; «Sin tarea» se marca y se asigna desde la barra flotante, recientes primero; atajos; aviso de usos nuevos tras confirmar).
-- Tu trabajo (`/`): titular de la semana, cuenta atrás al cierre desde el día 25 (`close`, D100, D164), «Confirmar <día>» si hay uno pendiente y hoja «Issues» con el trazo de sesiones de cada issue en curso y entregada y su coste (los hitos de la PR, lo normal de su tipo y las notas de la semana llegan en P3.4b). Contador de Horas: días sin confirmar o con un envío rechazado (D167).
+- Tu trabajo (`/`): titular de la semana, cuenta atrás al cierre desde el día 25 (`close`, D100, D164), «Confirmar <día>» si hay uno pendiente y hoja «Issues» con el trazo de sesiones de cada issue en curso y entregada y su coste (los hitos de la PR, lo normal de su tipo y las notas de la semana son de P3.4b). Contador de Horas: días sin confirmar o con un envío rechazado (D167).
 - `/settings`: pestañas Cuenta (clave Redmine con usuario, «Cambiar clave» y «Quitar»; jornada y calendario del año con `GET /v1/work-calendar`, D108), Dispositivos (con el estado de cada herramienta: recibiendo, «No llega telemetría» o «Faltan llamadas», y qué hacer, D104) y **Privacidad** (D59, D79); contador de Ajustes en el menú (dispositivos sin conexión, herramientas sin telemetría o con llamadas que faltan, o clave de Redmine que falta o no vale).
 **Aceptación:** e2e (Playwright, con los usuarios de prueba del realm de desarrollo): un uso con issue y tarea aparece ya en la línea de su tarea; un uso de una issue con campo «Redmine» inválido sale en «Sin tarea» con el aviso «la issue #56 no tiene tarea Redmine» (D67); dos usos en `main` del mismo repo forman un grupo "Sin tarea" → asignar el grupo a una tarea → confirmar → un recálculo no lo mueve; al día siguiente, un uso en ese mismo repo vuelve a aparecer "Sin tarea" (no se recuerda); la tarea recién usada sale primero en el selector; con un día sin confirmar, el contador de Horas y la acción principal de Tu trabajo llevan a ese día.
 **Fuera de alcance:** Issues, ficha, notas de la semana, Proyectos y Equipo (F3); Primeros pasos (P2.4c); Salud (P2.4d).
@@ -129,7 +129,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ Pantallas: Primeros pasos; § API REST: dispositivos), `08-cli.md` (§ instalación, § daemon: heartbeat), `DESIGN.md`, `docs/design/visual-direction.md` (§ Primeros pasos, § Estados vacíos y avisos).
 **Decisiones:** D168 y D169 (F104, F153).
 **Entregables:**
-- SPA `/onboarding`: los tres pasos de `visual-direction.md`, que avanzan solos con el primer heartbeat y la clave de Redmine; se abre en el primer acceso sin dispositivos; «Terminar más tarde» lleva a Tu trabajo.
+- SPA `/onboarding`: los tres pasos de `visual-direction.md`, que se completan solos con el primer heartbeat y la clave de Redmine; se abre en el primer acceso sin dispositivos; «Terminar más tarde» lleva a Tu trabajo.
 **Aceptación:** e2e: una persona sin dispositivos entra en `/onboarding` y, al llegar un heartbeat simulado, el paso de instalación se completa solo; con la clave ya guardada desde `forge setup`, el paso de Redmine sale hecho.
 **Fuera de alcance:** Salud (P2.4d).
 
@@ -138,11 +138,11 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 **Objetivo:** que los managers vean si se están perdiendo datos y puedan pedir una relectura, antes del despliegue (D102, D104, D105).
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ API: Salud, Dispositivos, Yo; navegación; pantalla Salud), `07-data-model.md` (§ identity: `device_status`, `resync_requests`; § shared (`sweep_runs`)), `12-telemetry.md` (§ Cuando no llega algo), `10-cross-cutting.md` (§ observabilidad propia), `DESIGN.md`, `docs/design/visual-direction.md` (§ Salud), `11-insights.md` (§ 7 estados de dispositivo).
 **Entregables:**
-- `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, relecturas y su avance, dispositivos, imputación, servidor con trabajos fallidos, último barrido y, desde el 1 de noviembre, el aviso de calendario laboral del año siguiente sin cargar, D108).
+- `GET /v1/admin/health` (manager): las cinco hojas de D105 (recolección por harness y versión con los días que quedan antes de perder datos, dispositivos, issues con una tarea que no vale, relecturas y su avance, y servidor con trabajos fallidos, último barrido y, desde el 1 de noviembre, el aviso de calendario laboral del año siguiente sin cargar, D108).
 - `POST /v1/admin/resync-requests` (manager, D104): crea una petición por dispositivo con ese harness (y versión) en su último heartbeat (`resync_requests`, `resync_request_devices`); el heartbeat la entrega y registra cuándo se hizo.
 - Servidor: también `pricing.snapshot` (en `sweep_runs`), sus jobs `failed` (D138) y los proveedores de respaldo de las suscripciones que models.dev no publica (`catalog_models.last_seen_on`, D137).
 - Barridos `valuation.value` y `attribution.resolve` registran cada pasada en `sweep_runs` (`shared`, una fila por job); consulta de pendientes por motivo.
-- SPA `/health` (Gestión, solo manager) y su contador en el menú (`GET /me`); el checklist de Cierre de mes enlaza a Salud cuando exista (P3.3).
+- SPA `/health` (Gestión, solo manager) y su contador en el menú (`GET /me`); los usos sin valorar de Cierre de mes enlazan a Salud (P3.3b).
 **Aceptación:** tests de `/admin/health`: sin rol de manager → 403; un dispositivo sin heartbeat en dos días laborables (D172), un trabajo fallido, una herramienta sin telemetría y otra con llamadas que faltan (con los días que quedan de diario) aparecen; un barrido sin terminar bien en 20 min sale atrasado y suma al contador, y un uso de un modelo sin decidir sale pendiente con ese motivo sin sumar; una petición de relectura de opencode llega solo a los dispositivos con opencode y queda hecha cuando el heartbeat la confirma; e2e: un manager pide la relectura desde `/health` y ve «0 de N dispositivos»; sin rol de manager, Salud no está en el menú.
 **Fuera de alcance:** alertas por email o Teams, gráficas históricas, reintentar trabajos desde la SPA.
 

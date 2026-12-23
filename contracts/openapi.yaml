@@ -1344,7 +1344,7 @@ paths:
     post:
       operationId: syncRedmine
       tags: [catalog]
-      summary: «Sincronizar» con Redmine
+      summary: «Sincronizar» con Redmine y GitHub
       description: |
         Solo managers. Encola `catalog.syncRedmine` y `catalog.syncGithub` (como mucho una
         pasada en cola y una en marcha de cada uno, D146, D151); la hora de la última sale en `GET /v1/redmine/candidates`.

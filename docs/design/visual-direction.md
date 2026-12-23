@@ -1,6 +1,6 @@
 # Dirección visual de la SPA: «Lápiz y tinta»
 
-> El porqué del aspecto de `web/` y de cada pantalla. Los valores exactos y las reglas de cada componente están en `DESIGN.md`; cómo se expresan en el tema, en `tokens.md`. `prototype/` es el punto de partida de P2.1a: desde D207 manda la aplicación.
+> El porqué del aspecto de `web/` y de cada pantalla. Los valores exactos y las reglas de cada componente están en `DESIGN.md`; cómo se expresan en el tema, en `tokens.md`. `prototype/` es el punto de partida, no la referencia: manda la aplicación (D207).
 
 ## Decisiones de partida
 
@@ -10,7 +10,7 @@
 | Relato | La app cuenta las tres preguntas de D88 (saber, entender, mejorar) a través de la **issue**, la unidad de trabajo. La navegación sigue ese relato (D95). |
 | Marca | Identidad propia (sin la guía corporativa de Hiberus). |
 | Elemento común | **El trazo de la issue**: cada issue dibujada sobre un calendario, con sus sesiones y sus hitos. Se repite en Tu trabajo, Issues, la ficha y Equipo. |
-| Momento orquestado | Confirmar el día en Horas: las cifras pasan de provisionales a confirmadas. Es la única animación orquestada. |
+| Momento orquestado | Confirmar el día en Horas y cerrar el mes: las cifras pasan de provisionales a confirmadas. No hay más animaciones orquestadas. |
 | Comodidad | Una sola anatomía y las mismas piezas en todas las pantallas (D207). Filas de dos líneas llenas de datos, con las explicaciones aparte (D208), y un marco que no se mueve al navegar (D209). |
 | Modo de color | Claro y oscuro al mismo nivel; sigue al sistema, o lo que elija la persona en su menú (D210). |
 
@@ -41,7 +41,7 @@ El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo osc
 - **El rojo marca solo lo que pide acción o se sale de lo normal**, y siempre con un umbral fijo:
   - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin conexión, herramientas sin telemetría o con llamadas que faltan (D104), campos inválidos;
   - sesiones con contexto alto (3 o más llamadas por encima del 70 %, D106) y el CI en rojo en el trazo;
-  - una issue por encima de 2× lo normal de su tipo («3,2×») y, en la ficha, cada medida por encima del doble de lo normal;
+  - una issue por encima de 2× lo normal de su tipo («3,2×») y, en la ficha, cada medida que se sale de lo normal (`11-insights.md` § 3);
   - en Proyectos, la IA por hora más de un 30 % sobre la media del área;
   - en Equipo, subidas ≥ 25 % frente al periodo anterior, reaperturas o CI en rojo ≥ 10 %, y en «Feature por persona» un coste mediano > 1,25× el del equipo o 5 o más sesiones con contexto alto.
 - Las notas que leen un dato van en grafito, aunque hablen de algo marcado en rojo: si todo es alarma, nada lo es. Gastar no es un error: el gasto del mes nunca va en rojo.
@@ -88,7 +88,7 @@ portal-proveedores #142, Feature                      ░░░░░░
 
 - **Buscar** (`Ctrl K`), lo primero del menú: pantallas y, al escribir, issues, proyectos y, para un manager, la semana de una persona.
 - Barra lateral de shadcn, plegable a iconos (`Ctrl B`), que recuerda cómo se dejó. Horas va con Tu trabajo, Issues y Equipo: es de todos los días. Detrás, Gestión; al pie, Ajustes y la persona, cuyo menú lleva «Tema» (un submenú que no se cierra al elegir) y «Salir».
-- Sin rol de manager, Gestión solo tiene Proyectos (D105).
+- Sin rol de manager, Gestión solo tiene Proyectos (D95).
 - **Contadores en rojo**, sin fondo, a la derecha: días sin confirmar o con un envío rechazado (D167), cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
 - La pantalla en la que estás va con el fondo del subrayador. La ficha marca Issues y el informe de cliente, Cierre de mes.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes.
@@ -113,7 +113,7 @@ La semana de la persona contada por sus issues (D36).
 - En la barra, «Issues › osiris-platform #1150»; bajo el título, «Feature, entregada el viernes 18» y, a su lado, «Ver en GitHub».
 - **Día a día**: el trazo grande, un día por columna, con los hitos nombrados debajo y la nota con su consejo. Pulsar una sesión la marca también en la tabla.
 - **Sesiones**: el día, una vez por día; persona (solo managers), herramienta, llamadas, contexto y coste.
-- Al lado, **Frente a una Feature normal**: una tabla con cada medida y lo normal de su tipo, en rojo lo que pasa del doble. Una lista corta se compara mejor que cuatro cifras grandes y ocho barras. **Modelos**: el reparto y, en una línea, el esfuerzo. **Datos**: cliente, proyecto, tarea y el tamaño de la PR.
+- Al lado, **Frente a una Feature normal**: una tabla con cada medida y lo normal de su tipo, en rojo lo que se sale de lo normal (más del doble; en la caché, menos de la mitad; en las horas, más del doble de lo estimado). Una lista corta se compara mejor que cuatro cifras grandes y ocho barras. **Modelos**: el reparto y, en una línea, el esfuerzo. **Datos**: cliente, proyecto, tarea y el tamaño de la PR.
 - Sin referencia (menos de 10 entregadas de su tipo) o sin tipo, la tabla sale sin lo normal y lo dice.
 
 ## Equipo (`/team`, todos; D91, D93)
@@ -167,7 +167,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Salud (`/health`, manager; Gestión; D105)
 
-¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo. Una hoja por problema (herramientas, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas y el servidor; cada fila, qué es, de quién y su estado, y se abre en su sitio con qué pasa con los datos, el comando que lo arregla y a quién afecta. Son dos frases: no piden otra pantalla ni un panel. Al lado, el servidor. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema.
+¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo o qué pasa con los datos. Una hoja por problema (herramientas, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas; cada fila, qué es, de quién y su estado, y se abre en su sitio con qué pasa con los datos, el comando que lo arregla y a quién afecta. Son dos frases: no piden otra pantalla ni un panel. Al lado, el servidor. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema.
 
 ## Ajustes (`/settings`, todos)
 
@@ -179,7 +179,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Primeros pasos (`/onboarding`)
 
 - **Ruta propia**: los pasos ocupan el sitio del menú, hechos con ✓, el actual con el subrayador y los que no tocan, bloqueados. Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso no sale.
-- **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (avanza sola con el primer heartbeat) y **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar). Al acabar, «Ir a Tu trabajo».
+- **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (se completa sola con el primer heartbeat) y **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar). Al acabar, «Ir a Tu trabajo».
 - La SPA **refleja** lo que hace el CLI; no lo repite.
 
 ## Estados vacíos y avisos
@@ -189,7 +189,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode` en lápiz rojo (D104); el toast de opencode dice lo mismo.
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104). Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, cuántas veces lo normal de su tipo, con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle

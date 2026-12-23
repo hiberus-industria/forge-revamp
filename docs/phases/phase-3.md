@@ -1,6 +1,6 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» llegan antes, en P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2 (a y b), y P3.3 (a y b) en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» son de P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2 (a y b), y P3.3 (a y b) en paralelo.
 
 ## P3.1 · PR: coste y resultado ✅
 
@@ -9,7 +9,7 @@ Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste 
 **Entregables:**
 - Webhooks `pull_request`, `pull_request_review`, `check_suite` y `workflow_run` en `integrations/github` (creado en P2.3c); permisos *Checks: read* y *Actions: read*. Sync de `ChangeRequest` (con rama base, tamaño y etapas) + issues de cierre + `change_request_reviews` y `change_request_checks`; sin importar PRs anteriores a la instalación (D75).
 - Detección de ramas de integración (`05-attribution.md`, ramas de integración) y recálculo del coste de las PRs afectadas cuando una rama entra o sale.
-- Vista `v_change_request_costs` (ventana de la rama, sin ramas de integración, D75), job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`). La línea de referencia del comentario llega en P3.4b.
+- Vista `v_change_request_costs` (ventana de la rama, sin ramas de integración, D75), job `reporting.prComment` (debounce 15 min, final al merge, upsert por marcador `<!-- forge:pr-cost -->`). La línea de referencia del comentario es de P3.4b.
 **Aceptación:** tests: dos actualizaciones de PR generan un solo comentario editado; desglose por herramienta correcto; el comentario no contiene nombres (D59); un uso en `develop` no entra en ninguna PR; tras una PR `develop → pre`, un uso en `pre` no entra en la PR `pre → main`; con la PR `56-login-parte2 → 56-login`, la PR de `56-login` (issue #56) sigue sumando su rama; una rama sin issue que pasa a ser destino recalcula la PR que sale de ella; un uso en la rama antes de crearse la rama (o la PR) no cuenta; dos revisiones humanas sobre el mismo commit = 1 ronda y una revisión de bot no cuenta; un check en rojo en una head anterior cuenta como CI en rojo antes del merge; el check de Copilot y `action_required` no cuentan; ningún cuerpo de revisión ni mensaje de commit se guarda.
 **Fuera de alcance:** `forge branch` (backlog).
 

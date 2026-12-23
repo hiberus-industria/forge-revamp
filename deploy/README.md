@@ -1,6 +1,6 @@
 # Despliegue de Forge
 
-Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor del área que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130, D134. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
+Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor propio dentro de la infraestructura del área, que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130, D134. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
 
 El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` (`make publish`) y CI comprueba que está al día.
 
@@ -17,9 +17,10 @@ El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` 
 - **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/auth/callback` y como origen web `https://forge.devhi.com.es` (la SPA renueva el token contra Keycloak desde el navegador), que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. **Scope** (D188; la importación parcial no lo trae y, con `ifResourceExists: SKIP`, tampoco cambia clientes que ya existen): en `forge-web` y `forge-cli`, *Client scopes › forge-…-dedicated › Scope*, desactivar *Full scope allowed* y asignar los roles de cliente `forge-api › forge-user` y `forge-manager`. Para comprobarlo, *Client scopes › Evaluate* con una persona que tenga roles en otras apps: el access token debe llevar `aud` = `forge-api` y en `resource_access` solo `forge-api`. Por la misma vía manual: en `forge-web`, *Valid redirect URIs* = `https://forge.devhi.com.es/auth/callback` y *Valid post logout redirect URIs* = `https://forge.devhi.com.es/`; en `forge-cli`, *Advanced › Client Offline Session Max* = 90 días (solo cuenta si el realm tiene activado *Offline Session Max Limited*, en *Realm settings › Sessions*, con un máximo mayor). Cada persona necesita el rol `offline_access` del realm (viene en los roles por defecto; el CLI pide un refresh token offline) y el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
 - **Imagen**: `registry.devhi.com.es/hiberus/forge/server`, publicada por el workflow `server-release` con los secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD` del repositorio. El servidor tiene que poder hacer `pull`.
 - **Proxy inverso** con TLS para `https://forge.devhi.com.es` hacia el puerto 3000 de `forge-api`.
-- **Salida HTTPS a `api.github.com`** desde `forge-worker` (la GitHub App lee repos e issues, P2.3c) y **entrada** de GitHub a `POST /webhooks/github` por el proxy inverso.
+- **Salida HTTPS a `api.github.com`** desde `forge-worker` (la GitHub App lee repos, issues, PRs y CI, y publica el comentario de coste de la PR) y **entrada** de GitHub a `POST /webhooks/github` por el proxy inverso.
 - **Salida HTTPS a GitHub** desde `forge-api` (`api.github.com`, `github.com` y el CDN al que redirigen las descargas de releases): `/downloads/*` y `GET /v1/cli/versions` hacen de proxy de las GitHub Releases `cli-v*` del repositorio y verifican firma y SHA-256 antes de servir (D134). Sin salida, las descargas responden 503 (lo ya cacheado se sigue sirviendo hasta el siguiente redespliegue).
-- **Salida HTTPS a Redmine** desde `forge-api` y `forge-worker` (P2.3a): la API comprueba la clave de cada persona y el worker sincroniza el catálogo cada hora con esas claves (D18, D146).
+- **Salida HTTPS a Redmine** desde `forge-api` y `forge-worker` (P2.3a): la API comprueba la clave de cada persona y el worker sincroniza el catálogo cada hora y envía las horas confirmadas con esas claves (D18, D146, D160).
+- **Salida HTTPS a `models.dev` y `www.ecb.europa.eu`** desde `forge-worker`: precios de los modelos y tipos de cambio, cada día y al arrancar (`pricing.snapshot`). Sin ella, los usos se quedan sin valorar.
 - **Agente OTLP** alcanzable como `alloy:4318` en la red Docker externa `alloy` (D130). Si la red no existe, el compose no arranca.
 
 ## Parámetros (`compose/.env`)
@@ -69,7 +70,7 @@ Endurecimiento recomendado en GitHub: un *ruleset* que proteja los tags `cli-v*`
 
 Sin pantalla ni endpoint: con siete personas se hace a mano.
 
-1. En Keycloak, quitarle los roles `forge-user` y `forge-manager` (o desactivar la cuenta). Desde ese momento la API la rechaza.
+1. En Keycloak, quitarle los roles `forge-user` y `forge-manager` (o desactivar la cuenta). No obtiene tokens nuevos con acceso; el que ya tenga vale hasta que caduque o hasta el paso 2.
 2. En la BD `forge`, en una transacción:
 
    ```sql

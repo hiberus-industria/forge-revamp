@@ -14,10 +14,10 @@ Forge mide el **gasto en uso de modelos**. Licencias, asientos, cuotas incluidas
 
 ## Suscripciones (D81)
 
-Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo importa su **unidad**:
+Una **suscripción** es la vía por la que se paga el uso de modelos; casi siempre la paga Hiberus (`paid_by_company`). Solo importa su **unidad**:
 
 - `credits`: el uso se mide en créditos y cada crédito tiene un **precio fechado** (`subscription_unit_prices`). Copilot: 1 crédito = 0,01 $.
-- `usd`: el uso se mide directamente en USD (tokens × tarifa API, o el coste que reporte el harness). Claude Enterprise y LiteLLM → TensorX.
+- `usd`: el uso se mide directamente en USD (tokens × tarifa API, o el coste que reporte el harness). Claude Enterprise, LiteLLM → TensorX y Codex de terminal (a 0 €, D213).
 
 ## Datos de referencia (módulo `pricing`)
 
@@ -27,7 +27,7 @@ Una **suscripción** es la forma en que Hiberus paga el uso de modelos. Solo imp
 | `catalog_models(provider, model_key, match_key, model_id, …, last_seen_on)` | models.dev (job `pricing.snapshot`) | diaria; un modelo que models.dev retira se conserva (D137) |
 | `fx_rates(date, usd_eur, source)` | BCE | diaria; `carried` los días sin publicación (D137) |
 | `models(id, vendor, api_price_provider)` + `model_aliases(raw, tool?, model_id, status)` | coincidencia automática con `catalog_models` (D139) + decisión del manager en Catálogo (D140) | al aparecer alias nuevo, al valorar |
-| `subscriptions(id, code, name, unit, fallback_price_provider?)` | seed | rara vez |
+| `subscriptions(id, code, name, unit, fallback_price_provider?, paid_by_company)` | seed | rara vez |
 | `subscription_unit_prices(subscription, unit_price_usd, valid_from)` | seed + SPA (manager), solo suscripciones `credits` | rara vez |
 
 `api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye). Se fija al crear el modelo con la regla de D139.
@@ -83,6 +83,6 @@ Motivos de un uso sin valorar (lista cerrada, D144): `no_subscription`, `model_p
 
 1. Checklist (siempre a la vista; los recordatorios, desde el día 25; la fecha objetivo de cierre es el 2.º día laborable del mes siguiente según el calendario laboral, D100, D108): alias de modelos **sin decidir** = 0 (un alias `unpriced` cuenta como decidido, D58) y consumos sin valorar = 0, que **bloquean** el cierre; por persona, **días con actividad confirmados** en «Horas» (D62), que **no bloquean**: el manager confirma que cierra con ellos como están (sin casilla: «Cerrar» enseña primero cómo quedará el mes y se confirma con «Cerrar así», `visual-direction.md` § Cierre), imputados por rama o "Sin imputar" y sin horas en Redmine (D50); aviso de dispositivos sin conexión desde antes de fin de mes, que tampoco bloquea (D55), y de herramientas sin telemetría o con llamadas que faltan desde antes de fin de mes, que tampoco bloquean: lo que se recupere del diario llegará como ajuste (D104).
 2. Cerrar el mes (manager): solo un mes terminado, desde el del lanzamiento y con el anterior cerrado (D192). En una transacción con el bloqueo advisory exclusivo del mes (D193) vuelve a mirar los bloqueos, materializa `period_snapshots` (importes finales por persona/cliente/proyecto/partida/work item/suscripción/modelo/herramienta, con los usos sin precio), congela las horas de Redmine del mes por tarea en `period_snapshot_hours` (D195), publica los ajustes de los meses cerrados anteriores (paso 3) y marca el periodo `closed`. La revaloración, el recálculo de la imputación y confirmar o reabrir un día toman el bloqueo compartido del mes y no escriben si lo ven cerrado.
-3. Periodo cerrado (D55): los consumos tardíos de ese mes, y los consumos cuyas medidas sustituye un `parserRev` mayor (D56, D104), se **imputan y valoran con normalidad** pero **no alteran** su snapshot. Al cerrar el mes siguiente se añade una línea **"Ajustes de meses anteriores"** = (mes cerrado vivo) − (su snapshot, última versión) − (ajustes de ese mes ya publicados en la última versión de otros cierres), con las dimensiones del snapshot y guardada con `adjusts_period` (D194), para no contar nada dos veces. Como los precios y las imputaciones de un mes cerrado no se recalculan, lo vivo solo cambia por usos tardíos, medidas sustituidas, tareas movidas de proyecto (D119) y proyectos que cambian de cliente (D86).
+3. Periodo cerrado (D55): los consumos tardíos de ese mes, y los consumos cuyas medidas sustituye un `parserRev` mayor (D56, D104), se **imputan y valoran con normalidad** pero **no alteran** su snapshot. Al cerrar el mes siguiente se añade, solo de meses desde `FORGE_LAUNCH_DATE` (D214), una línea **"Ajustes de meses anteriores"** = (mes cerrado vivo) − (su snapshot, última versión) − (ajustes de ese mes ya publicados en la última versión de otros cierres), con las dimensiones del snapshot y guardada con `adjusts_period` (D194), para no contar nada dos veces. Como los precios y las imputaciones de un mes cerrado no se recalculan, lo vivo solo cambia por usos tardíos, medidas sustituidas, tareas movidas de proyecto (D119) y proyectos que cambian de cliente (D86).
 4. Reapertura: solo manager, motivo obligatorio, auditada y **solo del último mes cerrado** (sus ajustes aún no se han publicado en ningún cierre posterior); los meses anteriores se corrigen vía ajustes. Mientras está reabierto, los tardíos entran directamente; al recerrar se regenera el snapshot (versión +1).
 5. Mes cerrado con días sin confirmar (D196): sus días no se confirman, reabren ni editan (409 `period_closed`) y salen de los recordatorios; las horas de días confirmados antes del cierre que esperan su envío a Redmine se siguen enviando. Pasada la fecha objetivo con el mes abierto, la cuenta atrás dice «cierre pendiente» (`daysLeft: null`).

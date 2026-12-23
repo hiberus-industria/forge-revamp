@@ -33,7 +33,7 @@
       "pattern": "^sha256:[0-9a-f]{64}$"
     },
     "occurredAt": {
-      "description": "Instante de la llamada, UTC, RFC 3339.",
+      "description": "Instante de la llamada, RFC 3339 con cualquier desfase; el CLI lo emite en UTC.",
       "type": "string",
       "format": "date-time"
     },
@@ -53,14 +53,14 @@
           "pattern": "^[a-z][a-z0-9_]*$"
         },
         "version": {
-          "description": "Versión del harness tal como la detecta el recolector; null si no se conoce.",
+          "description": "Versión de la herramienta tal como la publica su telemetría; null si no se conoce.",
           "type": ["string", "null"],
           "minLength": 1
         }
       }
     },
     "parserRev": {
-      "description": "Revisión del recolector (D56). Una mayor sustituye las medidas (D114).",
+      "description": "Revisión de la tabla de equivalencias (D56). Una mayor sustituye las medidas (D114).",
       "type": "integer",
       "minimum": 1
     },
@@ -194,7 +194,7 @@
       "minimum": 0
     },
     "initiator": {
-      "description": "Origen de la llamada (D89); null si la fuente no lo da.",
+      "description": "Origen de la llamada (D89): agent, subagent o compaction; null si la fuente no lo da. user solo lo emite un CLI anterior y equivale a agent.",
       "type": ["string", "null"],
       "enum": ["user", "agent", "subagent", "compaction", null]
     },

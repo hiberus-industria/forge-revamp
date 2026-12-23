@@ -59,7 +59,7 @@ elevation: none
 
 # DESIGN.md — Forge
 
-Especificación visual de la SPA (`web/`) para personas y agentes. Los valores de arriba y `web/src/styles.css` dicen lo mismo; si cambia uno, cambia el otro. El porqué de cada pantalla está en `docs/design/visual-direction.md`. El prototipo (`docs/design/prototype/`) es el punto de partida, no la referencia: desde D207 manda la aplicación.
+Especificación visual de la SPA (`web/`) para personas y agentes. Los valores de arriba y `web/src/styles.css` dicen lo mismo; si cambia uno, cambia el otro. El porqué de cada pantalla está en `docs/design/visual-direction.md`. El prototipo (`docs/design/prototype/`) es el punto de partida, no la referencia: manda la aplicación (D207).
 
 ## Overview
 
@@ -104,7 +104,7 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 |---|---|
 | Relleno en tinta | Entregado, confirmado o cerrado |
 | Rayado (`hatch-fine`) | En curso o sin confirmar |
-| Cuadro hueco con borde en tinta | Se cerró sin confirmar |
+| Cuadro hueco con borde en tinta | Se cerró, o se va a cerrar, sin confirmar |
 | Relleno en `track` | Laborable sin actividad |
 | Barra o cifra en rojo | Supera un umbral |
 | Subrayador en un eje (`today`) | Hoy |
@@ -117,7 +117,7 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 - `pencil` (`CASL 1`, grafito) para cifras provisionales; `handwritten` (`CASL 1`, `CRSV 1`, inclinada) solo para notas; `mono` para código, rutas, comandos y nombres de modelo sin identificar.
 - `num` para toda cifra en columna: tabular, a la derecha y sin partirse.
 - **Un tamaño por papel**, el mismo en todas las pantallas: 22 el titular y la cifra grande, 17 el título de una hoja o de un diálogo, 15 todo lo que se lee en una fila, 13 su segunda línea, las cabeceras de columna, las leyendas y las notas, 12 los ejes. Ningún texto cambia de tamaño por ser largo.
-- **650** solo para títulos, cabeceras de grupo y la cifra que manda en cada fila (una). El nombre de una fila va en 400.
+- **650** para títulos, cabeceras de grupo, botones, lo elegido (pantalla, pestaña, opción o filtro) y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400.
 - Los títulos van siempre en tinta y **sin punto final**.
 - Lo que no se debe partir lleva espacio duro: `lunes 21`, `4,37 €`, `7 h 30`. Un código corto con guiones (`HIB-LT-04512`) no se parte en un título.
 
@@ -127,7 +127,7 @@ Todas las pantallas tienen la misma anatomía y salen de `web/src/components/pag
 
 1. **Barra lateral** (`ui/sidebar`, de shadcn): 240 px, plegable a iconos (`Ctrl B`). Arriba, **Buscar** (`Ctrl K`); después, Tu trabajo, Issues, Equipo y Horas; Gestión; al pie, Ajustes y la persona. Lo pendiente es un número en rojo a la derecha; plegada, un punto. En el móvil es un panel.
 2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto) y el periodo; en Tu trabajo e Issues, la semana o el mes van bajo el titular. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
-3. **Cabecera** (`PageHeader`): el titular en una línea, otra debajo, que ocupa su sitio aunque no haya nada que decir, y a la derecha las acciones de la página, alineadas con el borde del contenido. Los botones no suman alto. Mientras llega el dato, su hueco mide lo mismo. Un titular largo se recorta a una línea; el nombre de una ficha, a dos.
+3. **Cabecera** (`PageHeader`): el titular en una línea, otra debajo, que ocupa su sitio aunque no haya nada que decir, y a la derecha las acciones de la página, alineadas con el borde del contenido. Los botones no suman alto. Mientras llega el dato, su hueco mide lo mismo. Desde 896 px de página, un titular largo se recorta a una línea y el nombre de una ficha, a dos; con menos ancho se leen enteros.
 4. **`FilterBar`** o pestañas, si las hay: 36 px. Primero periodo o alcance (`Segmented`), después los filtros y, al final, el orden (`SortMenu`).
 5. **Hojas** (`Section`), separadas 20 px y nunca una dentro de otra. Título y, en la misma línea, su leyenda, una nota breve o su acción. Una lista llega hasta el borde de su hoja: la última fila, también resaltada, acaba donde acaba la hoja.
 6. **`Columns`** si algo acompaña a lo principal: a la derecha, 320 px, y sigue al desplazarse. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
@@ -143,7 +143,7 @@ Todo mide lo mismo en todas las pantallas (1360 px como mucho), también el info
 | Una fila | Tras «⋯», en la última columna, **siempre**, aunque sea una sola cosa (`RowMenu`) | Renombrar…, Cambiar el precio…, Deshacer la asignación |
 | Lo marcado | En la **barra flotante** (`SelectionBar`), que solo existe mientras hay algo marcado | Asignar a…, Descartar |
 
-- Lo que pide un dato o confirmar acaba en «…» y abre un diálogo. Nada se edita dentro de la hoja, salvo las horas, que es para lo que está.
+- Lo que pide un dato o confirmar abre un diálogo y, en un menú o en la barra flotante, acaba en «…»; un botón de página o de hoja no lo lleva. Nada se edita dentro de la hoja, salvo las horas, la clave de Redmine, que se pega donde falta, y el motivo al reabrir un mes.
 - Un enlace que lleva a otro sitio no es una acción: va en su dato.
 - **La barra flotante es solo para marcar varias cosas y hacer lo mismo con todas**: Sin tarea en Horas, modelos y proyectos por decidir. En la página solo hay una selección: marcar en otra lista suelta la anterior. Se va con la ✕, con Esc o al terminar.
 - Dar de alta algo que falta al elegirlo (un cliente) es la última opción de la lista, «Nuevo cliente…», y abre el mismo diálogo que su botón, con lo ya escrito.
@@ -169,7 +169,7 @@ Según cuánto haya que contar, no siempre igual:
 
 | Componente | Reglas |
 |---|---|
-| `Button` | `primary` (tinta, **uno por pantalla**), `secondary` (borde), `ghost` (iconos y salidas: «Cancelar»), `link` (dentro de un texto), `danger` (siempre dentro de un diálogo que dice la consecuencia). El texto dice la acción: «Confirmar el jueves 17» |
+| `Button` | `primary` (tinta, **uno por hoja**; en Primeros pasos, «Continuar» sigue desactivado mientras se pide la clave), `secondary` (borde), `ghost` (iconos y salidas: «Cancelar»), `link` (dentro de un texto), `danger` (siempre dentro de un diálogo que dice la consecuencia). El texto dice la acción: «Confirmar el jueves 17» |
 | Botón desactivado | Mantiene su nombre; el motivo, al lado, en una línea (en Horas, la cabecera «Sin tarea» en rojo) |
 | `ButtonGroup` | Lo mismo en varias direcciones: anterior, hoy, siguiente |
 | `Badge` | Una condición de lo que nombra («interno», «archivado»), sin color |
@@ -179,11 +179,11 @@ Según cuánto haya que contar, no siempre igual:
 | `FilterBar` y sus filtros | Un filtro sin elegir dice qué filtra («Cliente»); elegido, su valor en negrita con una ✕. Con pocas opciones, un menú; con 8 o más, un `Command`. Con uno o más, «Limpiar». Con menos de 576 px, un botón «Filtros (2)» que abre un panel desde abajo. Todo va en la URL |
 | `Command` (cmdk) | Elegir de una lista larga o que se busca: el buscador, los filtros largos y, en la barra flotante (`Picker`), tareas, modelos y clientes |
 | `Checkbox` | Marcar filas. A medias si solo hay algunas |
-| `NativeSelect` | Los desplegables de un formulario. El `Select` de Radix no se usa: inyecta estilos en línea que la CSP bloquea |
+| `NativeSelect` | Los desplegables de un formulario y, en el Informe, el cliente y el mes, que siempre tienen valor. El `Select` de Radix no se usa: inyecta estilos en línea que la CSP bloquea |
 | `Tabs` | Subrayado con el subrayador. Un número en rojo si hay algo pendiente dentro |
 | `Status` | Cuadro y palabra: rojo si pide algo, tinta si va bien, hueco si no dice nada |
 | `Hint` y `Term` | Definiciones: un icono de ayuda en la cabecera o un término con subrayado de puntos. Se abren al pasar, al enfocar y al tocar. Sustituyen a los párrafos que explican una tabla |
-| `Dialog` | Un formulario corto o una confirmación (`alert`) que diga la consecuencia. Nunca un formulario que se abre dentro de la hoja |
+| `Dialog` | Un formulario corto o una confirmación (`alert`) que diga la consecuencia. Dentro de la hoja, solo la clave de Redmine y el motivo al reabrir un mes |
 | `toast` | Lo que acaba de pasar, sin mover la página. El último sustituye al anterior |
 | `CopyField` | Un comando que se pega en una terminal, con su botón |
 | `Kbd` | Una tecla, en una ayuda |

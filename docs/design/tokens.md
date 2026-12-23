@@ -67,6 +67,6 @@ Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esa opció
 
 | Qué | Valor |
 |---|---|
-| Lápiz → tinta (`pen`) | `color .5s, font-variation-settings .5s, background-color .6s, box-shadow .6s`, con 6–12 ms de retardo por celda |
+| Lápiz → tinta (`pen`) | `color .5s, font-variation-settings .5s, background-color .6s, box-shadow .6s`, con un retardo de 110 ms por fila al confirmar el día y de 6 ms por celda (máximo 1,2 s) al cerrar el mes |
 | Plegar la barra | `width .2s` |
 | Reducir movimiento | `prefers-reduced-motion: reduce`: sin transiciones |

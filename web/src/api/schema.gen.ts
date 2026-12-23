@@ -744,7 +744,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * «Sincronizar» con Redmine
+     * «Sincronizar» con Redmine y GitHub
      * @description Solo managers. Encola `catalog.syncRedmine` y `catalog.syncGithub` (como mucho una
      *     pasada en cola y una en marcha de cada uno, D146, D151); la hora de la última sale en `GET /v1/redmine/candidates`.
      */
@@ -2905,7 +2905,7 @@ export interface components {
       eventId: string;
       /**
        * Format: date-time
-       * @description Instante de la llamada, UTC, RFC 3339.
+       * @description Instante de la llamada, RFC 3339 con cualquier desfase; el CLI lo emite en UTC.
        */
       occurredAt: string;
       /**
@@ -2917,10 +2917,10 @@ export interface components {
       tool: {
         /** @description Harness que origina el uso. Cadena validada por patrón, no un enum. */
         kind: string;
-        /** @description Versión del harness tal como la detecta el recolector; null si no se conoce. */
+        /** @description Versión de la herramienta tal como la publica su telemetría; null si no se conoce. */
         version: string | null;
       };
-      /** @description Revisión del recolector (D56). Una mayor sustituye las medidas (D114). */
+      /** @description Revisión de la tabla de equivalencias (D56). Una mayor sustituye las medidas (D114). */
       parserRev: number;
       /** Session */
       session: {
@@ -2982,7 +2982,7 @@ export interface components {
       /** @description Duración de la llamada; null si la fuente no la da. */
       durationMs: number | null;
       /**
-       * @description Origen de la llamada (D89); null si la fuente no lo da.
+       * @description Origen de la llamada (D89): agent, subagent o compaction; null si la fuente no lo da. user solo lo emite un CLI anterior y equivale a agent.
        * @enum {string|null}
        */
       initiator?: "user" | "agent" | "subagent" | "compaction" | null;

@@ -5,13 +5,13 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 ## Principios
 
 1. **Puerto en `application`, adaptador fuera.** `application` declara el puerto con tipos del dominio (p. ej. `WorkTracker`, con la sesión de una clave). La ACL lo implementa.
-2. **Traducción explícita y testeada.** Cada ACL tiene un `translator` puro (sin I/O) con tests sobre **fixtures reales anonimizados** (`testdata/` en Go, `__fixtures__/` en TS) y un `client` fino de I/O.
+2. **Traducción explícita y testeada.** Cada ACL tiene un `translator` puro (sin I/O) con tests sobre **fixtures con la forma de respuestas reales, sin datos reales** (`testdata/` en Go, `__fixtures__/` en TS) y un `client` fino de I/O.
 3. **Validación en el borde.** Toda respuesta externa se parsea con Zod (TS) o structs estrictas (Go). Si el formato cambia, la ACL falla con error claro y métrica, nunca propaga datos corruptos.
 4. **Tolerancia a campos desconocidos, intolerancia a semántica dudosa.** Los campos desconocidos se ignoran. Si falta un campo obligatorio o falla una comprobación de sentido, el registro se descarta y se cuenta (`forge doctor` y `/admin/health` lo muestran).
 5. **Identidad externa opaca.** Los IDs externos se guardan como `ExternalRef(system, kind, externalId)`; el dominio nunca interpreta su formato.
 6. **Solo interfaces publicadas.** Una ACL habla con lo que el fabricante documenta (API, webhook, telemetría), nunca con sus ficheros o bases de datos internas (D211).
 7. **Lista blanca en fuentes con contenido (D4).** Las señales de los harnesses pueden llevar texto o el email de la cuenta. Se leen **solo** los registros y atributos de una lista blanca; nunca se vuelca un registro entero ni pasa a logs. Tests con fixtures comprueban que ningún texto llega al diario ni al contrato.
-8. **Tiempos y reintentos (D138).** Cada llamada a un sistema externo tiene 30 s como máximo, cuerpo incluido (`integrations/http/fetch-text.ts`). El cliente no reintenta, salvo el de Redmine ante un `Retry-After` corto (D146): lo hace pg-boss por job, menos en los de `reporting`, que repite su cron (5 veces, espera exponencial desde 1 min, máx. 1 h); agotados, el job queda `failed` y lo cuenta Salud.
+8. **Tiempos y reintentos (D138).** Cada llamada a un sistema externo tiene 30 s como máximo, cuerpo incluido (`integrations/http/fetch-text.ts`); las descargas de releases del CLI, 60 s, y el JWKS de Keycloak, 5 s. El cliente no reintenta, salvo el de Redmine ante un `Retry-After` corto (D146): lo hace pg-boss por job (5 veces, espera exponencial desde 1 min, máx. 1 h), menos en los de `reporting`, que repite su cron; agotados, el job queda `failed` y lo cuenta Salud.
 
 ## Mapa de ACL
 
@@ -34,8 +34,8 @@ Cada herramienta publica su uso con OpenTelemetry; el receptor, el diario, la ac
 
 Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fixtures anonimizados y su `parserRev` (D56).
 
-- **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, pone el `deviceId`, descarta los canales que Hiberus no paga (D58) y guarda en una sola transacción de `state.db` los usos encolados y la posición. Repetirlo no duplica (D57).
-- **Comprobaciones de sentido** (D104): tokens, créditos y coste no negativos; entrada ≥ caché; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024; el evento cumple el schema del contrato. Si falla, el registro se descarta y se cuenta por motivo. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114).
+- **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, pone el `deviceId`, descarta los canales que Hiberus no paga (D58) y guarda en una sola transacción de `state.db` los usos encolados, los que esperan su carpeta y la posición. Repetirlo no duplica (D57).
+- **Comprobaciones de sentido** (D104): tokens, créditos y coste no negativos; donde la entrada incluye la caché (`12-telemetry.md` § Equivalencias), entrada ≥ caché antes de restarla; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024; el evento cumple el schema del contrato. Si falla, el registro se descarta y se cuenta por motivo. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114) y rechaza lo anterior a `FORGE_LAUNCH_DATE` (`before_launch`, D214).
 - **Llamadas sin coste**: las auxiliares a coste 0 (títulos, sugerencias de edición) y las fallidas o sin tokens se descartan sin contarlas como malformadas.
 
 ### Carpeta, repo y rama
@@ -91,7 +91,7 @@ Solo créditos por interacción (sin tokens). `tokens` a cero, `estimated=true`,
 
 Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmine-API-Key`), cifrada en BD (D18). Forge actúa como esa persona. Un **401** marca la clave como inválida (`credentials.invalid_at`, contador de Ajustes y «Forge no puede enviar tus horas a Redmine.») y no se vuelve a usar hasta guardar otra; para leer las horas de un proyecto (D52) se prueba la siguiente clave.
 
-**Cuándo y cuánto (D146)**: `catalog.syncRedmine` cada hora, al arrancar el worker, con «Sincronizar» y al guardar una clave. Lee con cada clave sus proyectos visibles (candidatos, D147) y, de cada proyecto del catálogo no archivado, con la clave de un miembro si la hay (si no, de cualquiera que lo vea): miembros, tareas y las horas del mes actual y el anterior. Un 403/404 de un proyecto pasa a la siguiente clave; si ninguna lo ve, no se toca nada de ese proyecto. Peticiones en serie; 429/503 con `Retry-After` ≤ 30 s → espera y repite una vez; otro fallo corta la pasada (reintenta pg-boss). Si una tarea no trae `status.is_closed` (Redmine < 5.1, como la instancia de Hiberus), el estado cerrado sale de `GET /issue_statuses.json`, que se pide una vez por pasada y clave; en esa lista la instancia solo pone `is_closed: true` en los cerrados, y un estado sin la clave está abierto.
+**Cuándo y cuánto (D146)**: `catalog.syncRedmine` cada hora, al arrancar el worker, con «Sincronizar», al guardar una clave y al dar de alta o recuperar un proyecto (D148). Lee con cada clave sus proyectos visibles (candidatos, D147) y, de cada proyecto del catálogo no archivado, con la clave de un miembro si la hay (si no, de cualquiera que lo vea): miembros, tareas y las horas del mes actual y el anterior. Un 403/404 de un proyecto pasa a la siguiente clave; si ninguna lo ve, no se toca nada de ese proyecto. Peticiones en serie; 429/503 con `Retry-After` ≤ 30 s → espera y repite una vez; otro fallo corta la pasada (reintenta pg-boss). Si una tarea no trae `status.is_closed` (Redmine < 5.1, como la instancia de Hiberus), el estado cerrado sale de `GET /issue_statuses.json`, que se pide una vez por pasada y clave; en esa lista la instancia solo pone `is_closed: true` en los cerrados, y un estado sin la clave está abierto.
 
 **Paginación**: todo listado se recorre entero (`offset` y `limit=100` hasta `total_count`). Solo se marca algo como borrado o desaparecido (`deleted_at`, tareas, miembros, D119) si la lectura de ese rango terminó completa; una lectura a medias no borra nada. En GitHub igual: `per_page=100` y cursores de GraphQL hasta el final.
 

@@ -44,7 +44,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 ## Reglas no negociables
 
 - **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`, `integrations/`) y en el CLI (`cli/internal/translate/`, `cli/internal/harnesscfg/`).
-- **Toda integración entra por una ACL**: un adaptador que traduce el idioma externo a tipos del dominio, con tests de contrato sobre fixtures reales anonimizados.
+- **Toda integración entra por una ACL**: un adaptador que traduce el idioma externo a tipos del dominio, con tests de contrato sobre fixtures con la forma de respuestas reales, sin datos reales.
 - **Solo metadatos**: nunca se leen ni envían prompts, respuestas ni código (D4). Los títulos de sesión son opt-in.
 - **Unidades brutas + valoración separada**: los eventos guardan tokens/créditos; el dinero se calcula con tablas fechadas (precio, tipo de cambio). Nunca sobrescribas un evento para "corregir" un precio.
 - **Idempotencia**: todo import/ingesta debe poder repetirse sin duplicar (claves deterministas).
@@ -71,7 +71,7 @@ make gen            # regenera desde contracts/: Zod (server), tipos Go (cli) y 
 make test           # todos los tests (server, web, cli)
 make lint           # biome, tsc (también del AppHost), redocly, golangci-lint y la documentación
 make lint-docs      # solo la documentación: describe el diseño vigente, sin narrar cambios ni citar lo que no existe
-make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173) y dashboard
+make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173), daemon del CLI y dashboard
 make demo           # BORRA la BD local y siembra un equipo de prueba (con make dev en marcha)
 make audit          # captura y mide cada pantalla de la SPA: tras tocar web/, y mira las capturas
 make cli-windows    # compila forge.exe y forge-daemon.exe en cli/dist/windows (sin ejecutarlos: nunca lances un .exe desde WSL)

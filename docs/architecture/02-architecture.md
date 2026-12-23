@@ -13,14 +13,15 @@
                  └──────────────────────────────┬───────────────────────────────────┘
                                                 │ HTTPS (JWT Keycloak, device flow)
 ┌────────────────────────── Servidor Hetzner (Docker) ─────────────────────────────┐
-│  forge-api (Hono/Node)  ── PostgreSQL (existente) ── forge-worker (pg-boss jobs) │
+│  forge-api (Hono/Node) ──────── cola pg-boss ──────── forge-worker (jobs)        │
 │        │  sirve SPA estática + /install.sh + /downloads                          │
-│  Keycloak (existente, OIDC)                                                      │
 └──────┬───────────────────┬───────────────────┬──────────────────┬────────────────┘
        │ REST (clave       │ GitHub App        │ models.dev        │ BCE (tipos
        │ personal)         │ (webhooks+API)    │ api.json          │ de cambio)
     Redmine             GitHub            precios modelos      USD→EUR
 ```
+
+PostgreSQL (los datos y la cola) y Keycloak (OIDC) ya existen en la infraestructura del área: el servidor de Forge los alcanza por DNS (D126).
 
 ## Contenedores
 
@@ -48,7 +49,7 @@ forge/
 │  ├─ fixtures/event-id.json         # vectores de la serialización de eventId (D110)
 │  └─ openapi.yaml                    # API REST (genera el cliente TS de web)
 ├─ cli/                               # módulo Go
-│  ├─ cmd/forge/                      # main
+│  ├─ cmd/{forge,forge-daemon}/       # main del CLI y del guardián de Windows
 │  └─ internal/
 │     ├─ receiver/                    # receptor OTLP/HTTP local y diario de señales (12)
 │     ├─ translate/                   # ACL de harnesses: un traductor por herramienta (04)
@@ -60,7 +61,7 @@ forge/
 │     ├─ service/                     # instalación como servicio por SO
 │     ├─ harnesscfg/                  # activar telemetría / statusline / plugin por harness
 │     ├─ api/                         # cliente HTTP del servidor
-│     └─ tui/                         # componentes Bubble Tea (setup, use) + theme
+│     └─ tui/                         # componentes Bubble Tea (setup, login, status, doctor) + theme
 ├─ server/
 │  ├─ config/work-calendar/        # calendario laboral, un YAML por año (D108)
 │  └─ src/

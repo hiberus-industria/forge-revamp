@@ -89,8 +89,9 @@ class Receiver:
     def kill(self):
         try:
             with open(self.out + ".pid") as f:
-                os.kill(int(f.read()), getattr(signal, "SIGKILL", signal.SIGTERM))  # en Windows, TerminateProcess
-            os.remove(self.out + ".pid")
+                pid = int(f.read())
+            os.remove(self.out + ".pid")  # antes de matarlo: después ya puede ser el del receptor siguiente
+            os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # en Windows, TerminateProcess
         except (OSError, ValueError):
             return False
         if self.mode == "own":
@@ -112,7 +113,7 @@ class Receiver:
                     return self.proc.wait(timeout=.5)
                 except subprocess.TimeoutExpired:
                     pass
-            raise RuntimeError("el guardián no termina")
+            raise RuntimeError(f"el guardián no termina; pid del receptor: {os.path.exists(self.out + '.pid')}")
 
     def records(self):
         val = lambda v: next(iter(v.values()), None)

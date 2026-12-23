@@ -50,7 +50,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 ## Sesión en curso
 
 - **Interfaz (D207 a D210)** publicada el 2026-12-22 (`server-v0.26.0`, sin versión nueva del CLI). Falta aceptarla en producción, con datos reales: títulos, proyectos y equipos reales son los que rompieron la anterior.
-- **Primeros pasos con marco propio (D211)** y una sola guía de instalación: validado por el usuario en local; en PR desde `feat/onboarding-layout`, sin publicar.
+- **Primeros pasos con marco propio (D211)**, validado por el usuario en local, y una sola guía de instalación: en la PR 21, sin publicar.
+- Corregido el 2026-12-22, sale con `server-v0.26.1`: en Safari (visto en el iPhone Duo) el menú se quedaba corto al plegarse la barra del navegador (`h-svh` → `h-dvh` en `ui/sidebar`).
 - Ninguna abierta. P3.3a y P3.3b publicadas el 2026-12-21 (`server-v0.24.0`, `cli-v0.5.0`). En producción, el primer mes que se cierra es diciembre de 2026 (`FORGE_LAUNCH_DATE` = 2026-12-15, D192); noviembre y anteriores no salen en Cierre de mes.
 - Pendiente de ver en producción cuando algún tipo llegue a 10 issues entregadas: banda de lo normal, «N veces lo normal» y la línea de referencia del comentario de la PR (cubiertos por tests y e2e).
 - P3.2a y P3.2b publicadas el 2026-12-22 (`server-v0.25.0`), junto con `cli-v0.5.1` (identidad de ficheros recreados), y aceptadas en producción el mismo día. `FORGE_MIN_CLI_VERSION=0.5.1`: los CLI instalados se actualizan solos.

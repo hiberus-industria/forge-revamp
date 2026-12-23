@@ -75,7 +75,7 @@ type VersionRange struct {
 
 // Batch es lo que saca una pasada de Collect.
 type Batch struct {
-	// Events son los consumos traducidos; deviceId lo pone el ejecutor.
+	// Events son los consumos traducidos; deviceId lo pone la cola al enviar.
 	Events []event.UsageEvent
 	// Malformed cuenta los registros descartados por motivo (códigos fijos
 	// del recolector, sin valores: "missing_message_id", "negative_tokens"…).

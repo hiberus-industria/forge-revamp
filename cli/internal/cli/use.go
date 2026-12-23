@@ -17,7 +17,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
-	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/hint"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/tui"
@@ -47,7 +47,7 @@ func openOnline(ctx context.Context) (online, error) {
 		return o, err
 	}
 	defer func() { _ = db.Close() }()
-	if o.deviceID, err = optional(statedb.Get(ctx, db, daemon.DeviceIDKey)); err != nil {
+	if o.deviceID, err = optional(device.ID(ctx, db)); err != nil {
 		return o, err
 	}
 	return o, nil

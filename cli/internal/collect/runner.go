@@ -114,7 +114,7 @@ func ParseSince(s string) (time.Time, error) {
 // Run hace una pasada de un recolector. Un error devuelto es un fallo
 // pasajero o de state.db: el cursor no se movió y se reintenta en la
 // siguiente pasada. Las pausas de D104 no son error: van en el Outcome.
-func (r *Runner) Run(ctx context.Context, c Collector, deviceID string, sink Sink) (Outcome, error) {
+func (r *Runner) Run(ctx context.Context, c Collector, sink Sink) (Outcome, error) {
 	now := r.now().UTC()
 	kind := c.Kind()
 	out := Outcome{Kind: kind}
@@ -167,7 +167,7 @@ func (r *Runner) Run(ctx context.Context, c Collector, deviceID string, sink Sin
 		return out, fmt.Errorf("collect %s: %w", kind, err)
 	}
 
-	events := r.check(&batch, deviceID, now)
+	events := r.check(&batch, now)
 	malformed := batch.MalformedTotal()
 	out.Events, out.Malformed = len(events), malformed
 	if batch.Read >= r.policy.MalformedMin && float64(malformed) > r.policy.MalformedRatio*float64(batch.Read) {
@@ -243,13 +243,17 @@ func (r *Runner) clean(ctx context.Context, cl SourceCleaner, kind string, cur C
 	}
 }
 
-// check pone el deviceId y aplica las comprobaciones de sentido: lo que no
-// pasa cuenta como malformado (D104).
-func (r *Runner) check(b *Batch, deviceID string, now time.Time) []event.UsageEvent {
+// unassignedDevice ocupa el deviceId, obligatorio en el contrato, hasta que
+// la cola pone el vigente al enviar (08 § Daemon).
+const unassignedDevice = "00000000-0000-0000-0000-000000000000"
+
+// check aplica las comprobaciones de sentido: lo que no pasa cuenta como
+// malformado (D104).
+func (r *Runner) check(b *Batch, now time.Time) []event.UsageEvent {
 	ok := b.Events[:0]
 	for i := range b.Events {
 		e := b.Events[i]
-		e.DeviceID = deviceID
+		e.DeviceID = unassignedDevice
 		if reason := Check(&e, now, r.policy.FutureSkew); reason != "" {
 			b.AddMalformed(reason)
 			continue

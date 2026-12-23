@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
@@ -31,6 +32,9 @@ func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-1"}); err != nil {
+		t.Fatal(err)
+	}
 	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
 	if err != nil {
 		t.Fatal(err)

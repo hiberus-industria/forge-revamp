@@ -18,8 +18,6 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
 
-const deviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
-
 // harness es un harness inventado (fake.File) en una carpeta temporal, con
 // un ejecutor y un sink que guarda lo encolado.
 type harness struct {
@@ -60,7 +58,7 @@ func (h *harness) sink(_ context.Context, _ *sql.Tx, events []event.UsageEvent) 
 
 func (h *harness) pass() collect.Outcome {
 	h.t.Helper()
-	out, err := h.runner.Run(context.Background(), h.col, deviceID, h.sink)
+	out, err := h.runner.Run(context.Background(), h.col, h.sink)
 	must(h.t, err)
 	return out
 }
@@ -130,9 +128,6 @@ func TestMalformedRecordIsCountedAndCursorAdvances(t *testing.T) {
 	}
 	if len(h.queued) != 2 {
 		t.Fatalf("queued %d, want 2", len(h.queued))
-	}
-	if h.queued[0].DeviceID != deviceID {
-		t.Fatalf("deviceId not stamped")
 	}
 	if got := h.state().Malformed["missing_id"]; got != 1 {
 		t.Fatalf("malformed counter = %d", got)
@@ -381,7 +376,7 @@ func TestSourceIsCleanedOnlyAfterACleanAcceptedPass(t *testing.T) {
 	h := newHarness(t)
 	col := &cleaningFile{File: h.col}
 	run := func() collect.Outcome {
-		out, err := h.runner.Run(context.Background(), col, deviceID, h.sink)
+		out, err := h.runner.Run(context.Background(), col, h.sink)
 		must(t, err)
 		return out
 	}

@@ -15,6 +15,8 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/device"
+	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -46,7 +48,8 @@ func newSetupCmd() *cobra.Command {
 			}
 			defer func() { err = errors.Join(err, db.Close()) }()
 
-			// 1. Sesión (si ya la hay y el equipo está registrado, no se repite).
+			// 1. Sesión (si ya la hay, el equipo está registrado y el envío no
+			// está parado, no se repite).
 			if need, err := needsLogin(ctx, l, db); err != nil {
 				return err
 			} else if need {
@@ -96,15 +99,20 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-// needsLogin: sin credenciales válidas o sin dispositivo registrado.
+// needsLogin: sin credenciales válidas, sin dispositivo registrado o con el
+// envío parado, que solo forge login reanuda (D216).
 func needsLogin(ctx context.Context, l local, db *sql.DB) (bool, error) {
 	if _, err := l.credentials().Load(); errors.Is(err, credentials.ErrNotLoggedIn) || errors.Is(err, credentials.ErrUnreadable) {
 		return true, nil
 	} else if err != nil {
 		return false, err
 	}
-	id, err := optional(statedb.Get(ctx, db, daemon.DeviceIDKey))
-	return id == "", err
+	id, err := optional(device.ID(ctx, db))
+	if err != nil || id == "" {
+		return true, err
+	}
+	blocked, err := queue.ReadBlocked(ctx, db)
+	return blocked != nil, err
 }
 
 func interactive() bool { return theme.IsTerminal(os.Stdin) && theme.IsTerminal(os.Stdout) }

@@ -7,12 +7,14 @@ Lanza los harnesses reales, con configuración aislada y sin cuentas, contra un 
   python3 tools/otlp-viability/suite.py                 # todo lo instalado
   python3 tools/otlp-viability/suite.py claude kill     # un harness y un caso
 
-Casos: plain (el puerto es del receptor y se cierra 15 s: se espera pérdida), kill (el receptor muere
-antes de cada turno), slow (muere y tarda 45 s en atender), exit (igual, y la sesión se cierra antes de
-que vuelva), crash (cuatro sesiones: el receptor muere al acabar el turno y la sesión se cierra en ese
-instante; es el peor momento). En kill, slow, exit y crash el puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un
-proceso guardián (Windows, y WSL sin systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (turnos sueltos) y rotate (Forge
-aparta el fichero con la sesión abierta).
+Casos en los que no se puede perder nada:
+  kill    el receptor muere antes de cada mensaje
+  crash   muere al acabar el mensaje, mientras la sesión se cierra: el peor momento
+  long    mensajes largos (12 s) con el receptor muriendo cada 1,5 s, y la sesión se cierra al acabar
+Más allá de lo que se exige (el receptor vuelve en menos de 2 s): 45 s sin atender, con la sesión abierta
+(slow) o cerrada mientras tanto (exit). Control: plain, puerto cerrado 15 s; se espera pérdida.
+El puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un proceso guardián (Windows, y WSL sin
+systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (mensajes sueltos) y rotate (Forge aparta el fichero con la sesión abierta).
 """
 import json
 import os
@@ -232,6 +234,14 @@ def network_case(tool, case):
             rx._own()
             time.sleep(WAIT)
             h.turn(3)
+        elif case == "long":
+            for n in (2, 3):
+                t = threading.Thread(target=h.turn, args=(f"{n} LARGO",))
+                t.start()
+                while t.is_alive():
+                    t.join(1.5)
+                    kills.append(rx.kill())
+            kills = [all(kills), len(kills)]
         elif case == "kill":
             for n in (2, 3, 4):
                 kills.append(rx.kill())
@@ -302,7 +312,7 @@ def copilot_case(case):
     return report(name, got, {"files": len(parts), "broken_lines": broken, "errors": sorted({str(e) for e in errs if e})[:3]})
 
 
-NET_CASES = ("plain", "kill", "crash", "slow", "exit")
+NET_CASES = ("plain", "kill", "crash", "long", "slow", "exit")
 CASES = {**{t: NET_CASES for t in ("claude", "codex", "opencode")}, "copilot": ("file", "rotate")}
 
 

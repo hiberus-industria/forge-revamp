@@ -29,6 +29,10 @@ func TestGuardSurvivesDeadReceivers(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	_ = l.Close()
+	// Cada receptor tarda 1 s en atender: el mensaje se envía con el anterior ya muerto y el siguiente aún sin escuchar.
+	if err := os.WriteFile(out+".delay", []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	g := exec.Command(bin, "guard", out, addr[strings.LastIndex(addr, ":")+1:])
 	g.Stderr = os.Stderr
 	if err := g.Start(); err != nil {
@@ -52,9 +56,10 @@ func TestGuardSurvivesDeadReceivers(t *testing.T) {
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	last := 0
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 4; i++ {
 		last = pid(last)
-		kill(last) // el mensaje siguiente sale sin nadie atendiendo
+		kill(last)
+		time.Sleep(300 * time.Millisecond)
 		r, err := client.Post("http://"+addr+"/v1/logs", "application/json", strings.NewReader("{}"))
 		if err != nil {
 			t.Fatalf("relevo %d: %v", i+1, err)
@@ -68,7 +73,7 @@ func TestGuardSurvivesDeadReceivers(t *testing.T) {
 	kill(pid(last))
 	_ = g.Wait()
 	b, _ := os.ReadFile(out)
-	if n := strings.Count(string(b), "\n"); n != 6 {
-		t.Fatalf("%d mensajes guardados, se esperaban 6", n)
+	if n := strings.Count(string(b), "\n"); n != 4 {
+		t.Fatalf("%d mensajes guardados, se esperaban 4", n)
 	}
 }

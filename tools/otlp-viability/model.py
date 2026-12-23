@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import threading
+import time
 
 COUNT, LOCK = itertools.count(1), threading.Lock()
 
@@ -41,6 +42,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(200, b'{"input_tokens":10}')
         if not api:
             return self.reply(404, b"{}")
+        if "LARGO" in json.dumps(req):  # mensaje largo: la herramienta empieza a enviar señales antes de tener los tokens
+            time.sleep(12)
         i = next(COUNT)
         inp, out, model, rid = 1000 + i, 10 + i, req.get("model") or "mock", f"req_probe{i:05d}"
         key = (self.headers.get("x-api-key") or self.headers.get("authorization") or "").replace("Bearer ", "")

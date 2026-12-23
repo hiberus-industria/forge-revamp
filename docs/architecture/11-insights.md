@@ -182,7 +182,7 @@ Salud además lista, en este orden (D105): herramientas por revisar (en «Faltan
 
 ## 9. Todos los umbrales
 
-Configuración de `reporting` (servidor), salvo los del CLI y el 70 % y las 3 llamadas del contexto alto, que están en `mv_session_stats`. Revisables tras el primer mes.
+Configuración de `reporting` (servidor), salvo los del CLI; el 70 % y las 3 llamadas del contexto alto, que están en `mv_session_stats`; el dispositivo sin conexión, en `identity`; los plazos de los jobs, en `server/src/main/health.ts`; y las 48 h sin uso, en la SPA. Revisables tras el primer mes.
 
 | Umbral | Valor | Usado en |
 |---|---|---|

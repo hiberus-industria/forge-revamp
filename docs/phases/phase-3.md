@@ -1,6 +1,6 @@
 # F3 · Integraciones, decisión y cierre
 
-Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» son de P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2 (a y b), y P3.3 (a y b) en paralelo.
+Resultado: PRs de GitHub enlazadas con sus issues y su tarea Redmine, con coste y señales de resultado (issues, ramas y campo «Redmine» son de P2.3c); la issue como unidad de trabajo, con Issues, su ficha y las notas de la semana en Tu trabajo; Proyectos y Equipo; cierre mensual con snapshot e informe por cliente. **P3.1 va primero**; después P3.4a → P3.4b → P3.2 (a y b), y P3.3 (a y b) en paralelo a P3.4, antes de P3.2.
 
 ## P3.1 · PR: coste y resultado ✅
 

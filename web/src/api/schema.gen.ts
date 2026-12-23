@@ -308,8 +308,7 @@ export interface paths {
     /**
      * Persona autenticada, rol y contadores del menú
      * @description Si la persona no existe se crea en el primer acceso (P1.2). Lleva
-     *     los contadores del menú (D95); cada paquete rellena los suyos y,
-     *     hasta entonces, valen 0.
+     *     los contadores del menú (D95).
      */
     get: operations["getMe"];
     put?: never;

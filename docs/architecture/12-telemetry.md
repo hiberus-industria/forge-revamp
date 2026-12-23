@@ -39,7 +39,7 @@ Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden l
 
 **Lo que no se cuenta**, además de lo que Forge no mide (D212):
 - El uso hecho con el puerto cerrado: en WSL sin systemd, antes de abrir el shell o sin sesión iniciada en Forge.
-- El uso de una herramienta que ya estaba abierta al activar su telemetría, hasta que se reinicia.
+- El uso de una herramienta que ya estaba abierta al activar su telemetría, hasta que se reinicia. Copilot CLI lee una variable de entorno, así que no basta con reiniciarlo: hay que cerrar la aplicación donde está el terminal (también VS Code), no solo la pestaña, y volver a abrirla. El aviso de Forge lo dice así.
 - La última llamada de una herramienta matada a la fuerza antes de enviarla, y lo que tenga en memoria el guardián si lo matan a él.
 - Lo que Copilot CLI escriba en los microsegundos entre leer su fichero y vaciarlo (D187).
 - Una herramienta cuya telemetría va a otro sitio, porque lo decidió la persona o la fija su empresa (§ Activación).

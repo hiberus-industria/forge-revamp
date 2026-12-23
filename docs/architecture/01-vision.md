@@ -59,7 +59,7 @@ Todas las personas: Tu trabajo con sus notas de la semana, Issues y su ficha, Eq
 - Integración directa con LiteLLM o APIs administrativas de vendors.
 - Gestión de licencias, asientos, cuotas incluidas, límites de uso o dimensionamiento de planes (herramientas corporativas, D81).
 - Multi-tenant u otras áreas de Hiberus (el diseño no lo impide, pero no se construye).
-- Lo descartado en D94 por complejidad o poco valor: ficheros internos y conversaciones de las herramientas, herramientas por categoría, inventario de configuración, reverts, previsión de coste, líneas de código por harness, reintentos, bug → PR causante, "% de código hecho por IA", observaciones generadas con IA, funcionalidad de experimentos.
+- Lo descartado en D94 por complejidad o poco valor: ficheros internos y conversaciones de las herramientas, herramientas por categoría, inventario de configuración, reverts, previsión del coste de una issue, líneas de código por harness, reintentos, bug → PR causante, "% de código hecho por IA", observaciones generadas con IA, funcionalidad de experimentos.
 
 ## Métricas de éxito
 

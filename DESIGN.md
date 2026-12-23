@@ -117,7 +117,7 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 - `pencil` (`CASL 1`, grafito) para cifras provisionales; `handwritten` (`CASL 1`, `CRSV 1`, inclinada) solo para notas; `mono` para código, rutas, comandos y nombres de modelo sin identificar.
 - `num` para toda cifra en columna: tabular, a la derecha y sin partirse.
 - **Un tamaño por papel**, el mismo en todas las pantallas: 22 el titular y la cifra grande, 17 el título de una hoja o de un diálogo y el resumen del informe, 15 todo lo que se lee en una fila, 13 su segunda línea, las cabeceras de columna, las leyendas y las notas, 12 los ejes, las teclas, las iniciales y los números de paso. Ningún texto cambia de tamaño por ser largo.
-- **650** para títulos, cabeceras de grupo, botones, contadores, lo elegido (pantalla, pestaña, opción o filtro), lo respondido en Catálogo, lo que va en rojo en Equipo y en el mes de Horas, el total del informe y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400, salvo el del proyecto en el informe.
+- **650** para títulos, cabeceras de grupo, botones, contadores, lo elegido (pantalla, pestaña, opción o filtro), lo respondido en Catálogo, las cifras en rojo de Equipo, lo que va en rojo en el mes de Horas, el total del informe y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400, salvo el del proyecto en el informe.
 - Los títulos van siempre en tinta y **sin punto final**.
 - Lo que no se debe partir lleva espacio duro: `lunes 21`, `4,37 €`, `7 h 30`. Un código corto con guiones (`HIB-LT-04512`) no se parte en un título.
 
@@ -140,7 +140,7 @@ Todo mide lo mismo en todas las pantallas (1360 px como mucho), también el info
 |---|---|---|
 | La página | A la derecha de su titular, que es lo que nombra aquello sobre lo que actúan. En móvil, solo el icono, si lo lleva («Hoy» y «Terminar más tarde» conservan su texto) | Sincronizar, Guardar PDF, Añadir dispositivo |
 | Una hoja | En su cabecera, un botón | Nuevo cliente, Pedir relectura |
-| Una fila | Tras «⋯», en la última columna, **siempre**, aunque sea una sola cosa (`RowMenu`) | Renombrar…, Cambiar el precio…, Deshacer la asignación |
+| Una fila | Tras «⋯», en la última columna, **siempre**, aunque sea una sola cosa (`RowMenu`), salvo «Deshacer» en lo recién descartado de Catálogo | Renombrar…, Cambiar el precio…, Deshacer la asignación |
 | Lo marcado | En la **barra flotante** (`SelectionBar`), que solo existe mientras hay algo marcado | Asignar a…, Descartar |
 
 - Lo que pide un dato o confirmar abre un diálogo y, en un menú o en la barra flotante, acaba en «…»; un botón de página o de hoja no lo lleva. Nada se edita dentro de la hoja, salvo las horas, la clave de Redmine, que se pega donde falta, y el motivo al reabrir un mes.

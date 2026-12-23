@@ -169,6 +169,9 @@ Herramientas reales contra el modelo simulado, en macOS: `python3 tools/otlp-via
 | Claude Code | claude-sequence | `event.sequence` lo llevan todos los eventos (`user_prompt`, `plugin_loaded`…), no solo `api_request` | ✅ |
 | Claude Code | claude-sequence | Es del proceso: `/clear` abre otra sesión y sigue la cuenta; reanudar en otro proceso la empieza en 0 con la misma sesión | ✅ |
 | opencode | opencode-restart | `service set env` para el servicio aunque el valor sea el mismo, y corta con error la respuesta en curso; `unset env`, igual; `get env` no | ✅ |
+| Claude Code | claude-sequence | Un comando local (`/context`, `/cost`) envía `user_prompt` sin llamar al modelo; `assistant_response` solo sale si el modelo contesta | ✅ |
+| opencode | opencode-totals | `session.get` da la hora de creación de la sesión (`time.created`) | ✅ |
+| opencode | a mano | `session.active` trae la sesión también mientras compacta | ✅ |
 | opencode | opencode-restart | `session.active` está vacío si opencode está libre y trae la sesión que responde | ✅ |
 | opencode | a mano | Una ventana abierta y libre vuelve a arrancar el servicio sola en menos de 5 s y sigue funcionando | ✅ |
 | opencode | opencode-totals | `SessionCompaction.compact` sale en cada mensaje, compacte o no; solo si compacta lleva dentro un span `LLM.compile` (también en la automática, comprobada a mano) | ✅ |

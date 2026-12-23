@@ -89,12 +89,27 @@ Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/
 
 1. Parar `forge-worker` y `forge-api`.
 2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h) o, para deshacer el corte de F4, desde la que se hizo en su paso 1: las diarias posteriores no tienen los usos.
-3. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
-4. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde.
-5. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
-6. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
+3. Si es otro servidor de Postgres, **antes de arrancar**, poner al día los cursores de los barridos (D143). Sus transacciones se numeran desde el principio, por debajo del cursor de la copia, y Forge no imputaría ni valoraría ningún uso nuevo. En el mismo servidor no hace falta, pero no estorba:
 
-**Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.
+   ```sql
+   BEGIN;
+   UPDATE usage.usage_events e
+      SET change_xid = CASE WHEN (e.change_xid, e.id) > (c.change_xid, c.usage_event_id)
+                            THEN pg_current_xact_id() ELSE '3' END
+     FROM (SELECT change_xid, usage_event_id FROM attribution.resolve_cursor
+           UNION ALL SELECT change_xid, usage_event_id FROM valuation.value_cursor
+           ORDER BY 1, 2 LIMIT 1) c;
+   UPDATE attribution.resolve_cursor SET change_xid = '3', usage_event_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+   UPDATE valuation.value_cursor SET change_xid = '3', usage_event_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+   COMMIT;
+   ```
+
+4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
+5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde.
+6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
+7. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
+
+**Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), ejecutar el paso 3, arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.
 
 ## Entorno local
 

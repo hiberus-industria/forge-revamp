@@ -142,7 +142,7 @@ Una rama `(repo, branch)` es de integración si:
 2. se llama `main`, `master`, `develop` o `release/*` (red para repos con push directo), o
 3. es **destino (`base`) de alguna PR** y **no pertenece a ninguna issue** (ni rama vinculada ni número inicial que resuelva a una issue, § algoritmo, parte A, paso 3).
 
-No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar Forge: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
+No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar la GitHub App: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
 
 Cuando una rama pasa a ser de integración (PR hacia un destino nuevo) o vuelve a ser de feature (se vincula a una issue), se recalcula el coste de las PRs con esa head y se actualiza su comentario.
 
@@ -163,4 +163,4 @@ Euros visibles en repos privados e internos (D38). En los repos **públicos** no
 
 ## Contexto para statusline / toast
 
-`GET /v1/me/context?repo&branch` devuelve la tarea resuelta (o `unresolved`), el gasto de hoy, el gasto del mes por suscripción (para `forge status`), los días sin confirmar y, desde el día 25, los días que faltan para la fecha objetivo de cierre (D50, D100). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.
+`GET /v1/me/context?repo&branch&deviceId` devuelve la tarea resuelta (o `unresolved`), el gasto de hoy, el gasto del mes por suscripción (para `forge status`), los días sin confirmar y, desde el día 25, los días que faltan para la fecha objetivo de cierre (D50, D100). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.

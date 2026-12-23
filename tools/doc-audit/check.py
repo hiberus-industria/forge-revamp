@@ -129,7 +129,7 @@ EXTERNAL = {
     "librerías y pruebas": "toThrow beforeAll globalSetup parentbased_always_on",
     "GitHub": "pull_requests display_title",
     "Claude Code": "CLAUDE_CODE_ENABLE_TELEMETRY CLAUDE_AUTOCOMPACT_PCT_OVERRIDE api_request "
-    "prompt_suggestion user_prompt cache_creation_5m_tokens cache_creation_1h_tokens query_source",
+    "prompt_suggestion assistant_response cache_creation_5m_tokens cache_creation_1h_tokens query_source",
     "Codex": "trace_exporter metrics_exporter log_user_prompt run_sampling_request "
     "input_token_count output_token_count cached_token_count model_reasoning_effort",
     "Copilot CLI": "agentStop sessionEnd sessionStart initialPrompt",

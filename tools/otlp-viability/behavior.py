@@ -34,7 +34,7 @@ def spans(rx):
 def claude_sequence(rx):
     """`event.sequence`: de qué es el correlativo, y qué pasa con /clear y al reanudar."""
     c, sids = s.Claude("claude-sequence", rx), []
-    for text in ("Responde solo: 1", "/clear", "Responde solo: 2"):
+    for text in ("Responde solo: 1", "/clear", "Responde solo: 2", "/context"):
         c.p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
         c.p.stdin.flush()
         for line in c.p.stdout:
@@ -53,7 +53,9 @@ def claude_sequence(rx):
     seq = lambda rows: [int(a["event.sequence"]) for a in rows]
     again = [a for _, _, a in rx.records()][len(first):]
     names = sorted({a["event.name"] for a in first})
-    return [check("lo llevan todos los eventos, no solo api_request", seq(first) == list(range(len(first))) and len(names) > 1, ", ".join(names)),
+    count = lambda name: sum(a["event.name"] == name for a in first)
+    return [check("un comando local envía user_prompt, pero no assistant_response", count("user_prompt") > count("assistant_response") == count("api_request") == 2),
+            check("lo llevan todos los eventos, no solo api_request", seq(first) == list(range(len(first))) and len(names) > 1, ", ".join(names)),
             check("/clear abre otra sesión y sigue la cuenta", len({a["session.id"] for a in first}) == 2),
             check("reanudar en otro proceso la empieza en 0, con la misma sesión", seq(again) == list(range(len(again))) and {a["session.id"] for a in again} == {sids[-1]})]
 
@@ -97,6 +99,8 @@ def opencode_totals(rx):
         return len(comp), len(real), data(o.oc("api", "session.get", "--param", f"sessionID={sid}"))["tokens"]["input"] - got
 
     n, real, rest = state()
+    created = data(o.oc("api", "session.get", "--param", f"sessionID={sid}"))["time"]["created"]
+    out.append(check("session.get da la hora de creación", abs(time.time() - created / 1000) < 60))
     out.append(check("SessionCompaction.compact sale en un mensaje sin compactar, sin LLM.compile dentro", n == 1 and real == 0 and rest == 0))
     before = 0
     for i in (1, 2):

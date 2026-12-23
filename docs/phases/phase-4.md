@@ -34,11 +34,11 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 **Objetivo:** recibir y guardar señales sin perder ninguna aunque Forge se caiga.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (hasta § Seguridad y, para la lista blanca, § Carpeta, § Equivalencias, § Una llamada y § Cuando no llega algo), `08-cli.md` (§ Daemon, § Servicio, § Centro, § Actualización), `tools/otlp-viability/rx/`.
 **Entregables:**
-- `cli/internal/receiver`: escucha OTLP/HTTP JSON, lista blanca, diario con rotación diaria y 30 días; responde 200 solo tras escribir.
+- `cli/internal/receiver`: escucha OTLP/HTTP JSON, lista blanca, diario con rotación diaria y 30 días; responde 200 solo tras escribir; `GET /healthz` para saber si el puerto atiende.
 - `cli/internal/service`: LaunchAgent con `Sockets` y `.socket` de systemd.
 - La suite de viabilidad, capaz de usar el receptor real de Forge en lugar del de prueba.
 - El daemon de `make dev` usa otro puerto, para convivir con un Forge instalado en el mismo equipo.
-**Aceptación:** la suite pasa entera en macOS, Linux y WSL con systemd **con el receptor de Forge**; ni el email ni ningún texto llegan al diario; se rechazan las peticiones con `Origin` y las que no son JSON; disco lleno → no responde 200; muerto o actualizado, vuelve a atender en menos de 2 s.
+**Aceptación:** la suite pasa entera en macOS, Linux y WSL con systemd **con el receptor de Forge**; ni el email ni ningún texto llegan al diario; se rechazan las peticiones con `Origin` y los envíos que no son JSON; disco lleno → no responde 200, tampoco en `/healthz`; muerto o actualizado, vuelve a atender en menos de 2 s.
 **Fuera de alcance:** traducir, Windows.
 
 ### P4.1b · Guardián para Windows y WSL sin systemd
@@ -50,7 +50,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 - `forge update` sin cerrar el puerto, salvo si cambia el propio guardián (al arrancar o tras 10 min sin recibir nada). En WSL sin systemd, en marcha mientras lo esté la distro.
 - `forge daemon --ensure` arranca el guardián aunque el daemon siga vivo; en Windows, los `.old` llevan la versión (`08-cli.md` § Actualización, paso 3).
 - `forge setup` ofrece activar systemd en WSL.
-**Aceptación:** la suite pasa en Windows y en WSL sin systemd con el receptor de Forge; dos actualizaciones seguidas a mitad de sesión, sin reiniciar el equipo, no fallan ni pierden llamadas; si se mata solo el guardián, el siguiente comando `forge` lo arranca; con WSL en red *mirrored*, donde Windows y la distro comparten `127.0.0.1`, no chocan los dos Forge o `setup` lo avisa.
+**Aceptación:** la suite pasa en Windows y en WSL sin systemd con el receptor de Forge; dos actualizaciones seguidas a mitad de sesión, sin reiniciar el equipo, no fallan ni pierden llamadas; si se mata solo el guardián, el siguiente comando `forge` lo arranca; con el guardián vivo y el receptor sin arrancar, `/healthz` no contesta 200; con WSL en red *mirrored*, donde Windows y la distro comparten `127.0.0.1`, no chocan los dos Forge o `setup` lo avisa.
 **Fuera de alcance:** traducir.
 
 ### P4.2a · Traductores de Claude Code y Codex
@@ -81,7 +81,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 
 **Objetivo:** que nadie tenga que configurar nada a mano.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Carpeta, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
-**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin señales son `sessions_without_signals`); `doctor` y `doctor --fix` con los dos estados de D104 y qué hacer según el motivo (`11-insights.md` § 7); el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
+**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin señales son `sessions_without_signals`); la hora en que se activó cada herramienta y el aviso de reiniciarla (`11-insights.md` § 8); `doctor` y `doctor --fix` con los dos estados de D104 y qué hacer según el motivo (`11-insights.md` § 7); el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
 **Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta (en Copilot CLI, la aplicación del terminal), llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; actualizar Forge no para el servicio de opencode si su configuración ya es la buena, ni corta una respuesta si no lo es; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
 **Fuera de alcance:** configuración impuesta por la organización.
 

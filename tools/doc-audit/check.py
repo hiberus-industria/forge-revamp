@@ -4,15 +4,18 @@
     python3 tools/doc-audit/check.py            # falla (1) si hay algún problema
     python3 tools/doc-audit/check.py --summary  # solo el recuento por fichero y regla
 
-Cuatro reglas, siempre con la misma salida para los mismos ficheros:
+Cinco reglas, siempre con la misma salida para los mismos ficheros:
 
   change    un documento cuenta un cambio («antes», «ya no», «sustituye a D…») en vez de
             describir lo que hay. El histórico está en git.
   retired   un documento de diseño usa un concepto que no existe en el diseño (RETIRED).
   id        se cita una decisión (Dn), un ADR o un paquete (Pn.x) que no existe. Mira
             también el código.
-  link      se cita un fichero del repositorio, o un apartado «fichero.md § Título», que
-            no existe.
+  link      se cita un fichero del repositorio, o un apartado («fichero.md § Título» o
+            «fichero.md › Título», este también en el código), que no existe.
+  code      se nombra un endpoint, tabla, columna, variable, campo, función, job, métrica,
+            pantalla, objetivo de make o comando de forge que no existe; o hay en el contrato,
+            en las migraciones o en el compose algo que su documento no recoge.
 
 Las excepciones están en ALLOW, cada una con su motivo; una excepción que ya no hace falta
 también es un error, para que la lista no crezca sola.
@@ -109,8 +112,46 @@ RETIRED = [
 
 # (fichero, texto exacto de la línea, motivo)
 ALLOW: list[tuple[str, str, str]] = [
-    (PROGRESS, "Falta `server/config/work-calendar/2027.yaml`", "la duda pide crear ese fichero"),
+    ("docs/architecture/11-insights.md", "«Redmine ya no acepta tu clave.", "es el texto de un aviso"),
+    (PROGRESS, "crear `server/config/work-calendar/2027.yaml`", "la duda pide crear ese fichero"),
 ]
+
+# Nombres que no son de Forge (los ponen otros programas) o que no son código.
+EXTERNAL = {
+    "librerías y pruebas": "toThrow beforeAll globalSetup parentbased_always_on",
+    "GitHub": "pull_requests display_title",
+    "Claude Code": "CLAUDE_CODE_ENABLE_TELEMETRY CLAUDE_AUTOCOMPACT_PCT_OVERRIDE api_request "
+    "prompt_suggestion cache_creation_5m_tokens cache_creation_1h_tokens query_source",
+    "Codex": "trace_exporter metrics_exporter log_user_prompt run_sampling_request "
+    "input_token_count output_token_count cached_token_count model_reasoning_effort",
+    "Copilot CLI": "agentStop sessionEnd sessionStart initialPrompt",
+    "OpenTelemetry": "OTEL_LOGS_EXPORTER OTEL_METRICS_EXPORTER",
+    "fórmulas de 06": "tokens_k price_k unit_price",
+    "ejemplos": "team_id forge_restore_test",
+}
+# Nombres del diseño que aún no están en el código, con el paquete que los crea. Cuando el
+# código los tiene, dejarlos aquí es un error.
+PENDING = {
+    "P4.1b": "tool_state missing_calls_after",
+    "P4.4a": "paid_by_company",
+    "P4.5": "no_telemetry missing_calls",
+    "backlog, D69": "branch",
+}
+# Columnas que siguen en las migraciones y no en el diseño (phase-4.md § Código que se borra).
+LEGACY_COLUMNS = {"device_status.backfill", "device_status.collectors"}
+
+# Rutas de las API de Redmine y GitHub, que también se citan como «GET /…».
+EXTERNAL_PATH = re.compile(r"\.json$|^/(?:orgs|app|pulls|commits|actions|issues|time_entries|repos)\b")
+ENDPOINT = re.compile(
+    r"\b((?:GET|POST|PATCH|PUT|DELETE)(?:/(?:GET|POST|PATCH|PUT|DELETE))*) `?(/[a-zA-Z][^\s`?,;)…]*)"
+)
+NAMES = (
+    re.compile(r"(?<![\w/.-])([a-z]+(?:_[a-z0-9]+)+)\b"),
+    re.compile(r"(?<![\w/.-])([A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\b"),
+    re.compile(r"`([a-z]+(?:[A-Z][a-z0-9]*)+)(?=[`({])"),
+    re.compile(r"`(?:identity|catalog|usage|pricing|attribution|periods|valuation|timesheets|reporting)\.([a-zA-Z_]+)"),
+)
+CODE_DIRS = ("server/", "web/", "cli/", "apphost/", "contracts/", "deploy/", "tools/", ".github/")
 
 DECISION = re.compile(r"\bD(\d{1,3})\b")
 ADR_REF = re.compile(r"\bADR-(\d{2})\b")
@@ -124,6 +165,9 @@ PLACEHOLDER = re.compile(r"AAAA|-N\.")
 SECTION_REF = re.compile(
     r"(?:[\w-]+/)*([\w-]+\.md)\b|\b(\d\d) (?=§)|§ ?([^§.;:,()|»\n]+)"
 )
+# «DESIGN.md › Título», la forma que usan los comentarios del código.
+ARROW_REF = re.compile(r"\b((?:[\w.-]+/)*[\w-]+\.md) › ([^.;:,()|»\n]+)")
+METRIC = re.compile(r"`(forge\.(?!devhi\b)[a-z_]+(?:\.[a-z_]+)*)`")
 CODE_SUFFIXES = {".go", ".ts", ".tsx", ".mts", ".py", ".sql", ".yaml", ".yml", ".sh", ".ps1", ".css"}
 
 
@@ -170,6 +214,116 @@ def numbered(lines: list[str], logs: tuple[str, ...]):
         yield n, line, section.startswith(logs) if logs else False
 
 
+def contract_endpoints() -> set[tuple[str, str]]:
+    found, path = set(), ""
+    for line in (ROOT / "contracts/openapi.yaml").read_text().split("\n"):
+        if m := re.match(r"  (/\S+):$", line):
+            path = shape(m.group(1))
+        elif path and (m := re.match(r"    (get|post|put|patch|delete):$", line)):
+            found.add((m.group(1).upper(), path))
+    return found
+
+
+def shape(path: str) -> str:
+    """`/v1/projects/{id}` y `/projects/{projectId}` son la misma ruta."""
+    return re.sub(r"\{[^}]*\}", "{}", re.sub(r"^/v1(?=/)", "", path)).rstrip("./*")
+
+
+def migrated_schema() -> dict[str, set[str]]:
+    """Tablas y columnas que dejan las migraciones; las vistas, sin columnas."""
+    tables: dict[str, set[str]] = {}
+    name = r'(?:"\w+"\.)?"(\w+)"'
+    for f in sorted((ROOT / "server/drizzle").glob("*.sql")):
+        sql = f.read_text()
+        for m in re.finditer(rf"CREATE TABLE (?:IF NOT EXISTS )?{name} \((.*?)\n\);", sql, re.S):
+            tables[m.group(1)] = set(re.findall(r'^\s*"(\w+)" ', m.group(2), re.M))
+        for m in re.finditer(rf'ALTER TABLE {name} (ADD|DROP) COLUMN (?:IF (?:NOT )?EXISTS )?"(\w+)"', sql):
+            (set.add if m.group(2) == "ADD" else set.discard)(tables[m.group(1)], m.group(3))
+        for m in re.finditer(rf'ALTER TABLE {name} RENAME COLUMN "(\w+)" TO "(\w+)"', sql):
+            tables[m.group(1)].discard(m.group(2))
+            tables[m.group(1)].add(m.group(3))
+        for m in re.finditer(rf"DROP TABLE (?:IF EXISTS )?{name}", sql):
+            tables.pop(m.group(1), None)
+        for m in re.finditer(r'CREATE (?:MATERIALIZED )?VIEW (?:"?\w+"?\.)?"?(\w+)', sql):
+            tables.setdefault(m.group(1), set())
+    return tables
+
+
+def code_words(files: list[str]) -> set[str]:
+    words: set[str] = set()
+    for f in files:
+        if f.startswith(CODE_DIRS) and not f.endswith((".md", "doc-audit/check.py")):
+            words |= set(re.findall(r"\w+", (ROOT / f).read_text(errors="ignore")))
+    return words | set(re.findall(r"\w+", (ROOT / "Makefile").read_text()))
+
+
+def check_code(files: list[str], lines: list[tuple[str, int, str]]):
+    """Contrasta con el código los nombres que citan los documentos de diseño."""
+    endpoints, schema, words = contract_endpoints(), migrated_schema(), code_words(files)
+    external = set(" ".join(EXTERNAL.values()).split())
+    pending = set(" ".join(PENDING.values()).split())
+    targets = set(re.findall(r"^([a-z][\w-]*):", (ROOT / "Makefile").read_text(), re.M))
+    cli = "".join((ROOT / f).read_text() for f in files if f.startswith("cli/internal/cli/"))
+    commands = set(re.findall(r'Use:\s*"([a-z]+)', cli))
+    router = (ROOT / "web/src/router.tsx").read_text()
+    routes = {re.sub(r"\$\w+", "{}", p) for p in re.findall(r'"(/[a-z-]*(?:/\$\w+)?)"', router)}
+
+    sources = "".join(
+        (ROOT / f).read_text(errors="ignore") for f in files if f.startswith(("server/src/", "cli/internal/"))
+    )
+
+    cited: set[tuple[str, str]] = set()
+    named: set[str] = set()
+    for f, n, line in lines:
+        for methods, path in ENDPOINT.findall(line):
+            if EXTERNAL_PATH.search(path):
+                continue
+            for method in methods.split("/"):
+                cited.add((method, shape(path)))
+                if (method, shape(path)) not in endpoints:
+                    yield f, n, f"{method} {path}"
+        for pattern in NAMES:
+            for name in pattern.findall(line):
+                named.add(name)
+                if name not in words and name not in external | pending:
+                    yield f, n, name
+        for metric in METRIC.findall(line):
+            if f'"{metric}"' not in sources:
+                yield f, n, f"métrica {metric}"
+        for target in re.findall(r"\bmake ([a-z][\w-]*)", line):
+            if target not in targets:
+                yield f, n, f"make {target}"
+        for command in re.findall(r"`forge ([a-z]+)", line):
+            named.add(command)
+            if command not in commands and command not in pending:
+                yield f, n, f"forge {command}"
+        if f.endswith("09-api-spa.md") and (m := re.match(r"\| `(/[^`]*)` \| \*\*", line)):
+            for route in re.split(r"`, `", m.group(1)):
+                if re.sub(r"[:$]\w+|\{\w+\}", "{}", route) not in routes:
+                    yield f, n, f"pantalla {route}"
+
+    api, model = "docs/architecture/09-api-spa.md", "docs/architecture/07-data-model.md"
+    for method, path in sorted(endpoints - cited):
+        yield api, 0, f"falta {method} {path}"
+    text = (ROOT / model).read_text()
+    documented = set(re.findall(r"\w+", text))
+    for table in sorted(set(re.findall(r"^\s*([a-z_]+)\s*\(", text, re.M)) - set(schema)):
+        yield model, 0, f"tabla {table}"
+    for table, columns in sorted(schema.items()):
+        for name in [table, *sorted(columns)]:
+            if name not in documented and f"{table}.{name}" not in LEGACY_COLUMNS:
+                yield model, 0, f"falta {table}.{name}"
+    guide = (ROOT / "deploy/README.md").read_text()
+    compose = (ROOT / "deploy/compose/docker-compose.yaml").read_text()
+    for name in sorted(set(re.findall(r"\$\{(\w+)", compose))):
+        if f"`{name}`" not in guide:
+            yield "deploy/README.md", 0, f"falta el parámetro {name}"
+    for name in sorted((external | pending) - named):
+        yield "tools/doc-audit/check.py", 0, f"excepción sin uso: {name}"
+    for name in sorted(pending & (words - {"branch"})):
+        yield "tools/doc-audit/check.py", 0, f"{name} ya está en el código: quítalo de PENDING"
+
+
 def main() -> int:
     files = tracked()
     docs = [f for f in files if f.endswith(".md")]
@@ -195,6 +349,7 @@ def main() -> int:
         used.update(hits)
         return bool(hits)
 
+    design: list[tuple[str, int, str]] = []
     for f in docs:
         evidence = f.startswith(EVIDENCE)
         exempt = LOG_SECTIONS.get(f, ()) + REMOVAL_SECTIONS.get(f, ())
@@ -206,6 +361,8 @@ def main() -> int:
                         problems.append((f, n, rule, " · ".join(dict.fromkeys(found))))
             if evidence:
                 continue
+            if not log:
+                design.append((f, n, line))
             for ref in FILE_REF.findall(line):
                 ref = ref.rstrip(".")
                 if PLACEHOLDER.search(ref):
@@ -225,11 +382,17 @@ def main() -> int:
         if f.startswith("docs/review/") or not (f.endswith(".md") or Path(f).suffix in CODE_SUFFIXES):
             continue
         for n, line in enumerate((ROOT / f).read_text(errors="ignore").split("\n"), 1):
+            for name, title in ARROW_REF.findall(line) if f != "tools/doc-audit/check.py" else ():
+                target = name if name in known else by_name.get(Path(name).name, "")
+                if not target or not section_exists(title, headings(ROOT / target)):
+                    problems.append((f, n, "link", f"{name} › {title.strip()}"))
             missing = [f"D{d}" for d in DECISION.findall(line) if d not in decisions]
             missing += [f"ADR-{a}" for a in ADR_REF.findall(line) if a not in adrs]
             missing += [f"P{p}" for p in PACKAGE.findall(line) if not any(q.startswith(p) for q in packages)]
             if missing and not allowed(f, line):
                 problems.append((f, n, "id", " · ".join(dict.fromkeys(missing))))
+
+    problems += [(f, n, "code", what) for f, n, what in check_code(files, design)]
 
     for i, (f, text, _) in enumerate(ALLOW):
         if i not in used:

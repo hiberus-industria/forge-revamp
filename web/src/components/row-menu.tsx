@@ -9,7 +9,7 @@ import {
 
 /**
  * Lo que se puede hacer con una fila, siempre tras «⋯» y siempre en la última columna, aunque sea una
- * sola cosa (DESIGN.md › Acciones). Lo que pide un dato o confirmar acaba en «…» y abre un diálogo.
+ * sola cosa (DESIGN.md › Dónde va cada acción). Lo que pide un dato o confirmar acaba en «…» y abre un diálogo.
  */
 export function RowMenu(props: {
   /** «Osiris»: de quién son las acciones. */

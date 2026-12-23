@@ -2,9 +2,9 @@
 
 ## Problema
 
-El área Industria 5.0 (7 personas: PMs, QAs, developers, managers) usa IA de forma intensiva pagando el uso de modelos por varias vías (GitHub Copilot Enterprise, Kiro Pro+, Claude Enterprise, LiteLLM corporativo → TensorX) y varios harnesses (opencode v2, Copilot CLI, Claude Code, Kiro, VS Code) en varias máquinas por persona (macOS, Linux, Windows, WSL2).
+El área Industria 5.0 (7 personas: PMs, QAs, developers, managers) usa IA de forma intensiva pagando el uso de modelos por varias vías (GitHub Copilot Enterprise, Kiro Pro+, Claude Enterprise, LiteLLM corporativo → TensorX) y varios harnesses (opencode v2, Copilot CLI, Claude Code, Codex, Kiro, VS Code) en varias máquinas por persona (macOS, Linux, Windows, WSL2).
 
-Hoy solo se conoce el gasto **por persona y harness**. No se sabe **a qué cliente, proyecto, tarea o PR** corresponde, ni cuánto costaría a precio de mercado. Las APIs administrativas de los vendors **no son accesibles** para el área.
+Sin Forge solo se conoce el gasto **por persona y harness**. No se sabe **a qué cliente, proyecto, tarea o PR** corresponde, ni cuánto costaría a precio de mercado. Las APIs administrativas de los vendors **no son accesibles** para el área.
 
 Y, sobre todo, no se sabe **si se trabaja bien con IA**: qué produjo cada gasto, cómo se trabajó y qué prácticas funcionan. Sin eso, el gasto se registra pero no enseña nada.
 
@@ -23,7 +23,7 @@ En concreto, un sistema propio que:
 1. **Recoge** telemetría de uso de IA en cada máquina (solo metadatos, con lista blanca de campos, D4), sin permisos de administrador.
 2. **Valora** cada uso de tres formas: unidades (créditos o USD medidos), coste para Hiberus (créditos × precio por crédito, o USD medidos) y tarifa API del proveedor del modelo. Licencias, asientos y límites de uso quedan fuera: los gestionan las herramientas corporativas (D81).
 3. **Imputa** el gasto a cliente → proyecto → tarea Redmine → issue/PR GitHub con el máximo automatismo y un ritual diario de un minuto (la pantalla «Horas», D62) para lo no resuelto y las horas.
-4. **Relaciona** en cada issue el coste, la forma de trabajar (turnos, contexto, compactaciones, subagentes, modelo y esfuerzo, D89) y el resultado (tamaño de la PR, etapas, rondas de revisión, CI, reaperturas, D90).
+4. **Relaciona** en cada issue el coste, la forma de trabajar (contexto, compactaciones, subagentes, modelo y esfuerzo, D89) y el resultado (tamaño de la PR, etapas, rondas de revisión, CI, reaperturas, D90).
 5. **Devuelve** esa información donde se trabaja: Tu trabajo con sus notas de la semana, Issues y la ficha de cada issue, Equipo, statusline y comentario de la PR (D91, D95).
 
 ## Decisiones que debe habilitar (D20)
@@ -46,7 +46,7 @@ Todas las personas: Tu trabajo con sus notas de la semana, Issues y su ficha, Eq
 
 ## Alcance del MVP
 
-- Harnesses: **Claude Code, opencode v2 (+ LiteLLM), Copilot CLI, Copilot VS Code** (D19).
+- Harnesses: **Claude Code, opencode v2 (+ LiteLLM), Copilot CLI, Copilot en VS Code y Codex** (D19, D213), por la telemetría OpenTelemetry que publica cada uno (D211).
 - Integraciones: **Redmine** (lectura + horas sugeridas con clave personal), **GitHub** (App: ramas vinculadas, campo Redmine en Projects, comentario de coste en PR).
 - Dashboards informativos, cierre mensual, informe cliente (Excel + vista imprimible a PDF).
 - Unidad de trabajo: Tu trabajo con notas de la semana, Issues y ficha de la issue, Equipo, aviso de contexto en la statusline y referencia de lo normal en la PR (D88–D95).
@@ -59,7 +59,7 @@ Todas las personas: Tu trabajo con sus notas de la semana, Issues y su ficha, Eq
 - Integración directa con LiteLLM o APIs administrativas de vendors.
 - Gestión de licencias, asientos, cuotas incluidas, límites de uso o dimensionamiento de planes (herramientas corporativas, D81).
 - Multi-tenant u otras áreas de Hiberus (el diseño no lo impide, pero no se construye).
-- Lo descartado en D94 por complejidad o poco valor: OpenTelemetry (salvo el fichero de VS Code), ficheros de conversación de VS Code, herramientas por categoría, inventario de configuración, reverts, previsión de coste, líneas de código por harness, reintentos, bug → PR causante, "% de código hecho por IA", observaciones generadas con IA, funcionalidad de experimentos.
+- Lo descartado en D94 por complejidad o poco valor: ficheros internos y conversaciones de las herramientas, herramientas por categoría, inventario de configuración, reverts, previsión del coste de una issue, líneas de código por harness, reintentos, bug → PR causante, "% de código hecho por IA", observaciones generadas con IA, funcionalidad de experimentos.
 
 ## Métricas de éxito
 

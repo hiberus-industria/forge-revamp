@@ -28,7 +28,7 @@ export type SessionStart =
   | { readonly kind: "redirecting" }
   | { readonly kind: "failed"; readonly error: SessionError };
 
-/** Ruta a la que vuelve Keycloak tras el login (registrada en `forge-web` como `<origen>/*`). */
+/** Ruta a la que vuelve Keycloak tras el login (registrada en `forge-web` con esta misma ruta). */
 export const CALLBACK_PATH = "/auth/callback";
 
 interface WebConfig {

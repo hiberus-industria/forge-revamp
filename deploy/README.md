@@ -1,6 +1,6 @@
 # Despliegue de Forge
 
-Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor del área que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130, D134. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
+Forge corre como dos contenedores (`forge-api` y `forge-worker`, misma imagen) en un servidor propio dentro de la infraestructura del área, que ya tiene Postgres, Keycloak, un proxy inverso con TLS y un agente de observabilidad. Este documento recoge solo lo que Forge necesita; cómo se aprovisiona cada pieza sigue los procedimientos internos del área. Decisiones: D8, D125, D126, D127, D129, D130, D134. Contexto: `docs/architecture/10-cross-cutting.md` § Despliegue.
 
 El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` (`make publish`) y CI comprueba que está al día.
 
@@ -14,12 +14,13 @@ El compose **no se edita a mano**: lo genera Aspire desde `apphost/apphost.mts` 
 ## Qué necesita Forge
 
 - **Postgres ≥ 15** con una BD `forge` y un usuario dedicado que sea su propietario (`forge-api` aplica las migraciones al arrancar). Las copias diarias deben incluir la BD `forge` (D127).
-- **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/*` y como origen web `https://forge.devhi.com.es` (la SPA renueva el token contra Keycloak desde el navegador), que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. **Scope** (D188; la importación parcial no lo trae y, con `ifResourceExists: SKIP`, tampoco cambia clientes que ya existen): en `forge-web` y `forge-cli`, *Client scopes › forge-…-dedicated › Scope*, desactivar *Full scope allowed* y asignar los roles de cliente `forge-api › forge-user` y `forge-manager`. Para comprobarlo, *Client scopes › Evaluate* con una persona que tenga roles en otras apps: el access token debe llevar `aud` = `forge-api` y en `resource_access` solo `forge-api`. Por la misma vía manual: en `forge-web`, *Valid redirect URIs* = `https://forge.devhi.com.es/auth/callback` y *Valid post logout redirect URIs* = `https://forge.devhi.com.es/`; en `forge-cli`, *Advanced › Client Offline Session Max* = 90 días (solo cuenta si el realm tiene activado *Offline Session Max Limited*, en *Realm settings › Sessions*, con un máximo mayor). Cada persona necesita el rol `offline_access` del realm (viene en los roles por defecto; el CLI pide un refresh token offline) y el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
+- **Keycloak**: en el realm de las personas de Hiberus, *Realm settings › Action › Partial import* con `keycloak/forge-clients.json`. Comprobar que `forge-web` tiene como redirect `https://forge.devhi.com.es/auth/callback` y como origen web `https://forge.devhi.com.es` (la SPA renueva el token contra Keycloak desde el navegador), que `forge-cli` tiene activado *OAuth 2.0 Device Authorization Grant* y que ambos llevan el mapper `audience forge-api`. **Scope** (D188; la importación parcial trae desactivado *Full scope allowed*, pero no los roles, y con `ifResourceExists: SKIP`, tampoco cambia clientes que ya existen): en `forge-web` y `forge-cli`, *Client scopes › forge-…-dedicated › Scope*, desactivar *Full scope allowed* y asignar los roles de cliente `forge-api › forge-user` y `forge-manager`. Para comprobarlo, *Client scopes › Evaluate* con una persona que tenga roles en otras apps: el access token debe llevar `aud` = `forge-api` y en `resource_access` solo `forge-api`. Por la misma vía manual: en `forge-web`, *Valid redirect URIs* = `https://forge.devhi.com.es/auth/callback` y *Valid post logout redirect URIs* = `https://forge.devhi.com.es/`; en `forge-cli`, *Advanced › Client Offline Session Max* = 90 días (solo cuenta si el realm tiene activado *Offline Session Max Limited*, en *Realm settings › Sessions*, con un máximo mayor). Cada persona necesita el rol `offline_access` del realm (viene en los roles por defecto; el CLI pide un refresh token offline) y el rol de cliente `forge-api › forge-user` (y `forge-manager` quien gestione); sin rol, la API responde 403.
 - **Imagen**: `registry.devhi.com.es/hiberus/forge/server`, publicada por el workflow `server-release` con los secretos `REGISTRY_USERNAME`/`REGISTRY_PASSWORD` del repositorio. El servidor tiene que poder hacer `pull`.
 - **Proxy inverso** con TLS para `https://forge.devhi.com.es` hacia el puerto 3000 de `forge-api`.
-- **Salida HTTPS a `api.github.com`** desde `forge-worker` (la GitHub App lee repos e issues, P2.3c) y **entrada** de GitHub a `POST /webhooks/github` por el proxy inverso.
+- **Salida HTTPS a `api.github.com`** desde `forge-worker` (la GitHub App lee repos, issues, PRs y CI, y publica el comentario de coste de la PR) y **entrada** de GitHub a `POST /webhooks/github` por el proxy inverso.
 - **Salida HTTPS a GitHub** desde `forge-api` (`api.github.com`, `github.com` y el CDN al que redirigen las descargas de releases): `/downloads/*` y `GET /v1/cli/versions` hacen de proxy de las GitHub Releases `cli-v*` del repositorio y verifican firma y SHA-256 antes de servir (D134). Sin salida, las descargas responden 503 (lo ya cacheado se sigue sirviendo hasta el siguiente redespliegue).
-- **Salida HTTPS a Redmine** desde `forge-api` y `forge-worker` (P2.3a): la API comprueba la clave de cada persona y el worker sincroniza el catálogo cada hora con esas claves (D18, D146).
+- **Salida HTTPS a Redmine** desde `forge-api` y `forge-worker` (P2.3a): la API comprueba la clave de cada persona y el worker sincroniza el catálogo cada hora y envía las horas confirmadas con esas claves (D18, D146, D160).
+- **Salida HTTPS a `models.dev` y `www.ecb.europa.eu`** desde `forge-worker`: precios de los modelos y tipos de cambio, cada día y al arrancar (`pricing.snapshot`). Sin ella, los usos se quedan sin valorar.
 - **Agente OTLP** alcanzable como `alloy:4318` en la red Docker externa `alloy` (D130). Si la red no existe, el compose no arranca.
 
 ## Parámetros (`compose/.env`)
@@ -35,8 +36,9 @@ Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue
 | `OTEL_HEADERS` | Vacío, salvo que el endpoint pida autenticación (`clave=valor,clave2=valor2`) |
 | `MIN_CLI_VERSION` | Versión mínima del CLI (`X.Y.Z`) que publica el heartbeat; por debajo, el daemon se actualiza solo. Ponerla siempre explícita (vacío = `0.0.0`) |
 | `REDMINE_URL` | URL base de Redmine, sin `/` final. Vacío = sin Redmine: no se guardan claves ni se sincroniza el catálogo |
+| `WEB_URL` | URL pública de la SPA (`https://forge.devhi.com.es`), para el enlace del comentario de la PR (D189). Vacío = sin enlace |
 | `ENCRYPTION_KEYS` | Secreto. Anillo con el que se cifran las claves de Redmine: `1:<clave>` con `<clave>` = `openssl rand -base64 32`. Para rotar, poner la nueva delante (`2:<nueva>,1:<anterior>`). Guardar una copia en el gestor de secretos del equipo: sin él, las claves guardadas no se pueden leer. Vacío = sin Redmine |
-| `GITHUB_APP_ID` | Id numérico de la GitHub App de Forge (en su página de ajustes, «App ID»). Vacío = sin GitHub: no se leen issues ni ramas y nada se imputa solo |
+| `GITHUB_APP_ID` | Id numérico de la GitHub App de Forge (en su página de ajustes, «App ID»). Vacío = sin GitHub: no se leen issues ni ramas y nada se imputa solo. No desinstales y reinstales la App: Forge solo sigue las PRs creadas desde su instalación (D75), y hay que reiniciar `forge-worker` |
 | `GITHUB_APP_PRIVATE_KEY` | Secreto. Clave privada de la App (`.pem` que da GitHub). En una línea: `base64 -w0 app.pem` (recomendado) o el PEM con los saltos de línea escritos como `\n`. Solo la usa forge-worker |
 | `GITHUB_WEBHOOK_SECRET` | Secreto. El *webhook secret* de la App; forge-api comprueba con él la firma de `POST /webhooks/github`. Vacío = la ruta no existe y solo queda la sincronización cada 15 min |
 | `FORGE_TAG` | Opcional: versión de la imagen; por defecto `latest`. Fijarla detiene las actualizaciones automáticas |
@@ -53,7 +55,7 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 
 `git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow publica `:X.Y.Z` y mueve `:latest`; el servidor comprueba `:latest` cada pocos minutos y, si ha cambiado, hace `docker compose pull && docker compose up -d` y espera a que `forge-api` esté sano (cada despliegue queda en sus logs). Para desplegar al momento, ese mismo comando a mano. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
-**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca.
+**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca. Excepción: hecho el borrado del corte de F4 (D214), no se vuelve a una imagen anterior a la suya, salvo si se restaura la copia antes de publicar el CLI (`docs/phases/phase-4.md` § P4.6).
 
 ## Publicar el CLI (D131, D134, D136)
 
@@ -66,9 +68,9 @@ Endurecimiento recomendado en GitHub: un *ruleset* que proteja los tags `cli-v*`
 
 ## Baja de una persona (D166)
 
-Sin pantalla ni endpoint: con siete personas se hace a mano y queda en el log de auditoría de la BD.
+Sin pantalla ni endpoint: con siete personas se hace a mano.
 
-1. En Keycloak, quitarle los roles `forge-user` y `forge-manager` (o desactivar la cuenta). Desde ese momento la API la rechaza.
+1. En Keycloak, quitarle los roles `forge-user` y `forge-manager` (o desactivar la cuenta). No obtiene tokens nuevos con acceso; el que ya tenga vale hasta que caduque o hasta el paso 2.
 2. En la BD `forge`, en una transacción:
 
    ```sql
@@ -83,16 +85,32 @@ Sin pantalla ni endpoint: con siete personas se hace a mano y queda en el log de
 
 ## Restaurar una copia (D127)
 
-Solo si la BD se ha perdido o corrompido: volver a una imagen anterior no lo requiere.
+Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/phases/phase-4.md` § P4.6). Volver a cualquier otra imagen anterior no lo requiere.
 
 1. Parar `forge-worker` y `forge-api`.
-2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h).
-3. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
-4. Pedir relectura a todos los dispositivos desde el día de la copia (`/admin/resync-requests`, P1.4a). Lo que el harness ya no conserve se pierde; VS Code no es recuperable.
-5. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
-6. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
+2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h) o, para deshacer el corte de F4, desde la que se hizo en su paso 1: las diarias posteriores no tienen los usos.
+3. Si es otro servidor de Postgres, **antes de arrancar**, poner al día los cursores de los barridos (D143). Sus transacciones se numeran desde el principio, por debajo del cursor de la copia, y Forge no imputaría ni valoraría ningún uso nuevo. En el mismo servidor no hace falta, pero no estorba:
 
-**Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.
+   ```sql
+   BEGIN;
+   UPDATE usage.usage_events e
+      SET change_xid = CASE WHEN (e.change_xid, e.id) > (c.change_xid, c.usage_event_id)
+                            THEN pg_current_xact_id() ELSE '3' END
+     FROM (SELECT change_xid, usage_event_id FROM attribution.resolve_cursor
+           UNION ALL SELECT change_xid, usage_event_id FROM valuation.value_cursor
+           ORDER BY 1, 2 LIMIT 1) c;
+   UPDATE attribution.resolve_cursor SET change_xid = '3', usage_event_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+   UPDATE valuation.value_cursor SET change_xid = '3', usage_event_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+   COMMIT;
+   ```
+
+4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
+5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde y, al deshacer el corte de F4 con el CLI ya publicado, también lo anterior a que ese equipo se actualizara. Solo llega a los dispositivos que ya constan con esa herramienta en su último heartbeat: al deshacer el corte de F4 la copia no trae ese dato, así que se pide cuando lo hayan enviado. Se repite cuando vuelvan los que faltaban, también los del paso 8 (o `forge resync` en el propio equipo): repetir no duplica.
+6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
+7. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
+8. Avisar al equipo: un dispositivo dado de alta después de la copia recibe 403 hasta que ejecute `forge login`, y los días confirmados después de la copia hay que confirmarlos otra vez.
+
+**Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), ejecutar el paso 3, arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.
 
 ## Entorno local
 
@@ -107,6 +125,6 @@ curl -s -d grant_type=password -d client_id=forge-dev-tests -d username=ana -d p
   http://localhost:8180/realms/forge-dev/protocol/openid-connect/token
 ```
 
-**El CLI contra la API local** (P1.3b2): con `make dev` en marcha, `make dev-login` hace `forge login` (device flow; entra como `ana`/`forge`) sobre `.forge-dev/` y registra el dispositivo; desde ese momento el `forge-daemon` de Aspire envía consumos y heartbeat. `make dev-status` muestra su estado. Keycloak va solo por http en local: el CLI saca el issuer de `GET /v1/cli/config`, que es el mismo `KEYCLOAK_ISSUER` con el que la API valida los tokens; con https y el certificado de desarrollo de Aspire, el CLI (Go) no confiaba en Keycloak y un token pedido por otra URL tenía otro `iss` (401).
+**El CLI contra la API local** (P1.3b2): con `make dev` en marcha, `make dev-login` hace `forge login` (device flow; entra como `ana`/`forge`) sobre `.forge-dev/` y registra el dispositivo; desde ese momento el `forge-daemon` de Aspire envía consumos y heartbeat. `make dev-status` muestra su estado. Keycloak va solo por http en local: el CLI saca el issuer de `GET /v1/cli/config`, que es el mismo `KEYCLOAK_ISSUER` con el que la API valida los tokens; con https y el certificado de desarrollo de Aspire, el CLI (Go) no confía en Keycloak, y un token pedido por otra URL lleva otro `iss` (401).
 
 **Probar la publicación sin Harbor** (opcional): `docker run -d --rm -p 5055:5000 registry:2` y `FORGE_REGISTRY=localhost:5055 FORGE_IMAGE_TAG=prueba aspire do push` con los parámetros en el entorno (`Parameters__database-url=x`, etc., ver `.github/workflows/server-release.yml`).

@@ -2,7 +2,8 @@
 //
 // Todo lo que Forge guarda en el equipo vive aquí, en una carpeta de primer
 // nivel con nombre en inglés y su línea en README.md. Fuera de ~/forge solo
-// van los binarios y la configuración de los harnesses.
+// van los binarios, la configuración de los harnesses, el servicio de usuario
+// y, en Windows, el PATH y la entrada de «Aplicaciones instaladas».
 package home
 
 import (

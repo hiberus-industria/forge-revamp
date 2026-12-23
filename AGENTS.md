@@ -1,6 +1,6 @@
 # AGENTS.md — Forge
 
-Forge es el centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus): recoge telemetría local de los harnesses de IA (Claude Code, Copilot CLI/VS Code, opencode v2…), la valora (unidades, coste para Hiberus, tarifa API) la imputa a cliente → proyecto → tarea Redmine → issue/PR de GitHub, y ayuda al equipo a aprender a trabajar mejor con IA: por cada issue, cuánto costó, cómo se trabajó y qué salió.
+Forge es el centro de observabilidad del gasto en IA del área Industria 5.0 (Hiberus): recibe en cada equipo la telemetría que publican los harnesses de IA (Claude Code, Copilot CLI/VS Code, opencode v2, Codex…), la valora (unidades, coste para Hiberus, tarifa API) la imputa a cliente → proyecto → tarea Redmine → issue/PR de GitHub, y ayuda al equipo a aprender a trabajar mejor con IA: por cada issue, cuánto costó, cómo se trabajó y qué salió.
 
 Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es corto a propósito.
 
@@ -25,10 +25,11 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 | `docs/architecture/05-attribution.md` | Algoritmo de imputación, «Horas», horas, coste por PR. |
 | `docs/architecture/06-valuation.md` | Precios, tipos de cambio, suscripciones y precio por crédito, cierre. |
 | `docs/architecture/07-data-model.md` | Esquema PostgreSQL. |
-| `docs/architecture/08-cli.md` | CLI/daemon Go: recolectores, cola, centro `~/forge`, servicio por SO, instalador. |
+| `docs/architecture/08-cli.md` | CLI/daemon Go: comandos, procesos, cola, centro `~/forge`, servicio por SO, instalador. |
 | `docs/architecture/09-api-spa.md` | API REST y pantallas de la SPA. |
 | `docs/architecture/10-cross-cutting.md` | Seguridad, privacidad, observabilidad, despliegue, testing. |
 | `docs/architecture/11-insights.md` | Reglas de lectura: lo normal, notas de la semana, titulares, hallazgos, notas de Proyectos, estados de dispositivo y umbrales. |
+| `docs/architecture/12-telemetry.md` | Telemetría de las herramientas por OpenTelemetry (D211): receptor, puerto por sistema, activación, equivalencias. |
 | `DESIGN.md` | Especificación visual de la SPA (tokens en frontmatter, reglas, guía para shadcn/ui). Léelo antes de tocar `web/`. |
 | `docs/design/visual-direction.md` | Dirección visual de la SPA y decisiones de cada pantalla. Léelo antes de tocar `web/`. |
 | `docs/design/tokens.md` | Valores exactos de color, tipografía, forma y movimiento para el tema de `web/`. |
@@ -42,8 +43,8 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 
 ## Reglas no negociables
 
-- **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`, `integrations/`) y en el CLI (`cli/internal/collect/`, `cli/internal/harnesscfg/`).
-- **Toda integración entra por una ACL**: un adaptador que traduce el idioma externo a tipos del dominio, con tests de contrato sobre fixtures reales anonimizados.
+- **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas y de sistemas externos solo aparecen en adaptadores (`adapters/`, `integrations/`), en `main/`, en la configuración y en el CLI (`cli/internal/translate/`, `cli/internal/harnesscfg/`).
+- **Toda integración entra por una ACL**: un adaptador que traduce el idioma externo a tipos del dominio, con tests de contrato sobre fixtures con la forma de respuestas reales, sin datos reales.
 - **Solo metadatos**: nunca se leen ni envían prompts, respuestas ni código (D4). Los títulos de sesión son opt-in.
 - **Unidades brutas + valoración separada**: los eventos guardan tokens/créditos; el dinero se calcula con tablas fechadas (precio, tipo de cambio). Nunca sobrescribas un evento para "corregir" un precio.
 - **Idempotencia**: todo import/ingesta debe poder repetirse sin duplicar (claves deterministas).
@@ -68,8 +69,9 @@ Requisitos: Node 22+ con pnpm 9 (`corepack enable`), Go 1.26+, Docker y la CLI d
 make install        # pnpm install + aspire restore (SDK del AppHost) + go mod download
 make gen            # regenera desde contracts/: Zod (server), tipos Go (cli) y cliente de la API (web, de openapi.yaml); commitea el resultado
 make test           # todos los tests (server, web, cli)
-make lint           # biome, tsc (también del AppHost), redocly, golangci-lint
-make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173) y dashboard
+make lint           # biome, tsc (también del AppHost), redocly, golangci-lint y la documentación
+make lint-docs      # solo la documentación: describe el diseño vigente, sin narrar cambios ni citar lo que no existe
+make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173), daemon del CLI y dashboard
 make demo           # BORRA la BD local y siembra un equipo de prueba (con make dev en marcha)
 make audit          # captura y mide cada pantalla de la SPA: tras tocar web/, y mira las capturas
 make cli-windows    # compila forge.exe y forge-daemon.exe en cli/dist/windows (sin ejecutarlos: nunca lances un .exe desde WSL)

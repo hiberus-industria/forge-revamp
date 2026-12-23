@@ -1,39 +1,39 @@
 # 07 · Modelo de datos (PostgreSQL)
 
-Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** para hacer visible la propiedad de las tablas (un módulo solo escribe en su esquema; escribe en otro solo llamando a la API pública del dueño, y lee de otros solo vía su API o vistas publicadas en `reporting`; D116). Migraciones con Drizzle Kit, solo hacia delante. IDs `uuid` v7 (ordenables). Importes en `numeric(18,6)`; tokens en `bigint`. Requiere **Postgres ≥ 15** (`UNIQUE NULLS NOT DISTINCT`); P1.2 lo comprueba y, si hace falta, lo actualiza (lo gestiona el equipo).
+Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** para hacer visible la propiedad de las tablas (un módulo solo escribe en su esquema; escribe en otro solo llamando a la API pública del dueño, y lee de otros solo vía su API; `reporting` y `valuation` (el cierre de mes y el coste en euros de cada uso), además, con consultas SQL de solo lectura; D116). Migraciones con Drizzle Kit, solo hacia delante. IDs `uuid` v7 (ordenables). Importes en `numeric(18,6)`; tokens en `bigint`. Requiere **Postgres ≥ 15** (`UNIQUE NULLS NOT DISTINCT`) (lo gestiona el equipo).
 
 **Referencias a un consumo**: siempre `usage_event_id uuid → usage.usage_events.id`. El `event_id` (hash) solo sirve para deduplicar en la ingesta.
 
 ## shared
 
 ```sql
-sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|pricing.snapshot|catalog.syncRedmine|catalog.syncGithub|timesheets.exportPending|reporting.refresh; D171*/,
+sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|pricing.snapshot|catalog.syncRedmine|catalog.syncGithub|timesheets.exportPending|reporting.prComment|reporting.refresh; D171*/,
         last_started_at, last_finished_at NULL, last_succeeded_at NULL, processed int, error text NULL,
-        config_hash text NULL /*valuation.value: huella de pricing y de channel_mappings aplicada (D117, D143)*/)
-        -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con sweeps.record (shared, como audit_log); los pendientes se cuentan al consultar
-audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)   -- consulta técnica (SQL), sin pantalla; solo añadir; todos los módulos escriben con audit.record (D116); se crea en P1.2
+        config_hash text NULL /*valuation.value: huella de pricing y de channel_mappings aplicada (D117, D143); reporting.refresh: huella de lo que alimenta las vistas*/)
+        -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con el puerto de shared/sweeps; los pendientes se cuentan al consultar
+audit_log(id, at, actor_person_id NULL, action, entity_type, entity_id, payload jsonb)   -- consulta técnica (SQL), sin pantalla; solo añadir; todos los módulos escriben con audit.record (D116)
 ```
 
 ## identity
 
 ```sql
 persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D63)
-        redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave (identity.setRedmineUser, D116)
+        redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave (D116)
         onboarding_intro_at NULL, onboarding_dismissed_at NULL, -- Primeros pasos: lo que no se deduce (D169)
-        created_at, deactivated_at)
+        created_at, deactivated_at NULL)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
-        machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at)
+        machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at NULL)
         -- UNIQUE(person_id, machine_hash) WHERE revoked_at IS NULL: registro idempotente; uno revocado no impide
         -- dar de alta otro en la misma máquina; la última señal y la versión, solo en device_status (D123)
 device_status(device_id PRIMARY KEY → devices, at, cli_version,
-        collectors jsonb          /*por recolector: detectado, versión del harness, rango probado, estado ok|untested|paused,
-                                    motivo y desde cuándo, registros malformados por motivo, último evento (D104)*/,
+        tools jsonb               /*por herramienta: detectada, versión, estado ok|no_telemetry|missing_calls,
+                                    motivo y desde cuándo, registros malformados por motivo, último uso (D104)*/,
         discarded_channels jsonb  /*D58: contador por herramienta + proveedor*/,
-        doctor jsonb,
-        backfill jsonb NULL       /*D168: recuperación del mes {since, doneAt}; nulo con un CLI anterior*/)
+        rejected jsonb NULL       /*D218: usos rechazados en 30 días, por herramienta y motivo*/,
+        doctor jsonb NULL)
                                   -- último heartbeat; alimenta /admin/health, Ajustes › Dispositivos y Primeros pasos
 resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since date,
-        min_cli_version, reason, requested_by → persons, requested_at)   -- D104: relectura pedida por un manager
+        min_cli_version, reason, requested_by → persons, requested_at)   -- D104: volver a traducir el diario local, pedido por un manager
 resync_request_devices(request_id → resync_requests, device_id → devices,
         delivered_at NULL, done_at NULL, PRIMARY KEY(request_id, device_id))
         -- se crea una fila por dispositivo que tenga ese harness (y versión) en su último heartbeat;
@@ -41,14 +41,14 @@ resync_request_devices(request_id → resync_requests, device_id → devices,
         -- el estado (hecha, Forge antiguo, fuera tras 14 días sin heartbeat o revocado, pendiente) se deduce al leer (D170)
 credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, external_login /*login de Redmine, para mostrarlo*/,
         last4, invalid_at NULL /*401 de Redmine: no se usa hasta guardar otra*/, updated_at,
-        PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con clave de entorno
+        PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con la versión activa del anillo (D219)
 ```
 
 ## catalog
 
 ```sql
-clients(id, name /*UNIQUE lower(name)*/, aliases text[], internal bool, archived_at)   -- D86: solo se crean en Forge; internal no se archiva; seed «Hiberus Industria 5.0» (D78)
-projects(id, client_id → clients, name, aliases text[], archived_at)   -- archivado: no se sincroniza ni se ofrece para imputar (D147); enlace a Redmine en external_refs (redmine, project)
+clients(id, name /*UNIQUE lower(name)*/, aliases text[], internal bool, archived_at NULL)   -- D86: solo se crean en Forge; internal no se archiva; seed «Hiberus Industria 5.0» (D78)
+projects(id, client_id → clients, name, aliases text[], archived_at NULL)   -- archivado: no se sincroniza ni se ofrece para imputar (D147); enlace a Redmine en external_refs (redmine, project)
 external_projects(system /*redmine*/, external_id, name, identifier, last_seen_at, dismissed_at NULL, last_hours_on NULL /*D148*/,
         closed bool /*cerrado en Redmine, D149*/, has_children bool /*agrupa subproyectos: no es candidato, D149*/,
         PRIMARY KEY(system, external_id))   -- candidatos (D23, D147): lo que ve alguna clave; dados de alta = con external_refs; descartados = dismissed_at
@@ -59,7 +59,7 @@ repositories(id, github_id bigint UNIQUE NULL /*id de GitHub, estable al renombr
         issues_synced_at NULL /*cursor de catalog.syncGithub: issues cambiadas desde aquí (− 10 min); nulo = lectura entera, D151*/,
         change_requests_synced_at NULL /*cursor de las PRs (− 10 min); nulo = desde la instalación de la App, D75*/)   -- solo nace de la App: lista de la instalación, webhooks y sync (D153); un repo borrado y recreado con el mismo nombre pasa a canonical#<github_id>
 project_members(project_id, external_user /*id usuario Redmine*/, person_id NULL, synced_at,
-        PRIMARY KEY(project_id, external_user))   -- D52, D68; copia de memberships.json: lo que ya no devuelve se borra (D119)
+        PRIMARY KEY(project_id, external_user))   -- D52, D68; copia de memberships.json: lo que no devuelve se borra (D119)
 charge_codes(id, project_id → projects, name, status /*open|closed*/, assignee_external_user NULL,
         estimated_hours numeric(8,2) NULL, synced_at, deleted_at NULL)   -- partidas; horas estimadas de Redmine (D90); borrada, movida o cerrada: D119
 work_items(id, repository_id, number /*UNIQUE(repository_id, number)*/, title, state /*open|closed, D175*/, charge_code_id NULL,
@@ -76,7 +76,7 @@ change_requests(id, repository_id, number /*UNIQUE(repository_id, number)*/, tit
         merged_at NULL, closed_at NULL,
         additions int NULL, deletions int NULL, changed_files int NULL, commits int NULL)   -- D90; ventana de coste de la PR; base_branch detecta ramas de integración (D75); el comentario de coste está en reporting.pr_comments (D116)
 change_request_reviews(change_request_id, external_id, state /*approved|changes_requested|commented|dismissed*/,
-        by_bot bool, commit_sha, submitted_at, PRIMARY KEY(change_request_id, external_id))   -- solo metadatos; rondas = commit_sha distintos con by_bot = false
+        by_bot bool, commit_sha NULL, submitted_at, PRIMARY KEY(change_request_id, external_id))   -- solo metadatos; rondas = commit_sha distintos con by_bot = false
 change_request_checks(change_request_id, head_sha, kind /*check_suite|workflow_run*/, external_id, name,
         conclusion, attempt int, completed_at, PRIMARY KEY(change_request_id, kind, external_id, attempt))   -- con la PR: un SHA puede ser head de varias PRs   -- CI en rojo antes del merge y re-runs (D90)
 work_item_events(work_item_id, external_id /*id del evento de la timeline*/, kind /*reopened*/, at,
@@ -84,13 +84,13 @@ work_item_events(work_item_id, external_id /*id del evento de la timeline*/, kin
 branches(repository_id, name, created_at, PRIMARY KEY(repository_id, name))   -- del webhook create (created_at = llegada del aviso), única fuente de la creación de una rama; insertar si no existe (D122, D151)
 webhook_deliveries(delivery_id PRIMARY KEY /*X-GitHub-Delivery*/, event, received_at)   -- dedupe de webhooks (D121); se olvidan a los 7 días
 change_request_work_items(change_request_id, work_item_id, PRIMARY KEY(change_request_id, work_item_id))
-external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
+external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb NULL,
         UNIQUE(system, kind, external_id))
 -- meta guarda datos propios del sistema externo que el dominio no necesita (opacos)
 -- issues: (github, issue, '<github_id del repo>#<número>'); una issue transferida conserva su fila antigua como alias hacia el mismo work item (D118)
 project_time_entries(external_id PRIMARY KEY /*id Redmine*/, project_id, charge_code_id NULL,
         person_id NULL /*por persons.redmine_user_id*/, external_user, day date,
-        hours numeric(6,2), synced_at, deleted_at NULL)   -- horas de todo el proyecto (D52); la escribe catalog.syncRedmine y timesheets la lee con catalog.projectTimeEntries (D116)
+        hours numeric(6,2), synced_at, deleted_at NULL)   -- horas de todo el proyecto (D52); la escribe catalog.syncRedmine y timesheets la lee con trackerHours, de catalog (D116)
 ```
 
 ## usage
@@ -103,15 +103,15 @@ sessions(id, device_id, tool_kind, external_id, parent_external_id NULL /*sesió
         UNIQUE(device_id, tool_kind, external_id))   -- sin título: opt-in fuera del MVP (D80)
 usage_events(
   id uuid, event_id text UNIQUE,                 -- hash determinista del contrato
-  person_id, device_id, session_id, tool_kind, tool_version,
+  person_id, device_id, session_id, tool_kind, tool_version NULL,
   provider_raw, model_raw,                       -- suscripción y modelo canónico se resuelven al valorar y van en valuations (D117)
   occurred_at timestamptz, period char(7),       -- 'YYYY-MM' Europe/Madrid
-  tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning bigint,
+  tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning /*0 = sin desglose, D111*/ bigint,
   reported_cost_usd numeric NULL, reported_credits numeric NULL,   -- sin escala: lo reportado, sin redondear
-  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en «Horas»*/, ctx_path_kind,
+  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en «Horas»*/, ctx_path_kind NULL,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,
-  initiator NULL /*user|agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
+  initiator NULL /*agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
   context_limit int NULL /*prompt máximo que permite el harness, D107*/,
   measures_replaced_at NULL,                     -- D56: medidas sustituidas en sitio; antes/después en audit_log
   change_xid xid8 DEFAULT pg_current_xact_id())  -- D143: transacción que lo guardó o sustituyó sus medidas
@@ -124,8 +124,8 @@ usage_events(
 
 ```sql
 subscriptions(id, code UNIQUE, name, unit /*credits|usd*/,
-        fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/)
-        -- la crea P1.3a (seed, la necesita channel_mappings); P2.1b añade el resto del módulo
+        fallback_price_provider NULL /*p. ej. tensorx, github-copilot: precio si no hay coste reportado*/,
+        paid_by_company bool NOT NULL DEFAULT true /*false: coste 0, solo tarifa API; Codex de terminal (D213)*/)   -- seed
 subscription_unit_prices(subscription_id, unit_price_usd numeric(12,6), valid_from date,
         PRIMARY KEY(subscription_id, valid_from))   -- solo unit = credits (D81)
 models(id /*anthropic/claude-sonnet-5.5*/, vendor, display_name, api_price_provider, fast_mode_multiplier numeric DEFAULT 2,
@@ -136,9 +136,9 @@ model_aliases(id, raw, tool_kind NULL /*NULL: cualquier herramienta; los crea as
 catalog_models(provider, model_key, match_key /*clave normalizada, D139*/, model_id /*canónico*/, canonical_raw,
         canonical_declared, name, open_weights, context_window NULL, priced, last_seen_on date,
         PRIMARY KEY(provider, model_key))   -- lo que publica models.dev; índices (match_key), (model_id)
-price_versions(id, provider, model_key, input, output, cache_read, cache_write,
+price_versions(id, provider, model_key, input, output, cache_read NULL, cache_write NULL,
         cache_write_1h NULL, reasoning NULL, over_200k jsonb NULL, tiers jsonb NULL, valid_from date /*D137*/, source_hash,
-        UNIQUE(provider, model_key, valid_from))   -- repetir un snapshot del mismo día no duplica; correcciones por migración (04 § models.dev)
+        UNIQUE(provider, model_key, valid_from))   -- repetir un snapshot del mismo día no duplica; correcciones por migración (04 § ACL de precios y tipos de cambio)
 fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source /*published|carried, D137*/)
 ```
 
@@ -181,8 +181,8 @@ pending_valuations(usage_event_id PRIMARY KEY, reason /*no_subscription|model_pe
         model_alias_id NULL /*model_pending*/, since, last_tried_at)   -- D144: sin valorar y por qué; el barrido los reintenta
 value_cursor(id = 1, change_xid xid8, usage_event_id)                 -- D143: hasta dónde ha leído valuation.value
 period_snapshots(period, snapshot_version, adjusts_period NULL /*D55: fila de ajuste de un mes anterior*/,
-        person_id, client_id, project_id, charge_code_id NULL,
-        work_item_id NULL, subscription_id, model_id, tool_kind,
+        person_id, client_id NULL, project_id NULL /*sin imputar*/, charge_code_id NULL,
+        work_item_id NULL, subscription_id, model_id NULL /*sin modelo*/, tool_kind,
         units, cost_usd, cost_eur, api_cost_eur NULL, events int, unpriced_events int /*D103, D195*/,
         UNIQUE NULLS NOT DISTINCT (period, snapshot_version, adjusts_period, person_id, client_id, project_id,
                charge_code_id, work_item_id, subscription_id, model_id, tool_kind))
@@ -217,24 +217,24 @@ time_entry_exports(id, person_id, day date, charge_code_id → catalog.charge_co
 ## reporting
 
 ```sql
-pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo se edita si cambia*/, updated_at)   -- comentario de coste de la PR (D33, D116); única tabla que escribe reporting
+pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo se edita si cambia*/, updated_at)   -- comentario de coste de la PR (D37, D116); única tabla que escribe reporting
 ```
 
 ## Vistas de lectura (`reporting`)
 
-- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo). P2.2a la crea solo con la valoración (`cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales, D142); P2.3b añade con `LEFT JOIN` `attribution_status` (nulo si aún no se imputó), `attribution_source`, `charge_code_id`, `project_id`, `client_id`, `work_item_id`, `work_item_source` y `frozen_at`.
-- `mv_daily_person_project` (P3.2a, D200): gasto valorado por día de Madrid, persona, proyecto (nulo = sin imputar), tarea, issue y herramienta; coste, tarifa API y usos. Sin el cliente, que se toma de `projects` al leer (puede cambiar sin usos nuevos, D86). Base de Proyectos en los meses abiertos y del gasto por día en todos.
-- **Refresco** de todas las vistas materializadas: `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si hubo ingesta, imputación o valoración desde el último; la duración y el resultado van a `sweep_runs` (fila `reporting.refresh`) y a Salud.
-- `v_change_request_costs`: coste por PR, herramienta y partida (ventana de la rama salvo ramas de integración, D75, D83, D122). Vista normal (P3.1): la leen el comentario de la PR cada 15 min y, en P3.4, la ficha; se materializa si alguna lectura lo pide.
+- `v_event_costs`: evento × imputación (partida, proyecto, cliente, work item) × valoración en EUR (base de todo): `cost_eur`/`api_cost_eur` = USD × `usd_eur` de `fx_rate_date`, 6 decimales (D142), y con `LEFT JOIN` `attribution_status` (nulo si aún no se imputó), `attribution_source`, `charge_code_id`, `project_id`, `client_id`, `work_item_id`, `work_item_source` y `frozen_at`.
+- `mv_daily_person_project` (P3.2a, D200): gasto valorado por día de Madrid, persona, proyecto (nulo = sin imputar), tarea, issue y herramienta; coste, tarifa API y usos. Sin el cliente, que se toma de `projects` al leer (puede cambiar sin usos nuevos, D86). Base de Proyectos en los meses abiertos y del gasto por día en todos, salvo si el periodo incluye un mes cerrado anterior a `FORGE_LAUNCH_DATE` (D214).
+- `v_change_request_costs`: coste por PR, herramienta y partida (ventana de la rama salvo ramas de integración, D75, D83, D122). Vista normal: la lee el comentario de la PR cada 15 min; se materializa si alguna lectura lo pide.
 - `v_context_limits` (D107, D184): tramos de vigencia del `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117): un tramo empieza cuando el límite cambia y el primero vale también hacia atrás. Límite efectivo de una llamada = `coalesce(usage_events.context_limit, el tramo vigente en su occurred_at, models.context_window)`: el % de una llamada pasada no cambia al llegar un límite nuevo.
-- `mv_call_stats` (P3.4a): una fila por llamada con su sesión raíz, su turno (número de su llamada `user` en la sesión raíz, tamaño y esfuerzo), su tramo entre compactaciones, el contexto, el límite efectivo y su fracción, si es del hilo principal (ni subagente ni compactación, D185), su coste y su issue. Base de las otras dos vistas y de las notas de la semana.
-- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, turnos de la persona (`initiator = user`), límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
-- `mv_work_units` (D88, D90, D99, D181, D182): por work item con usos (sin las borradas), tipo, estado y cierre (si es entregada lo decide quien lee, con `FORGE_LAUNCH_DATE`, D179), coste y tarifa API, llamadas, primera y última, sesiones, sesiones con contexto alto y su pico, personas, compactaciones, turnos de la persona, tasa de caché, coste en subagentes, esfuerzo dominante (el de más coste, D106), PRs (mergeadas, cerradas sin merge, rama creada → lista → primera revisión → último merge, tamaño), rondas, CI en rojo antes del merge, reaperturas, horas Forge (minutos de «Horas» repartidos por usos) y, solo si la tarea tiene una única issue, horas en Redmine y estimadas (D181). Base de Issues, de la ficha, de Equipo y de las medianas por tipo, que se calculan al leer (6 meses móviles, D183).
-- **Refresco** (`reporting.refresh`, cada 5 min y al arrancar el worker): rehace `mv_call_stats`, `mv_session_stats`, `mv_work_units` y `mv_daily_person_project` en ese orden solo si cambió la huella de lo que las alimenta (usos, imputación, valoración, catálogo de GitHub, «Horas», horas de Redmine, modelos); la huella va como `config_hash` a `sweep_runs`.
+- `v_session_roots` (D109): la **sesión raíz** de cada sesión, subiendo por `parent_external_id` toda la cadena dentro del mismo dispositivo y herramienta. Si falta un padre, la última conocida es la raíz; un ciclo se corta. La usan las tres vistas siguientes y la ficha de la issue.
+- `mv_call_stats` (P3.4a): una fila por llamada con su sesión raíz, su esfuerzo, su tramo entre compactaciones, el contexto, el límite efectivo y su fracción, si es del hilo principal (ni subagente ni compactación, D185), su coste y su issue. Base de las otras dos vistas y de las notas de la semana.
+- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (las sesiones de subagentes suman en la suya), llamadas, límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 % sin compactar entre ellas) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
+- `mv_work_units` (D88, D90, D99, D181, D182): por work item con usos (sin las borradas), tipo, estado y cierre (si es entregada lo decide quien lee, con `FORGE_LAUNCH_DATE`, D179), coste y tarifa API, llamadas, primera y última, sesiones, sesiones con contexto alto y su pico, personas, compactaciones, tasa de caché, coste en subagentes, esfuerzo dominante (el de más coste, D106), PRs (mergeadas, cerradas sin merge, rama creada → lista → primera revisión → último merge, tamaño), rondas, CI en rojo antes del merge, reaperturas, horas Forge (minutos de «Horas» repartidos por usos) y, solo si la tarea tiene una única issue, horas en Redmine y estimadas (D181). Base de Issues, de la ficha, de Equipo y de las medianas por tipo, que se calculan al leer (6 meses móviles, D183).
+- **Refresco** (`reporting.refresh`, cada 5 min y al arrancar el worker): rehace `mv_call_stats`, `mv_session_stats`, `mv_work_units` y `mv_daily_person_project` en ese orden, con `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si cambió la huella de lo que las alimenta (usos, imputación, valoración, catálogo de GitHub, «Horas», horas de Redmine, modelos); la huella va como `config_hash` a `sweep_runs`.
 
 Las notas de la semana, los hallazgos de Equipo y las notas de Proyectos no se guardan: se calculan al pedir el dashboard con las reglas de `11-insights.md` (D106) sobre estas vistas. La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla.
 
-Periodos cerrados se leen de `period_snapshots`; abiertos de las vistas vivas.
+Proyectos, el informe de cliente y Cierre de mes leen los meses cerrados de `period_snapshots` (en Proyectos, el gasto por día siempre de lo vivo, D200, y sin él si el periodo incluye un mes cerrado anterior a `FORGE_LAUNCH_DATE`, D214). El resto de pantallas lee siempre las vistas vivas.
 
 ## Retención
 

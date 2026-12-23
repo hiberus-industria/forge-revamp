@@ -1,0 +1,88 @@
+name: Viabilidad de OpenTelemetry
+
+# Harnesses reales contra un modelo simulado, sin cuentas ni secretos. Ver tools/otlp-viability/suite.py.
+on:
+  push:
+    branches: [research/otlp-viability]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CLAUDE: "2.1.345"
+  CODEX: "0.169.0"
+  COPILOT: "1.0.124"
+  OPENCODE: "2.5.0"
+
+jobs:
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, asset: opencode-linux-x64.tar.gz }
+          - { os: macos-latest, asset: opencode-darwin-arm64.zip }
+          - { os: windows-latest, asset: opencode-windows-x64.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Relevo del puerto entre receptores
+        run: go test -count=2 .
+        working-directory: tools/otlp-viability/rx
+      - name: Instalar los harnesses
+        run: |
+          npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"
+          mkdir -p "$HOME/oc" && cd "$HOME/oc" && curl -fsSLO "https://opencode.ai/files/bin/$OPENCODE/${{ matrix.asset }}"
+          case "${{ matrix.asset }}" in *windows*) python -m zipfile -e ./*.zip . ;; *.zip) unzip -q ./*.zip ;; *) tar xzf ./*.tar.gz ;; esac
+          bin=$(dirname "$(find "$HOME/oc" -type f \( -name opencode -o -name opencode.exe \) | head -1)")
+          if command -v cygpath >/dev/null; then cygpath -w "$bin"; else echo "$bin"; fi >> "$GITHUB_PATH"
+      - name: Sesión de systemd del usuario
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER" && sleep 2
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: python3 tools/otlp-viability/suite.py
+        if: runner.os != 'Windows'
+      - run: python tools/otlp-viability/suite.py
+        if: runner.os == 'Windows'
+        env: { PYTHONUTF8: "1" }
+
+  wsl:
+    strategy:
+      fail-fast: false
+      matrix:
+        systemd: ["true", "false"]
+    name: wsl (systemd=${{ matrix.systemd }})
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      WSL_UTF8: "1"
+      WSLENV: CLAUDE:CODEX:COPILOT:OPENCODE:FORGE_HELD
+      FORGE_HELD: ${{ matrix.systemd == 'false' && 'guard' || '' }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - name: Instalar Ubuntu en WSL
+        run: |
+          wsl --version
+          wsl --install -d Ubuntu-24.04 --no-launch --web-download
+          wsl -d Ubuntu-24.04 -u root -- cat /etc/wsl.conf
+          wsl -d Ubuntu-24.04 -u root -- bash -c "printf '[boot]\nsystemd=${{ matrix.systemd }}\n' > /etc/wsl.conf"
+          wsl --shutdown
+          wsl --list --verbose
+      - name: Batería dentro de WSL
+        run: wsl -d Ubuntu-24.04 -u root -- bash tools/otlp-viability/wsl.sh

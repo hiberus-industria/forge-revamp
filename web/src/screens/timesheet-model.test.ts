@@ -205,15 +205,20 @@ describe("jornada, confirmar y envío", () => {
   });
 
   it("estado de la clave: sin clave (404), inválida o sin Redmine en el servidor", () => {
-    expect(keyState(null, 404)).toBe("missing");
+    expect(keyState(null, null)).toBe("missing");
     expect(
       keyState(
         { login: "ana", last4: "3f9a", invalid: true, updatedAt: "", lastExportAt: null },
         null,
       ),
     ).toBe("invalid");
-    expect(keyState(null, 503)).toBe("unavailable");
+    expect(keyState(undefined, "urn:forge:tracker-not-configured")).toBe("unavailable");
     expect(keyState(undefined, null)).toBe("ok");
+  });
+
+  it("con Keycloak caído, Horas no dice que falte Redmine ni la clave (D216)", () => {
+    expect(keyState(undefined, "urn:forge:identity-unavailable")).toBe("ok");
+    expect(keyState(undefined, "about:blank")).toBe("ok");
   });
 });
 

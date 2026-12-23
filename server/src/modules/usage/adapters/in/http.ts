@@ -7,7 +7,7 @@ import {
 } from "../../../../shared/contracts/usage-event.v1.gen.ts";
 import { describeIssues } from "../../../../shared/http/body.ts";
 import { readLimitedBody } from "../../../../shared/http/limited-body.ts";
-import { problem } from "../../../../shared/http/problem.ts";
+import { PROBLEM_TYPES, problem } from "../../../../shared/http/problem.ts";
 import type { RateLimiter } from "../../../../shared/http/rate-limit.ts";
 import type { RequestVariables } from "../../../../shared/http/request-context.ts";
 import { fromThrowable } from "../../../../shared/kernel/index.ts";
@@ -161,6 +161,7 @@ export const ingestRoutes = (deps: {
           403,
           "Dispositivo no autorizado",
           "Algún dispositivo del lote no es tuyo o está revocado.",
+          PROBLEM_TYPES.deviceNotAllowed,
         );
       }
       const { accepted, duplicated, superseded, rejected, outcomes } = result.value;

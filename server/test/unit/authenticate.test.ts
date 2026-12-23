@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { authenticate } from "../../src/modules/identity/application/authenticate.ts";
-import type { NewPerson, PersonRepository } from "../../src/modules/identity/application/ports.ts";
+import type {
+  NewPerson,
+  PersonRepository,
+  TokenError,
+} from "../../src/modules/identity/application/ports.ts";
 import type {
   Person,
   PersonId,
@@ -48,12 +52,12 @@ const identity = (over: Partial<VerifiedIdentity> = {}): VerifiedIdentity => ({
   ...over,
 });
 
-const setup = (verified: VerifiedIdentity | null) => {
+const setup = (verified: VerifiedIdentity | TokenError) => {
   const persons = memoryPersons();
   const run = authenticate({
     persons,
     clock: fixedClock("2026-12-09T10:00:00Z"),
-    identityProvider: { verify: async () => (verified ? ok(verified) : err("invalid_token")) },
+    identityProvider: { verify: async () => ("kind" in verified ? err(verified) : ok(verified)) },
   });
   return { persons, run };
 };
@@ -61,17 +65,26 @@ const setup = (verified: VerifiedIdentity | null) => {
 describe("authenticate", () => {
   it("sin token → unauthenticated", async () => {
     const { run } = setup(identity());
-    expect(await run(null)).toEqual({ ok: false, error: "unauthenticated" });
+    expect(await run(null)).toEqual({ ok: false, error: { kind: "unauthenticated" } });
   });
 
   it("token no válido → unauthenticated", async () => {
-    const { run } = setup(null);
-    expect(await run("x")).toEqual({ ok: false, error: "unauthenticated" });
+    const { run } = setup({ kind: "invalid_token" });
+    expect(await run("x")).toEqual({ ok: false, error: { kind: "unauthenticated" } });
+  });
+
+  it("no se puede comprobar el token → provider_unavailable, no unauthenticated (D216)", async () => {
+    const { run, persons } = setup({ kind: "provider_unavailable", reason: "fetch failed" });
+    expect(await run("x")).toEqual({
+      ok: false,
+      error: { kind: "provider_unavailable", reason: "fetch failed" },
+    });
+    expect(persons.all).toHaveLength(0);
   });
 
   it("sin roles de Forge → forbidden y no crea la persona", async () => {
     const { run, persons } = setup(identity({ roles: [] }));
-    expect(await run("x")).toEqual({ ok: false, error: "forbidden" });
+    expect(await run("x")).toEqual({ ok: false, error: { kind: "forbidden" } });
     expect(persons.all).toHaveLength(0);
   });
 
@@ -104,6 +117,6 @@ describe("authenticate", () => {
     const { run, persons } = setup(identity());
     await run("x");
     persons.all[0] = { ...(persons.all[0] as Person), deactivatedAt: new Date() };
-    expect(await run("x")).toEqual({ ok: false, error: "forbidden" });
+    expect(await run("x")).toEqual({ ok: false, error: { kind: "forbidden" } });
   });
 });

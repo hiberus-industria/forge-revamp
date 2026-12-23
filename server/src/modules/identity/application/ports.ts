@@ -4,9 +4,15 @@ import type { Person, PersonId, VerifiedIdentity } from "../domain/person.ts";
 import type { ResyncDeviceRow, ResyncRequestRecord } from "../domain/resync.ts";
 import type { TrackerAccount } from "../domain/tracker-account.ts";
 
+export type TokenError =
+  /** El token no vale: firma, emisor, audiencia, caducidad o claims. */
+  | { readonly kind: "invalid_token" }
+  /** No se puede comprobar: el proveedor no entrega sus claves. Del token no se sabe nada (D216). */
+  | { readonly kind: "provider_unavailable"; readonly reason: string };
+
 /** Verifica un token de acceso y devuelve la identidad. Lo implementa la ACL del proveedor. */
 export interface IdentityProvider {
-  verify(token: string): Promise<Result<VerifiedIdentity, "invalid_token">>;
+  verify(token: string): Promise<Result<VerifiedIdentity, TokenError>>;
 }
 
 export interface NewPerson {

@@ -26,7 +26,7 @@ export interface Measures {
 
 /**
  * Lo que identifica un consumo y no cambia nunca (D114): corregirlo exige otro `eventId`.
- * `occurredAt` arrastra el periodo.
+ * `occurredAt` arrastra el periodo. El `deviceId` es el de la primera vez que llegó.
  */
 export interface Identity {
   readonly occurredAt: Date;
@@ -70,9 +70,12 @@ export const MAX_CLOCK_AHEAD_MS = 60 * 60 * 1000;
 export const isFromTheFuture = (occurredAt: Date, now: Date): boolean =>
   occurredAt.getTime() - now.getTime() > MAX_CLOCK_AHEAD_MS;
 
+/**
+ * El `deviceId` no se compara: quien dio de alta otra vez su equipo tiene otro, y el uso conserva
+ * el primero (D114).
+ */
 const sameIdentity = (a: Identity, b: Identity): boolean =>
   a.occurredAt.getTime() === b.occurredAt.getTime() &&
-  a.deviceId === b.deviceId &&
   a.toolKind === b.toolKind &&
   a.session.externalId === b.session.externalId &&
   a.session.parentExternalId === b.session.parentExternalId &&
@@ -143,7 +146,10 @@ export const planIngest = (
     const saved = stored.get(event.eventId);
     if (fresh) {
       const decision = classifyReingest({ ...fresh, personId }, event, personId);
-      if (decision.kind === "superseded") inserts.set(event.eventId, event);
+      if (decision.kind === "superseded") {
+        const { deviceId } = fresh.identity;
+        inserts.set(event.eventId, { ...event, identity: { ...event.identity, deviceId } });
+      }
       outcomes.push(decision.kind === "rejected" ? decision : { kind: decision.kind });
       continue;
     }

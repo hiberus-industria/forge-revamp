@@ -88,6 +88,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dashboards/work-items:
@@ -146,6 +148,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dashboards/projects:
@@ -188,6 +192,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dashboards/team:
@@ -248,6 +254,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/work-items/{id}/unit:
@@ -277,6 +285,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /healthz:
@@ -520,6 +530,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/onboarding:
@@ -549,6 +561,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ingest/events:
@@ -589,7 +603,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/DeviceForbidden"
         "413":
           $ref: "#/components/responses/Problem"
         "415":
@@ -606,6 +620,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ingest/channels:
@@ -638,6 +654,8 @@ paths:
                           type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/devices:
@@ -673,6 +691,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/devices/heartbeat:
@@ -703,13 +723,11 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: El dispositivo no es de la persona o está revocado.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+          $ref: "#/components/responses/DeviceForbidden"
         "413":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/devices:
@@ -732,6 +750,8 @@ paths:
                       $ref: "#/components/schemas/Device"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/devices/{id}:
@@ -755,6 +775,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/model-aliases:
@@ -791,6 +813,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/model-aliases/{id}:
@@ -835,6 +859,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/models:
@@ -874,6 +900,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/subscriptions:
@@ -899,6 +927,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/subscriptions/{id}/unit-prices:
@@ -961,6 +991,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/credentials/redmine:
@@ -980,7 +1012,7 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "503":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/RedmineKeyUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     put:
@@ -1024,7 +1056,7 @@ paths:
         "502":
           $ref: "#/components/responses/Problem"
         "503":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/RedmineKeyUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1039,7 +1071,7 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "503":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/RedmineKeyUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/clients:
@@ -1065,6 +1097,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1097,6 +1131,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/clients/{id}:
@@ -1147,6 +1183,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/projects:
@@ -1172,6 +1210,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1215,6 +1255,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/projects/{id}:
@@ -1259,6 +1301,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/redmine/candidates:
@@ -1291,6 +1335,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/redmine/candidates/{redmineProjectId}:
@@ -1337,6 +1383,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/catalog/redmine-sync:
@@ -1362,6 +1410,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/admin/health:
@@ -1387,6 +1437,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/admin/resync-requests:
@@ -1420,6 +1472,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets:
@@ -1450,6 +1504,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}:
@@ -1472,6 +1528,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/lines/{lineId}:
@@ -1519,6 +1577,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/assign:
@@ -1557,6 +1617,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1595,6 +1657,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/confirm:
@@ -1629,6 +1693,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/reopen:
@@ -1650,6 +1716,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/assign-targets:
@@ -1693,6 +1761,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/active-context:
@@ -1740,6 +1810,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1753,6 +1825,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/context:
@@ -1796,6 +1870,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/work-calendar:
@@ -1828,6 +1904,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods:
@@ -1856,6 +1934,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods/{period}/checklist:
@@ -1889,6 +1969,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods/{period}/close:
@@ -1923,6 +2005,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods/{period}/reopen:
@@ -1966,6 +2050,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/clients/{id}:
@@ -2017,6 +2103,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
 components:
@@ -2065,7 +2153,33 @@ components:
     Forbidden:
       description: |
         Token válido, pero la cuenta no tiene ningún rol de Forge
-        (`forge-user`, `forge-manager`) o la persona está desactivada.
+        (`forge-user`, `forge-manager`) o la persona está desactivada
+        (`urn:forge:no-access`), o le falta el rol de manager (`about:blank`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    DeviceForbidden:
+      description: |
+        El dispositivo está revocado, es de otra persona o no consta
+        (`urn:forge:device-not-allowed`), o la cuenta no tiene acceso
+        (`urn:forge:no-access`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    IdentityUnavailable:
+      description: |
+        No se puede comprobar el token (`urn:forge:identity-unavailable`): Keycloak no
+        entrega sus claves. No dice nada del token: se repite más tarde (D216).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    RedmineKeyUnavailable:
+      description: |
+        Este servidor no tiene Redmine (`urn:forge:tracker-not-configured`) o no se
+        puede comprobar el token (`urn:forge:identity-unavailable`).
       content:
         application/problem+json:
           schema:
@@ -2380,8 +2494,17 @@ components:
       description: Detalle de error RFC 9457.
       properties:
         type:
+          description: |
+            Lo que distinguen el CLI y la SPA, que nunca deciden por el texto (D216):
+            sin acceso a Forge (403), dispositivo no autorizado (403), no se puede
+            comprobar el token (503) y servidor sin Redmine (503). El resto, `about:blank`.
           type: string
-          format: uri-reference
+          enum:
+            - about:blank
+            - urn:forge:no-access
+            - urn:forge:device-not-allowed
+            - urn:forge:identity-unavailable
+            - urn:forge:tracker-not-configured
         title:
           type: string
         status:

@@ -152,7 +152,9 @@ describe("Dispositivos (D123)", () => {
       discardedChannels: [],
       doctor: null,
     });
-    expect((await call("ana", "POST", "/v1/devices/heartbeat", body(luis.id))).status).toBe(403);
+    const forbidden = await call("ana", "POST", "/v1/devices/heartbeat", body(luis.id));
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ type: "urn:forge:device-not-allowed" });
     await call("luis", "DELETE", `/v1/me/devices/${luis.id}`);
     expect((await call("luis", "POST", "/v1/devices/heartbeat", body(luis.id))).status).toBe(403);
   });
@@ -240,6 +242,20 @@ describe("Ingesta (D56, D114)", () => {
     expect(res.rejected).toEqual([{ index: 0, eventId: e.eventId, reason: "immutable_changed" }]);
   });
 
+  it("parserRev mayor tras dar de alta otra vez el equipo → superseded, con el primer deviceId (D114)", async () => {
+    const e = event(anaDevice);
+    await ingest("ana", [e]);
+    const { id } = await register("ana", "again");
+    const again = { ...e, deviceId: id, parserRev: 2, tokens: { ...e.tokens, output: 77 } };
+    const res = await json<IngestBody>(await ingest("ana", [again]));
+    expect(res).toMatchObject({ superseded: 1, rejected: [] });
+    const { rows } = await pool.query(
+      "SELECT device_id, tok_output, parser_rev FROM usage.usage_events WHERE event_id = $1",
+      [e.eventId],
+    );
+    expect(rows).toEqual([{ device_id: anaDevice, tok_output: "77", parser_rev: 2 }]);
+  });
+
   it("eventId existente de otra persona → conflict sin tocar el original", async () => {
     const e = event(anaDevice);
     await ingest("ana", [e]);
@@ -270,7 +286,9 @@ describe("Ingesta (D56, D114)", () => {
   });
 
   it("dispositivo revocado o de otra persona → 403", async () => {
-    expect((await ingest("ana", [event(luisDevice)])).status).toBe(403);
+    const forbidden = await ingest("ana", [event(luisDevice)]);
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ type: "urn:forge:device-not-allowed" });
     const { id } = await register("ana", "to-revoke");
     await call("ana", "DELETE", `/v1/me/devices/${id}`);
     expect((await ingest("ana", [event(id)])).status).toBe(403);

@@ -97,7 +97,7 @@ func Run(ctx context.Context, d Deps, ui UI) (Result, error) {
 	switch {
 	case errors.Is(err, api.ErrUnauthorized):
 		return Result{}, fmt.Errorf("%w (issuer %s): %w", ErrIssuerMismatch, cfg.Issuer, err)
-	case errors.Is(err, api.ErrForbidden):
+	case errors.Is(err, api.ErrNoAccess):
 		return Result{}, fmt.Errorf("%w: %w", ErrNoRole, err)
 	case err != nil:
 		return Result{}, err
@@ -162,7 +162,7 @@ func Explain(err error) string {
 	case errors.Is(err, auth.ErrOfflineNotAllowed):
 		return "Keycloak no permite sesiones offline a tu cuenta (rol offline_access del realm). Avisa a quien gestiona Forge."
 	case errors.Is(err, ErrNoRole):
-		return "Tu cuenta no tiene acceso a Forge: pide el rol forge-user a quien gestiona Forge."
+		return queue.NoAccessText + "."
 	case errors.Is(err, ErrIssuerMismatch):
 		return "El servidor no acepta el token de Keycloak (el issuer no coincide). Avisa a quien gestiona Forge."
 	}

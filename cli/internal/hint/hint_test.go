@@ -6,6 +6,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
+	"github.com/hiberus-industria/forge/cli/internal/queue"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -75,6 +76,18 @@ func TestContextPausedAndBlocked(t *testing.T) {
 	}
 	if got := Compose(Facts{Cache: f, Query: picking, ContextPct: ptr(69.9)}, now); Line(got.Segments) == want {
 		t.Fatal("69,9 % must not warn")
+	}
+}
+
+func TestBlockedTexts(t *testing.T) {
+	for reason, want := range map[string]string{
+		queue.BlockedSessionExpired: "◇ Forge: sesión caducada, forge login",
+		queue.BlockedDeviceRevoked:  "◇ Forge: dispositivo revocado, forge login",
+		queue.BlockedNoAccess:       "◇ Forge: tu cuenta no tiene acceso",
+	} {
+		if got := Line(Compose(Facts{Cache: ctxcache.File{Blocked: reason}}, now).Segments); got != want {
+			t.Errorf("%s: %q, want %q", reason, got, want)
+		}
 	}
 }
 

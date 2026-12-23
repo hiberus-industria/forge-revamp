@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -147,15 +148,27 @@ type Refresher func(ctx context.Context, c Credentials) (auth.Token, error)
 // refreshMargin: se renueva el access token si le queda menos que esto.
 const refreshMargin = time.Minute
 
+// renewEvery separa dos renovaciones forzadas seguidas: si el servidor rechaza
+// también el token recién renovado, pedir otro en cada petición no lo arregla.
+const renewEvery = 15 * time.Minute
+
 // DaemonSource es la fuente de token del daemon: el único proceso que refresca.
 // Relee el fichero en cada llamada, así ve al momento un forge login nuevo.
 type DaemonSource struct {
 	Store   Store
 	Refresh Refresher
 	Now     func() time.Time
+
+	mu sync.Mutex
+	// renewed es el último token renovado a la fuerza y renewedAt, cuándo.
+	renewed   string
+	renewedAt time.Time
 }
 
-var _ api.TokenSource = (*DaemonSource)(nil)
+var (
+	_ api.TokenSource = (*DaemonSource)(nil)
+	_ api.Renewer     = (*DaemonSource)(nil)
+)
 
 // Token devuelve un access token vigente, refrescándolo si hace falta.
 func (d *DaemonSource) Token(ctx context.Context) (string, error) {
@@ -166,14 +179,37 @@ func (d *DaemonSource) Token(ctx context.Context) (string, error) {
 	if d.fresh(c) {
 		return c.AccessToken, nil
 	}
+	return d.refresh(ctx, d.fresh)
+}
+
+// Renew renueva un token vigente que el servidor ha rechazado (401), también
+// bajo el lock. Si mientras tanto hay otro guardado (otro refresco o un forge
+// login), devuelve ese. Si el rechazado ya salió de una renovación reciente,
+// lo devuelve tal cual.
+func (d *DaemonSource) Renew(ctx context.Context, rejected string) (string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if rejected == d.renewed && d.now().Sub(d.renewedAt) < renewEvery {
+		return rejected, nil
+	}
+	tok, err := d.refresh(ctx, func(c Credentials) bool { return c.AccessToken != rejected && d.fresh(c) })
+	if err != nil {
+		return "", err
+	}
+	d.renewed, d.renewedAt = tok, d.now()
+	return tok, nil
+}
+
+// refresh renueva el token bajo el lock, salvo que el guardado ya valga.
+func (d *DaemonSource) refresh(ctx context.Context, valid func(Credentials) bool) (string, error) {
 	var tok string
-	err = d.Store.WithLock(ctx, func() error {
+	err := d.Store.WithLock(ctx, func() error {
 		// Otro proceso pudo refrescar mientras se esperaba el lock.
 		cur, err := d.Store.Load()
 		if err != nil {
 			return err
 		}
-		if d.fresh(cur) {
+		if valid(cur) {
 			tok = cur.AccessToken
 			return nil
 		}
@@ -196,11 +232,14 @@ func (d *DaemonSource) Token(ctx context.Context) (string, error) {
 }
 
 func (d *DaemonSource) fresh(c Credentials) bool {
-	now := time.Now
+	return c.AccessToken != "" && d.now().Add(refreshMargin).Before(c.Expiry)
+}
+
+func (d *DaemonSource) now() time.Time {
 	if d.Now != nil {
-		now = d.Now
+		return d.Now()
 	}
-	return c.AccessToken != "" && now().Add(refreshMargin).Before(c.Expiry)
+	return time.Now()
 }
 
 // CurrentSource da el access token vigente sin refrescarlo (08 § Centro

@@ -26,6 +26,13 @@ type TokenSource interface {
 	Token(ctx context.Context) (string, error)
 }
 
+// Renewer es una fuente que puede renovar un token que el servidor rechaza con
+// un 401 aunque no haya caducado. rejected es el rechazado: si la fuente ya
+// tiene otro, devuelve ese; si no tiene ninguno mejor, devuelve el mismo.
+type Renewer interface {
+	Renew(ctx context.Context, rejected string) (string, error)
+}
+
 // StaticToken es una fuente fija (tests y desarrollo).
 type StaticToken string
 
@@ -37,8 +44,23 @@ var (
 	// ErrSessionExpired: no hay sesión o no se puede renovar (invalid_grant): forge login.
 	ErrSessionExpired = errors.New("session expired")
 	ErrUnauthorized   = errors.New("unauthorized")
-	ErrForbidden      = errors.New("forbidden")
 	ErrRateLimited    = errors.New("rate limited")
+	// Los que se distinguen por el type del Problem, nunca por el estado ni
+	// el texto (D216): un proxy también responde 403 y 503.
+
+	// ErrNoAccess: la cuenta no tiene ningún rol de Forge o está desactivada.
+	ErrNoAccess = errors.New("the account has no access to Forge")
+	// ErrDeviceNotAllowed: dispositivo revocado, de otra persona o que no consta.
+	ErrDeviceNotAllowed = errors.New("device not allowed")
+	// ErrTrackerNotConfigured: este servidor de Forge no tiene Redmine.
+	ErrTrackerNotConfigured = errors.New("tracker not configured")
+)
+
+// type de los errores que el CLI distingue (09 § API REST).
+const (
+	TypeNoAccess             = "urn:forge:no-access"
+	TypeDeviceNotAllowed     = "urn:forge:device-not-allowed"
+	TypeTrackerNotConfigured = "urn:forge:tracker-not-configured"
 )
 
 // Problem es el detalle de error RFC 9457.
@@ -72,10 +94,14 @@ func (e *HTTPError) Is(target error) bool {
 	switch target {
 	case ErrUnauthorized:
 		return e.Status == http.StatusUnauthorized
-	case ErrForbidden:
-		return e.Status == http.StatusForbidden
 	case ErrRateLimited:
 		return e.Status == http.StatusTooManyRequests
+	case ErrNoAccess:
+		return e.Status == http.StatusForbidden && e.Problem.Type == TypeNoAccess
+	case ErrDeviceNotAllowed:
+		return e.Status == http.StatusForbidden && e.Problem.Type == TypeDeviceNotAllowed
+	case ErrTrackerNotConfigured:
+		return e.Status == http.StatusServiceUnavailable && e.Problem.Type == TypeTrackerNotConfigured
 	}
 	return false
 }
@@ -162,7 +188,7 @@ func (c *Client) SaveRedmineKey(ctx context.Context, apiKey string) (RedmineKey,
 		return RedmineKey{}, fmt.Errorf("encode redmine key: %w", err)
 	}
 	var out RedmineKey
-	err = c.do(ctx, http.MethodPut, "/v1/me/credentials/redmine", bytes.NewReader(body), nil, &out)
+	err = c.do(ctx, http.MethodPut, "/v1/me/credentials/redmine", body, nil, &out)
 	return out, err
 }
 
@@ -197,7 +223,7 @@ func (c *Client) Ingest(ctx context.Context, events []json.RawMessage) (IngestRe
 		return IngestResult{}, fmt.Errorf("compress batch: %w", err)
 	}
 	var out IngestResult
-	err := c.do(ctx, http.MethodPost, "/v1/ingest/events", &body, map[string]string{"Content-Encoding": "gzip"}, &out)
+	err := c.do(ctx, http.MethodPost, "/v1/ingest/events", body.Bytes(), map[string]string{"Content-Encoding": "gzip"}, &out)
 	return out, err
 }
 
@@ -245,7 +271,7 @@ func (c *Client) RegisterDevice(ctx context.Context, reg DeviceRegistration) (De
 		return Device{}, fmt.Errorf("encode registration: %w", err)
 	}
 	var out Device
-	err = c.do(ctx, http.MethodPost, "/v1/devices", bytes.NewReader(body), nil, &out)
+	err = c.do(ctx, http.MethodPost, "/v1/devices", body, nil, &out)
 	return out, err
 }
 
@@ -321,23 +347,51 @@ func (c *Client) SendHeartbeat(ctx context.Context, hb Heartbeat) (HeartbeatRepl
 		return HeartbeatReply{}, fmt.Errorf("encode heartbeat: %w", err)
 	}
 	var out HeartbeatReply
-	err = c.do(ctx, http.MethodPost, "/v1/devices/heartbeat", bytes.NewReader(body), nil, &out)
+	err = c.do(ctx, http.MethodPost, "/v1/devices/heartbeat", body, nil, &out)
 	return out, err
 }
 
 // --- Transporte ---
 
-func (c *Client) do(ctx context.Context, method, path string, body io.Reader, headers map[string]string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+// do hace la petición. Si el servidor rechaza el token con un 401 y la fuente
+// sabe renovarlo (solo la del daemon), lo renueva y repite una vez (D216).
+func (c *Client) do(ctx context.Context, method, path string, body []byte, headers map[string]string, out any) error {
+	if c.token == nil {
+		return c.send(ctx, method, path, "", body, headers, out)
+	}
+	tok, err := c.token.Token(ctx)
+	if err != nil {
+		return fmt.Errorf("get access token: %w", err)
+	}
+	err = c.send(ctx, method, path, tok, body, headers, out)
+	r, ok := c.token.(Renewer)
+	if !ok || !errors.Is(err, ErrUnauthorized) {
+		return err
+	}
+	renewed, renewErr := r.Renew(ctx, tok)
+	if renewErr != nil {
+		// Manda el motivo de no poder renovar: invalid_grant para el envío;
+		// Keycloak sin responder, no.
+		return fmt.Errorf("renew rejected access token: %w", renewErr)
+	}
+	if renewed == tok {
+		return err
+	}
+	return c.send(ctx, method, path, renewed, body, headers, out)
+}
+
+// send hace una petición con ese token (vacío: sin autenticar).
+func (c *Client) send(ctx context.Context, method, path, token string, body []byte, headers map[string]string, out any) error {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd)
 	if err != nil {
 		return fmt.Errorf("build %s %s: %w", method, path, err)
 	}
-	if c.token != nil {
-		tok, err := c.token.Token(ctx)
-		if err != nil {
-			return fmt.Errorf("get access token: %w", err)
-		}
-		req.Header.Set("Authorization", "Bearer "+tok)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {

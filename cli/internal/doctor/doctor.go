@@ -162,9 +162,13 @@ func checkSession(ctx context.Context, d Deps) collect.Finding {
 		case err != nil:
 			f.Status, f.Code, f.Detail = collect.CheckFail, "state_unreadable", err.Error()
 			return f
-		case b != nil && b.Reason == queue.BlockedForbidden:
+		case b != nil && b.Reason == queue.BlockedDeviceRevoked:
 			f.Status, f.Code, f.Fix = collect.CheckFail, "device_revoked", "forge login"
-			f.Detail = "El servidor rechaza este dispositivo (revocado o sin el rol de Forge). Lo pendiente se conserva."
+			f.Detail = "Este dispositivo está revocado. Lo pendiente se conserva."
+			return f
+		case b != nil && b.Reason == queue.BlockedNoAccess:
+			f.Status, f.Code, f.Fix = collect.CheckFail, "no_access", "forge login, cuando tengas el rol"
+			f.Detail = queue.NoAccessText + ". Lo pendiente se conserva."
 			return f
 		case b != nil:
 			f.Status, f.Code, f.Fix = collect.CheckFail, "session_expired", "forge login"

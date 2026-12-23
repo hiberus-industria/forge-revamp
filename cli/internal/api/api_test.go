@@ -49,7 +49,6 @@ func TestErrorsMapToSentinels(t *testing.T) {
 		want   error
 	}{
 		{http.StatusUnauthorized, ErrUnauthorized},
-		{http.StatusForbidden, ErrForbidden},
 		{http.StatusTooManyRequests, ErrRateLimited},
 	}
 	for _, c := range cases {
@@ -71,6 +70,99 @@ func TestErrorsMapToSentinels(t *testing.T) {
 		if c.status == http.StatusTooManyRequests && he.RetryAfter != 7*time.Second {
 			t.Errorf("RetryAfter = %v", he.RetryAfter)
 		}
+	}
+}
+
+// Un proxy también responde 403 y 503: solo cuenta el type (D216).
+func TestTypedProblemsMapToSentinels(t *testing.T) {
+	typed := []error{ErrNoAccess, ErrDeviceNotAllowed, ErrTrackerNotConfigured}
+	for _, c := range []struct {
+		status int
+		typ    string
+		want   error
+	}{
+		{http.StatusForbidden, "urn:forge:no-access", ErrNoAccess},
+		{http.StatusForbidden, "urn:forge:device-not-allowed", ErrDeviceNotAllowed},
+		{http.StatusServiceUnavailable, "urn:forge:tracker-not-configured", ErrTrackerNotConfigured},
+		{http.StatusServiceUnavailable, "urn:forge:identity-unavailable", nil},
+		{http.StatusForbidden, "about:blank", nil},
+		{http.StatusForbidden, "", nil},
+		{http.StatusBadGateway, "urn:forge:no-access", nil},
+	} {
+		err := error(&HTTPError{Status: c.status, Problem: Problem{Type: c.typ}})
+		for _, s := range typed {
+			if got, want := errors.Is(err, s), errors.Is(c.want, s); got != want {
+				t.Errorf("%d %q: errors.Is(%v) = %v", c.status, c.typ, s, got)
+			}
+		}
+	}
+}
+
+// renewing es una fuente que sabe renovar, como la del daemon.
+type renewing struct {
+	next     string
+	err      error
+	rejected []string
+}
+
+func (r *renewing) Token(context.Context) (string, error) { return "old", nil }
+
+func (r *renewing) Renew(_ context.Context, rejected string) (string, error) {
+	r.rejected = append(r.rejected, rejected)
+	return r.next, r.err
+}
+
+func TestUnauthorizedRenewsOnceAndRepeatsTheRequest(t *testing.T) {
+	var tokens []string
+	valid := "Bearer new"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tokens = append(tokens, r.Header.Get("Authorization"))
+		// El cuerpo llega entero las dos veces.
+		zr, err := gzip.NewReader(r.Body)
+		if err != nil {
+			t.Errorf("body: %v", err)
+			return
+		}
+		var body struct {
+			Events []json.RawMessage `json:"events"`
+		}
+		if err := json.NewDecoder(zr).Decode(&body); err != nil || len(body.Events) != 1 {
+			t.Errorf("body = %+v, %v", body, err)
+		}
+		if r.Header.Get("Authorization") != valid {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"accepted":1,"rejected":[]}`))
+	}))
+	defer srv.Close()
+	send := func(src TokenSource) error {
+		tokens = nil
+		_, err := New(srv.URL, src).Ingest(context.Background(), []json.RawMessage{json.RawMessage(`{"a":1}`)})
+		return err
+	}
+
+	src := &renewing{next: "new"}
+	if err := send(src); err != nil || len(tokens) != 2 || len(src.rejected) != 1 || src.rejected[0] != "old" {
+		t.Fatalf("err=%v tokens=%v rejected=%v", err, tokens, src.rejected)
+	}
+	// Sigue el 401: no se insiste.
+	valid = "Bearer other"
+	src = &renewing{next: "new"}
+	if err := send(src); !errors.Is(err, ErrUnauthorized) || len(tokens) != 2 || len(src.rejected) != 1 {
+		t.Fatalf("still rejected: err=%v tokens=%v", err, tokens)
+	}
+	// La fuente no tiene otro mejor: no se repite.
+	if err := send(&renewing{next: "old"}); !errors.Is(err, ErrUnauthorized) || len(tokens) != 1 {
+		t.Fatalf("same token: err=%v tokens=%v", err, tokens)
+	}
+	// No se puede renovar: llega el motivo.
+	if err := send(&renewing{err: ErrSessionExpired}); !errors.Is(err, ErrSessionExpired) || len(tokens) != 1 {
+		t.Fatalf("cannot renew: err=%v tokens=%v", err, tokens)
+	}
+	// Los comandos no renuevan (solo el daemon).
+	if err := send(StaticToken("old")); !errors.Is(err, ErrUnauthorized) || len(tokens) != 1 {
+		t.Fatalf("static token: err=%v tokens=%v", err, tokens)
 	}
 }
 

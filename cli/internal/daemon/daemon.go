@@ -72,9 +72,11 @@ const QuickContextEvery = 5 * time.Second
 
 // Daemon reúne las piezas de una pasada.
 type Daemon struct {
-	db       *sql.DB
-	queue    *queue.Queue
-	sender   *queue.Sender
+	db     *sql.DB
+	queue  *queue.Queue
+	sender *queue.Sender
+	// beat espacia los heartbeats que fallan, como el envío.
+	beat     queue.Backoff
 	channels *channels.Store
 	api      API
 	runner   *collect.Runner
@@ -290,7 +292,7 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 	d.flush(ctx)
 	d.finishBackfill(ctx, complete)
 	d.doctor(ctx)
-	// Con el envío bloqueado (sesión caducada, dispositivo revocado) el
+	// Con el envío bloqueado (sesión, dispositivo o cuenta, D216) el
 	// heartbeat también fallaría: se espera al próximo forge login.
 	b, err := d.sender.Blocked(ctx)
 	if err != nil {
@@ -520,13 +522,22 @@ func (d *Daemon) flush(ctx context.Context) {
 	case errors.Is(err, queue.ErrBlocked):
 		endSpan(span, nil)
 		d.log.DebugContext(ctx, "sending blocked", "error", err)
+	case queue.BlockReason(err) != "":
+		span.SetAttributes(attribute.String("forge.sending.blocked_reason", queue.BlockReason(err)))
+		endSpan(span, err)
+		d.log.WarnContext(ctx, "sending stopped", "reason", queue.BlockReason(err), "error", err)
 	default:
 		endSpan(span, err)
 		d.log.WarnContext(ctx, "send failed, will retry", "error", err)
 	}
 }
 
+// heartbeat envía el estado del dispositivo. Un fallo sigue las reglas del
+// envío (D216): lo para solo por sus tres motivos; el resto espera y se repite.
 func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
+	if !d.beat.Ready(d.now()) {
+		return
+	}
 	discarded, err := d.channels.Discarded(ctx)
 	if err != nil {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
@@ -561,8 +572,9 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		Doctor:            report,
 		ResyncDone:        done,
 	})
-	switch {
+	switch reason := queue.BlockReason(err); {
 	case err == nil:
+		d.beat.Reset()
 		if reply.MinCLIVersion != "" {
 			if err := statedb.Set(ctx, d.db, MinCLIVersionKey, reply.MinCLIVersion); err != nil {
 				d.log.WarnContext(ctx, "cannot record minimum CLI version", "error", err)
@@ -575,11 +587,11 @@ func (d *Daemon) heartbeat(ctx context.Context, deviceID string) {
 		if err := collect.ForgetResyncDone(ctx, d.db, done); err != nil {
 			d.log.WarnContext(ctx, "cannot clear confirmed resyncs", "error", err)
 		}
-	case errors.Is(err, api.ErrSessionExpired), errors.Is(err, api.ErrUnauthorized):
-		d.blockOn(ctx, queue.BlockedSessionExpired, err)
-	case errors.Is(err, api.ErrForbidden):
-		d.blockOn(ctx, queue.BlockedForbidden, err)
+	case reason != "":
+		d.log.WarnContext(ctx, "sending stopped", "reason", reason, "error", err)
+		d.blockOn(ctx, reason, err)
 	default:
+		d.beat.Fail(d.now(), err)
 		d.log.WarnContext(ctx, "heartbeat failed", "error", err)
 	}
 }

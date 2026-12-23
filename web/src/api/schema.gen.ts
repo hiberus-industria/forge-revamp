@@ -223,9 +223,9 @@ export interface paths {
      * Aviso de la GitHub App
      * @description Autenticado por la firma HMAC `X-Hub-Signature-256` con el secreto del webhook, no por
      *     token. Se deduplica por `X-GitHub-Delivery` y solo encola la relectura del recurso
-     *     (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos que
-     *     lee P2.3c: `issues`, `create`, `repository` y `projects_v2_item`; el resto se contesta
-     *     con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
+     *     (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos:
+     *     `issues`, `create`, `repository`, `projects_v2_item`, `pull_request`,
+     *     `pull_request_review`, `check_suite` y `workflow_run`; el resto se contesta con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
      */
     post: operations["postGithubWebhook"];
     delete?: never;
@@ -745,8 +745,8 @@ export interface paths {
     put?: never;
     /**
      * «Sincronizar» con Redmine
-     * @description Solo managers. Encola `catalog.syncRedmine` (como mucho una pasada en cola y
-     *     una en marcha, D146); la hora de la última sale en `GET /v1/redmine/candidates`.
+     * @description Solo managers. Encola `catalog.syncRedmine` y `catalog.syncGithub` (como mucho una
+     *     pasada en cola y una en marcha de cada uno, D146, D151); la hora de la última sale en `GET /v1/redmine/candidates`.
      */
     post: operations["syncRedmine"];
     delete?: never;
@@ -907,7 +907,7 @@ export interface paths {
      * Confirmar el día (D70)
      * @description Exige la `version` que vio la persona (409 si el día cambió, F034) y que no quede
      *     nada «Sin tarea» (409). Fija las horas y congela la imputación del día. Confirmar un
-     *     día ya confirmado no hace nada. El envío a Redmine llega con P2.4a2.
+     *     día ya confirmado no hace nada. Encola el envío a Redmine (D160).
      */
     post: operations["confirmTimesheetDay"];
     delete?: never;
@@ -1033,8 +1033,8 @@ export interface paths {
     };
     /**
      * Meses de Cierre de mes (manager)
-     * @description Del mes de hoy al primero que se cierra (el del lanzamiento, D192), del más reciente al
-     *     más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
+     * @description El mes de hoy, los cerrados y los que tienen usos, desde el del lanzamiento (D192), del
+     *     más reciente al más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
      */
     get: operations["listPeriods"];
     put?: never;
@@ -2249,7 +2249,7 @@ export interface components {
         costEur: components["schemas"]["Euros"];
         /** @description Laborable según el calendario laboral (D108). */
         workingDay: boolean;
-        /** @description Confirmado en «Horas». Hasta P2.4a1, siempre `false`. */
+        /** @description Confirmado en «Horas». */
         confirmed: boolean;
       }[];
       /** @description Las suscripciones con gasto en el mes, de más a menos. */

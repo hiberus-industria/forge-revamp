@@ -26,7 +26,7 @@ P1.1 ─► P1.2 ─► P1.2b ─► P1.3a ─┬─► P1.3b ─► P1.4a ─�
 - Tras P1.3a hay **dos pistas independientes** (D102): recolección (P1.3b1 → P1.7) y servidor/SPA (P2.1a → P2.2b). P2.1a espera a P1.3a porque completa sus suscripciones y necesita sus eventos. Se pueden llevar en sesiones paralelas (worktrees distintos).
 - **Migraciones**: solo las crea la pista de servidor. Si un paquete de la otra pista necesita una, la regenera tras rebasar y antes de fusionar (Drizzle encadena las migraciones y dos ramas en paralelo chocan).
 - La valoración y la imputación son **trabajos de barrido** (D102): al desplegar P2.2a y P2.3b procesan también todo lo ingerido en F1, sin pasos manuales.
-- P1.4, P2.1, P2.4a y P3.4 se repartieron en paquetes de una sesión (auditoría de 2026-12-09): P1.4a–c, P2.1a–b, P2.4a1–a2 y P3.4a–b. P1.4b y P1.4c pueden ir en paralelo. P1.6 se dividió al empezarlo (2026-12-10): P1.6a (daemon y servicio) y P1.6b (actualización y desinstalación). P2.2 también (2026-12-11): P2.2a (valoración en el servidor) y P2.2b (Tu gasto del mes).
+- P1.4b y P1.4c pueden ir en paralelo.
 - La lectura de GitHub (issues, ramas, campo «Redmine») está en F2 (P2.3c): sin reglas ni carpetas (D85), es lo único que imputa solo, y debe estar antes del despliegue.
 - En F3, **P3.1 va primero** (sus PRs y señales de resultado alimentan todo lo demás); después P3.4a y P3.4b (vistas de la unidad de trabajo: Issues, ficha y notas de la semana) y P3.2 (Proyectos y Equipo, que usan esas vistas); P3.3 puede ir en paralelo a P3.4a y P3.4b, pero va antes de P3.2: Proyectos lee los meses cerrados de `period_snapshots` y enlaza al informe.
 - En F4 el orden está en su fichero: primero el receptor, después los traductores, y el corte al final.

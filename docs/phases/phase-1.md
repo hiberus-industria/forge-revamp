@@ -20,10 +20,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 
 **Objetivo:** API y worker desplegados en Hetzner, con Postgres, login Keycloak y alta de la persona en el primer acceso.
 **Lee:** `AGENTS.md`, `02-architecture.md`, `07-data-model.md` (§ shared, § identity), `10-cross-cutting.md` (§ seguridad, § despliegue), `04-acl.md` (§ Keycloak).
-**Decide al empezar** (auditoría, `python3 tools/doc-audit/show.py <id>`): F118 (la auditoría no cubre asignaciones manuales, reaperturas de día, claves, alias ni accesos de managers al detalle ajeno); F124 (migraciones al arrancar, solo hacia delante, sin estrategia de marcha atrás); F125 (copias de seguridad y restauración sin RPO/RTO ni procedimiento). Cada decisión se anota como nueva D en `decisions.md`.
 **Entregables:**
 - `server/src/shared/kernel` (`Result`, `Money`, IDs uuid v7, `Clock`, `Period`); `server/src/main/{api.ts,worker.ts}` con Hono y pg-boss; logs pino.
-- Drizzle + migración inicial (esquemas por módulo, tablas de `identity` y de `shared` (`audit_log` y `sweep_runs`, con los puertos `audit.record` y `sweeps.record`), D116). La BD `forge` y su usuario se dan de alta con el procedimiento del área (D126); comprobar que el Postgres es ≥ 15.
+- Drizzle + migración inicial (esquemas por módulo, tablas de `identity` y de `shared` (`audit_log` y `sweep_runs`, con los puertos de `shared/audit` y `shared/sweeps`), D116). La BD `forge` y su usuario se dan de alta con el procedimiento del área (D126); comprobar que el Postgres es ≥ 15.
 - `deploy/keycloak/`: realm como código (clientes `forge-web`, `forge-cli` con device flow y `offline_access`, `forge-api`; roles `forge-user`/`forge-manager`) e instrucciones de importación.
 - Middleware JWT (JWKS) → `identity` crea/actualiza `Person`. `GET /healthz`, `GET /v1/me`.
 - `dependency-cruiser` con las reglas de dependencia en CI.
@@ -36,7 +35,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Objetivo:** Aspire orquesta el entorno local y genera los artefactos de despliegue; el servidor emite trazas, métricas y logs con OpenTelemetry; los fallos esperados son `Result` (D128–D130).
 **Lee:** `AGENTS.md`, `decisions.md` (D128–D130), `02-architecture.md` (§ contenedores, § estilo), `10-cross-cutting.md` (§ observabilidad propia, § despliegue), `deploy/README.md`.
 **Entregables:**
-- `aspire.config.json` + `apphost/apphost.mts` (AppHost TypeScript, SDK 17): Postgres 15 y Keycloak con el realm `forge-dev` en local, `forge-api` y `forge-worker` con recarga, OTLP al dashboard; entorno Docker Compose `hetzner` con parámetros, labels de Traefik, redes externas y registro Harbor.
+- `aspire.config.json` + `apphost/apphost.mts` (AppHost TypeScript, SDK 17): Postgres 15 y Keycloak con el realm `forge-dev` en local, `forge-api` y `forge-worker` con recarga, OTLP al dashboard; entorno Docker Compose `hetzner` con parámetros, la red externa `alloy` y el registro Harbor.
 - `deploy/compose/` generado (`make publish`) y `make check-publish` en CI; `server-release` publica con `aspire do push`.
 - `server/src/main/instrumentation.ts` (`startNodeSdk`, http, undici, pg, pino, runtime de Node; hooks ESM), span HTTP con `http.route`, pg-boss con propagación de contexto, `HEALTHCHECK` y `FORGE_VERSION` en la imagen.
 - `Result` ampliado en `shared/kernel`; arranque (`loadEnv`, versión de Postgres, espera del esquema) y ACL de Keycloak sin excepciones para lo esperado.
@@ -57,7 +56,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 
 ## P1.3b1 · Núcleo CLI: centro `~/forge`, cola, API y `gitctx`
 
-**Objetivo:** el CLI crea su centro en `~/forge`, encola eventos de forma fiable y los envía con el filtro por canal; resuelve repo y rama con `gitctx`. (P1.3b se dividió en dos al empezar, 2026-12-10.)
+**Objetivo:** el CLI crea su centro en `~/forge`, encola eventos de forma fiable y los envía con el filtro por canal; resuelve repo y rama con `gitctx`.
 **Lee:** `AGENTS.md`, `08-cli.md` (§ daemon, § centro Forge, § errores y telemetría), `03-domain.md` (§ contrato), `04-acl.md` (§ Carpeta, repo y rama), `09-api-spa.md` (§ API REST: ingesta, dispositivos).
 **Entregables:**
 - CLI (`cobra`) con el esqueleto de comandos y `forge daemon` (bucle de 60 s).
@@ -115,9 +114,9 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Lee:** `AGENTS.md`, `08-cli.md` (§ Comandos: setup y doctor), `04-acl.md` (§ opencode v2, configuración de LiteLLM).
 **Decidido al empezar** (2026-12-10, con el usuario): P1.7 se divide en P1.7a y P1.7b; el instalador solo verifica el SHA-256 (D132); `doctor` en el heartbeat con identificador, nivel y código (D133).
 **Entregables:**
-- `forge setup` (Bubble Tea/Huh): login (si hace falta) → crear `~/forge` → detección → confirmar y activar la configuración de los harnesses → servicio → resumen de lo activado y de qué herramientas hay que reiniciar.
+- `forge setup` (Bubble Tea/Huh): login (si hace falta) → crear `~/forge` → detección → activar la configuración de los harnesses y decir qué se ha cambiado → servicio → resumen de lo activado y de qué herramientas hay que reiniciar.
 - El daemon ejecuta las comprobaciones de `doctor` cada hora y envía sus fallos en el heartbeat (`device_status.doctor`, D133); `forge doctor --fix` reaplica la configuración de los harnesses y el servicio.
-- `forge doctor` con las comprobaciones de `08-cli.md` (incluidos el aviso de workspaces `ssh-remote`, D76, y los modelos de LiteLLM sin precio en la configuración de opencode, D101; el estado de cada herramienta, D104).
+- `forge doctor` con las comprobaciones de `08-cli.md` (incluidos los modelos de LiteLLM sin precio en la configuración de opencode, D101; el estado de cada herramienta, D104).
 **Aceptación:** `doctor` detecta servicio parado (y el fallo llega a `device_status.doctor` en el siguiente heartbeat; `doctor --fix` lo corrige si es de configuración), telemetría de una herramienta sin configurar y llamadas que faltan (tests).
 **Fuera de alcance:** releases, instaladores y servidor de descargas (P1.7b); statusline de Claude Code y plugin de opencode (P2.5), y por tanto quitarlos en `forge uninstall`.
 

@@ -16,7 +16,7 @@ avisos de carpeta (hooks) ──────────────────
 ```
 
 1. **Receptor**: escucha solo en el propio equipo. Filtra, escribe en el diario y entonces responde 200. No hace nada más, para atender al instante.
-2. **Diario**: ficheros en `~/forge/telemetry/`, 30 días. Permite volver a traducir si una equivalencia estaba mal.
+2. **Diario**: ficheros en `~/forge/telemetry/`, 30 días. Guarda las señales filtradas, los avisos de carpeta y lo que se pregunta a opencode, y permite volver a traducir si una equivalencia estaba mal.
 3. **Traductor**: una tabla de equivalencias por herramienta (§ Equivalencias) que produce `UsageEvent v1`.
 4. **Cola y envío**: los de `08-cli.md`, con el filtro de canales (D58).
 
@@ -32,18 +32,23 @@ Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden l
 
 - El guardián responde 200 cuando el receptor ha escrito; si tarda más de 1 s, responde igual y sigue intentándolo. Lo único que se puede perder es lo que tenga en memoria si lo matan a él.
 - El guardián no presta el puerto abierto al receptor, como hacen launchd y systemd: en Windows eso se rompe tras el primer relevo, a opencode no le llega nada y el sistema descarta las conexiones cuyo cliente ya se fue. Ejemplo y prueba en `tools/otlp-viability/rx`.
-- El guardián no interpreta la petición, no escribe en disco y solo se actualiza si cambia él mismo: cuanto menos haga, menos motivos tiene para caerse. Al actualizarse cierra el puerto un instante, así que lo hace sin sesiones abiertas o al arrancar.
+- El guardián no interpreta la petición, no guarda señales en disco (solo su log y su bloqueo) y solo se actualiza si cambia él mismo: cuanto menos haga, menos motivos tiene para caerse. Al actualizarse cierra el puerto un instante, así que lo hace sin sesiones abiertas o al arrancar.
 - El receptor es un proceso propio, distinto del daemon que lee git y habla con el servidor.
-- Con launchd y systemd, **el receptor tiene que volver a atender en menos de 2 s**, también al actualizarse. La cola guarda las conexiones, pero en un mensaje largo la herramienta se queda esperando su primer envío y, si se cierra entonces, no manda el último: Claude Code aguanta unos 2 s tras acabar y Codex unos 5 s. En launchd, `ThrottleInterval` a 1 s (por defecto son 10).
+- Con launchd y systemd, **el receptor tiene que volver a atender en menos de 2 s**, también al actualizarse. La cola guarda las conexiones, pero en un mensaje largo la herramienta se queda esperando su primer envío y, si se cierra entonces, no manda el último: Claude Code aguanta unos 2 s tras acabar. En launchd, `ThrottleInterval` a 1 s (por defecto son 10).
 - **WSL sin systemd**: nada arranca solo. `forge setup` ofrece activar systemd, sin obligar. Si la persona no quiere, Forge arranca desde el shell y desde el hook `SessionStart` de Claude Code, y se queda en marcha mientras la distro lo esté: sin escuchar no puede saber si hay uso.
 
-**Lo que no se cuenta**: el uso hecho sin Forge instalado, con el puerto cerrado (equipo recién arrancado en WSL sin systemd) o con la herramienta matada a la fuerza antes de enviar su última llamada.
+**Lo que no se cuenta**, además de lo que Forge no mide (D212):
+- El uso hecho con el puerto cerrado: en WSL sin systemd, antes de abrir el shell o sin sesión iniciada en Forge.
+- La última llamada de una herramienta matada a la fuerza antes de enviarla, y lo que tenga en memoria el guardián si lo matan a él.
+- Lo que Copilot CLI escriba en los microsegundos entre leer su fichero y vaciarlo (D187).
+- Una herramienta cuya telemetría va a otro sitio, porque lo decidió la persona o la fija su empresa (§ Activación).
+- opencode lanzado sin su servicio, y VS Code conectado por Remote-SSH (D76).
 
 ## Seguridad y privacidad
 
 - Solo `127.0.0.1`. Se exige `Content-Type: application/json` y se rechaza cualquier petición con `Origin`, para que una página web no pueda escribir. Sin secreto compartido: el ajuste de VS Code puede viajar a otros equipos con Settings Sync y así es igual e inofensivo en todos.
 - Puerto fijo (47318). Si está ocupado por otro programa, `forge setup` lo dice y no activa nada.
-- **Lista blanca antes de tocar el disco** (D4): solo se guardan los atributos de § Equivalencias. De los desconocidos se apunta el nombre, nunca el valor. Claude Code y Codex envían el email de la cuenta: se descarta aquí.
+- **Lista blanca antes de tocar el disco** (D4): solo se guardan los atributos que nombra este documento. De los desconocidos se apunta el nombre, nunca el valor. Claude Code y Codex envían el email de la cuenta: se descarta aquí. El fichero de Copilot CLI lo escribe la propia herramienta, sin captura de contenido: el mismo filtro se aplica al pasarlo al diario.
 - Nunca se activa la captura de contenido de ninguna herramienta.
 
 ## Activación (D211)
@@ -58,9 +63,9 @@ La hace `forge setup` y también la actualización del CLI. Guarda copia, cambia
 | Codex | `~/.codex/config.toml` → `[otel]` | `exporter` y `trace_exporter` (`otlp-http`, `protocol = "json"`), `metrics_exporter = "none"`, `log_user_prompt = false` |
 | VS Code | Ajustes de usuario | `chat.agentHost.otel.{enabled, exporterType: "otlp-http", otlpProtocol: "http/json", otlpEndpoint}`. Para el agente Local, que VS Code retira en febrero de 2027, `github.copilot.chat.otel.*` |
 
-**Copilot CLI va por fichero** porque así no ocupa la variable estándar `OTEL_EXPORTER_OTLP_ENDPOINT`, que afectaría a otros programas. Forge lo lee por posición y lo vacía cuando lo ha consumido: con la sesión abierta no pierde nada.
+**Copilot CLI va por fichero** porque así no ocupa la variable estándar `OTEL_EXPORTER_OTLP_ENDPOINT`, que afectaría a otros programas. Forge lo pasa al diario por posición y lo vacía cuando lo ha leído entero, también con la sesión abierta (D187).
 
-Remote-SSH queda fuera; Remote-WSL se comprueba con cuenta real en P4.2b (D76).
+Remote-SSH queda fuera, y `forge setup` lo dice; Remote-WSL se comprueba con cuenta real en P4.2b (D76).
 
 ## Carpeta, repo y rama
 
@@ -70,19 +75,24 @@ La imputación necesita la carpeta. El repo y la rama salen de git en local (`04
 |---|---|
 | Claude Code | Hooks `SessionStart` y `CwdChanged`; `SubagentStart` para un subagente en su propio worktree |
 | Copilot CLI y agente Copilot de VS Code | Hook `agentStop` (y `sessionEnd` de reserva) en `~/.copilot/hooks/` |
-| opencode | `session.get` de su servicio |
-| Codex | Atributo `cwd` del span `run_sampling_request`. El resto de sus trazas se descarta: pesan cerca de 1 MB cada dos mensajes |
+| VS Code, agente Local | No da carpeta: repo y rama, de `github.copilot.git.repository` y `github.copilot.git.branch` en su span `invoke_agent` (se comprueba en P4.2b) |
+| opencode | `session.get` de su servicio. La respuesta (carpeta, esfuerzo, sesión padre y totales, sin texto) se apunta en el diario |
+| Codex | Atributo `cwd` del span `run_sampling_request`. El resto de sus trazas se descarta |
 
-**Hooks prohibidos**, porque reciben el texto de la persona: `UserPromptSubmit` de Claude Code y `sessionStart` de Copilot (`initialPrompt`). De los demás solo se leen la sesión y la carpeta.
+**Hooks prohibidos**, porque reciben el texto de la persona: `UserPromptSubmit` de Claude Code y `sessionStart` de Copilot (`initialPrompt`). De los demás solo se leen la sesión, el subagente (`agent_id`) y la carpeta.
+
+**El aviso puede llegar después que la llamada** (`agentStop` salta al acabar la respuesta) y el contexto de un uso no se corrige (D114): el traductor no encola una llamada sin carpeta hasta que llega el aviso de su sesión o pasan 24 h. Entonces sale sin carpeta. El agente Local no espera: nunca hay aviso.
 
 ## Equivalencias
 
 | Dato | Claude Code | Copilot (CLI y VS Code) | opencode | Codex |
 |---|---|---|---|---|
 | Registro que cuenta | `event.name = api_request` | span `chat …` | span `SessionStep.attempt` | `event.kind = response.completed` con `output_token_count` |
-| Clave (`eventId`) | sesión + `request_id` | `traceId` + `spanId` | `traceId` + `spanId` | conversación + `event.timestamp` + tokens (no da id propio) |
+| Clave (`eventId`) | sesión + `request_id` | `traceId` + `spanId` | `traceId` + `spanId`; la compactación, los del span `SessionCompaction.compact` | conversación + `event.timestamp` + tokens (no da id propio) |
+| Hora | `event.timestamp` | la del span | la del span | `event.timestamp` |
+| Versión de la herramienta | `service.version` | `service.version` | `service.version` | `app.version` |
 | Modelo | `model` | `gen_ai.request.model` | `gen_ai.request.model` | `model` |
-| Proveedor (canal, D58) | fijo: Anthropic | fijo: Copilot | `gen_ai.provider.name` | terminal: cuenta propia; VS Code: Copilot |
+| Proveedor (`provider.raw`, D58) | terminal: `anthropic`; en VS Code, `anthropic` o `github-copilot` según el modelo (`04-acl.md` § Quién paga en VS Code) | `github-copilot` | `gen_ai.provider.name` | terminal: `openai`; en VS Code, `github-copilot` |
 | Entrada | `input_tokens` (sin caché) | `gen_ai.usage.input_tokens` (**con** caché) | igual que Copilot | `input_token_count` (**con** caché) |
 | Salida (con el razonamiento dentro; `reasoning = 0`, D111) | `output_tokens` | `gen_ai.usage.output_tokens` | igual | `output_token_count` |
 | Lectura de caché | `cache_read_tokens` | `gen_ai.usage.cache_read.input_tokens` | igual | `cached_token_count` |
@@ -93,7 +103,7 @@ La imputación necesita la carpeta. El repo y la rama salen de git en local (`04
 | Sesión | `session.id` | `gen_ai.conversation.id` | `session.id` | `conversation.id` |
 | Esfuerzo | `effort` | `gen_ai.request.reasoning.level` | el de la sesión (`session.get`) | `model_reasoning_effort` |
 | Subagente | `agent_id` | `github.copilot.initiator` | sesión con `parentID` | — |
-| Compactación | `query_source = compact` | `github.copilot.request.type = compaction` | total de la sesión menos lo recibido | sus llamadas llegan, sin marca propia |
+| Compactación | `query_source = compact` | `github.copilot.request.type = compaction` | la avisa `SessionCompaction.compact`; su uso, total de la sesión menos lo recibido | sus llamadas llegan, sin marca propia |
 | Límite de contexto | `context_window_size` | models.dev | models.dev | models.dev |
 
 Donde la entrada incluye la caché, el traductor resta la lectura y la escritura: en el contrato son disjuntas.
@@ -101,7 +111,7 @@ Donde la entrada incluye la caché, el traductor resta la lectura y la escritura
 ## Una llamada, una sola vez (D60)
 
 - Reenvíos de la misma señal: misma clave, no se duplica.
-- **VS Code con Copilot**: hereda la variable de Copilot CLI y puede escribir en el fichero una segunda copia (`copilot-chat`) de lo que ya envía por el puerto (`github-copilot`). Comparten `gen_ai.conversation.id`: si el agente ya cuenta esa conversación, se ignora la copia.
+- **VS Code con Copilot**: hereda la variable de Copilot CLI y puede escribir en el fichero una segunda copia (`service.name = copilot-chat`) de lo que ya envía por el puerto (`service.name = github-copilot`). Comparten `gen_ai.conversation.id`: si el agente ya cuenta esa conversación, se ignora la copia.
 - `service.namespace = vscode.agent-host` distingue VS Code de la terminal.
 - **Claude y Codex dentro de VS Code**: envían a un solo destino por sesión, según su código. Sin comprobar con cuenta real; es condición de P4.2b.
 
@@ -109,7 +119,7 @@ Donde la entrada incluye la caché, el traductor resta la lectura y la escritura
 
 | Estado | Cuándo | Qué se hace |
 |---|---|---|
-| **No llega telemetría** | La configuración falta o es otra, o un hook avisa de una sesión y no llega ninguna llamada suya | `doctor` lo dice y `doctor --fix` lo repara |
-| **Faltan llamadas** | Llegan señales de la herramienta pero ninguna con tokens durante 24 h, o hay huecos en `event.sequence` de Claude Code | Aviso a la persona y en Salud: hay que revisar la tabla de equivalencias |
+| **No llega telemetría** | La configuración que puso Forge falta o ha cambiado, o un hook avisa de una sesión y no llega ninguna llamada suya | Aviso a la persona y en Salud; `doctor --fix` lo repara. Si la telemetría va a otro sitio porque la persona o su empresa lo decidió, no se toca: se dice que ese uso no se cuenta |
+| **Faltan llamadas** | Llegan señales de la herramienta pero ninguna con tokens durante 24 h, o hay huecos en `event.sequence` de Claude Code | Aviso a la persona y en Salud. Sin tokens: revisar la tabla de equivalencias. Con huecos: señales que no llegaron; revisar el puerto y el servicio |
 
-Con la tabla corregida, `forge resync` vuelve a traducir el **diario** (30 días) con un `parserRev` mayor (D56).
+**Qué se recupera.** Con la tabla corregida, `forge resync` vuelve a traducir el **diario** (30 días) con un `parserRev` mayor (D56): sirve cuando el dato estaba guardado y se entendió mal. No se recupera lo que no está en el diario: una señal que no llegó, o un atributo que el fabricante renombró, del que solo se apunta el nombre hasta que la tabla lo conoce.

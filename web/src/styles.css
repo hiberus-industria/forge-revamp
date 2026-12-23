@@ -1,6 +1,6 @@
 /*
  * Tema de Forge: «Lápiz y tinta» (DESIGN.md, docs/design/tokens.md). Los valores de color son los
- * del frontmatter de DESIGN.md; los nombres shadcn siguen su «Iteration Guide». Claro y oscuro al
+ * del frontmatter de DESIGN.md; los nombres shadcn se asignan aquí. Claro y oscuro al
  * mismo nivel, según el sistema o lo que elija la persona (D210). Referencia de medidas:
  * docs/design/prototype/forge.css.
  */
@@ -24,7 +24,7 @@
   --rule: light-dark(#d3dacd, #2c3650);
   /* El lápiz cuando dibuja: más oscuro que el grafito del texto secundario. */
   --pencil-ink: light-dark(#46506a, #b4bdce);
-  /* Velo de las filas pulsables al pasar por encima (sin token en DESIGN.md: Known Gaps). */
+  /* Velo de las filas pulsables al pasar por encima (sin token en DESIGN.md). */
   --hover-veil: light-dark(rgba(28, 37, 65, 0.04), rgba(255, 255, 255, 0.04));
   /* Pista de las barras y fondo de los controles agrupados. */
   --track: light-dark(#e2e7dd, #283249);

@@ -44,7 +44,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ El puerto), `08-cli.md` (§ Servicio, § Actualización), `tools/otlp-viability/rx/`.
 **Entregables:**
 - `forge-daemon.exe` como guardián; el mismo guardián en WSL sin systemd, con arranque desde el shell y desde `SessionStart`.
-- `forge update` sin cerrar el puerto. En WSL sin systemd, en marcha mientras lo esté la distro.
+- `forge update` sin cerrar el puerto, salvo si cambia el propio guardián (sin sesiones abiertas o al arrancar). En WSL sin systemd, en marcha mientras lo esté la distro.
 - `forge setup` ofrece activar systemd en WSL.
 **Aceptación:** la suite pasa en Windows y en WSL sin systemd con el receptor de Forge; una actualización a mitad de sesión no pierde llamadas; con WSL en red *mirrored*, donde Windows y la distro comparten `127.0.0.1`, no chocan los dos Forge o `setup` lo avisa.
 **Fuera de alcance:** traducir.
@@ -53,8 +53,8 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 
 **Objetivo:** convertir sus señales en usos con tarea.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, Claude Code), D213.
-**Entregables:** `cli/internal/translate` con la tabla de cada herramienta y su ejecutor (diario → cola); hooks de carpeta de Claude Code; fixtures anonimizados.
-**Aceptación:** la misma sesión de Claude Code da los mismos tokens con el traductor y con `cli/internal/collect/claudecode` (herramienta, subagente, compactación, reanudar); repetir la traducción no duplica; un subagente en su worktree sale con su carpeta; Codex da carpeta y tokens con compactación incluida.
+**Entregables:** `cli/internal/translate` con la tabla de cada herramienta y su ejecutor (diario → cola), con la espera de la carpeta; hooks de carpeta de Claude Code; fixtures anonimizados; `make dev` genera señales falsas de Claude Code por el receptor.
+**Aceptación:** la misma sesión de Claude Code da los mismos tokens con el traductor y con `cli/internal/collect/claudecode` (herramienta, subagente, compactación, reanudar), salvo las sugerencias (`prompt_suggestion`), que solo llegan por telemetría; repetir la traducción no duplica; un subagente en su worktree sale con su carpeta; Codex da carpeta y tokens con compactación incluida.
 **Fuera de alcance:** configurar las herramientas.
 
 ### P4.2b · Traductores de Copilot CLI y VS Code
@@ -62,7 +62,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 **Objetivo:** una llamada de Copilot, un uso, venga de donde venga.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias, § Una llamada), `04-acl.md` (§ Copilot, § Quién paga en VS Code).
 **Entregables:** lector del fichero de Copilot CLI (por posición y vaciado); traductor común de spans `chat`; hook `agentStop`; regla contra el doble conteo; quién paga Claude y Codex dentro de VS Code.
-**Aceptación:** mismos tokens y créditos que `cli/internal/collect/copilotcli`; vaciar el fichero con una sesión abierta no pierde nada. **Con una cuenta real de Copilot en VS Code**: los agentes Copilot, Codex, Claude y Local dan cada llamada una sola vez, con su carpeta y con quien la paga; Remote-WSL también, o queda como excepción aceptada.
+**Aceptación:** mismos tokens y créditos que `cli/internal/collect/copilotcli`; vaciar el fichero con una sesión abierta no pierde nada, salvo la ventana de D187; una respuesta de más de 60 s sale con su carpeta. **Con una cuenta real de Copilot en VS Code**: los agentes Copilot, Codex, Claude y Local dan cada llamada una sola vez, con su carpeta (en Local, su repo y rama) y con quien la paga; Remote-WSL también, o queda como excepción aceptada.
 **Fuera de alcance:** Remote-SSH (D76).
 
 ### P4.2c · Traductor de opencode
@@ -87,7 +87,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 **Lee:** `AGENTS.md`, D212, D213, `contracts/README.md`, `06-valuation.md`, `07-data-model.md` (§ usage, § identity), `11-insights.md` (§ 2, § 3, § 4).
 **Entregables:**
 - Contrato: `initiator` con `agent`, `subagent` y `compaction`; `tokens.reasoning` a 0 (D111); `make gen` y ejemplos.
-- Migración: suscripción y canales de Codex; `device_status.tools` con los estados de D104.
+- Migración: suscripción y canales de Codex (`paid_by_company`); `device_status.tools` con los estados de D104.
 - Vistas, reglas (R1, R2, R4, R5) y API como en `07-data-model.md` y `11-insights.md`.
 - Se borra la parte del contrato y del servidor de § Código que se borra.
 **Aceptación:** un uso de Codex de terminal vale 0 € y muestra su tarifa API; no suma en el informe del cliente; el Codex de VS Code va a Copilot; `grep` sin restos de esa lista en `server/` ni en `contracts/`.
@@ -121,7 +121,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 
 ## Código que se borra
 
-El único sitio donde se nombra lo que hay en el repositorio y no está en el diseño. Al cerrar F4 este apartado queda vacío.
+El único sitio, aparte de las comparaciones de P4.2a y P4.2b, donde se nombra lo que hay en el repositorio y no está en el diseño. Al cerrar F4 este apartado queda vacío.
 
 | Dónde | Qué | Paquete |
 |---|---|---|

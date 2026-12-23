@@ -6,7 +6,7 @@
 
 ## 0. Resumen
 
-**Principio.** Ningún texto se escribe con IA (D94). Todo sale de una regla con umbral fijo y una plantilla de texto. Los umbrales están en la configuración de `reporting` y se revisan tras el primer mes.
+**Principio.** Ningún texto se escribe con IA (D94). Todo sale de una regla con umbral fijo y una plantilla de texto. Los umbrales están en § 9 y se revisan tras el primer mes.
 
 Reglas de redacción: cifras exactas («3,8 veces lo normal», «el 46 % del coste»), nunca redondeos verbales; un hecho es lo que Forge ve, no lo que deduce; y la misma cifra se calcula igual en todas las pantallas (§ 1).
 
@@ -26,7 +26,7 @@ Reglas de redacción: cifras exactas («3,8 veces lo normal», «el 46 % del cos
 | Coste de una issue | Suma de lo valorado de los usos imputados a la issue (D98), en € a coste para Hiberus | `valuation` |
 | Issue entregada | D99 | GitHub |
 | Día | Fecha en Europe/Madrid | — |
-| **Lo normal** | Mediana de la medida en las issues **entregadas del mismo tipo** en los **últimos 6 meses** cerrados en el momento del cálculo, con **al menos 10** en la muestra de esa medida (invariante 11). Sin muestra suficiente: «Sin referencia» | `mv_work_units` |
+| **Lo normal** | Mediana de la medida en las issues **entregadas del mismo tipo** en los **6 meses móviles** hasta el momento del cálculo (D183), con **al menos 10** en la muestra de esa medida (invariante 11). Sin muestra suficiente: «Sin referencia» | `mv_work_units` |
 | Veces lo normal | `valor / mediana`, con un decimal («3,8 veces lo normal»). Se usa también en issues en curso, con el coste hasta hoy | — |
 | Peso en el coste | Coste de las llamadas **imputadas a la issue en la semana** que pertenecen a las sesiones que cumplen la regla, sobre el coste de la issue en la semana, en % entero. Una sesión que toca varias issues se evalúa entera (p. ej. si tiene contexto alto), pero a cada issue solo le pesa el coste de sus llamadas. Se dice solo si es ≥ 30 % | — |
 
@@ -52,7 +52,7 @@ Señales de resultado (D90): solo desde que se instala la GitHub App: lo anterio
 
 ## 3. Grupo A · Lo normal de su tipo (referencias)
 
-Dónde se ve: trazo (banda gris), etiqueta de la issue, ficha, comentario de la PR y Equipo.
+Dónde se ve: trazo (banda gris), columna «Normal» de Tu trabajo e Issues, ficha, comentario de la PR y Equipo.
 
 | Medida | Cálculo | Muestra | En rojo si |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Dónde se ve: trazo (banda gris), etiqueta de la issue, ficha, comentario de la 
 
 ## 4. Grupo B · Notas de la semana (cuatro reglas)
 
-Se evalúan sobre los usos de la persona en la semana (lunes a domingo). Cada regla produce como mucho una nota por issue y la issue muestra **una**: la de mayor peso en el coste; si empatan, va primero la que aparece antes en la tabla. Las notas van en grafito y a lápiz aunque comenten algo marcado en rojo.
+En Tu trabajo se evalúan sobre los usos de la persona en la semana (lunes a domingo); en Issues y en la ficha, sobre la última semana con usos de la issue: en «Mías», con los de la persona; en «Todo el equipo» y en la ficha, con los de todos (D186). R1, R2 y R4 producen como mucho una nota cada una por issue y la issue muestra **una**: la de mayor peso en el coste; si empatan, va primero la que aparece antes en la tabla. En la ficha, la nota va en grafito y a lápiz aunque comente algo marcado en rojo.
 
 Los identificadores de las reglas (R1, R2, R4 y R5) son estables y no son correlativos.
 
@@ -99,9 +99,9 @@ Cada pantalla abre con su conclusión (`h1`) y, solo si añade algo que no está
 
 | Pantalla | `h1` | Entradilla |
 |---|---|---|
-| Tu trabajo | «Entregaste {N} issues por {coste}» · sin entregas: «Llevas {coste} en {N} issues en curso» · sin uso: «Nada esta semana». De otra persona (D92): «{Ana} entregó…», «{Ana} lleva…» | — (lo caro y la nota están en cada fila) |
-| Issues | «{N} issues, {en curso} en curso y {entregadas} entregadas» · «Sin issues este mes» | — |
-| Ficha | Título de la issue | — (lo normal, en «Frente a una {tipo} normal»; sin referencia, «Sus cifras» y «Se comparará cuando haya 10 {tipo} entregadas; van {N}.») |
+| Tu trabajo | «Entregaste {N} issues por {coste}» · sin entregas: «Llevas {coste} en {N} issues en curso» · sin uso: «Nada esta semana». De otra persona (D92): «{Ana} entregó…», «{Ana} lleva…» | «Semana del {d} al {d} de {mes}»; de otra persona, «{Ana}, semana del…» |
+| Issues | «{N} issues, {en curso} en curso y {entregadas} entregadas» · «Sin issues este mes» | «En {mes}» |
+| Ficha | Título de la issue | «{Tipo}, {etiquetas}, {estado}», p. ej. «Feature, entregada el viernes 18» (lo normal, en «Frente a una {tipo} normal»; sin referencia, «Sus cifras» y «Se comparará cuando haya 10 {tipo} entregadas; van {N}.») |
 | Equipo | El hallazgo elegido (§ 5.2) · sin hallazgo: «Una {tipo} cuesta {mediana} de mediana{ y tarda {días}}.» (el tipo con referencia y más entregadas) · ningún tipo con referencia: «Aún no hay 10 issues entregadas del mismo tipo para comparar.» · sin entregas: «Aún no hay issues entregadas {en {mes} \| de {mes} a {mes}}.» · con filtros y sin entregas: «Ninguna issue entregada cumple los filtros.» | La segunda medida del hallazgo (§ 5.2) · sin hallazgo: «Ningún grupo de 10 issues o más se separa al menos un 10 % del resto.» · ningún tipo con referencia: «{El tipo que más se acerca es {tipo}, con {N} \| Los tipos que más se acercan son {tipos}, con {N}}.» · sin entregas: «Una issue cuenta como entregada cuando se cierra como completada en GitHub.» |
 | Proyectos | «{proyecto} usa un {%} % más de IA por hora que la media.» · desde el doble: «{proyecto} usa {X,X} veces la IA por hora de la media.» · con un solo proyecto con horas, o todos iguales: «{proyecto} usa {€} € de IA por hora de trabajo.» · sin horas: «{coste} de IA en {N proyectos}, sin horas en Redmine.» · sin gasto: «Aún no hay gasto por proyecto.» o, con usos sin tarea, «Ningún proyecto tiene gasto: falta imputarlo.» | Total del área: «En {mes}, el área {lleva \| gastó} {coste} de IA en {horas} horas: {€/h} € por hora.» (a tarifa API: «{importe} a tarifa API»). Si algún proyecto con gasto no tiene horas: «Los proyectos sin horas no entran en la media.» |
 | Cierre de mes | Lo que bloquea («{mes} se puede cerrar en cuanto decidas {un modelo \| N modelos}.», «… en cuanto se valoren {N} usos.») o «{mes} se puede cerrar{, con {N días} sin confirmar}.» · todo listo: «{mes} está listo para cerrar.» · mes en curso: «{mes} se podrá cerrar a partir del 1 de {mes siguiente}.» · anterior abierto: «{mes} se podrá cerrar cuando se cierre el mes anterior.» · vista previa (D50): «Así quedará {mes} si lo cierras ahora.» · cerrado: «{mes} está cerrado.» (D197) | Quién tiene días sin confirmar («{Pablo y Javier} tienen {tres días} sin confirmar.»; con días pendientes y sin bloqueos: «Son de {…}; aún pueden confirmarlos.»). Vista previa: «Los {tres días} de {…} se quedan como están, sin horas en Redmine.» Cerrado: «{coste} de IA en {N} suscripciones. Ya puedes preparar los informes.» |
@@ -117,11 +117,11 @@ Tal cual en `09-api-spa.md` (coste y ciclo, qué salió, cómo se trabajó, mode
 - **Sesiones con contexto alto**: el total del periodo en las issues del tipo, cada sesión una vez. El resto de «Cómo se trabajó» son medianas por issue.
 - **Frente al periodo anterior**: con los mismos filtros, con 10 issues en los dos periodos y solo si todo el periodo anterior es posterior al lanzamiento (D201).
 - **Por herramienta**: el coste es la mediana de la parte de la herramienta en las issues donde se usó; el resto cuenta en la dominante (D202, D206).
-- **Cuánto falta**: si ningún tipo llega a 10, una hoja con cada tipo sustituye a las vistas 1–4: «{N} entregadas de 10», «sin referencia» y «Faltan {n}.» («Falta una.»).
+- **Cuánto falta**: si ningún tipo llega a 10, la hoja «Cuánto falta para comparar» sustituye a las vistas 1–4: «Con 10 entregadas de un tipo salen sus cifras.» y, por tipo, «{n} de 10» con los huecos que le faltan.
 
 ### 5.2 Equipo · hallazgos (catálogo fijo)
 
-Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues** y si su efecto (|ratio − 1|) es de **al menos el 10 %** (D204). De cada hallazgo se queda el tipo con más efecto (D205); se elige como titular el de mayor efecto y los dos siguientes ocupan las otras hojas. Si empatan, va primero el que aparece antes en la tabla. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y define lo que se compara (p. ej. «Coste mediano de las Feature entregadas cada mes.»): Forge no explica por qué ni propone el experimento, eso es de la retro (D93). Si no queda ninguno, el titular es la vista 1: «Una {tipo} cuesta {mediana} de mediana y tarda {días}.».
+Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el periodo. Solo se evalúa si **cada grupo tiene al menos 10 issues** y si su efecto (|ratio − 1|) es de **al menos el 10 %** (D204). De cada hallazgo se queda el tipo con más efecto (D205); se elige como titular el de mayor efecto y los dos siguientes ocupan las otras hojas. Si empatan, va primero el que aparece antes en la tabla. El efecto de una evolución es |variación| (un 18 % → 0,18). La nota de cada hoja es fija y define lo que se compara (p. ej. «Coste mediano de las Feature entregadas en cada mes.»): Forge no explica por qué ni propone el experimento, eso es de la retro (D93). Si no queda ninguno, el titular es la vista 1: «Una {tipo} cuesta {mediana} de mediana y tarda {días}.».
 
 | # | Hallazgo | Grupos | Medidas | Titular | Entradilla | Nota de su hoja |
 |---|---|---|---|---|---|---|
@@ -139,7 +139,7 @@ Cada candidato compara dos grupos de issues **entregadas del mismo tipo** en el 
 Son correlaciones: las plantillas describen («cuestan»), no atribuyen causa («porque»). Las comparaciones entre personas son solo para managers (D92).
 
 ### 5.3 Trazos típicos
-«Dos {tipo} típicas» (una por grupo del hallazgo) y «Cómo es una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). Los días, las rondas y el coste son los de esa issue, cada uno en su columna (sin PR mergeada, una raya). El eje es relativo: el día 1 es el de su primera sesión.
+«Dos {tipo} típicas, día a día» (una por grupo del hallazgo) y «Una issue normal de cada tipo»: en cada grupo, la **issue entregada cuyo coste está más cerca de la mediana**; si empatan, la más reciente (la de cierre más tardío). Los días, las rondas y el coste son los de esa issue, cada uno en su columna (sin PR mergeada, una raya). El eje es relativo: el día 1 es el de su primera sesión.
 
 ### 5.4 Feature por persona (solo managers)
 Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfuerzo `max`, con ≥ 10 issues de la persona; quien tiene menos sale aparte, con cuántas lleva («4 de 10») y sin cifras. Una issue es de su persona de más coste (D203). Las sesiones y el esfuerzo son solo de sus usos en esas issues. La tabla sigue los filtros de periodo, cliente y herramienta, pero no el de persona. Rojo: coste mediano > 1,25× el del equipo, o ≥ 5 sesiones con contexto alto en el periodo.
@@ -150,7 +150,7 @@ Coste mediano, días, rondas, sesiones con contexto alto y % del coste con esfue
 - **Nota del detalle** (como mucho una por proyecto, en este orden):
   - **P1 Variación**: cambio ≥ 25 % de la IA por hora frente al periodo anterior: «{Sube \| Baja} un {%} % desde {periodo anterior}.» ({noviembre \| los 3 meses anteriores}) o, desde el doble, «Sube a {X,X} veces lo de {periodo anterior}.»; solo si todo el periodo anterior es posterior al lanzamiento (D201). Si además se cumple P2, se encadena: «… El {%} % es {tarea}.».
   - **P2 Concentración**: el proyecto tiene al menos dos tareas de Redmine con gasto y una acumula ≥ 50 % del gasto («Sin tarea» no cuenta como tarea): «El {%} % es {tarea}, con el {%h} % de las horas.».
-- **Detalle del proyecto**: por tarea de Redmine, issues con más gasto y, solo managers, por persona. Sin frase propia: sus cifras ya están en la fila, también cuánto se separa de la media (D208).
+- **Ficha del proyecto** (D209): por tarea de Redmine, issues con más gasto y, solo managers, por persona. Al lado, su IA por hora y «Un {%} % {más | menos} que la media del área, {€/h} €.»
 
 ## 7. Grupo E · Salud y dispositivos
 
@@ -159,14 +159,15 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | Estado | Se cumple si… | Color | Texto (Ajustes, para la persona / Salud, en su detalle) |
 |---|---|---|---|
 | **Sin conexión** | Dos días laborables enteros sin heartbeat (calendario laboral, D172); si otro dispositivo de la persona se conecta, en grafito y sin contar | rojo | «Tu {dispositivo} no se conecta desde el {día}.» / «Lo que uses en él llegará cuando vuelva. Si está encendido, ejecuta `forge doctor` en él.» Si otro dispositivo de la persona sí se conecta, se añade el hecho: «{Otro dispositivo} sí envía.» |
+| **Recibiendo** | Herramienta en `ok` (D104) | — | «Recibiendo» |
 | **Sin uso** | Heartbeat al día, sin usos > 48 h y ninguna herramienta en los dos estados siguientes | grafito | «Sin uso desde el {día}.» (no cuenta como problema) |
-| **No llega telemetría** | Alguna herramienta en `no_telemetry` (D104) | rojo | «No llega la telemetría de {herramienta} desde el {día}.» + «Ejecuta `forge doctor --fix` en él.» Si la fija la empresa (D30): «La configura tu empresa: ese uso no se cuenta.», en grafito y sin contar |
-| **Faltan llamadas** | Alguna herramienta en `missing_calls` (D104) | rojo | «Faltan llamadas de {herramienta} desde el {día}.» + «Forge guarda las señales {N} días más: se recuperarán al corregirlo.» |
+| **No llega telemetría** | Alguna herramienta en `no_telemetry` (D104) | rojo | «No llega la telemetría de {herramienta} desde el {día}.» + «Ejecuta `forge doctor --fix` en él.» Si va a otro sitio por decisión de la persona o de su empresa (D30, D211): «Envías la telemetría de {herramienta} a otro sitio: ese uso no se cuenta.» o «La configura tu empresa: ese uso no se cuenta.», en grafito y sin contar |
+| **Faltan llamadas** | Alguna herramienta en `missing_calls` (D104) | rojo | «Faltan llamadas de {herramienta} desde el {día}.» + Sin tokens: «Forge guarda las señales {N} días más: se recuperarán al corregirlo.» Con huecos en la numeración: «Algunas señales no llegaron y no se pueden recuperar.» |
 | **Forge antiguo** | CLI < `minCliVersion` | rojo | «Forge {versión}: no recibe relecturas.» |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
-| **Envío a Redmine fallido** (de la persona, no del dispositivo) | Sin clave o clave inválida (401) | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes. Un envío **rechazado** se ve en su día de Horas y cuenta en el contador de Horas (D167) |
+| **Envío a Redmine fallido** (de la persona, no del dispositivo) | Sin clave o clave inválida (401) | rojo | Clave inválida: «Redmine ya no acepta tu clave. Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Sin clave: «Falta tu clave de Redmine. Los días se confirman igual, pero las horas quedan pendientes de envío hasta que la pongas.» Cuenta en el contador de Ajustes. Un envío **rechazado** se ve en su día de Horas y cuenta en el contador de Horas (D167) |
 
-Salud además lista, en este orden (D105): herramientas por revisar (con «Se pierde en {días} días.» según lo que queda de diario), relecturas, dispositivos, issues con tarea que no vale y servidor (job periódico atrasado: sin terminar bien en dos periodos (15 min los barridos de usos), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
+Salud además lista, en este orden (D105): herramientas por revisar (en «Faltan llamadas» sin tokens, con «Se pierde en {días} días.» según lo que queda de diario), relecturas, dispositivos, issues con tarea que no vale y servidor (job periódico atrasado: sin terminar bien en dos periodos (15 min los barridos de usos, 24 h las vistas), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 
 `h1` de Salud: el problema con el plazo más corto. `h1` de Ajustes: el primer problema de la persona.
 
@@ -175,14 +176,14 @@ Salud además lista, en este orden (D105): herramientas por revisar (con «Se pi
 | Dónde | Regla | Texto |
 |---|---|---|
 | Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |
-| Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, herramienta sin telemetría (D33, D50, D104) | según D33 |
+| Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, herramienta sin telemetría o con llamadas que faltan (D33, D50, D104) | según D33 |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
-| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión o herramienta sin telemetría desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «No llega la telemetría de {herramienta} desde el {d}.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito con enlace a Salud (D197) | — |
+| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión, o herramienta sin telemetría o con llamadas que faltan, desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «No llega la telemetría de {herramienta} desde el {d}.», «Faltan llamadas de {herramienta} desde el {d}.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito con enlace a Salud (D197) | — |
 | Tu gasto del mes | Previsión lineal (D82, D145: total ÷ laborables transcurridos, hoy incluido, × laborables del mes; solo el mes de hoy): «A este ritmo, {importe} a fin de mes.» Sin rojo | — |
 
 ## 9. Todos los umbrales
 
-Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el primer mes.
+Configuración de `reporting` (servidor), salvo los del CLI y el 70 % y las 3 llamadas del contexto alto, que están en `mv_session_stats`. Revisables tras el primer mes.
 
 | Umbral | Valor | Usado en |
 |---|---|---|

@@ -28,8 +28,8 @@
 |---|---|---|
 | `forge` CLI + daemon | Go 1.26+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recibir la telemetría de las herramientas, traducirla al contrato, encolar y enviar; setup, doctor, statusline, resumen de «Horas» |
 | `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
-| `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
-| `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
+| `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, envío de horas, comentarios PR, refresco de vistas |
+| `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui | SPA |
 | PostgreSQL | Existente en Hetzner (base de datos `forge`) | Persistencia + cola de jobs |
 | Keycloak | Existente | Identidad: SPA (PKCE), CLI (device flow), API (JWT/JWKS) |
 | Backend de observabilidad | Existente (Grafana/Loki/Tempo/Prometheus, `otel.devhi.com.es`) | Recibe trazas, métricas y logs OTLP de `forge-api` y `forge-worker` (D130); nunca la telemetría de las herramientas |
@@ -46,7 +46,7 @@ forge/
 │  ├─ usage-event.v1.schema.json     # contrato canónico CLI → API (fuente de verdad)
 │  ├─ examples/{valid,invalid}/      # eventos de ejemplo: CI exige que schema, Zod y Go coincidan
 │  ├─ fixtures/event-id.json         # vectores de la serialización de eventId (D110)
-│  └─ openapi.yaml                    # API REST (genera cliente TS para web y tipos Go)
+│  └─ openapi.yaml                    # API REST (genera el cliente TS de web)
 ├─ cli/                               # módulo Go
 │  ├─ cmd/forge/                      # main
 │  └─ internal/
@@ -55,7 +55,8 @@ forge/
 │     ├─ event/                       # tipos del contrato UsageEvent v1 (generados), Validate con el schema embebido, ID (D110)
 │     ├─ queue/                       # cola local SQLite + envío con reintentos
 │     ├─ gitctx/                      # cwd → repo canónico, rama
-│     ├─ auth/                        # device flow Keycloak, almacenamiento de tokens
+│     ├─ auth/                        # device flow Keycloak
+│     ├─ credentials/                 # almacenamiento de tokens
 │     ├─ service/                     # instalación como servicio por SO
 │     ├─ harnesscfg/                  # activar telemetría / statusline / plugin por harness
 │     ├─ api/                         # cliente HTTP del servidor
@@ -64,8 +65,9 @@ forge/
 │  ├─ config/work-calendar/        # calendario laboral, un YAML por año (D108)
 │  └─ src/
 │     ├─ shared/contracts/            # Zod de usage-event.v1 (generado, `make gen`)
-│     ├─ shared/kernel/               # tipos base: Money, Ids, Result (D128), DateRange, Clock, WorkCalendar
+│     ├─ shared/kernel/               # tipos base: Money, Decimal, Ids, Day, Period, Result (D128), Clock, WorkCalendar
 │     ├─ shared/audit/                # audit_log de solo añadir, puerto audit.record (D116)
+│     ├─ shared/sweeps/               # última pasada de cada job periódico (sweep_runs)
 │     ├─ modules/
 │     │  ├─ identity/                 # personas, dispositivos, permisos
 │     │  ├─ catalog/                  # clientes, proyectos, partidas, work items
@@ -75,12 +77,13 @@ forge/
 │     │  ├─ periods/                  # estado abierto/cerrado de cada mes (D115)
 │     │  ├─ valuation/                # valoración por evento, cierre (snapshot y ajustes)
 │     │  ├─ timesheets/               # «Horas»: horas sugeridas, confirmación, exportación
+│     │  ├─ distribution/             # releases del CLI e instaladores (D134)
 │     │  └─ reporting/                # read models, dashboards, informes
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
 │     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
 │     └─ main/                        # api.ts, worker.ts, composición (DI manual), instrumentation.ts (OpenTelemetry, D130)
 ├─ web/
-├─ deploy/                            # compose/ (generado por Aspire), keycloak/, db/, README (runbook)
+├─ deploy/                            # compose/ (generado por Aspire), keycloak/, README (runbook)
 └─ docs/
 ```
 
@@ -98,9 +101,9 @@ forge/
 
 **Reglas de dependencia** (verificadas en CI con `dependency-cruiser`):
 
-1. `domain` solo importa `shared/kernel`. Sin I/O, sin fechas del sistema (usa `Clock`), sin librerías externas salvo utilidades puras.
+1. `domain` solo importa su propio `domain` y `shared/kernel`. Sin I/O, sin fechas del sistema (usa `Clock`), sin librerías externas.
 2. `application` importa su `domain` y la API pública (`index.ts`) de otros módulos. Nunca el `domain` interno de otro módulo.
-3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Es el único sitio donde aparecen términos como *issue*, *time_entry*, *nano_aiu*.
+3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Los términos externos (*issue*, *time_entry*) solo aparecen aquí y en `adapters/`; los de cada herramienta (*nano_aiu*), en el CLI.
 4. `main/` es el único que conoce todo (composición manual, sin contenedor DI).
 5. Módulos se comunican por **llamadas síncronas a su API pública** o por **jobs** (pg-boss) para trabajo asíncrono. Sin bus de eventos externo.
 
@@ -110,7 +113,7 @@ forge/
 
 **Ingesta** — la herramienta envía su telemetría → receptor → diario → traductor → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → despierta los barridos `attribution.resolve` y `valuation.value`, que procesan todo consumo sin imputación o valoración vigente (D102).
 
-**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en «Horas» como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue, ramas vinculadas o asignaciones manuales → job `attribution.recompute(openPeriod, scope)`. La imputación resuelve por separado la issue (análisis) y la tarea (contabilidad) (D98).
+**Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en «Horas» como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue o ramas vinculadas → job `attribution.recompute` con el ámbito mínimo, solo en meses abiertos; asignar en «Horas» recalcula en el acto. La imputación resuelve por separado la issue (análisis) y la tarea (contabilidad) (D98).
 
 **Valoración** — `valuation` calcula unidades, coste y tarifa API por evento con precio, precio por unidad y FX de la fecha (ver 06).
 
@@ -119,7 +122,7 @@ forge/
 ## Escalabilidad (sin sobre-ingeniería)
 
 - Volumen estimado: 7 personas × ~1.500 llamadas/día ≈ 10k eventos/día ≈ 4M/año. Postgres con índices por `(person_id, occurred_at)` y `(period)` sobra. Sin particionado inicial; añadir particionado mensual de `usage_events` si se superan ~50M filas.
-- Read models: vistas SQL y vistas materializadas refrescadas por job (cada 5 min y al cerrar mes). Sin almacén analítico separado.
+- Read models: vistas SQL y vistas materializadas refrescadas por job (cada 5 min y al arrancar el worker, si algo cambió). Sin almacén analítico separado.
 - Escalar a más equipos: el modelo admite añadir `team_id` más adelante; no se implementa ahora.
 
 ## Mantenibilidad

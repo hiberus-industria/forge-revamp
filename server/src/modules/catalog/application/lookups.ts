@@ -18,7 +18,7 @@ export const keyOf = (k: BranchKey | IssueKey): string =>
   `${k.repositoryId}|${"branch" in k ? k.branch : k.number}`;
 
 /**
- * Lo que la imputación lee del catálogo (03: `findWorkItemByBranch` y compañía). Solo lecturas,
+ * Lo que la imputación lee del catálogo (03 § Módulos). Solo lecturas,
  * por lotes: el barrido resuelve cientos de usos a la vez.
  */
 export interface CatalogLookups {

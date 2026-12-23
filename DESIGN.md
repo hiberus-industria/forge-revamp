@@ -63,7 +63,7 @@ Especificación visual de la SPA (`web/`) para personas y agentes. Los valores d
 
 ## Overview
 
-Forge es un **cuaderno de trabajo**, un libro de obra. Una cifra está **a lápiz** mientras es provisional y pasa **a tinta** cuando alguien la confirma o se cierra el mes. El elemento que une el producto es **el trazo de la issue**: sus sesiones sobre un calendario, en Tu trabajo, Issues, la ficha y Equipo.
+Forge es un **cuaderno de trabajo**, un libro de obra. Lo que está sin confirmar va **a lápiz** y pasa **a tinta** cuando alguien lo confirma o cierra el mes; los totales de un mes abierto ya van en tinta. El elemento que une el producto es **el trazo de la issue**: sus sesiones sobre un calendario, en Tu trabajo, Issues, la ficha y Equipo.
 
 Siete reglas, por orden:
 
@@ -85,7 +85,7 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 | `sheet` | Hojas, controles y lo que flota (menús, paneles). Las capas se distinguen por tono | Sombras |
 | `ink` | Texto, lo confirmado, botón principal | — |
 | `graphite` | Lo secundario y lo provisional | Texto principal |
-| `red-pencil` | **Pendiente, error o umbral fijo**: contadores del menú, «Sin tarea», herramienta sin telemetría, campo inválido, contexto ≥ 70 %, una issue a más de 2× lo normal | Categoría, gasto del mes, «mucho» sin umbral |
+| `red-pencil` | **Pendiente, error o umbral fijo**: contadores del menú, «Sin tarea», herramienta sin telemetría, campo inválido, sesión con contexto alto (3 o más llamadas ≥ 70 %), una issue a más de 2× lo normal | Categoría, gasto del mes, «mucho» sin umbral |
 | `highlighter` | **Dónde estás**: hoy, la pantalla del menú, la opción o la pestaña elegida | Decoración, botones |
 | `highlighter-soft` | Fila elegida (la del detalle), marcada o recién cambiada | Fondos de sección |
 | `rule` | Reglas entre filas y borde de los controles | — |
@@ -108,7 +108,7 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 | Relleno en `track` | Laborable sin actividad |
 | Barra o cifra en rojo | Supera un umbral |
 | Subrayador en un eje (`today`) | Hoy |
-| Letra a mano (`handwritten`) | Una nota que lee el dato de su fila |
+| Letra a mano (`handwritten`) | La nota de una issue, en su ficha |
 
 ## Typography
 
@@ -126,8 +126,8 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 Todas las pantallas tienen la misma anatomía y salen de `web/src/components/page.tsx`:
 
 1. **Barra lateral** (`ui/sidebar`, de shadcn): 240 px, plegable a iconos (`Ctrl B`). Arriba, **Buscar** (`Ctrl K`); después, Tu trabajo, Issues, Equipo y Horas; Gestión; al pie, Ajustes y la persona. Lo pendiente es un número en rojo a la derecha; plegada, un punto. En el móvil es un panel.
-2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto) y el periodo. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
-3. **Cabecera** (`PageHeader`): el titular en una línea, otra debajo, que ocupa su sitio aunque no haya nada que decir, y a la derecha las acciones de la página, alineadas con el borde del contenido. Los botones no suman alto. Mientras llega el dato, su hueco mide lo mismo. Un nombre largo se recorta en el titular, no lo parte.
+2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto) y el periodo; en Tu trabajo e Issues, la semana o el mes van bajo el titular. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
+3. **Cabecera** (`PageHeader`): el titular en una línea, otra debajo, que ocupa su sitio aunque no haya nada que decir, y a la derecha las acciones de la página, alineadas con el borde del contenido. Los botones no suman alto. Mientras llega el dato, su hueco mide lo mismo. Un titular largo se recorta a una línea; el nombre de una ficha, a dos.
 4. **`FilterBar`** o pestañas, si las hay: 36 px. Primero periodo o alcance (`Segmented`), después los filtros y, al final, el orden (`SortMenu`).
 5. **Hojas** (`Section`), separadas 20 px y nunca una dentro de otra. Título y, en la misma línea, su leyenda, una nota breve o su acción. Una lista llega hasta el borde de su hoja: la última fila, también resaltada, acaba donde acaba la hoja.
 6. **`Columns`** si algo acompaña a lo principal: a la derecha, 320 px, y sigue al desplazarse. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
@@ -169,8 +169,8 @@ Según cuánto haya que contar, no siempre igual:
 
 | Componente | Reglas |
 |---|---|
-| `Button` | `primary` (tinta, **uno por pantalla**), `secondary` (borde), `ghost` (iconos y salidas: «Cancelar»), `link` (dentro de un texto), `danger` (siempre tras confirmar en línea). El texto dice la acción: «Confirmar el jueves 17» |
-| Botón desactivado | Mantiene su nombre; el motivo, al lado, en una línea |
+| `Button` | `primary` (tinta, **uno por pantalla**), `secondary` (borde), `ghost` (iconos y salidas: «Cancelar»), `link` (dentro de un texto), `danger` (siempre dentro de un diálogo que dice la consecuencia). El texto dice la acción: «Confirmar el jueves 17» |
+| Botón desactivado | Mantiene su nombre; el motivo, al lado, en una línea (en Horas, la cabecera «Sin tarea» en rojo) |
 | `ButtonGroup` | Lo mismo en varias direcciones: anterior, hoy, siguiente |
 | `Badge` | Una condición de lo que nombra («interno», «archivado»), sin color |
 | `Figures` | Datos con su cifra, uno por línea, en las hojas de al lado |
@@ -194,7 +194,7 @@ Según cuánto haya que contar, no siempre igual:
 
 ## Motion
 
-Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el día o cerrar el mes, escalonado de 6 a 12 ms por celda. Nada se anima al cargar. `prefers-reduced-motion` lo quita todo.
+Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el día, 110 ms por fila, y al cerrar el mes, 6 ms por celda (máximo 1,2 s). Nada se anima al cargar. `prefers-reduced-motion` lo quita todo.
 
 ## Responsive
 
@@ -220,7 +220,7 @@ Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el 
 ```
 FORGE_LAUNCH_DATE=2026-09-01 make dev   # entorno local con historia
 make demo                               # datos de un equipo entero (borra la BD local)
-make audit                              # cada pantalla en 7 anchos, claro y oscuro
+make audit                              # cada pantalla en 7 anchos en claro y 2 en oscuro
 ```
 
 `make audit` guarda las capturas en `web/e2e/.audit/` y falla si algo desborda, se corta, se solapa, se desplaza por dentro sin querer, no llega a AA, se sale de la escala tipográfica, es pequeño para el dedo o escribe un error en la consola. No sustituye a mirarlo.

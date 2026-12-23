@@ -146,6 +146,11 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 | Copilot CLI | Política de empresa que no fija destino | ✅ 1 de 1 |
 | VS Code 1.151.1, agente Copilot | Solo con sus ajustes, receptor muerto antes de cada mensaje; contenedor Linux y modelo simulado | ✅ 3 de 3, con repo, rama y carpeta |
 | VS Code, agente Local | Igual | ✅ 2 de 2 |
+| VS Code, agente Local | Rama en su telemetría | ✅ `github.copilot.git.branch` en el span `invoke_agent` |
+| VS Code, agente Local | Futuro (documentación oficial, no probado) | ⚠️ marcado como obsoleto; se retira en febrero de 2027 |
+| VS Code | Distinguirlo de Copilot CLI | ✅ `service.namespace = vscode.agent-host`; `service.name` es `github-copilot` en el agente Copilot y en el CLI, y `copilot-chat` en el agente Local |
+| VS Code, agente Copilot | Hooks de usuario en `~/.copilot/hooks/` | ✅ se ejecutan y dan la carpeta |
+| Codex | Versión de la herramienta | ✅ `app.version` en cada evento |
 | VS Code + Copilot CLI | Con la variable de Copilot CLI puesta para el usuario, VS Code la hereda y escribe una copia de la llamada en el fichero | ⚠️ se descarta por `gen_ai.conversation.id` |
 
 **Sin probar**

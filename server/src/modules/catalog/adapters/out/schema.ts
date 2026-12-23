@@ -69,7 +69,7 @@ export const externalProjects = catalogSchema.table(
   (t) => [primaryKey({ columns: [t.system, t.externalId] })],
 );
 
-/** Repositorio canónico (`github.com/org/repo`). Lo crea quien lo ve primero (D116, D118). */
+/** Repositorio canónico (`github.com/org/repo`). Solo nace de la GitHub App (D118, D153). */
 export const repositories = catalogSchema.table("repositories", {
   id: uuid("id").primaryKey(),
   githubId: bigint("github_id", { mode: "number" }).unique(),

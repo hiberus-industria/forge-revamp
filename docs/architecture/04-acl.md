@@ -4,14 +4,14 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 
 ## Principios
 
-1. **Puerto en `application`, adaptador fuera.** `application` declara el puerto con tipos del dominio (p. ej. `ChargeCodeSource.listFor(person): ChargeCodeCandidate[]`). La ACL lo implementa.
+1. **Puerto en `application`, adaptador fuera.** `application` declara el puerto con tipos del dominio (p. ej. `WorkTracker`, con la sesión de una clave). La ACL lo implementa.
 2. **Traducción explícita y testeada.** Cada ACL tiene un `translator` puro (sin I/O) con tests sobre **fixtures reales anonimizados** (`testdata/` en Go, `__fixtures__/` en TS) y un `client` fino de I/O.
 3. **Validación en el borde.** Toda respuesta externa se parsea con Zod (TS) o structs estrictas (Go). Si el formato cambia, la ACL falla con error claro y métrica, nunca propaga datos corruptos.
 4. **Tolerancia a campos desconocidos, intolerancia a semántica dudosa.** Los campos desconocidos se ignoran. Si falta un campo obligatorio o falla una comprobación de sentido, el registro se descarta y se cuenta (`forge doctor` y `/admin/health` lo muestran).
 5. **Identidad externa opaca.** Los IDs externos se guardan como `ExternalRef(system, kind, externalId)`; el dominio nunca interpreta su formato.
 6. **Solo interfaces publicadas.** Una ACL habla con lo que el fabricante documenta (API, webhook, telemetría), nunca con sus ficheros o bases de datos internas (D211).
 7. **Lista blanca en fuentes con contenido (D4).** Las señales de los harnesses pueden llevar texto o el email de la cuenta. Se leen **solo** los registros y atributos de una lista blanca; nunca se vuelca un registro entero ni pasa a logs. Tests con fixtures comprueban que ningún texto llega al diario ni al contrato.
-8. **Tiempos y reintentos (D138).** Cada llamada a un sistema externo tiene 30 s como máximo, cuerpo incluido (`integrations/http/fetch-text.ts`). El cliente no reintenta: lo hace pg-boss por job (5 veces, espera exponencial desde 1 min, máx. 1 h); agotados, el job queda `failed` y lo cuenta Salud.
+8. **Tiempos y reintentos (D138).** Cada llamada a un sistema externo tiene 30 s como máximo, cuerpo incluido (`integrations/http/fetch-text.ts`). El cliente no reintenta, salvo el de Redmine ante un `Retry-After` corto (D146): lo hace pg-boss por job, menos en los de `reporting`, que repite su cron (5 veces, espera exponencial desde 1 min, máx. 1 h); agotados, el job queda `failed` y lo cuenta Salud.
 
 ## Mapa de ACL
 
@@ -19,11 +19,11 @@ Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en a
 |---|---|---|---|
 | Traductores de harness | CLI (Go) | señales OpenTelemetry → `UsageEvent v1` | contrato de ingesta |
 | `channel_mappings` | Servidor (config) | `(tool, provider.raw)` → `Subscription` | `usage.subscriptionFor`, que llama `valuation` al valorar (D117) |
-| `model_aliases` | Servidor | `model.raw` → `ModelRef` | `pricing.ModelResolver` |
-| models.dev | Servidor | precios → `PriceVersion` | `pricing.PriceFeed` |
-| BCE | Servidor | XML de tipos → `FxRate` | `pricing.FxFeed` |
-| Redmine | Servidor | proyectos/tareas → candidatos de `Project`/`ChargeCode`; `TimeEntry` → time_entries | `catalog.ChargeCodeSource`, `timesheets.TimeEntrySink` |
-| GitHub | Servidor | issues/ramas/PRs/Projects → `WorkItem`/`ChangeRequest`; resumen → comentario PR | `catalog.WorkItemSource`, `catalog.WorkItemChargeCodeReader`, `reporting.ChangeRequestPublisher` |
+| `model_aliases` | Servidor | `model.raw` → `ModelRef` | `pricing.ResolveModel` |
+| models.dev | Servidor | precios → `PriceVersion` | `pricing.PriceCatalogSource` |
+| BCE | Servidor | XML de tipos → `FxRate` | `pricing.FxSource` |
+| Redmine | Servidor | proyectos/tareas → candidatos de `Project`/`ChargeCode`; `TimeEntry` → time_entries | `catalog.WorkTracker`, `timesheets.TimeEntrySink` |
+| GitHub | Servidor | issues/ramas/PRs/Projects → `WorkItem`/`ChangeRequest`; resumen → comentario PR | `catalog.CodeHost`, `reporting.PullRequestComments` |
 | Keycloak | Servidor | claims JWT → `Person`/roles | `identity.IdentityProvider` |
 
 ---
@@ -47,7 +47,7 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 
 ### Claude Code
 
-- `provider.raw = "anthropic"`; `reported.costUsd = null`: el coste sale de los tokens (D81).
+- `provider.raw = "anthropic"` en la terminal; en VS Code, según quién pague (§ Quién paga en VS Code); `reported.costUsd = null`: el coste sale de los tokens (D81).
 - Cuenta todas las llamadas que cobra: hilo principal, subagentes, compactación y sugerencias (`prompt_suggestion`).
 - Los subagentes comparten sesión con quien los lanza (D109). `/clear` abre sesión nueva.
 
@@ -78,7 +78,7 @@ Qué atributo distingue los dos casos de Claude se fija con una cuenta real en P
 
 ### Codex
 
-- Terminal: canal propio, a 0 € con su tarifa API (D213). VS Code: canal Copilot.
+- Terminal: `provider.raw = "openai"`, canal propio, a 0 € con su tarifa API (D213). VS Code: `provider.raw = "github-copilot"`, canal Copilot.
 - El email y el id de cuenta que trae cada registro no pasan del receptor (D4).
 
 ### Kiro (fase posterior)
@@ -89,7 +89,7 @@ Solo créditos por interacción (sin tokens). `tokens` a cero, `estimated=true`,
 
 ## ACL de Redmine (servidor)
 
-Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmine-API-Key`), cifrada en BD (D18). Forge actúa como esa persona. Un **401** marca la clave como inválida (`credentials.invalid_at`, contador de Ajustes y «Forge no puede enviar tus horas a Redmine.») y no se vuelve a usar hasta guardar otra; para leer las horas de un proyecto (D52) se prueba la clave del siguiente miembro.
+Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmine-API-Key`), cifrada en BD (D18). Forge actúa como esa persona. Un **401** marca la clave como inválida (`credentials.invalid_at`, contador de Ajustes y «Forge no puede enviar tus horas a Redmine.») y no se vuelve a usar hasta guardar otra; para leer las horas de un proyecto (D52) se prueba la siguiente clave.
 
 **Cuándo y cuánto (D146)**: `catalog.syncRedmine` cada hora, al arrancar el worker, con «Sincronizar» y al guardar una clave. Lee con cada clave sus proyectos visibles (candidatos, D147) y, de cada proyecto del catálogo no archivado, con la clave de un miembro si la hay (si no, de cualquiera que lo vea): miembros, tareas y las horas del mes actual y el anterior. Un 403/404 de un proyecto pasa a la siguiente clave; si ninguna lo ve, no se toca nada de ese proyecto. Peticiones en serie; 429/503 con `Retry-After` ≤ 30 s → espera y repite una vez; otro fallo corta la pasada (reintenta pg-boss). Si una tarea no trae `status.is_closed` (Redmine < 5.1, como la instancia de Hiberus), el estado cerrado sale de `GET /issue_statuses.json`, que se pide una vez por pasada y clave; en esa lista la instancia solo pone `is_closed: true` en los cerrados, y un estado sin la clave está abierto.
 
@@ -101,8 +101,8 @@ Autenticación: **clave de acceso a la API personal** de cada persona (`X-Redmin
 | `GET /projects.json` (los visibles por la persona) | candidatos de `Project` con `ExternalRef(redmine, project, id)` | Prerrellenan el catálogo (D23); un manager les asigna uno de los clientes de Forge y los da de alta. Redmine no aporta el cliente (D86). Cada proyecto Redmine es independiente y se lee sin sus hijos (D80). Del listado se guardan `status` (≠ 1 → cerrado) y `parent`: un proyecto con hijos o cerrado no se ofrece como candidato (D149) |
 | `GET /projects/{id}/memberships.json` | `project_members` | Elección de la clave con la que leer las horas del proyecto (D52) y tareas que se sugieren a cada persona en «Horas». Copia: el miembro ausente se borra (D119) |
 | `GET /issues.json?project_id=…&set_filter=1&f[]=subproject_id&op[subproject_id]=!*&f[]=status_id&op[status_id]=*` | `ChargeCode` con `ExternalRef(redmine, issue, id)`, estado, asignado y **horas estimadas** (`estimated_hours`, D90) | Abiertas **y cerradas** (para detectar cierres, D67). Las tareas Redmine son **partidas**, no work items (D46). La ausente se consulta con `GET /issues/{id}.json`: 404 → borrada; en otro proyecto del catálogo → movida; en uno fuera → `unknown_project`. Borrada o cerrada → fuera del selector y sus work items con `charge_code_error` (D119) |
-| `GET /time_entries.json?<fechas>&f[]=user_id&op[user_id]==&v[user_id][]=me` | horas ya imputadas (aviso de jornada); en cada pasada, los últimos 60 días de cada clave → `external_projects.last_hours_on` (candidatos con horas recientes, D148) | Solo lectura |
-| `GET /time_entries.json?project_id=…&<fechas>&f[]=subproject_id&op[subproject_id]=!*` | horas de **todo el proyecto** → `project_time_entries` (D52) | Con la clave de cualquier miembro con *Ver tiempo dedicado* (verificado en la instancia); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
+| `GET /time_entries.json?<fechas>&f[]=user_id&op[user_id]==&v[user_id][]=me` | en cada pasada, los últimos 60 días de cada clave → `external_projects.last_hours_on` (candidatos con horas recientes, D148) | Solo lectura |
+| `GET /time_entries.json?project_id=…&<fechas>&f[]=subproject_id&op[subproject_id]=!*` | horas de **todo el proyecto** → `project_time_entries` (D52; también el aviso de jornada) | Con la clave de un miembro o, si no hay, de cualquiera que lo vea, con *Ver tiempo dedicado* (verificado en la instancia con la de un miembro); upsert por id Redmine; entradas desaparecidas → `deleted_at` |
 | `TimeEntry` de una tarea-día confirmada | `POST /time_entries.json` (`issue_id`, `spent_on`, `hours`, `comments`); `PUT`/`DELETE /time_entries/{id}.json` al reabrir y reconfirmar | Sin `activity_id`: Redmine pone la actividad predeterminada de la instancia (D87). El `PUT` no envía actividad, para no pisar la que la persona haya cambiado en Redmine. 401 → clave inválida; 403, 404 al crear y 422 (`{"errors": [...]}`, cuyo texto se guarda como motivo) → rechazada; 404 en `PUT`/`DELETE` → la entrada no existe; el resto, transitorio (D160) |
 | `GET /time_entries.json?<fechas del día>&f[]=user_id&op[user_id]==&v[user_id][]=me` | entradas de la persona ese día, antes de enviar | Reconciliación (D70): del comentario solo se mira si empieza por `[Forge]`; no se guarda ni sale del adaptador |
 
@@ -116,7 +116,7 @@ Subproyectos y estados (sonda del 2026-12-14, `docs/research/redmine-probes.md`)
 
 ## ACL de GitHub (servidor)
 
-GitHub App de la organización (D17/D28), en `integrations/github`: JWT de la App (RS256) → token de la instalación de la organización (`GET /orgs/{org}/installation`, `POST /app/installations/{id}/access_tokens`, se renueva 5 min antes de caducar) → REST (repos) y GraphQL (issues). Sin Octokit: `fetch` + Zod como el resto de ACL. **Webhooks (D121)**: `POST /webhooks/github` comprueba la firma HMAC, se deduplican por `X-GitHub-Delivery` (`webhook_deliveries`, 7 días) y solo encolan la relectura del recurso (`catalog.githubSignal`, último estado), así que el orden y la repetición no importan; la sincronización periódica (`catalog.syncGithub`, cada 15 min, D151) cubre los perdidos. Excepción: `create` no trae fecha; la de creación de la rama es la de llegada del aviso, se guarda en `branches` solo si no existe (D122) y el aviso relee al momento las issues abiertas del repo para ver su vínculo (F027, D151). En GraphQL solo `NOT_FOUND` se trata como «no existe»; cualquier otro error (p. ej. `FORBIDDEN` en `projectItems`) corta la pasada, para no vaciar el campo «Redmine» por un permiso. Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
+GitHub App de la organización (D17/D28), en `integrations/github`: JWT de la App (RS256) → token de la instalación de la organización (`GET /orgs/{org}/installation`, `POST /app/installations/{id}/access_tokens`, se renueva 5 min antes de caducar) → REST (repos, CI y comentario de la PR) y GraphQL (issues y PRs). Sin Octokit: `fetch` + Zod como el resto de ACL. **Webhooks (D121)**: `POST /webhooks/github` comprueba la firma HMAC, se deduplican por `X-GitHub-Delivery` (`webhook_deliveries`, 7 días) y solo encolan la relectura del recurso (`catalog.githubSignal`, último estado), así que el orden y la repetición no importan; la sincronización periódica (`catalog.syncGithub`, cada 15 min, D151) cubre los perdidos. Dos excepciones: `issues.deleted` marca la issue como borrada sin releer; y `create` no trae fecha: la de creación de la rama es la de llegada del aviso, se guarda en `branches` solo si no existe (D122) y el aviso relee al momento las issues abiertas del repo para ver su vínculo (F027, D151). En GraphQL solo `NOT_FOUND` se trata como «no existe»; cualquier otro error (p. ej. `FORBIDDEN` en `projectItems`) corta la pasada, para no vaciar el campo «Redmine» por un permiso. Permisos: *Issues: read*, *Pull requests: read & write* (comentario), *Contents: read* (leer ramas; *write* solo cuando llegue `forge branch`, backlog D69), *Metadata: read*, organización *Projects: read* (solo se lee el campo "Redmine", D67), *Checks: read* y *Actions: read* (CI de las PRs, D90). Webhooks: `issues`, `pull_request`, `create` (rama), `repository`, `projects_v2_item`, `pull_request_review`, `check_suite`, `workflow_run`.
 
 | GitHub | Dominio |
 |---|---|
@@ -128,19 +128,19 @@ GitHub App de la organización (D17/D28), en `integrations/github`: JWT de la Ap
 | Número de issue al principio del nombre de la rama, con prefijo opcional (`56-…`, `feat/56-…`; nunca en `release/*`) | pista de `WorkItem` (fallback) |
 | PR | `ChangeRequest` (rama head y su creación, rama base, estado, fechas, issues que cierra `closingIssuesReferences`). Solo PRs creadas tras instalar Forge: sin importar historial (D75) |
 | Issue: tipo (`issueType`, webhook `typed`), `labels`, `stateReason`, `closed_at`; eventos `reopened` de la *timeline* | Tipo, etiquetas y cierre del `WorkItem` (D90, D93); reaperturas en `work_item_events` (D121) |
-| PR: `additions`, `deletions`, `changed_files`, `commits` (de `GET /pulls/{n}`, no del listado), `draft` y `ready_for_review`, `merged` | Tamaño y etapas del `ChangeRequest` (D90) |
-| Revisiones: `GET /pulls/{n}/reviews` → `state`, `user.type`, `submitted_at`, `commit_id` | `change_request_reviews`; **ronda** = `commit_id` distinto con alguna revisión de `user.type = User` (bots fuera, también `copilot-pull-request-reviewer[bot]`). Cuerpos de revisión: nunca |
+| PR: líneas añadidas y borradas, ficheros, commits, borrador, lista para revisión y merge (de la fila «PR por GraphQL») | Tamaño y etapas del `ChangeRequest` (D90) |
+| Revisiones: `reviews` de GraphQL (`state`, `author.__typename`, `submittedAt`, `commit.oid`) | `change_request_reviews`; **ronda** = `commit.oid` distinto con alguna revisión de `__typename = User` (bots fuera, también `copilot-pull-request-reviewer[bot]`). Cuerpos de revisión: nunca |
 | CI: `check_suite` / `workflow_run` completados (`conclusion`, `run_attempt`) por **SHA de la head** (`pull_requests[]` puede llegar vacío) | `change_request_checks`: en rojo antes del merge = alguna `failure` o `timed_out` en cualquier head de la PR; re-run = `run_attempt > 1`. Se excluye el check de Copilot y no cuentan `action_required`, `skipped` ni `neutral` |
 | Campo numérico "Redmine" del Project = id de la tarea Redmine | `WorkItem.chargeCodeId` (D67) |
 | PR por GraphQL (`pullRequests` ordenadas por `UPDATED_AT` y `pullRequest(number)`): `state`, `isDraft`, fechas, `headRefName`/`baseRefName`/`headRefOid`, tamaño, `closingIssuesReferences`, `reviews` (`id`, `state`, `submittedAt`, `commit.oid`, `author.__typename`) y el primer `ReadyForReviewEvent` | `change_requests` (D175: `MERGED` → `merged`, `CLOSED` → `closed`, `OPEN` → `draft` u `open`), `change_request_work_items`, `change_request_reviews` (sin las `PENDING`; humano = `__typename` `User`). Webhooks `pull_request` y `pull_request_review` releen la PR (D121) |
 | CI de un SHA: `GET /commits/{sha}/check-suites` (las de apps que no son Actions), `GET /actions/runs?head_sha=` y, para un run relanzado, `GET /actions/runs/{id}/attempts/{n}` de los intentos anteriores (el listado solo da el último) | `change_request_checks` de cada PR con esa head (por SHA o, si aún no se releyó, abierta con esa rama). Webhooks `check_suite` y `workflow_run` con `action = completed` releen el SHA. Sin Actions en el repo (404): sin CI. Fuera Copilot (app `copilot*` y runs `dynamic`), lo que no ha terminado, `display_title` y el mensaje del commit |
 | Repo: `visibility` (REST y GraphQL; sin ella, `private: true` → privado) | `repositories.visibility`; en los públicos no se comenta (D177) |
-| `ChangeRequestCostSummary` (dominio) | comentario PR con marcador `<!-- forge:pr-cost -->` (upsert, no duplicar): `POST /issues/{n}/comments`, `PATCH /issues/comments/{id}` (404 → se busca por el marcador o se crea) y `GET /issues/{n}/comments` para buscarlo entre los de bots |
+| Coste de la PR por herramienta y tarea (`PrCostRow`) | comentario PR con marcador `<!-- forge:pr-cost -->` (upsert, no duplicar): `POST /issues/{n}/comments`, `PATCH /issues/comments/{id}` (404 → se busca por el marcador o se crea) y `GET /issues/{n}/comments` para buscarlo entre los de bots |
 
 **Campo "Redmine"** (D67): campo de tipo **número** llamado `Redmine` en cada GitHub Project (convención; no se configura por proyecto). Quien crea o triagea la issue escribe el id de la tarea Redmine (`4521`). Forge no escribe en Projects:
 1. Webhook `projects_v2_item` **y** sync periódico → leer el valor del campo `Redmine` del item. El webhook está en *public preview*, la doc solo indica disponibilidad `organization` y su payload de `edited` trae el id del campo, no el valor: se relee por GraphQL (`fieldValueByName`) y el sync periódico es imprescindible.
 2. Buscar `ChargeCode` con `ExternalRef(redmine, issue, 4521)`. Existe, abierta y de un proyecto del catálogo → `WorkItem.chargeCodeId` → `attribution.recompute`. El valor se guarda tal cual en `work_items.charge_code_ref`; solo se vuelve a resolver si cambia.
-3. No está en el catálogo → se consulta una vez a Redmine para dar el motivo (D153): `not_found` o `unknown_project` (o se da de alta la partida si su proyecto ya está en el catálogo). Cerrada o borrada → se enlaza con `closed`/`not_found` y la imputación la salta (D150). En todos los casos, aviso en «Horas» de quien trabajó en la issue y en `/admin/health` (P2.4). Cada pasada enlaza sola las que ya casan.
+3. No está en el catálogo → se consulta una vez a Redmine para dar el motivo (D153): `not_found` o `unknown_project` (o se da de alta la partida si su proyecto ya está en el catálogo). Cerrada o borrada → se enlaza con `closed`/`not_found` y la imputación la salta (D150). En todos los casos, aviso en «Horas» de quien trabajó en la issue y en `/admin/health`. Cada pasada enlaza sola las que ya casan.
 4. Issue en varios Projects con valores distintos → no se enlaza y aviso (resultado determinista).
 
 ## ACL de precios y tipos de cambio

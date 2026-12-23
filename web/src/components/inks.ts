@@ -6,5 +6,5 @@ export const INKS = [
   "color-mix(in srgb, var(--ink) 24%, var(--sheet))",
 ];
 
-/** «Otros», el resto de un reparto: la pista, para no confundirse con los tonos. */
+/** «Otros», el resto de un reparto, para no confundirse con los tonos. */
 export const REST_INK = "var(--rule)";

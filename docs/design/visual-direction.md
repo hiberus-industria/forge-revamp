@@ -6,7 +6,7 @@
 
 | Eje | Decisión |
 |---|---|
-| Territorio | **Libro de obra**: Forge es el cuaderno de ingeniería del equipo, no un dashboard. Fechas al margen, el dibujo como protagonista y anotaciones junto a lo que comentan. |
+| Territorio | **Libro de obra**: Forge es el cuaderno de ingeniería del equipo, no un dashboard. El dibujo como protagonista y anotaciones junto a lo que comentan. |
 | Relato | La app cuenta las tres preguntas de D88 (saber, entender, mejorar) a través de la **issue**, la unidad de trabajo. La navegación sigue ese relato (D95). |
 | Marca | Identidad propia (sin la guía corporativa de Hiberus). |
 | Elemento común | **El trazo de la issue**: cada issue dibujada sobre un calendario, con sus sesiones y sus hitos. Se repite en Tu trabajo, Issues, la ficha y Equipo. |
@@ -20,7 +20,7 @@ Lo que aún no está confirmado se ve **a lápiz** y lo confirmado se ve **en ti
 
 La metáfora es **solo visual**. Los textos de la interfaz nunca dicen «a lápiz», «en tinta» ni «entintar»: usan el vocabulario del dominio, **sin confirmar / confirmado** para el día (lo que hace la persona en Horas) y **provisional / definitivo** para las cifras del mes (abierto / cerrado). Por ejemplo: «Falta confirmar el 17», «Se quedan como están, sin horas en Redmine», «Cerrado y listo para enviar».
 
-Cada pantalla **empieza por su conclusión**: el `h1` es el hallazgo, con cifras («Entregaste tres issues por 68,30 €»). La entradilla solo existe si dice algo que no está debajo. Las pruebas van después. El nombre de la pantalla ya está en el menú; la línea de contexto encima del `h1` dice el periodo o la miga.
+Cada pantalla **empieza por su conclusión**: el `h1` es el hallazgo, con cifras («Entregaste 3 issues por 68,30 €»). La entradilla solo existe si dice algo que no está debajo. Las pruebas van después. El nombre de la pantalla ya está en el menú; la barra de la página dice el periodo o la miga.
 
 ## Color
 
@@ -31,17 +31,17 @@ El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo osc
 | `paper` | `#ECF0E8` | `#141A29` | Fondo |
 | `sheet` | `#F8FAF6` | `#1B2335` | Hojas; capas por tono, sin sombras |
 | `ink` | `#1C2541` | `#E4E9E0` | Texto y cifras confirmadas o cerradas |
-| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional y lo secundario: sugerencias, notas, mes abierto |
+| `graphite` | `#5E6672` | `#9AA3B2` | Lo provisional y lo secundario: sugerencias, notas |
 | `red-pencil` | `#B23A2A` | `#F08A72` | Lo pendiente, lo erróneo y los umbrales de aviso (abajo) |
 | `highlighter` | `#E9DD62` | `rgba(217,204,90,.38)` | «Hoy», selección, elemento activo |
 | `rule` | `#D3DACD` | `#2C3650` | Pautas y bordes |
 
 - Contraste AA (≥ 4,5:1) en todo el texto y en ambos modos; lo mide `make audit` en cada pantalla.
-- Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tintas (escala azul-tinta → grafito), nunca con un color por categoría (tampoco el rojo).
+- Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tonos de la tinta, nunca con un color por categoría (tampoco el rojo).
 - **El rojo marca solo lo que pide acción o se sale de lo normal**, y siempre con un umbral fijo:
   - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin conexión, herramientas sin telemetría o con llamadas que faltan (D104), campos inválidos;
   - sesiones con contexto alto (3 o más llamadas por encima del 70 %, D106) y el CI en rojo en el trazo;
-  - una issue por encima de 2× lo normal de su tipo («3,2 veces lo normal») y, en la ficha, cada medida por encima del doble de lo normal;
+  - una issue por encima de 2× lo normal de su tipo («3,2×») y, en la ficha, cada medida por encima del doble de lo normal;
   - en Proyectos, la IA por hora más de un 30 % sobre la media del área;
   - en Equipo, subidas ≥ 25 % frente al periodo anterior, reaperturas o CI en rojo ≥ 10 %, y en «Feature por persona» un coste mediano > 1,25× el del equipo o 5 o más sesiones con contexto alto.
 - Las notas que leen un dato van en grafito, aunque hablen de algo marcado en rojo: si todo es alarma, nada lo es. Gastar no es un error: el gasto del mes nunca va en rojo.
@@ -52,9 +52,9 @@ Una sola familia: **Recursive** (OFL, variable, autoalojada). Sus ejes hacen el 
 
 - **Linear** (`CASL 0`) para la interfaz y las cifras confirmadas.
 - **Casual** (`CASL 1`) para las cifras provisionales: horas sugeridas, el coste de una issue en curso.
-- **Casual, cursiva e inclinada** (`handwritten`) solo para las notas que leen un dato. Se reconocen sin caja, icono ni etiqueta.
+- **Casual, cursiva e inclinada** (`handwritten`) solo para la nota de la ficha, sin caja ni etiqueta; en una lista, la nota va tras un icono (`Hint`).
 - Los títulos van en Linear y en tinta: su letra no cambia con el estado. Al confirmar, las cifras pasan de Casual y grafito a Linear y tinta.
-- La escala es corta y de herramienta, no de portada, y con un tamaño por papel: el titular mide lo mismo sea largo o corto. Cuando encogía según su largo, cada pantalla parecía de otra aplicación.
+- La escala es corta y de herramienta, no de portada, y con un tamaño por papel: el titular mide lo mismo sea largo o corto.
 
 ## Superficies y jerarquía
 
@@ -89,16 +89,16 @@ portal-proveedores #142, Feature                      ░░░░░░
 - **Buscar** (`Ctrl K`), lo primero del menú: pantallas y, al escribir, issues, proyectos y, para un manager, la semana de una persona.
 - Barra lateral de shadcn, plegable a iconos (`Ctrl B`), que recuerda cómo se dejó. Horas va con Tu trabajo, Issues y Equipo: es de todos los días. Detrás, Gestión; al pie, Ajustes y la persona, cuyo menú lleva «Tema» (un submenú que no se cierra al elegir) y «Salir».
 - Sin rol de manager, Gestión solo tiene Proyectos (D105).
-- **Contadores en rojo**, sin fondo, a la derecha: días sin confirmar, cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
+- **Contadores en rojo**, sin fondo, a la derecha: días sin confirmar o con un envío rechazado (D167), cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
 - La pantalla en la que estás va con el fondo del subrayador. La ficha marca Issues y el informe de cliente, Cierre de mes.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes.
-- **Arriba, una barra** con el nombre de la pantalla y el periodo: dice dónde se está, no lo que se puede hacer. En móvil abre el menú en un panel. La fila de enlaces con desplazamiento que había escondía la mitad del menú.
+- **Arriba, una barra** con el nombre de la pantalla y el periodo (en Tu trabajo e Issues, la semana o el mes van bajo el título): dice dónde se está, no lo que se puede hacer. En móvil abre el menú en un panel.
 
 ## Tu trabajo (`/`, todos)
 
 La semana de la persona contada por sus issues (D36).
 
-- El título dice la semana: «Entregaste tres issues por 68,30 €». Sin entradilla: los porqués están en cada fila.
+- El título dice la semana: «Entregaste 3 issues por 68,30 €». Debajo, qué semana es: los porqués están en cada fila.
 - **Issues**: «Entregadas» y «En curso», cada grupo con su total, y cada issue con su trazo y sus cifras.
 - Al lado, **Horas**, solo si queda algo: cuántas sin confirmar, si el cierre se acerca y «Confirmar el jueves 17». Y **Tu gasto en diciembre** (D82): el total, la previsión, un día por columna y lo de cada suscripción.
 - Un manager ve la semana de cualquier persona desde Equipo (D92), sin lo pendiente de Horas.
@@ -130,8 +130,8 @@ Pensada para la retro mensual.
 
 La revisión diaria (D62): el único sitio donde se confirma.
 
-- El título es el día; debajo, su estado. Se cambia de día con las flechas (saltan el fin de semana), «Hoy» o el mes, que está al lado y enseña de un vistazo qué falta. Las pestañas de la semana repetían lo que ya dice el mes.
-- **La hoja del día**: una línea por tarea de Redmine (qué, de dónde sale, − horas + y su coste). Debajo, **«Sin tarea»** en rojo, agrupado por repositorio y rama o por carpeta (D85): se marca qué y se asigna desde la barra flotante (D209). Un selector por grupo llenaba la hoja de cajas iguales.
+- El título es el día; debajo, su estado. Se cambia de día con las flechas (saltan el fin de semana), «Hoy» o el mes, que está al lado y enseña de un vistazo qué falta. No hay pestañas de semana: el mes ya lo dice.
+- **La hoja del día**: una línea por tarea de Redmine (qué, de dónde sale, − horas + y su coste). Debajo, **«Sin tarea»** en rojo, agrupado por repositorio y rama o por carpeta (D85): se marca qué y se asigna desde la barra flotante (D209). No hay un selector por grupo.
 - Al pie, la jornada en una barra (lo del día, lo que ya está en Redmine y la marca de la jornada) con su frase, y «Confirmar y enviar a Redmine», que no cambia de nombre: con algo sin tarea está desactivado y el motivo es la cabecera en rojo.
 - **Confirmar** (`Ctrl ↵`): las cifras pasan de lápiz a tinta de fila en fila y el día se rellena en el mes. Teclado: `j`/`k`, `+`/`−`, `Ctrl ↵`; están en la ayuda de la hoja.
 - Ningún aviso de la jornada es rojo: que falten horas no es un error. La jornada sale del calendario laboral (D84, D108).
@@ -179,7 +179,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Primeros pasos (`/onboarding`)
 
 - **Ruta propia**: los pasos ocupan el sitio del menú, hechos con ✓, el actual con el subrayador y los que no tocan, bloqueados. Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso no sale.
-- **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (avanza sola con la primera señal) y **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar). Al acabar, «Ir a Tu trabajo».
+- **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (avanza sola con el primer heartbeat) y **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar). Al acabar, «Ir a Tu trabajo».
 - La SPA **refleja** lo que hace el CLI; no lo repite.
 
 ## Estados vacíos y avisos
@@ -190,7 +190,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Statusline y comentario de la PR
 
 - **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode` en lápiz rojo (D104); el toast de opencode dice lo mismo.
-- **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, lo normal de su tipo con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
+- **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, cuántas veces lo normal de su tipo, con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle
 
@@ -206,10 +206,10 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - La plantilla genérica de panel: tarjetas blancas idénticas con una cifra grande, azul corporativo y una fuente cualquiera (D207).
 - Tarjetas dentro de tarjetas (D208).
-- El panel de detalle al lado de una lista para todo (D209): estrechaba la lista y dejaba el detalle en una tira. Lo que tiene sustancia merece su ficha.
+- El panel de detalle al lado de una lista para todo (D209): estrecha la lista y deja el detalle en una tira. Lo que tiene sustancia merece su ficha.
 - Títulos y anchos que cambian según lo que toque decir (D209).
 - Un selector por fila: N veces la misma pregunta (D208).
-- El cuaderno como disfraz: cuadrícula de fondo, margen rojo doble, puntos guía. Se probaron y eran ruido; la metáfora se queda en lo que codifica algo.
+- El cuaderno como disfraz: cuadrícula de fondo, margen rojo doble, puntos guía. Son ruido: la metáfora se queda en lo que codifica algo.
 - Crema + serif + terracota, y negro con un acento ácido.
 - Explicar con un párrafo lo que se puede definir en el sitio (`Term`, `Hint`).
 

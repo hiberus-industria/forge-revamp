@@ -21,15 +21,15 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `Project` | Proyecto | Proyecto de un cliente (o interno). Siempre pertenece a un cliente. | VW › Picking |
 | `ChargeCode` | Partida | Saco de imputación de gasto y horas de un proyecto. **Destino de toda imputación** (D85). | tarea Redmine "UI/UX" |
 | `WorkItem` | Unidad de trabajo | Trabajo granular; puede apuntar a una partida. Es la **unidad de análisis** (D88): tiene tipo, etiquetas, estado y reaperturas. | issue GitHub #56 (tipo Bug) |
-| `WorkItem.deliveredAt` | Issue entregada | Work item cerrado como completado tras el despliegue de Forge y con al menos un uso; pertenece al periodo de su cierre (D99). Base de las medianas por tipo. | issue cerrada con `state_reason = completed` |
+| — | Issue entregada | Work item cerrado como completado tras el despliegue de Forge y con al menos un uso; pertenece al periodo de su cierre (D99). No es un campo: lo decide quien lee (D179). Base de las medianas por tipo. | issue cerrada con `state_reason = completed` |
 | `ChangeRequest` | Cambio | Propuesta de cambio de código ligada a work items y ramas. Guarda sus **señales de resultado** (D90): tamaño, etapas, revisiones y CI. | PR #88 |
 | `ReviewRound` | Ronda de revisión | Commit distinto de un cambio revisado por al menos una persona (los bots no cuentan). | 2 rondas en PR #88 |
 | `Initiator` | Origen de la llamada | VO del consumo: `agent`, `subagent` o `compaction` (D89). | `github.copilot.initiator` |
-| `WorkUnitView` | Ficha de la issue | Read model: coste, sesiones, forma de trabajar y resultado de un work item, con la mediana de su tipo (D91). | — |
-| `Observation` | Nota de la semana | Resultado de una de las cuatro reglas fijas (`11-insights.md`, D106) sobre los usos de una persona en una semana, ligado a la issue (o la sesión) que lo produce; se anota al margen de esa issue en Tu trabajo (D91). | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.» |
+| `WorkUnitSheet` | Ficha de la issue | Read model: coste, sesiones, forma de trabajar y resultado de un work item, con la mediana de su tipo (D91). | — |
+| `Observation` | Nota de la semana | Resultado de una de las tres reglas que dan nota (R1, R2 y R4 de `11-insights.md`, D106) sobre los usos de una persona en una semana, ligado a la issue (o la sesión) que lo produce; se lee tras un icono en la fila de esa issue en Tu trabajo y entera en su ficha (D91, D208). | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste.» |
 | `Repository` | Repositorio | Identificador canónico `host/owner/name`. | `github.com/org/osiris-servidor` |
 | `IntegrationBranch` | Rama de integración | Rama compartida (por defecto del repo, nombre típico o destino de PRs sin issue) que nunca suma uso por rama a una PR (D75). Se deduce, no se configura. | `develop`, `pre` |
-| `ManualAssignment` | Asignación manual | Decisión de la persona en «Horas» sobre un consumo sin tarea: una partida o un work item. | — |
+| `ManualAssignment` | Asignación manual | Decisión de la persona en «Horas» sobre consumos de un día sin confirmar: una partida, un work item o los dos (cada parte por separado, D150). | — |
 | `Attribution` | Imputación | Resultado de resolver un consumo en dos partes independientes (D98): la partida (contabilidad) y el work item (análisis), cada una con su origen, + versión. | — |
 | `Valuation` | Valoración | Unidades, coste y tarifa API de un consumo. | — |
 | `Period` | Periodo | Mes natural (Europe/Madrid). Estados `open` → `closed` (→ `open` por reapertura). | 2026-11 |
@@ -44,34 +44,37 @@ Dependencias (solo hacia la API pública del otro módulo, sin ciclos):
 ```
 identity     ← lo usan todos (persona, permisos)
 periods      → identity (estado abierto/cerrado de cada mes, D115)
-pricing      → identity
+pricing      → identity, periods
 catalog      → identity
 usage        → identity, pricing (Subscription vía channel_mappings)
 attribution  → usage, catalog, periods
 valuation    → usage, pricing, attribution, periods
-timesheets   → attribution (lee usos imputados; registra el día confirmado con confirmDay/reopenDay), valuation, catalog, periods
+timesheets   → usage, attribution (lee usos imputados; registra el día confirmado con confirmDay/reopenDay), valuation, catalog, periods
 reporting    → todos (solo lectura; escribe solo su tabla pr_comments, D116)
+distribution → ninguno (releases del CLI, D134)
 ```
 
 | Módulo | Agregados | Responsabilidad | Publica (API del módulo) |
 |---|---|---|---|
-| `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `getPerson`, `requireRole`, `setRedmineUser` |
-| `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | consultas de catálogo, `findWorkItemByBranch`, `projectTimeEntries` (D116; los repos solo nacen de la App, D153) |
+| `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `authenticate`, `devices`, `menuCounters`, `onboarding`, `trackerKeys`, `personExists`; fija el usuario de Redmine al guardar la clave (D116) |
+| `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | `CatalogLookups` (`workItemsByLinkedBranch`, `workItemsByNumber`…), `CatalogDirectory` (`trackerHours`…, D116); los repos solo nacen de la App (D153) |
 | `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente; guarda solo lo observado. Canales que paga Hiberus (`channel_mappings`) | `changedAfter(cursor)` (lista de cambios, D143), `byIds`, `inPeriod`, `subscriptionFor(tool, provider)`, `channelsFingerprint` |
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `resolveModel`, `priceAt(model, provider, date)`, `publishedFxAt(date)` (D141), `unitPriceAt(subscription, date)`, `fingerprint` (D143) |
-| `attribution` | `Attribution`, `ManualAssignment`, `ActiveContext` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `unresolvedFor(person, day)`, `assign(events, target)`, `confirmDay(person, day)`, `reopenDay(person, day)`, `setActiveContext(person, target, until?)` (el nuevo cierra el anterior), `clearActiveContext(person)` |
-| `periods` | `Period` | Estado de cada mes (`open`/`closed`) y versión de su snapshot; sin otra lógica (D115) | `isClosed(period)`, `markClosed`, `reopen` |
-| `valuation` | `Valuation` | Valorar consumos (barrido con su cursor y sus pendientes por motivo, D143, D144), cierre/reapertura (snapshot y ajustes; el estado lo marca en `periods`) | `valuationsFor`, `countByAlias` (Catálogo), `closePeriod`, `reopenPeriod` |
-| `timesheets` | `DailyTimesheet`, `TimeEntry` | «Horas»: ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `timesheetFor(person, day)`, `confirmTimesheet`, `reopenTimesheet` |
-| `shared/audit` | — | Registro de auditoría único, de solo añadir (`audit_log`, D116), y última pasada de cada job periódico (`sweep_runs`) | `audit.record(actor, action, entity, payload)`, `sweeps.record(job, result)` |
-| `shared/kernel` | `WorkCalendar` (valor) | Jornada de cada día (D84, D108): `hoursOn(day)`, `isWorkingDay(day)`, `nthWorkingDay(month, n)`. Se construye en `main/` con los YAML de `server/config/work-calendar/`; lo usan `timesheets` (aviso de jornada), `valuation` (fecha objetivo de cierre, D100) y `reporting` (tira de Cierre de mes, laborables de Tu gasto y su previsión, D145). Un año sin fichero usa la regla general del último, sin festivos (aviso en el log al arrancar) | — |
-| `reporting` | (read models) | Dashboards (Tu trabajo, Proyectos, Equipo), lista de issues, ficha de la issue (`WorkUnitView`), notas de la semana (reglas fijas, D91), informes y coste por PR | consultas |
+| `attribution` | `Attribution`, `ManualAssignment`, `ActiveContext` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `resolveNow`, `assign(events, target)`, `unassign(events)`, `confirmDay(person, day)`, `reopenDay(person, day)`, `setActiveContext(person, target, until?)` (el nuevo cierra el anterior), `clearActiveContext(person)` |
+| `periods` | `Period` | Estado de cada mes (`open`/`closed`) y versión de su snapshot; sin otra lógica (D115) | `isClosed(period)`, `closedPeriods`, `states`, `guard`, `lockForClose`, `markClosed`, `markReopened` |
+| `valuation` | `Valuation` | Valorar consumos (barrido con su cursor y sus pendientes por motivo, D143, D144), cierre/reapertura (snapshot y ajustes; el estado lo marca en `periods`) | coste por uso (`EventCosts`), `countByAlias` (Catálogo), cierre de mes (`PeriodClose`: `list`, `checklist`, `close`, `reopen`) |
+| `timesheets` | `DailyTimesheet`, `TimeEntry` | «Horas»: ventanas de actividad → horas sugeridas, líneas por partida, confirmación (la registra en `attribution`) y exportación a Redmine | `refreshDays`, `unconfirmedDays`, `pendingDays`, `currentTarget`, `exportDay`, `pendingExports`, `hasSentEntries`, `lastSentAt`; confirmar y reabrir, por la API |
+| `shared/audit` | — | Registro de auditoría único, de solo añadir (`audit_log`, D116) | `audit.record(actor, action, entity, payload)` |
+| `shared/sweeps` | — | Última pasada de cada job periódico (`sweep_runs`) | `started`, `succeeded`, `failed`, `lastConfigHash`, `lastSucceededAt` |
+| `shared/kernel` | `WorkCalendar` (valor) | Jornada de cada día (D84, D108): `hoursOn(day)`, `isWorkingDay(day)`, `nthWorkingDay(month, n)`. Se construye en `main/` con los YAML de `server/config/work-calendar/`; lo usan `timesheets` (aviso de jornada, días de Cierre de mes), `valuation` (fecha objetivo de cierre, D100), `reporting` (laborables de Tu gasto y su previsión, D145) e `identity` (dispositivos sin conexión, D172). Un año sin fichero usa la regla general del último, sin festivos (aviso en el log al arrancar) | — |
+| `reporting` | (read models) | Dashboards (Tu trabajo, Proyectos, Equipo), lista de issues, ficha de la issue (`WorkUnitSheet`), notas de la semana (reglas fijas, D91), informes y coste por PR | consultas |
+| `distribution` | — | Releases del CLI e instaladores: proxy de las GitHub Releases, con firma y SHA-256 verificados (D131, D134) | rutas públicas |
 
 ## Invariantes clave
 
 1. **UsageEvent es inmutable** y se identifica por `eventId` determinista (hash de claves de origen). Reingesta = no-op, salvo corrección de una traducción: mismo `eventId` con `parserRev` mayor sustituye las medidas (auditado, D56): solo `tokens`, `reported`, `speed`, `durationMs`, `model.raw`, `initiator`, `effort`, `contextLimit` y `estimated`; `occurredAt`, `deviceId`, `tool.kind`, `session`, `context` y `provider.raw` son inmutables (si cambian → rechazo `immutable_changed`). Un `eventId` existente de otra persona → rechazo `conflict`; `occurredAt` > ahora + 1 h → rechazo `clock` (D114). En un periodo cerrado no cambia su snapshot: la diferencia se publica como ajuste en el siguiente cierre, como un consumo tardío (invariante 7, D55, D104).
 2. **Un Project pertenece a exactamente un Client**. Los proyectos internos de Redmine (Interno, Formación, I+D, Preventa…) pertenecen al cliente "Hiberus Industria 5.0" (D78).
-   Los clientes los crea un manager en Forge, sin origen externo (D86): nombre único, y solo se archiva un cliente sin proyectos; el interno no se archiva.
+   Los clientes los crea un manager en Forge, sin origen externo (D86): nombre único, y solo se archiva un cliente sin proyectos activos (D147); el interno no se archiva.
 3. **Una imputación resuelta tiene exactamente una partida** (D85): sin repartos. El proyecto y el cliente son los de la partida. Un consumo sin resolver no tiene partida y aparece en «Horas» como "Sin tarea".
 4. **Partida obligatoria, work item opcional** (D35, D98): `chargeCodeId` siempre en una imputación resuelta. `workItemId` sale de la rama, o de una decisión explícita hacia una issue, **con independencia de cómo se resolvió la partida**: una asignación manual a otra partida no borra la issue.
 5. **ChargeCode pertenece a un Project**. Sin asignación manual ni contexto activo, la partida es la del WorkItem. Un WorkItem sin ChargeCode no resuelve la partida, pero el consumo conserva su `workItemId`.
@@ -136,12 +139,12 @@ Notas:
 | Job | Emisor | Consumidor | Efecto |
 |---|---|---|---|
 | `attribution.resolve` | usage (tras ingesta, deduplicado) + cron 5 min | attribution | Barrido: resolver todo consumo sin imputación vigente (D102) |
-| `attribution.recompute` | catalog/attribution (asignación, rama vinculada, work item ↔ partida cambia) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
+| `attribution.recompute` | catalog (campo «Redmine», rama vinculada, issue nueva, partida) | attribution | Recalcular ámbito afectado en periodos abiertos, sin tocar días confirmados (D70) |
 | `valuation.value` | usage (tras ingesta, cola `stately`) + worker al arrancar + cron 5 min | valuation | Barrido (D102, D143): valorar lo nuevo de la lista de cambios (también las medidas corregidas con un `parserRev` mayor, en cualquier periodo, D56), reintentar los pendientes (D144) y, si cambió la huella de pricing (alias decidido, precio, precio por unidad) o de `channel_mappings` (D117), revalorar los meses abiertos |
-| `pricing.snapshot` | cron diario | pricing | Snapshot models.dev + FX BCE |
-| `catalog.syncRedmine` / `catalog.syncGithub` | Redmine: cron horario, al arrancar el worker, «Sincronizar» y clave guardada (Redmine no tiene webhooks, D146) · GitHub: cada 15 min, al arrancar, «Sincronizar» y webhooks (D121, D151) | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
+| `pricing.snapshot` | cron diario (17:30 de Madrid), worker al arrancar y valuation (usos `no_fx`, como mucho una vez por hora) | pricing | Snapshot models.dev + FX BCE |
+| `catalog.syncRedmine` / `catalog.syncGithub` | Redmine: cron horario, al arrancar el worker, «Sincronizar» y clave guardada (Redmine no tiene webhooks, D146) · GitHub: cada 15 min, al arrancar y «Sincronizar» (D151) | catalog | Refrescar partidas (con horas estimadas) / work items (tipo, etiquetas, reaperturas) / ramas / cambios (tamaño, revisiones, CI; D90) |
+| `catalog.githubSignal` | webhook de GitHub aceptado | catalog | Releer el recurso del aviso (D121) |
 | `reporting.prComment` | cron cada 15 min (el debounce) y catalog al mergearse una PR | reporting | Upsert del comentario de coste en las PRs cuyo cuerpo cambió (no en repos públicos, D177) |
-| `valuation.closePeriod` | manager | valuation | Congelar periodo |
 | `timesheets.export` `{personId, day}` | timesheets (confirmar día; reabrir no envía, D161) / `timesheets.exportPending` | timesheets | Crear, corregir o borrar entradas `[Forge]` en Redmine de un día confirmado, con reconciliación (D70, D160); uno a la vez por persona-día (cola `stately`, D161) |
 | `timesheets.exportPending` `{personId?}` | cron horario (a los 15) / identity (clave Redmine guardada) | timesheets | Encolar los días con filas `pending` o `failed` transitorias; con `personId` (clave nueva), también las rechazadas (D162) |
-| `reporting.refresh` | cron 5 min + cierre | reporting | Refrescar vistas materializadas |
+| `reporting.refresh` | cron 5 min y worker al arrancar | reporting | Refrescar vistas materializadas |

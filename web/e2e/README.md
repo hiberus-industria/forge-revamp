@@ -1,6 +1,6 @@
 # e2e de la SPA (Playwright)
 
-Pruebas de aceptación contra el entorno local de `make dev` (Aspire): la SPA en `http://localhost:5173`, la API en `http://localhost:3000` y Keycloak con el realm de desarrollo (`deploy/keycloak/dev`). Entran como la usuaria de prueba `marta` (contraseña `forge`) y, antes de empezar, **borran todo lo suyo** (usos, horas y dispositivos) y siembran un catálogo de prueba: solo para el entorno local.
+Pruebas de aceptación contra el entorno local de `make dev` (Aspire): la SPA en `http://localhost:5173`, la API en `http://localhost:3000` y Keycloak con el realm de desarrollo (`deploy/keycloak/dev`). Entran como `marta` (manager) y `ana` (sin ese rol), contraseña `forge`, y, antes de empezar, **borran todo lo suyo** (usos, horas y dispositivos) y siembran un catálogo de prueba: solo para el entorno local.
 
 ```
 make dev                                   # en otra terminal

@@ -10,7 +10,7 @@ Lanza los harnesses reales, con configuración aislada y sin cuentas, contra un 
 Casos: plain (el puerto es del receptor y se cierra 15 s: se espera pérdida), kill (el receptor muere
 antes de cada turno), slow (muere y tarda 45 s en atender), exit (igual, y la sesión se cierra antes de
 que vuelva). En kill, slow y exit el puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un
-proceso guardián (Windows). Copilot CLI escribe a un fichero: file (turnos sueltos) y rotate (Forge
+proceso guardián (Windows, y WSL sin systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (turnos sueltos) y rotate (Forge
 aparta el fichero con la sesión abierta).
 """
 import json
@@ -27,7 +27,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OS = {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, "Linux")
-HELD = {"macOS": "launchd", "Linux": "systemd", "Windows": "guard"}[OS]
+HELD = os.environ.get("FORGE_HELD") or {"macOS": "launchd", "Linux": "systemd", "Windows": "guard"}[OS]
 DOWN, WAIT, TOKEN = 45, 7, "forge-probe-token"
 ROOT = os.path.realpath(tempfile.mkdtemp(prefix="forge-viability-"))
 CALLS, RX = os.path.join(ROOT, "calls.jsonl"), os.path.join(ROOT, "rx.exe")

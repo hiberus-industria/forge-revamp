@@ -9,7 +9,8 @@ export PATH=/usr/local/bin:$PATH
 npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"
 mkdir -p /opt/oc && curl -fsSL "https://opencode.ai/files/bin/$OPENCODE/opencode-linux-x64.tar.gz" | tar xz -C /opt/oc
 ln -sf "$(find /opt/oc -type f -name opencode | head -1)" /usr/local/bin/opencode
-useradd -m -s /bin/bash probe && loginctl enable-linger probe && sleep 3
+useradd -m -s /bin/bash probe
+if [ -z "${FORGE_HELD:-}" ]; then loginctl enable-linger probe && sleep 3; fi
 cp -r "$(dirname "$0")" /home/probe/suite && chown -R probe /home/probe/suite
 sed -i 's/^go 1.26$/go 1.22/' /home/probe/suite/rx/go.mod
-cd /home/probe && sudo -u probe env HOME=/home/probe XDG_RUNTIME_DIR="/run/user/$(id -u probe)" PATH=/usr/local/bin:/usr/bin:/bin python3 suite/suite.py
+cd /home/probe && sudo -u probe env HOME=/home/probe FORGE_HELD="${FORGE_HELD:-}" XDG_RUNTIME_DIR="/run/user/$(id -u probe)" PATH=/usr/local/bin:/usr/bin:/bin python3 suite/suite.py

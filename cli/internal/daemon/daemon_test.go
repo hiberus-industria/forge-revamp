@@ -154,23 +154,69 @@ func TestUnregisteredDeviceReadsNothing(t *testing.T) {
 	}
 }
 
-func TestHeartbeatForbiddenBlocksSending(t *testing.T) {
-	srv := &forbiddenHeartbeat{fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}}
-	d, db := setup(t, &srv.fakeServer)
-	d.api = srv
-	if err := d.Pass(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	b, err := queue.ReadBlocked(context.Background(), db)
-	if err != nil || b == nil || b.Reason != queue.BlockedForbidden {
-		t.Fatalf("blocked = %+v, %v", b, err)
+// El heartbeat sigue las reglas del envío (D216).
+func TestHeartbeatBlocksOnlyForKnownCauses(t *testing.T) {
+	forbidden := func(typ string) error { return &api.HTTPError{Status: 403, Problem: api.Problem{Type: typ}} }
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"dispositivo revocado": {forbidden("urn:forge:device-not-allowed"), queue.BlockedDeviceRevoked},
+		"cuenta sin acceso":    {forbidden("urn:forge:no-access"), queue.BlockedNoAccess},
+		"sesión caducada":      {api.ErrSessionExpired, queue.BlockedSessionExpired},
+		"403 del proxy":        {forbidden(""), ""},
+		"401 tras renovar":     {&api.HTTPError{Status: 401}, ""},
+		"404":                  {&api.HTTPError{Status: 404}, ""},
+		"503":                  {&api.HTTPError{Status: 503}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			srv := &failingHeartbeat{err: tc.err}
+			srv.channels = []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}
+			d, db := setup(t, &srv.fakeServer)
+			d.api = srv
+			now := time.Now()
+			d.now = func() time.Time { return now }
+			must(t, d.Pass(ctx))
+			b, err := queue.ReadBlocked(ctx, db)
+			must(t, err)
+			if tc.want != "" {
+				if b == nil || b.Reason != tc.want {
+					t.Fatalf("blocked = %+v, want %s", b, tc.want)
+				}
+				return
+			}
+			if b != nil {
+				t.Fatalf("blocked = %+v", b)
+			}
+			// Espera antes de repetir, y al arreglarse vuelve solo.
+			must(t, d.Pass(ctx))
+			if srv.tries != 1 {
+				t.Fatalf("tries during backoff = %d", srv.tries)
+			}
+			srv.err = nil
+			now = now.Add(time.Minute)
+			must(t, d.Pass(ctx))
+			if srv.tries != 2 || len(srv.heartbeats) != 1 {
+				t.Fatalf("tries = %d, heartbeats = %d", srv.tries, len(srv.heartbeats))
+			}
+		})
 	}
 }
 
-type forbiddenHeartbeat struct{ fakeServer }
+// failingHeartbeat falla el heartbeat con err mientras no sea nil.
+type failingHeartbeat struct {
+	fakeServer
+	err   error
+	tries int
+}
 
-func (f *forbiddenHeartbeat) SendHeartbeat(context.Context, api.Heartbeat) (api.HeartbeatReply, error) {
-	return api.HeartbeatReply{}, &api.HTTPError{Status: 403}
+func (f *failingHeartbeat) SendHeartbeat(ctx context.Context, hb api.Heartbeat) (api.HeartbeatReply, error) {
+	f.tries++
+	if f.err != nil {
+		return api.HeartbeatReply{}, f.err
+	}
+	return f.fakeServer.SendHeartbeat(ctx, hb)
 }
 
 func TestBlockedPassSkipsHeartbeatKeepsQueueAndMarksPass(t *testing.T) {

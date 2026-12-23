@@ -135,7 +135,7 @@ func TestOfflineAccumulatesAndSendsWhenBack(t *testing.T) {
 	}
 	// Dentro del backoff no se intenta.
 	ing.err = nil
-	s.failures, s.retryAt = 1, now.Add(time.Minute)
+	s.backoff = Backoff{failures: 1, retryAt: now.Add(time.Minute)}
 	if _, err := s.Flush(ctx); !errors.Is(err, ErrBackoff) {
 		t.Fatalf("flush during backoff: %v", err)
 	}
@@ -165,8 +165,8 @@ func TestBackoffGrowsUpTo15Minutes(t *testing.T) {
 	var waits []time.Duration
 	for range 8 {
 		_, _ = s.Flush(context.Background())
-		waits = append(waits, s.retryAt.Sub(now))
-		now = s.retryAt
+		waits = append(waits, s.backoff.retryAt.Sub(now))
+		now = s.backoff.retryAt
 	}
 	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute, 15 * time.Minute}
 	for i := range want {
@@ -210,48 +210,127 @@ func TestRejectedGoesToDeadLetterAndDoesNotBlock(t *testing.T) {
 	}
 }
 
-func TestUnauthorizedBlocksSendingAndKeepsQueue(t *testing.T) {
+// problem es la respuesta de error de Forge con ese type.
+func problem(status int, typ string) error {
+	return fmt.Errorf("post: %w", &api.HTTPError{Status: status, Problem: api.Problem{Type: typ}})
+}
+
+// Lo que no es de las tres causas de D216 deja la cola entera y se repite.
+func TestTransientFailuresKeepTheQueueAndBackOff(t *testing.T) {
+	for name, cause := range map[string]error{
+		"sin red":                    errors.New("dial tcp: connection refused"),
+		"401 tras renovar":           problem(http.StatusUnauthorized, ""),
+		"403 del proxy":              problem(http.StatusForbidden, ""),
+		"403 con otro type":          problem(http.StatusForbidden, "about:blank"),
+		"404":                        problem(http.StatusNotFound, ""),
+		"408":                        problem(http.StatusRequestTimeout, ""),
+		"500":                        problem(http.StatusInternalServerError, ""),
+		"503 sin poder ver el token": problem(http.StatusServiceUnavailable, "urn:forge:identity-unavailable"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			db := openDB(t)
+			q := New(db)
+			if _, err := q.Enqueue(ctx, evs(t, 0, 3)); err != nil {
+				t.Fatal(err)
+			}
+			ing := &fakeIngester{err: cause}
+			s := NewSender(db, q, ing)
+			now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+			s.now = func() time.Time { return now }
+			if _, err := s.Flush(ctx); !errors.Is(err, cause) {
+				t.Fatalf("flush: %v", err)
+			}
+			if b, err := ReadBlocked(ctx, db); err != nil || b != nil {
+				t.Fatalf("blocked = %+v err=%v", b, err)
+			}
+			if st := stats(t, q); st.Pending != 3 || st.DeadLetter != 0 {
+				t.Fatalf("stats = %+v", st)
+			}
+			if _, err := s.Flush(ctx); !errors.Is(err, ErrBackoff) {
+				t.Fatalf("flush during backoff: %v", err)
+			}
+			// Se arregla solo: al tocar el reintento sale todo.
+			ing.err = nil
+			now = now.Add(backoffBase)
+			if res, err := s.Flush(ctx); err != nil || res.Accepted != 3 {
+				t.Fatalf("retry res=%+v err=%v", res, err)
+			}
+		})
+	}
+}
+
+// Las tres causas de D216 paran el envío, cada una con su motivo.
+func TestOnlyThreeCausesBlockSendingAndKeepQueue(t *testing.T) {
+	for want, cause := range map[string]error{
+		BlockedSessionExpired: fmt.Errorf("get access token: %w", api.ErrSessionExpired),
+		BlockedDeviceRevoked:  problem(http.StatusForbidden, "urn:forge:device-not-allowed"),
+		BlockedNoAccess:       problem(http.StatusForbidden, "urn:forge:no-access"),
+	} {
+		t.Run(want, func(t *testing.T) {
+			ctx := context.Background()
+			db := openDB(t)
+			q := New(db)
+			if _, err := q.Enqueue(ctx, evs(t, 0, 2)); err != nil {
+				t.Fatal(err)
+			}
+			ing := &fakeIngester{err: cause}
+			s := NewSender(db, q, ing)
+			if _, err := s.Flush(ctx); !errors.Is(err, cause) {
+				t.Fatalf("flush: %v", err)
+			}
+			b, err := ReadBlocked(ctx, db)
+			if err != nil || b == nil || b.Reason != want {
+				t.Fatalf("blocked = %+v err=%v", b, err)
+			}
+			ing.err = nil
+			if _, err := s.Flush(ctx); !errors.Is(err, ErrBlocked) {
+				t.Fatalf("flush while blocked: %v", err)
+			}
+			if st := stats(t, q); st.Pending != 2 || st.DeadLetter != 0 {
+				t.Fatalf("queue changed: %+v", st)
+			}
+			if err := Unblock(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			if res, err := s.Flush(ctx); err != nil || res.Accepted != 2 {
+				t.Fatalf("after unblock res=%+v err=%v", res, err)
+			}
+		})
+	}
+}
+
+// Un uso apartado que el servidor acepta después sale de dead_letter; uno que
+// vuelve a rechazar se queda.
+func TestAcceptedEventLeavesDeadLetter(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)
 	q := New(db)
 	if _, err := q.Enqueue(ctx, evs(t, 0, 2)); err != nil {
 		t.Fatal(err)
 	}
-	ing := &fakeIngester{err: fmt.Errorf("post: %w", &api.HTTPError{Status: http.StatusUnauthorized})}
+	ing := &fakeIngester{reject: map[int]string{0: "invalid", 1: "invalid"}}
 	s := NewSender(db, q, ing)
-	if _, err := s.Flush(ctx); !errors.Is(err, api.ErrUnauthorized) {
-		t.Fatalf("flush: %v", err)
-	}
-	b, err := ReadBlocked(ctx, db)
-	if err != nil || b == nil || b.Reason != BlockedSessionExpired {
-		t.Fatalf("blocked = %+v err=%v", b, err)
-	}
-	ing.err = nil
-	if _, err := s.Flush(ctx); !errors.Is(err, ErrBlocked) {
-		t.Fatalf("flush while blocked: %v", err)
-	}
-	if got := stats(t, q).Pending; got != 2 {
-		t.Fatalf("queue lost events: pending=%d", got)
-	}
-	if err := Unblock(ctx, db); err != nil {
+	if _, err := s.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := s.Flush(ctx); err != nil || res.Accepted != 2 {
-		t.Fatalf("after unblock res=%+v err=%v", res, err)
+	if st := stats(t, q); st.DeadLetter != 2 {
+		t.Fatalf("stats = %+v", st)
 	}
-}
-
-func TestForbiddenBlocks(t *testing.T) {
-	ctx := context.Background()
-	db := openDB(t)
-	q := New(db)
-	if _, err := q.Enqueue(ctx, evs(t, 0, 1)); err != nil {
+	// Una relectura los corrige: el primero vale y el segundo sigue mal.
+	if _, err := q.Enqueue(ctx, []event.UsageEvent{ev(t, 0, 2), ev(t, 1, 2)}); err != nil {
 		t.Fatal(err)
 	}
-	s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: http.StatusForbidden}})
-	_, _ = s.Flush(ctx)
-	if b, _ := ReadBlocked(ctx, db); b == nil || b.Reason != BlockedForbidden {
-		t.Fatalf("blocked = %+v", b)
+	ing.reject = map[int]string{1: "conflict"}
+	if _, err := s.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var id, reason string
+	if err := db.QueryRow("SELECT event_id, reason FROM dead_letter").Scan(&id, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if st := stats(t, q); st.Pending != 0 || st.DeadLetter != 1 || id != ev(t, 1, 1).EventID || reason != "conflict" {
+		t.Fatalf("stats=%+v id=%s reason=%s", st, id, reason)
 	}
 }
 
@@ -268,8 +347,8 @@ func TestRateLimitedWaitsRetryAfter(t *testing.T) {
 	if _, err := s.Flush(ctx); !errors.Is(err, api.ErrRateLimited) {
 		t.Fatalf("flush: %v", err)
 	}
-	if s.retryAt.Sub(now) != 42*time.Second {
-		t.Fatalf("retry in %v", s.retryAt.Sub(now))
+	if s.backoff.retryAt.Sub(now) != 42*time.Second {
+		t.Fatalf("retry in %v", s.backoff.retryAt.Sub(now))
 	}
 	if b, _ := ReadBlocked(ctx, db); b != nil {
 		t.Fatal("429 must not block sending")
@@ -277,18 +356,26 @@ func TestRateLimitedWaitsRetryAfter(t *testing.T) {
 }
 
 func TestWholeBatchClientErrorIsDeadLettered(t *testing.T) {
-	ctx := context.Background()
-	db := openDB(t)
-	q := New(db)
-	if _, err := q.Enqueue(ctx, evs(t, 0, 3)); err != nil {
-		t.Fatal(err)
-	}
-	s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: http.StatusRequestEntityTooLarge}})
-	if _, err := s.Flush(ctx); err == nil {
-		t.Fatal("expected error")
-	}
-	if st := stats(t, q); st.Pending != 0 || st.DeadLetter != 3 {
-		t.Fatalf("stats = %+v", st)
+	for _, status := range []int{http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			ctx := context.Background()
+			db := openDB(t)
+			q := New(db)
+			if _, err := q.Enqueue(ctx, evs(t, 0, 3)); err != nil {
+				t.Fatal(err)
+			}
+			s := NewSender(db, q, &fakeIngester{err: &api.HTTPError{Status: status}})
+			if _, err := s.Flush(ctx); err == nil {
+				t.Fatal("expected error")
+			}
+			if st := stats(t, q); st.Pending != 0 || st.DeadLetter != 3 {
+				t.Fatalf("stats = %+v", st)
+			}
+			var reason string
+			if err := db.QueryRow("SELECT DISTINCT reason FROM dead_letter").Scan(&reason); err != nil || reason != fmt.Sprintf("http_%d", status) {
+				t.Fatalf("reason = %q err=%v", reason, err)
+			}
+		})
 	}
 }
 

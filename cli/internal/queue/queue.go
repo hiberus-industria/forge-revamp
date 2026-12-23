@@ -109,8 +109,9 @@ type DeadLetter struct {
 	Detail string
 }
 
-// Settle cierra un lote enviado: borra de la cola todo el lote y pasa a
-// dead_letter los rechazados (por posición). Solo borra las filas tal como se
+// Settle cierra un lote enviado: borra de la cola todo el lote, pasa a
+// dead_letter los rechazados (por posición) y quita de ahí los que el servidor
+// ha aceptado (una corrección de algo apartado antes). Solo borra las filas tal como se
 // leyeron (seq): un evento sustituido mientras tanto por un parserRev mayor
 // conserva su nuevo seq y se envía en el siguiente lote.
 func (q *Queue) Settle(ctx context.Context, batch []Item, dead []DeadLetter) error {
@@ -119,7 +120,9 @@ func (q *Queue) Settle(ctx context.Context, batch []Item, dead []DeadLetter) err
 		return fmt.Errorf("begin settle: %w", err)
 	}
 	now := q.now().UTC().Format(time.RFC3339Nano)
+	rejected := make(map[int]bool, len(dead))
 	for _, d := range dead {
+		rejected[d.Index] = true
 		if d.Index < 0 || d.Index >= len(batch) {
 			continue // índice fuera del lote: el servidor no debería devolverlo
 		}
@@ -133,7 +136,15 @@ func (q *Queue) Settle(ctx context.Context, batch []Item, dead []DeadLetter) err
 			return errors.Join(fmt.Errorf("dead-letter %s: %w", it.EventID, err), tx.Rollback())
 		}
 	}
-	if err := addSent(ctx, tx, batch, dead); err != nil {
+	for i, it := range batch {
+		if rejected[i] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM dead_letter WHERE event_id = ?", it.EventID); err != nil {
+			return errors.Join(fmt.Errorf("clear dead letter %s: %w", it.EventID, err), tx.Rollback())
+		}
+	}
+	if err := addSent(ctx, tx, batch, rejected); err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
 	if len(batch) > 0 {
@@ -165,11 +176,7 @@ type sentPayload struct {
 
 // addSent suma a sent_totals los eventos del lote que ya están en el
 // servidor (todos menos los rechazados).
-func addSent(ctx context.Context, tx *sql.Tx, batch []Item, dead []DeadLetter) error {
-	rejected := make(map[int]bool, len(dead))
-	for _, d := range dead {
-		rejected[d.Index] = true
-	}
+func addSent(ctx context.Context, tx *sql.Tx, batch []Item, rejected map[int]bool) error {
 	totals := map[string]*SentTotal{}
 	for i, it := range batch {
 		if rejected[i] {

@@ -137,11 +137,17 @@ func TestSessionProblems(t *testing.T) {
 	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "session_expired" {
 		t.Fatalf("expired = %+v", f)
 	}
-	if err := queue.Block(ctx, db, queue.BlockedForbidden, errors.New("403"), now); err != nil {
+	if err := queue.Block(ctx, db, queue.BlockedDeviceRevoked, errors.New("403"), now); err != nil {
 		t.Fatal(err)
 	}
 	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "device_revoked" {
 		t.Fatalf("revoked = %+v", f)
+	}
+	if err := queue.Block(ctx, db, queue.BlockedNoAccess, errors.New("403"), now); err != nil {
+		t.Fatal(err)
+	}
+	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "no_access" || !strings.Contains(f.Detail, "pide el rol forge-user") {
+		t.Fatalf("no access = %+v", f)
 	}
 }
 

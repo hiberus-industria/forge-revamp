@@ -192,8 +192,11 @@ func addDays(day string, n int) string {
 }
 
 func blockedText(reason string) string {
-	if reason == queue.BlockedForbidden {
-		return "◇ Forge: dispositivo revocado"
+	switch reason {
+	case queue.BlockedDeviceRevoked:
+		return "◇ Forge: dispositivo revocado, forge login"
+	case queue.BlockedNoAccess:
+		return "◇ Forge: tu cuenta no tiene acceso"
 	}
 	return "◇ Forge: sesión caducada, forge login"
 }

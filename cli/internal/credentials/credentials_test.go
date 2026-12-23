@@ -118,6 +118,45 @@ func TestDaemonSourceInvalidGrant(t *testing.T) {
 	}
 }
 
+// Un 401 a un token vigente lo renueva; si el servidor rechaza también el
+// nuevo, no se pide otro hasta pasado un rato.
+func TestDaemonSourceRenewsRejectedToken(t *testing.T) {
+	ctx := context.Background()
+	k := authtest.New("forge-cli")
+	defer k.Close()
+	k.TokenTTL = time.Hour
+	s := store(t.TempDir())
+	c := stale(k)
+	c.Expiry = time.Now().Add(time.Hour)
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	src := &credentials.DaemonSource{Store: s, Refresh: refresher, Now: func() time.Time { return now }}
+	if tok, err := src.Renew(ctx, "access-0"); err != nil || tok != "access-1" {
+		t.Fatalf("renovar: %q %v", tok, err)
+	}
+	if saved, _ := s.Load(); saved.AccessToken != "access-1" || saved.RefreshToken != "refresh-1" {
+		t.Fatalf("no guardó lo renovado: %+v", saved)
+	}
+	// Otra petición que salió con el viejo usa el que ya hay.
+	if tok, err := src.Renew(ctx, "access-0"); err != nil || tok != "access-1" || k.Refreshes.Load() != 1 {
+		t.Fatalf("con otro guardado: %q %v, %d refrescos", tok, err, k.Refreshes.Load())
+	}
+	if tok, err := src.Renew(ctx, "access-1"); err != nil || tok != "access-1" || k.Refreshes.Load() != 1 {
+		t.Fatalf("recién renovado: %q %v, %d refrescos", tok, err, k.Refreshes.Load())
+	}
+	now = now.Add(16 * time.Minute)
+	if tok, err := src.Renew(ctx, "access-1"); err != nil || tok != "access-2" {
+		t.Fatalf("pasado un rato: %q %v", tok, err)
+	}
+	k.InvalidGrant.Store(true)
+	now = now.Add(16 * time.Minute)
+	if _, err := src.Renew(ctx, "access-2"); !errors.Is(err, api.ErrSessionExpired) {
+		t.Fatalf("invalid_grant: %v", err)
+	}
+}
+
 // Dos procesos con el token a punto de caducar: solo uno llama a Keycloak; el
 // otro espera el lock, relee y usa el token nuevo.
 func TestTwoProcessesDoNotRefreshTogether(t *testing.T) {

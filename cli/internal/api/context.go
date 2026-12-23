@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -168,7 +167,7 @@ func (c *Client) SetActiveContext(ctx context.Context, a ActiveContext) (time.Ti
 	var out struct {
 		Until time.Time `json:"until"`
 	}
-	if err := c.do(ctx, http.MethodPost, "/v1/me/active-context", bytes.NewReader(raw), nil, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/v1/me/active-context", raw, nil, &out); err != nil {
 		return time.Time{}, err
 	}
 	return out.Until, nil

@@ -100,13 +100,31 @@ func TestRedmineKeyExplainsConflictAndFormat(t *testing.T) {
 }
 
 func TestRedmineKeyServerWithoutRedmine(t *testing.T) {
+	noTracker := &api.HTTPError{Status: http.StatusServiceUnavailable, Problem: api.Problem{Type: api.TypeTrackerNotConfigured}}
 	for name, f := range map[string]*fakeKeys{
-		"al leer":    {getErr: httpErr(http.StatusServiceUnavailable, "Redmine no está configurado", "")},
-		"al guardar": {getErr: httpErr(http.StatusNotFound, "", ""), puts: []error{httpErr(http.StatusServiceUnavailable, "", "")}},
+		"al leer":    {getErr: noTracker},
+		"al guardar": {getErr: httpErr(http.StatusNotFound, "", ""), puts: []error{noTracker}},
 	} {
 		var problems []string
 		got, err := RedmineKey(context.Background(), f, answers(&problems, "clave-de-ana-1234"))
 		if err != nil || got.State != KeyPending || got.Detail != keyNoRedmine {
+			t.Fatalf("%s: got %+v, %v", name, got, err)
+		}
+	}
+}
+
+// Un 503 que no es «sin Redmine» (Keycloak caído, un despliegue): la clave
+// queda pendiente porque Forge no responde.
+func TestRedmineKeyForgeDown(t *testing.T) {
+	down := &api.HTTPError{Status: http.StatusServiceUnavailable, Problem: api.Problem{Type: "urn:forge:identity-unavailable"}}
+	for name, f := range map[string]*fakeKeys{
+		"al leer":             {getErr: down},
+		"al guardar":          {getErr: httpErr(http.StatusNotFound, "", ""), puts: []error{down}},
+		"sin type (el proxy)": {getErr: httpErr(http.StatusServiceUnavailable, "", "")},
+	} {
+		var problems []string
+		got, err := RedmineKey(context.Background(), f, answers(&problems, "clave-de-ana-1234"))
+		if err != nil || got.State != KeyPending || got.Detail != keyForgeDown {
 			t.Fatalf("%s: got %+v, %v", name, got, err)
 		}
 	}

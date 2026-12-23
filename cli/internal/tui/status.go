@@ -113,7 +113,13 @@ func sendState(th theme.Theme, s Status, now time.Time) []row {
 		return []row{{"Estado", th.OK.Render(theme.IconDone + " enviando")}}
 	case s.Blocked == nil:
 		return []row{{"Estado", th.Muted.Render(theme.IconPending + " en espera de forge login")}}
-	case s.Blocked.Reason == queue.BlockedForbidden:
+	case s.Blocked.Reason == queue.BlockedNoAccess:
+		return []row{
+			{"Estado", th.Error.Render(theme.IconFail+" parado: tu cuenta no tiene acceso a Forge") + th.Muted.Render(" · "+theme.Ago(s.Blocked.Since, now))},
+			{"Qué hacer", th.Text.Render("pide el rol forge-user a quien gestiona Forge")},
+			{"", th.Text.Render("y después forge login · lo pendiente se conserva")},
+		}
+	case s.Blocked.Reason == queue.BlockedDeviceRevoked:
 		return []row{
 			{"Estado", th.Error.Render(theme.IconFail+" parado: dispositivo revocado") + th.Muted.Render(" "+theme.Ago(s.Blocked.Since, now))},
 			{"Qué hacer", th.Text.Render("forge login · lo pendiente se conserva")},

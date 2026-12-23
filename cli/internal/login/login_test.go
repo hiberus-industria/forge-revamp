@@ -26,6 +26,7 @@ import (
 type forgeAPI struct {
 	*httptest.Server
 	meStatus int
+	meType   string
 	mu       sync.Mutex
 	regs     []api.DeviceRegistration
 }
@@ -46,6 +47,7 @@ func newForgeAPI(t *testing.T, issuer string) *forgeAPI {
 		}
 		if f.meStatus != 200 {
 			w.WriteHeader(f.meStatus)
+			_ = json.NewEncoder(w).Encode(api.Problem{Type: f.meType, Status: f.meStatus})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(api.Me{ID: "p1", Email: "ana@forge.test", Name: "Ana Usuaria", Roles: []string{"forge-user"}})
@@ -135,13 +137,18 @@ func TestLoginSavesCredentialsRegistersAndUnblocks(t *testing.T) {
 
 func TestLoginWithoutRole(t *testing.T) {
 	_, f, d := setup(t)
-	f.meStatus = 403
+	f.meStatus, f.meType = 403, "urn:forge:no-access"
 	_, err := login.Run(context.Background(), d, &recordUI{})
 	if !errors.Is(err, login.ErrNoRole) {
 		t.Fatalf("esperaba ErrNoRole: %v", err)
 	}
 	if _, err := d.Store.Load(); !errors.Is(err, credentials.ErrNotLoggedIn) {
 		t.Fatal("sin rol no se guardan credenciales")
+	}
+	// Un 403 que no es de Forge no dice que falte el rol.
+	f.meType = ""
+	if _, err := login.Run(context.Background(), d, &recordUI{}); err == nil || errors.Is(err, login.ErrNoRole) {
+		t.Fatalf("403 sin type: %v", err)
 	}
 }
 

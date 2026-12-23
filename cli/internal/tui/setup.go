@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
@@ -219,7 +220,7 @@ func (m setupModel) onProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	m.progress = msg.p
 	switch {
 	case msg.p.Blocked != nil:
-		st.state, st.detail, m.done = stepFailed, "Envío parado: "+blockedText(msg.p.Blocked.Reason)+". Ejecuta forge login.", true
+		st.state, st.detail, m.done = stepFailed, blockedText(msg.p.Blocked.Reason), true
 		return m, tea.Quit
 	case msg.p.Done():
 		st.state, st.detail, m.done = stepDone, backfillText(msg.p), true
@@ -337,10 +338,13 @@ func serviceStep(s setupStep, mechanism string, err error) setupStep {
 }
 
 func blockedText(reason string) string {
-	if reason == "forbidden" {
-		return "dispositivo revocado o sin el rol de Forge"
+	switch reason {
+	case queue.BlockedDeviceRevoked:
+		return "Envío parado: dispositivo revocado. Ejecuta forge login."
+	case queue.BlockedNoAccess:
+		return "Envío parado. " + queue.NoAccessText + " y después ejecuta forge login."
 	}
-	return "sesión caducada"
+	return "Envío parado: sesión caducada. Ejecuta forge login."
 }
 
 func backfillCounts(p setup.Progress) string {

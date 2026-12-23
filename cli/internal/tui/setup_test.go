@@ -80,6 +80,18 @@ func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
 	}
 }
 
+func TestBlockedTextSaysWhatToDo(t *testing.T) {
+	for reason, want := range map[string]string{
+		queue.BlockedSessionExpired: "Envío parado: sesión caducada. Ejecuta forge login.",
+		queue.BlockedDeviceRevoked:  "Envío parado: dispositivo revocado. Ejecuta forge login.",
+		queue.BlockedNoAccess:       "Envío parado. Tu cuenta no tiene acceso a Forge: pide el rol forge-user a quien gestiona Forge y después ejecuta forge login.",
+	} {
+		if got := blockedText(reason); got != want {
+			t.Errorf("%s: %q, want %q", reason, got, want)
+		}
+	}
+}
+
 func TestPlainSetupWithoutServiceSkipsTheBackfill(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	var out bytes.Buffer

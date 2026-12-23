@@ -34,7 +34,7 @@ Cada herramienta publica su uso con OpenTelemetry; el receptor, el diario, la ac
 
 Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fixtures con la forma de señales reales, sin datos reales, y su `parserRev` (D56).
 
-- **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, pone el `deviceId`, descarta los canales que Hiberus no paga (D58) y guarda en una sola transacción de `state.db` los usos encolados, los que esperan su carpeta y la posición. Repetirlo no duplica (D57).
+- **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, pone el `deviceId`, descarta los canales que Forge no registra (D58) y guarda en una sola transacción de `state.db` los usos encolados, los que esperan su carpeta y la posición. Repetirlo no duplica (D57).
 - **Comprobaciones de sentido** (D104): tokens, créditos y coste no negativos; donde la entrada incluye la caché (`12-telemetry.md` § Equivalencias), entrada ≥ caché antes de restarla; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024; el evento cumple el schema del contrato. Si falla, el registro se descarta y se cuenta por motivo. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114) y rechaza lo anterior a `FORGE_LAUNCH_DATE` (`before_launch`, D214).
 - **Llamadas sin coste**: las auxiliares a coste 0 (títulos, sugerencias de edición) y las fallidas o sin tokens se descartan sin contarlas como malformadas.
 
@@ -72,7 +72,7 @@ Qué atributo distingue los dos casos de Claude se fija con una cuenta real en P
 
 - `reported.costUsd` **tal cual, también si es 0**: el servidor decide si valora con `fallback_price_provider` (D29). Con `github-copilot` y `cost > 0`, además `reported.credits = cost × 100`; con `cost = 0`, sin créditos, y el servidor los calcula por tokens (D101).
 - Con LiteLLM, `cost` = tokens × el precio de la configuración global de opencode (`provider.litellm.models.<m>.cost`). `forge doctor` avisa de modelos sin precio (D101): lee esa configuración (`~/.config/opencode/opencode.json` o `.jsonc`; `OPENCODE_CONFIG` si está definida) con lista blanca, **solo** los nombres de modelo y su `cost`; nunca `options`, `apiKey` ni otras claves, y no se vuelca en logs ni errores. Test con un fixture que lleva una `apiKey`.
-- **Compactación**: el total de la sesión (`session.get`) menos lo recibido. Si la sesión empezó antes de que Forge recibiera su telemetría, la primera respuesta fija una **línea base** (el total menos lo recibido hasta entonces) que se guarda en `state.db`, no genera uso y se resta siempre: si no, todo lo anterior saldría como una sola llamada de hoy. Junta el gasto de títulos y `generate` (el 0,05 %, D101) y no dice el modelo: se toma el de la sesión, aunque `agents.compaction.model` fije otro.
+- **Compactación**: el total de la sesión (`session.get`) menos lo recibido. Si la sesión empezó antes de que Forge recibiera su telemetría, la primera respuesta fija una **línea base** (el total menos lo recibido hasta entonces) que se guarda en `state.db`, no genera uso y se resta siempre: si no, todo lo anterior saldría como una sola llamada de hoy. Al volver a traducir, «lo recibido» cuenta desde el inicio de la sesión, también lo anterior a `--since`; si el diario no lo tiene, esa compactación no se toca. Junta el gasto de títulos y `generate` (el 0,05 %, D101) y no dice el modelo: se toma el de la sesión, aunque `agents.compaction.model` fije otro.
 - **Subagentes**: cada uno es una sesión con `parentID` → `session.parentExternalId` e `initiator = subagent` (D109).
 - El **toast** usa la API de plugins v2: una carpeta `~/.config/opencode/plugins/forge/` con `tui.js` que exporta `{id, setup(ctx)}`; el aviso es `ctx.ui.toast.show({title, message, variant})` y los eventos llegan por `ctx.data.on(tipo, fn)`. Un plugin solo con JS no importa `@opencode/plugin`.
 
@@ -120,7 +120,7 @@ GitHub App de la organización (D17/D28), en `integrations/github`: JWT de la Ap
 
 | GitHub | Dominio |
 |---|---|
-| Issue | `WorkItem` (`ExternalRef(github, issue, owner/repo#n)`, título, estado, repo) |
+| Issue | `WorkItem` (`ExternalRef(github, issue, <github_id del repo>#<número>)`, título, estado, repo) |
 | Repo: `id`; webhooks `repository.renamed` / `repository.transferred` y sincronización periódica | `repositories.github_id`; nombre nuevo en `canonical` y el viejo en `aliases` (D118). `repository.default_branch` de cualquier payload → `default_branch` (rama de integración, D75) |
 | `issues.transferred` (`changes.new_issue`, `changes.new_repository`) | Mismo `WorkItem` con repo y número nuevos; la referencia vieja queda como alias en `external_refs` (`github`, `issue`, `<github_id del repo>#<número>`, D118): un uso en `56-…` del repo viejo sigue llevando a la misma issue. Destino fuera de la App → como borrada. Si la sincronización ya había creado el destino, no se fusionan: el origen se marca borrado |
 | `issues.deleted` | `work_items.deleted_at`; sus usos siguen imputados (D118) |

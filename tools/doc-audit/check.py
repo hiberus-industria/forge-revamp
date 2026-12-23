@@ -197,7 +197,9 @@ TEXTS = {
         En esfuerzo máximo
         Cada issue es de la persona que más gastó en ella, con su coste total. Las sesiones y el esfuerzo son solo de sus usos
     """,
-    "se calculan y no se pintan (la hoja Servidor de Salud solo muestra el estado)": """
+    "se calculan y ninguna pantalla los enseña": """
+        Sus usos esperan para valorarse
+        No ha descartado nada
         Llevan más de 1 h sin valorar y sin motivo
         Llevan más de 1 h sin imputar
         No termina bien desde hace más de

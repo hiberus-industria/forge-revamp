@@ -150,7 +150,7 @@ Limitaciones aceptadas: el coste de las PRs de integración no incluye el trabaj
 
 Desglose **por herramienta** (D83): sin nombres de personas.
 
-Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge). El job `reporting.prComment` corre cada 15 min sobre las PRs abiertas y las cerradas o mergeadas en los últimos 35 días, y solo edita si el cuerpo cambió (`pr_comments.body_hash`): así dos cambios en ese rato dan una sola edición, y los recálculos de imputación, valoración o ramas de integración llegan solos. Al mergearse una PR, catalog lo encola para esa PR (el comentario final). Una PR sin coste no se comenta, salvo para dejar a cero uno que ya existía. Si se pierde el id del comentario, se busca por el marcador entre los comentarios de bots antes de crear otro:
+Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge). El job `reporting.prComment` corre cada 15 min sobre las PRs abiertas y las cerradas o mergeadas en los últimos 35 días, salvo las creadas antes de `FORGE_LAUNCH_DATE`, que conservan su último comentario (D214), y solo edita si el cuerpo cambió (`pr_comments.body_hash`): así dos cambios en ese rato dan una sola edición, y los recálculos de imputación, valoración o ramas de integración llegan solos. Al mergearse una PR, catalog lo encola para esa PR (el comentario final). Una PR sin coste no se comenta, salvo para dejar a cero uno que ya existía. Si se pierde el id del comentario, se busca por el marcador entre los comentarios de bots antes de crear otro:
 
 ```
 **Coste de IA de esta PR: 31,40 €**

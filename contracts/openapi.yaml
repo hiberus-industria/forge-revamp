@@ -613,7 +613,7 @@ paths:
     get:
       operationId: listIngestChannels
       tags: [ingest]
-      summary: Canales que paga Hiberus
+      summary: Canales que Forge registra
       description: |
         Herramienta + proveedor que el CLI debe enviar (D58); el resto lo
         descarta en local y solo lo cuenta en el heartbeat. `provider = "*"`
@@ -4205,8 +4205,8 @@ components:
           type: integer
           minimum: 0
           description: |
-            Proyectos de Redmine por decidir (ni dados de alta ni descartados, D147)
-            y modelos sin decidir.
+            Proyectos de Redmine por decidir (ni dados de alta ni descartados, y con
+            horas recientes, D147, D148) y modelos sin decidir.
         health:
           type: integer
           minimum: 0

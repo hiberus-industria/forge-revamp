@@ -375,7 +375,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Canales que paga Hiberus
+     * Canales que Forge registra
      * @description Herramienta + proveedor que el CLI debe enviar (D58); el resto lo
      *     descarta en local y solo lo cuenta en el heartbeat. `provider = "*"`
      *     es el comodín de la herramienta; la entrada exacta gana.
@@ -2316,8 +2316,8 @@ export interface components {
        */
       settings: number;
       /**
-       * @description Proyectos de Redmine por decidir (ni dados de alta ni descartados, D147)
-       *     y modelos sin decidir.
+       * @description Proyectos de Redmine por decidir (ni dados de alta ni descartados, y con
+       *     horas recientes, D147, D148) y modelos sin decidir.
        */
       catalog?: number;
       /**

@@ -150,7 +150,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - **Modelos sin decidir**: la misma lista que en Catálogo.
 - **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». Debajo del nombre, solo si hay algo: qué días faltan o qué dispositivo no envía (D104, D105). El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: «Cerrar» primero enseña cómo quedará el mes, con las filas afectadas marcadas y sus días en cuadro hueco. Entonces, «Cerrar así» o «Esperar». La consecuencia se ve en los datos, no en un texto legal.
-- Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes. **Reabrir** pide un motivo y solo vale para el último.
+- Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes. **Reabrir** pide un motivo y solo vale para el último; no se ofrece en un mes anterior al lanzamiento (D214).
 
 ## Informe de cliente (`/reports`, manager)
 

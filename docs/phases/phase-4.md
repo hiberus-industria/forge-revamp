@@ -21,11 +21,12 @@ Decisiones: D211 a D215. Diseño: `docs/architecture/12-telemetry.md`. Evidencia
 ```
 P4.1a ─► P4.1b ─┬─► P4.2a ─┐
                 ├─► P4.2b ─┼─► P4.3 ─► P4.5 ─► P4.6 ─► P4.7
-                └─► P4.2c ─┘            ▲
-P4.4a ─► P4.4b ─────────────────────────┘
+                └─► P4.2c ─┘    ▲       ▲
+P4.4a ─┬────────────────────────┘       │
+       └─► P4.4b ───────────────────────┘
 ```
 
-P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4.4). La parte del CLI y de las sondas de § Código que se borra sigue en su sitio hasta el corte (P4.6): sirve para comparar resultados. La del servidor y la SPA se borra en P4.4a y P4.4b, salvo lo que espera a P4.7.
+P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4.4). P4.4a va antes de P4.3: sin su canal, el CLI descarta los usos de Codex, y sin `tools` en el contrato el servidor rechaza el heartbeat. La parte del CLI y de las sondas de § Código que se borra sigue en su sitio hasta el corte (P4.6): sirve para comparar resultados. La del servidor y la SPA se borra en P4.4a y P4.4b, salvo lo que espera a P4.7.
 
 ### P4.1a · Receptor y diario en macOS y Linux
 
@@ -77,8 +78,8 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 ### P4.3 · Activación automática
 
 **Objetivo:** que nadie tenga que configurar nada a mano.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Cuando no llega algo), `08-cli.md` (§ Configuración de harnesses, § Desinstalación, `setup`, `doctor`).
-**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de Copilot CLI (`managed`, solo si se ve en su fichero de política; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
+**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de Copilot CLI (`managed`, solo si se ve en su fichero de política; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación.
 **Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta, llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
 **Fuera de alcance:** configuración impuesta por la organización.
 
@@ -107,22 +108,32 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 
 **Objetivo:** ver que funciona fuera de la CI antes del corte.
 **Lee:** `AGENTS.md`, este fichero, `docs/research/harness-probes.md` (§ Viabilidad por sistema).
-**Entregables:** dos versiones previas del CLI, firmadas con la misma clave y publicadas en un repositorio de releases aparte, contra un servidor de prueba con lo de P4.4 que lee ese repositorio (`FORGE_CLI_RELEASES_REPO`): el servidor publicado no las ve; una guía corta para el PC con Windows (y su WSL) del usuario; resultados anotados.
+**Entregables:** dos versiones previas del CLI, firmadas con la misma clave y publicadas en un repositorio de releases aparte, contra un servidor de prueba con lo de P4.4 que lee ese repositorio (`FORGE_CLI_RELEASES_REPO`): el servidor publicado no las ve. El de prueba lleva su propia BD y va **sin** `REDMINE_URL` ni `GITHUB_APP_ID`: con ellas escribiría en las horas y en las PRs reales, y para comparar lo contado no hacen falta. Además, una guía corta para el PC con Windows (y su WSL) del usuario; resultados anotados.
 **Aceptación:** un día de trabajo real en Mac, Windows y WSL en el que Forge cuenta lo mismo que cada herramienta, con un reinicio del equipo y una actualización de Forge por medio.
 **Fuera de alcance:** publicar para todos.
 
 ### P4.6 · Corte
 
 **Objetivo:** publicar para todos los equipos y empezar de cero (D214).
-**Lee:** `AGENTS.md`, D214, `10-cross-cutting.md` (§ despliegue), `07-data-model.md`.
+**Lee:** `AGENTS.md`, D214, `deploy/README.md`, `10-cross-cutting.md` (§ Despliegue), `07-data-model.md`, `05-attribution.md`, `06-valuation.md` (§ Cierre), `08-cli.md` (§ Daemon, § Actualización).
 **Entregables:**
 - Se borra la parte del CLI y de las herramientas de § Código que se borra.
-- Publicación del servidor y del CLI (`FORGE_MIN_CLI_VERSION`), y borrado de usos y sesiones, valoraciones y pendientes de valorar, imputaciones, asignaciones manuales, contextos activos, y días de Horas con sus líneas y confirmaciones. Se conservan `time_entry_exports`, el registro de lo ya enviado a Redmine, y los meses cerrados con sus snapshots.
+- Publicación del servidor y del CLI (`FORGE_MIN_CLI_VERSION`), en el orden de más abajo, y borrado de usos y sesiones, valoraciones y pendientes de valorar, imputaciones, asignaciones manuales, contextos activos, y días de Horas con sus líneas y confirmaciones. Se conservan `time_entry_exports`, el registro de lo ya enviado a Redmine, y los meses cerrados con sus snapshots.
 - El cálculo de ajustes (`period-close.ts`) salta los meses anteriores a `FORGE_LAUNCH_DATE`: si no, el primer cierre restaría entero lo borrado.
-- Los meses cerrados anteriores a `FORGE_LAUNCH_DATE` siguen en Cierre de mes con su informe, en solo lectura: reabrirlos da 409 `before_launch`, porque sin sus usos no se podrían volver a cerrar.
+- Los meses cerrados anteriores a `FORGE_LAUNCH_DATE` siguen en Cierre de mes con su informe, en solo lectura: reabrirlos da 409 `before_launch`, porque sin sus usos no se podrían volver a cerrar. La SPA no ofrece «Reabrir» en ellos.
 - `reporting.prComment` no toca las PRs creadas antes de `FORGE_LAUNCH_DATE`: sin sus usos, dejaría a 0,00 € comentarios ya publicados en GitHub.
-- La ingesta rechaza, contándolos (`before_launch`), los usos anteriores a `FORGE_LAUNCH_DATE`: la cola de un CLI sin actualizar no vuelve a meter lo borrado. El motivo se añade a `RejectReason` en `openapi.yaml`, y el CLI borra de su cola los rechazados por él, sin pasarlos a `dead_letter`: no son un fallo y dejarían un aviso permanente en `doctor`.
-**Aceptación:** **antes de borrar se pide confirmación al usuario**, con la copia de seguridad hecha y el recuento de lo que se borra; clientes, proyectos, suscripciones, personas, dispositivos, claves y datos de GitHub, intactos; antes de borrar no queda en `time_entry_exports` ninguna fila `pending` ni `failed` de un día confirmado, o el usuario acepta la lista de las que se pierden (sin su día, no se envían nunca); volver a confirmar el día del corte no duplica horas en Redmine; el corte se hace a primera hora, antes de que nadie confirme ese día: reconfirmar un día ya enviado, sin sus usos anteriores, bajaría o borraría sus horas en Redmine; el primer cierre posterior no trae ajustes de meses anteriores al corte; `FORGE_LAUNCH_DATE` pasa al día del corte, así que los meses anteriores no se cierran. **Consecuencia que hay que recordar al pedir la confirmación:** si diciembre de 2026 no se ha cerrado antes, se queda sin cierre ni informe de cliente; y las PRs abiertas ese día no suman en su comentario lo que gasten después.
+- La ingesta rechaza, contándolos (`before_launch`), los usos anteriores a `FORGE_LAUNCH_DATE`: la cola de un CLI sin actualizar no vuelve a meter lo borrado. El motivo se añade a `RejectReason` en `openapi.yaml`, y el CLI borra de su cola los rechazados por él, sin pasarlos a `dead_letter`: no son un fallo y dejarían un aviso permanente en `doctor`. Al arrancar por primera vez, el CLI nuevo borra también de `dead_letter` los que apartó el anterior, que envía su cola antes de actualizarse.
+
+**Orden del corte**, todo a primera hora del mismo día:
+1. Copia de seguridad, recuentos y confirmación del usuario.
+2. `make publish` con la `FORGE_LAUNCH_DATE` de ese día, y el compose copiado y levantado en el servidor **antes** de etiquetar `server-v*`, que se despliega sola. Se comprueba que `forge-api` y `forge-worker` corren con la imagen y la fecha nuevas: con la fecha anterior se admitirían usos viejos y, tras borrar, quedarían a 0,00 € los comentarios de PRs recientes.
+3. Con `forge-worker` parado, el borrado en una sola transacción, con un script que se ejecuta a mano. Nunca una migración: `forge-api` la aplicaría al arrancar, sin confirmación.
+4. Se arranca `forge-worker`.
+5. Se etiqueta `cli-v*` y, cuando el servidor ya sirve esa versión, se sube `MIN_CLI_VERSION`: publicado antes de borrar, se perderían sus primeros usos.
+
+Tras borrar no se vuelve a una imagen anterior a esta (excepción a D125): pondría a cero los comentarios y publicaría ajustes de lo borrado. Se corrige hacia delante o se restaura la copia.
+
+**Aceptación:** **antes de borrar se pide confirmación al usuario**, con la copia de seguridad hecha y el recuento de lo que se borra; clientes, proyectos, suscripciones, personas, dispositivos, claves y datos de GitHub, intactos; antes de borrar no queda en `time_entry_exports` ninguna fila `pending` ni `failed` de un día confirmado, o el usuario acepta la lista de las que se pierden (sin su día, no se envían nunca); cada persona ha confirmado sus días pasados con uso, también la víspera, o el usuario acepta la lista de los que quedan (sin sus usos no se pueden confirmar y sus horas no llegan a Redmine); volver a confirmar el día del corte no duplica horas en Redmine; el corte se hace a primera hora, antes de que nadie confirme ese día: reconfirmar un día ya enviado, sin sus usos anteriores, bajaría o borraría sus horas en Redmine; el primer cierre posterior no trae ajustes de meses anteriores al corte; `FORGE_LAUNCH_DATE` pasa al día del corte, así que los meses anteriores no se cierran. **Consecuencia que hay que recordar al pedir la confirmación:** si diciembre de 2026 no se ha cerrado antes, se queda sin cierre ni informe de cliente; y las PRs abiertas ese día no suman en su comentario lo que gasten después; y, si el corte no cae en día 1, ese mes sale incompleto en el informe y en Proyectos: su gasto empieza ese día y sus horas de Redmine son las del mes entero.
 **Fuera de alcance:** recuperar uso anterior al corte.
 
 ### P4.7 · Limpieza posterior al corte
@@ -130,7 +141,7 @@ P4.2a, P4.2b y P4.2c pueden ir en paralelo, y también la pista del servidor (P4
 **Objetivo:** borrar lo que D125 obliga a mantener una versión más.
 **Lee:** `AGENTS.md`, D125, `07-data-model.md` y el último apartado de este fichero.
 **Entregables:** la migración y el código de las filas de P4.7 de § Código que se borra.
-**Aceptación:** ningún dispositivo activo por debajo de `FORGE_MIN_CLI_VERSION` en Salud antes de empezar; tests en verde; § Código que se borra, vacío.
+**Aceptación:** ningún dispositivo **sin revocar** por debajo de `FORGE_MIN_CLI_VERSION` antes de empezar: después, su heartbeat se rechazaría y no se actualizaría solo; tests en verde; § Código que se borra, vacío.
 **Fuera de alcance:** quitar `user` del contrato (v1 solo cambia de forma aditiva, D112).
 
 ## Código que se borra

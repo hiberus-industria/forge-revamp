@@ -54,7 +54,7 @@ Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esa opció
 | Qué | Valor |
 |---|---|
 | Radio | 6 px en hojas y paneles (`rounded-lg`), 4 px en controles (`rounded-md`), 2 px en barras y celdas (`rounded-sm`) |
-| Sombras | Ninguna: `--shadow-*` a `0 0 #0000`. El borde de un control es `inset 0 0 0 1px rule`; lo que flota lleva 1 px en grafito |
+| Sombras | Ninguna: `--shadow-*` a `0 0 #0000`. El borde de un control es `inset 0 0 0 1px rule`; los menús, las listas flotantes y los diálogos llevan 1 px en grafito al 60 % |
 | Controles | 36 px de alto; 44 px con `pointer: coarse` |
 | Página | 1360 px como mucho, 32 px a los lados (16 en móvil) y 20 px entre bloques; `scrollbar-gutter: stable` |
 | Barra de la página | 56 px, fija |

@@ -4,7 +4,7 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Botones (DESIGN.md › Components): principal en tinta (uno por pantalla), secundario con borde,
+ * Botones (DESIGN.md › Components): principal en tinta (uno por hoja), secundario con borde,
  * `ghost` para iconos y acciones de una fila, enlace subrayado y destructivo a lápiz rojo. Todos
  * miden 36 px y, con el dedo, 44. Deshabilitado, mantiene su nombre.
  */

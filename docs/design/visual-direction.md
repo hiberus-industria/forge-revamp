@@ -89,7 +89,7 @@ portal-proveedores #142, Feature                      ░░░░░░
 - **Buscar** (`Ctrl K`), lo primero del menú: pantallas y, al escribir, issues, proyectos y, para un manager, la semana de una persona.
 - Barra lateral de shadcn, plegable a iconos (`Ctrl B`), que recuerda cómo se dejó. Horas va con Tu trabajo, Issues y Equipo: es de todos los días. Detrás, Gestión; al pie, Ajustes y la persona, cuyo menú lleva «Tema» (un submenú que no se cierra al elegir) y «Salir».
 - Sin rol de manager, Gestión solo tiene Proyectos (D95).
-- **Contadores en rojo**, sin fondo, a la derecha: días sin confirmar o con un envío rechazado (D167), cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
+- **Contadores en rojo**, sin fondo, a la derecha (en tinta, en la pantalla en la que estás): días sin confirmar o con un envío rechazado (D167), cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
 - La pantalla en la que estás va con el fondo del subrayador. La ficha marca Issues y el informe de cliente, Cierre de mes.
 - El informe de cliente no está en el menú: es lo que sale de cerrar un mes.
 - **Arriba, una barra** con el nombre de la pantalla y el periodo (en Tu trabajo e Issues, la semana o el mes van bajo el título): dice dónde se está, no lo que se puede hacer. En móvil abre el menú en un panel.
@@ -189,12 +189,12 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104). Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104). Con el envío parado, `◇ Forge: sesión caducada, forge login` o `◇ Forge: dispositivo revocado`. Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, cuántas veces lo normal de su tipo, con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle
 
-- El rayado es para lo que está en curso o sin confirmar; en un mes abierto, los totales van en tinta: nadie tiene que hacer nada con ellos.
+- El rayado es para lo que está en curso o sin confirmar; en un mes abierto, los totales van en tinta, salvo en el borrador del informe: nadie tiene que hacer nada con ellos.
 - Barras que se comparan entre sí comparten escala.
 - Si no hay sugerencia, no se ofrece aceptarla.
 - Un estado confirmado cambia también el texto, no solo el color.

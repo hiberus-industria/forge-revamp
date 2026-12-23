@@ -39,6 +39,7 @@ Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden l
 
 **Lo que no se cuenta**, además de lo que Forge no mide (D212):
 - El uso hecho con el puerto cerrado: en WSL sin systemd, antes de abrir el shell o sin sesión iniciada en Forge.
+- El uso de una herramienta que ya estaba abierta al activar su telemetría, hasta que se reinicia.
 - La última llamada de una herramienta matada a la fuerza antes de enviarla, y lo que tenga en memoria el guardián si lo matan a él.
 - Lo que Copilot CLI escriba en los microsegundos entre leer su fichero y vaciarlo (D187).
 - Una herramienta cuya telemetría va a otro sitio, porque lo decidió la persona o la fija su empresa (§ Activación).
@@ -53,7 +54,7 @@ Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden l
 
 ## Activación (D211)
 
-La hace `forge setup` y también la actualización del CLI. Guarda copia, cambia lo mínimo, lo cuenta a la persona y `forge uninstall` lo deshace. **Si la persona ya envía su telemetría a otro sitio, no se toca** y se avisa de que esa herramienta no se contará. Lo mismo si la fija la empresa: su política gana a los ajustes de la persona (probado en Copilot CLI). Lo que puso el propio Forge, de esta versión o de otra, no es otro destino: se sustituye.
+La hace `forge setup` y también la actualización del CLI. Guarda copia, cambia lo mínimo, lo cuenta a la persona y `forge uninstall` lo deshace. **Si la persona ya envía su telemetría a otro sitio, no se toca** y se avisa de que esa herramienta no se contará. Lo mismo si la fija la empresa: su política gana a los ajustes de la persona (probado en Copilot CLI). Lo que puso el propio Forge, de esta versión o de otra, no es otro destino: se sustituye o se borra, esté donde esté (también en el entorno de VS Code en Remote-WSL).
 
 | Herramienta | Dónde | Qué |
 |---|---|---|
@@ -90,7 +91,7 @@ La imputación necesita la carpeta. El repo y la rama salen de git en local (`04
 | Herramienta (`tool.kind`) | `claude_code`, también en VS Code | CLI: `copilot_cli`; agentes Copilot y Local de VS Code: `copilot_vscode` | `opencode` | `codex`, también en VS Code |
 | Registro que cuenta | `event.name = api_request` | span `chat …` | span `SessionStep.attempt` | `event.kind = response.completed` con `output_token_count` |
 | Clave (`eventId`) | sesión + `request_id` | `traceId` + `spanId` | `traceId` + `spanId`; la compactación, los del span `SessionCompaction.compact` | conversación + `event.timestamp` + tokens (no da id propio) |
-| Hora | `event.timestamp` | la del span | la del span | `event.timestamp` |
+| Hora (`occurredAt`) | `event.timestamp` | el fin del span | el fin del span | `event.timestamp` |
 | Versión de la herramienta | `service.version` | `service.version` | `service.version` | `app.version` |
 | Modelo | `model` | `gen_ai.request.model` | `gen_ai.request.model` | `model` |
 | Proveedor (`provider.raw`, D58) | terminal: `anthropic`; en VS Code, `anthropic` o `github-copilot` según el modelo (`04-acl.md` § Quién paga en VS Code) | `github-copilot` | `gen_ai.provider.name` | terminal: `openai`; en VS Code, `github-copilot` |
@@ -121,8 +122,8 @@ Donde la entrada incluye la caché, el traductor resta la lectura y la escritura
 | Estado | Cuándo | Qué se hace |
 |---|---|---|
 | **No llega telemetría** | La configuración que puso Forge falta o ha cambiado, o tres sesiones seguidas avisadas por un hook siguen sin ninguna llamada una hora después (una sola puede ser abrir y cerrar sin escribir) | Aviso a la persona y en Salud; `doctor --fix` lo repara. Si la telemetría va a otro sitio porque la persona o su empresa lo decidió, no se toca: se dice que ese uso no se cuenta |
-| **Faltan llamadas** | Llegan señales de la herramienta pero ninguna con tokens durante 24 h, o hay huecos en `event.sequence` de Claude Code | Aviso a la persona y en Salud. Sin tokens: revisar la tabla de equivalencias. Con huecos: señales que no llegaron; revisar el puerto y el servicio |
+| **Faltan llamadas** | Llegan señales de la herramienta pero ninguna con tokens durante 24 h, o hay huecos en `event.sequence` de Claude Code | Aviso a la persona y en Salud. Sin tokens: revisar la tabla de equivalencias. Con huecos: señales que no llegaron; revisar el puerto y el servicio. Un hueco no se rellena: el estado vuelve a `ok` tras 24 h con llamadas y sin huecos nuevos |
 
-**Motivos** (lista cerrada; el heartbeat y `tool_state` llevan el código, y el texto sale de `11-insights.md` § 7). De «No llega telemetría»: `config_missing` (falta o ha cambiado), `other_destination` (la persona la envía a otro sitio), `managed` (la fija su empresa) y `sessions_without_calls`. De «Faltan llamadas»: `no_tokens` y `sequence_gaps`. `other_destination` y `managed` no cuentan como problema.
+**Motivos** (lista cerrada; el heartbeat y `tool_state` llevan el código, y el texto sale de `11-insights.md` § 7). De «No llega telemetría»: `config_missing` (falta o ha cambiado), `other_destination` (la persona la envía a otro sitio), `managed` (la fija su empresa) y `sessions_without_calls`. De «Faltan llamadas»: `no_tokens` y `sequence_gaps`. `other_destination` y `managed` no cuentan como problema: se ven en Ajustes, Salud y `forge doctor`, y no salen en la statusline, el toast, los contadores ni el checklist de cierre.
 
 **Qué se recupera.** Con la tabla corregida, `forge resync` vuelve a traducir el **diario** (30 días) con un `parserRev` mayor (D56): sirve cuando el dato estaba guardado y se entendió mal. No se recupera lo que no está en el diario: una señal que no llegó, o un atributo que el fabricante renombró, del que solo se apunta el nombre hasta que la tabla lo conoce.

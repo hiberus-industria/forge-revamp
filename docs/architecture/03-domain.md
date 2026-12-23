@@ -9,7 +9,7 @@ El dominio de Forge habla de **consumo de IA, trabajo e imputación**, no de her
 | `Person` | Persona | Miembro del equipo. Identidad = sujeto Keycloak. | usuario Keycloak |
 | `Device` | Dispositivo | Instalación del daemon vinculada a una persona (cada distro WSL es uno). | — |
 | `Tool` | Herramienta IA | Harness que origina el uso. Cadena validada por patrón (`claude_code`, `opencode`…), no un enum; sin lógica específica en dominio. | Claude Code |
-| `Subscription` | Suscripción | Forma en que Hiberus paga el uso de modelos. Tiene una unidad: `credits` (con precio por crédito fechado) o `usd` (medidos) (D81). | Copilot (1 crédito = 0,01 $) |
+| `Subscription` | Suscripción | Vía por la que se paga el uso de modelos; casi siempre la paga Hiberus (`paid_by_company`, D213). Tiene una unidad: `credits` (con precio por crédito fechado) o `usd` (medidos) (D81). | Copilot (1 crédito = 0,01 $) |
 | `UnitPrice` | Precio por unidad | Precio en USD de un crédito de una suscripción, con vigencia. | 0,01 $ desde 2026-06-01 |
 | `UsageEvent` | Consumo | Una llamada a un modelo (o la unidad mínima que reporte la herramienta). Inmutable. | evento `api_request` de Claude Code |
 | `TokenUsage` | Tokens | VO: input, output, cacheRead, cacheWrite5m, cacheWrite1h, reasoning. | `gen_ai.usage.*` |
@@ -58,7 +58,7 @@ distribution → ninguno (releases del CLI, D134)
 |---|---|---|---|
 | `identity` | `Person` (con `Device[]`) | Alta automática al primer login, permisos (roles de Keycloak), dispositivos | `authenticate`, `devices`, `menuCounters`, `onboarding`, `trackerKeys`, `personExists`; fija el usuario de Redmine al guardar la clave (D116) |
 | `catalog` | `Client`, `Project`, `ChargeCode`, `WorkItem`, `ChangeRequest`, `Repository` | Catálogo propio de imputación y vínculos con sistemas externos vía `ExternalRef` | `CatalogLookups` (`workItemsByLinkedBranch`, `workItemsByNumber`…), `CatalogDirectory` (`trackerHours`…, D116); los repos solo nacen de la App (D153) |
-| `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente; guarda solo lo observado. Canales que paga Hiberus (`channel_mappings`) | `changedAfter(cursor)` (lista de cambios, D143), `byIds`, `inPeriod`, `subscriptionFor(tool, provider)`, `channelsFingerprint` |
+| `usage` | `UsageEvent` (inmutable), `Session` | Ingesta idempotente; guarda solo lo observado. Canales que Forge registra (`channel_mappings`, D58) | `changedAfter(cursor)` (lista de cambios, D143), `byIds`, `inPeriod`, `subscriptionFor(tool, provider)`, `channelsFingerprint` |
 | `pricing` | `Model` (alias), `PriceList` (versiones fechadas), `FxRate`, `Subscription` (con `UnitPrice[]`) | Fuentes de verdad fechadas para valorar | `resolveModel`, `priceAt(model, provider, date)`, `publishedFxAt(date)` (D141), `unitPriceAt(subscription, date)`, `fingerprint` (D143) |
 | `attribution` | `Attribution`, `ManualAssignment`, `ActiveContext` | Resolver la partida de cada consumo, asignaciones manuales, recálculo, congelado de días confirmados (D70) | `attributionsFor(events)`, `resolveNow`, `assign(events, target)`, `unassign(events)`, `confirmDay(person, day)`, `reopenDay(person, day)`, `setActiveContext(person, target, until?)` (el nuevo cierra el anterior), `clearActiveContext(person)` |
 | `periods` | `Period` | Estado de cada mes (`open`/`closed`) y versión de su snapshot; sin otra lógica (D115) | `isClosed(period)`, `closedPeriods`, `states`, `guard`, `lockForClose`, `markClosed`, `markReopened` |

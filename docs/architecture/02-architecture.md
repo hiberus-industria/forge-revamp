@@ -33,7 +33,7 @@ PostgreSQL (los datos y la cola) y Keycloak (OIDC) ya existen en la infraestruct
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui | SPA |
 | PostgreSQL | Existente en Hetzner (base de datos `forge`) | Persistencia + cola de jobs |
 | Keycloak | Existente | Identidad: SPA (PKCE), CLI (device flow), API (JWT/JWKS) |
-| Backend de observabilidad | Existente (Grafana/Loki/Tempo/Prometheus, `otel.devhi.com.es`) | Recibe trazas, métricas y logs OTLP de `forge-api` y `forge-worker` (D130); nunca la telemetría de las herramientas |
+| Backend de observabilidad | Existente (Grafana/Loki/Tempo/Prometheus), a través del agente OTLP local del servidor (D126) | Recibe trazas, métricas y logs OTLP de `forge-api` y `forge-worker` (D130); nunca la telemetría de las herramientas |
 
 **Orquestación (D129).** El AppHost de Aspire (`apphost/apphost.mts`, TypeScript) describe estos contenedores y sus dependencias. En local (`aspire run`) Postgres y Keycloak son contenedores y el dashboard de Aspire recibe la telemetría; para el servidor (`aspire publish`) lo existente entra como parámetros y se genera `deploy/compose/`.
 

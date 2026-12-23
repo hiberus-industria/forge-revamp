@@ -11,6 +11,7 @@ import {
   nextPeriod,
   type Period,
   previousPeriod,
+  startOfDay,
 } from "../../../shared/kernel/index.ts";
 import type { ReadingThresholds } from "./reading-rules.ts";
 
@@ -172,6 +173,16 @@ export const previousRange = (range: PeriodRange): PeriodRange => {
     to = previousPeriod(to);
   }
   return { from, to };
+};
+
+/**
+ * El periodo anterior si se puede comparar con él (D201): solo si su primer día es el del
+ * lanzamiento o posterior. Uno empezado sin Forge está incompleto.
+ */
+export const comparableRange = (range: PeriodRange, launch: Date | null): PeriodRange | null => {
+  const previous = previousRange(range);
+  const firstDay = startOfDay(`${previous.from}-01` as Day);
+  return launch === null || firstDay >= launch ? previous : null;
 };
 
 const sum = <T>(rows: readonly T[], of: (r: T) => Decimal): Decimal =>

@@ -260,7 +260,7 @@ beforeAll(async () => {
       client: i === 0 ? ferroluz : acme,
     });
   }
-  // 9 Bug en enero: sin referencia. Y 9 Feature en diciembre: el mes anterior no llega.
+  // 9 Bug en enero: sin referencia. Y 9 Feature en diciembre: no llega a la muestra.
   for (let i = 0; i < 9; i++) {
     await deliver({
       type: "Bug",
@@ -288,7 +288,8 @@ describe("Equipo (P3.2b)", () => {
     const d = await get(await manager());
     expect(d).toMatchObject({
       status: "open",
-      previous: { from: "2026-12", to: "2026-12" },
+      // Diciembre empezó sin Forge (lanzamiento, el 15): no se compara (D201).
+      previous: null,
       delivered: 29,
     });
     const [f] = d.findings;
@@ -311,6 +312,19 @@ describe("Equipo (P3.2b)", () => {
     expect(f?.rest.typical?.sessions).toHaveLength(2);
   });
 
+  it("con el lanzamiento el día 1, compara con ese mes (D201)", async () => {
+    const other = await buildTestApp(testDb as TestDb, {
+      clock: fixedClock(NOW),
+      launch: new Date("2026-12-01T00:00:00+01:00"),
+      tokens: app.tokens,
+    });
+    const r = await other.call(await user(), "GET", PATH);
+    const d = (await r.json()) as Dashboard;
+    expect(d.previous).toEqual({ from: "2026-12", to: "2026-12" });
+    // Diciembre tiene 9 Feature: no llega a la muestra.
+    expect(d.types[0]).toMatchObject({ type: "Feature", costEur: { change: null, rise: false } });
+  });
+
   it("un tipo con menos de 10 entregadas no tiene referencia", async () => {
     const { types } = await get(await user());
     expect(types).toMatchObject([
@@ -322,7 +336,7 @@ describe("Equipo (P3.2b)", () => {
         ciRed: { share: 0.05, sample: 20, red: false },
         highContextSessions: 10,
         mix: [{ modelName: "Sonnet", effort: "medium", share: 1 }],
-        // Diciembre tiene 9 Feature: no hay con qué comparar.
+        // Sin periodo comparable (D201).
         costEur: { change: null, rise: false },
       },
       { type: "Bug", delivered: 9, reference: false, costEur: { median: null }, typical: null },
@@ -352,7 +366,7 @@ describe("Equipo (P3.2b)", () => {
     expect(d.facets.clients.map((c) => c.name)).toEqual(["Acme", "Ferroluz"]);
     const both = await get(token, "?period=2026-12..2027-01");
     expect(both.delivered).toBe(38);
-    // Octubre y noviembre son anteriores al lanzamiento (D201).
+    // Octubre es anterior al lanzamiento (D201).
     expect(both.previous).toBeNull();
   });
 

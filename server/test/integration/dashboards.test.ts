@@ -295,6 +295,24 @@ describe("GET /v1/dashboards/home (Tu trabajo, D165)", () => {
     ]);
   });
 
+  it("una issue cerrada antes del lanzamiento no es entregada (D179)", async () => {
+    const numbers = async (launch: string) => {
+      const other = await buildTestApp(testDb as TestDb, {
+        clock: fixedClock("2026-12-11T12:00:00Z"),
+        launch: new Date(launch),
+        tokens: app.tokens,
+      });
+      const r = await other.call(await as(carla), "GET", "/v1/dashboards/home");
+      return ((await r.json()) as Home).issues.items.map((i) => [i.number, i.delivered]);
+    };
+    // La #43 se cerró el 9 de diciembre.
+    expect(await numbers("2026-12-10T00:00:00+01:00")).toEqual([[42, false]]);
+    expect(await numbers("2026-12-09T00:00:00+01:00")).toEqual([
+      [43, true],
+      [42, false],
+    ]);
+  });
+
   it("una semana anterior no ve lo que vino después", async () => {
     const { body } = await home(as(carla), "?week=2026-11-30");
     expect(body.issues.to).toBe("2026-12-06");

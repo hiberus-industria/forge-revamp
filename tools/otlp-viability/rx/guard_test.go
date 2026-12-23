@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// El puerto tiene que sobrevivir a varios receptores muertos seguidos: el segundo relevo es el que fallaba en Windows.
+// Ningún mensaje se pierde aunque el receptor muera una y otra vez.
 func TestGuardSurvivesDeadReceivers(t *testing.T) {
 	dir := t.TempDir()
 	bin, out := filepath.Join(dir, "rx"), filepath.Join(dir, "out")
@@ -69,11 +69,17 @@ func TestGuardSurvivesDeadReceivers(t *testing.T) {
 			t.Fatalf("relevo %d: %d", i+1, r.StatusCode)
 		}
 	}
+	pid(last) // el último receptor ya está atendiendo
+	n := 0
+	for i := 0; i < 100 && n < 4; i++ {
+		b, _ := os.ReadFile(out)
+		n = strings.Count(string(b), "\n")
+		time.Sleep(50 * time.Millisecond)
+	}
 	_ = os.WriteFile(out+".stop", nil, 0o600)
 	kill(pid(last))
 	_ = g.Wait()
-	b, _ := os.ReadFile(out)
-	if n := strings.Count(string(b), "\n"); n != 4 {
+	if n != 4 {
 		t.Fatalf("%d mensajes guardados, se esperaban 4", n)
 	}
 }

@@ -3,22 +3,26 @@
 //	rx launchd out          puerto heredado de launchd (inetdCompatibility, fd 0)
 //	rx systemd out          puerto heredado de systemd (LISTEN_FDS, fd 3)
 //	rx own out port         abre el puerto él mismo
-//	rx guard out port       abre el puerto, se lo presta a un hijo (`inherit`) y lo relanza en cuanto muere:
-//	                        lo que hacen launchd y systemd, para Windows y para WSL sin systemd
+//	rx guard out port       recibe él, se lo pasa a un hijo (`serve`) y reintenta hasta que lo guarda; relanza
+//	                        al hijo en cuanto muere. Para Windows y para WSL sin systemd
 //
 // Si existe out.delay, espera esos segundos antes de atender: simula un arranque lento.
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,9 +41,8 @@ func main() {
 		l, err = net.FileListener(os.NewFile(0, "launchd"))
 	case "systemd":
 		l, err = net.FileListener(os.NewFile(3, "systemd"))
-	case "inherit":
-		h, _ := strconv.ParseUint(os.Args[3], 10, 64)
-		l, err = net.FileListener(os.NewFile(uintptr(h), "guard"))
+	case "serve":
+		l, err = nil, nil // se abre después de la espera, en un puerto libre que anuncia por la salida
 	default:
 		l, err = net.Listen("tcp", "127.0.0.1:"+os.Args[3])
 	}
@@ -51,6 +54,13 @@ func main() {
 	if b, err := os.ReadFile(out + ".delay"); err == nil {
 		n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 		time.Sleep(time.Duration(n) * time.Second)
+	}
+	if mode == "serve" {
+		if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(l.Addr())
 	}
 	_ = os.WriteFile(out+".pid", []byte(strconv.Itoa(os.Getpid())), 0o600)
 	var mu sync.Mutex
@@ -83,26 +93,67 @@ func main() {
 	_ = srv.Serve(l)
 }
 
-// guard conserva el puerto abierto mientras el hijo no está: las conexiones esperan en la cola del sistema.
+// guard no interpreta nada: acepta al instante, tiene la petición en memoria y la entrega al hijo cuando está.
 func guard(out, port string) {
 	l, err := net.Listen("tcp", "127.0.0.1:"+port)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	for {
-		f, err := l.(*net.TCPListener).File()
+	var addr atomic.Value
+	addr.Store("")
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	deliver := func(path string, header http.Header, body []byte, done chan<- int) {
+		for ; ; time.Sleep(20 * time.Millisecond) {
+			a := addr.Load().(string)
+			if a == "" {
+				continue
+			}
+			r, err := http.NewRequest(http.MethodPost, "http://"+a+path, bytes.NewReader(body))
+			if err != nil {
+				done <- http.StatusBadRequest
+				return
+			}
+			r.Header = header
+			if res, err := client.Do(r); err == nil {
+				_ = res.Body.Close()
+				if res.StatusCode < http.StatusInternalServerError {
+					done <- res.StatusCode
+					return
+				}
+			}
+		}
+	}
+	h := func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<20))
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			fmt.Fprintln(os.Stderr, "petición cortada:", err)
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
 		}
-		if c, err := child(out, f); err != nil {
-			fmt.Fprintln(os.Stderr, "prestar el puerto:", err)
-		} else {
-			c.Stderr = os.Stderr
-			_ = c.Run()
+		done, code := make(chan int, 1), http.StatusOK
+		go deliver(r.URL.Path, r.Header.Clone(), body, done)
+		select {
+		case code = <-done:
+		case <-time.After(time.Second): // sigue en memoria: la herramienta no espera a que vuelva el receptor
 		}
-		_ = f.Close()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte("{}"))
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(h), ReadHeaderTimeout: 10 * time.Second}
+	srv.SetKeepAlivesEnabled(false)
+	go func() { _ = srv.Serve(l) }()
+	for {
+		c := exec.Command(os.Args[0], "serve", out)
+		c.Stderr = os.Stderr
+		if p, err := c.StdoutPipe(); err == nil && c.Start() == nil {
+			if line, err := bufio.NewReader(p).ReadString('\n'); err == nil {
+				addr.Store(strings.TrimSpace(line))
+			}
+			_ = c.Wait()
+			addr.Store("")
+		}
 		if _, err := os.Stat(out + ".stop"); err == nil {
 			return
 		}

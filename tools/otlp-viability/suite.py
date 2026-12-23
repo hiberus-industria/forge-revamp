@@ -19,6 +19,7 @@ systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (mensajes 
 import json
 import os
 import plistlib
+import random
 import shutil
 import signal
 import socket
@@ -38,9 +39,13 @@ OC_LOCK = threading.Lock()  # opencode: un solo servicio a la vez
 
 
 def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:  # fuera del rango de puertos de salida: si no, otra conexión puede quedárselo antes de usarlo
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port := random.randrange(20000, 30000)))
+                return port
+            except OSError:
+                pass
 
 
 MODEL = f"http://127.0.0.1:{free_port()}"
@@ -101,8 +106,13 @@ class Receiver:
             for k in ("socket", "service"):
                 os.remove(os.path.expanduser(f"~/.config/systemd/user/{self.unit}.{k}"))
         else:
-            self.kill()
-            self.proc.wait(timeout=10)
+            for _ in range(40):  # puede pillar al receptor arrancando, aún sin pid
+                self.kill()
+                try:
+                    return self.proc.wait(timeout=.5)
+                except subprocess.TimeoutExpired:
+                    pass
+            raise RuntimeError("el guardián no termina")
 
     def records(self):
         val = lambda v: next(iter(v.values()), None)

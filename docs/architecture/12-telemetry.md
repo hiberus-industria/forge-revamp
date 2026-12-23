@@ -16,7 +16,7 @@ avisos de carpeta (hooks) ──────────────────
 ```
 
 1. **Receptor**: escucha solo en el propio equipo. Filtra, escribe en el diario y entonces responde 200. No hace nada más, para atender al instante.
-2. **Diario**: ficheros en `~/forge/telemetry/`, uno por día y por proceso que escribe (receptor y daemon), 30 días. Así ninguno comparte fichero con otro. Guarda las señales filtradas, los avisos de carpeta, lo que se pregunta a opencode y, de cada uso, la carpeta, el repo y la rama con que salió; de los de opencode, también sus medidas y su `parserRev` (`04-acl.md` § opencode). Permite volver a traducir si una equivalencia estaba mal: el uso conserva esa carpeta, ese repo y esa rama, porque el worktree puede haberse borrado y el contexto de un uso no se corrige (D114).
+2. **Diario**: ficheros en `~/forge/telemetry/`, uno por día y por proceso que escribe (receptor y daemon), 30 días. Así ninguno comparte fichero con otro. Guarda las señales filtradas, los avisos de carpeta, lo que se pregunta a opencode y, de cada uso, la carpeta, el repo y la rama con que salió; de los de opencode, incluidos los descartados por su canal, también sus medidas y su `parserRev` (`04-acl.md` § opencode). Permite volver a traducir si una equivalencia estaba mal: el uso conserva esa carpeta, ese repo y esa rama, porque el worktree puede haberse borrado y el contexto de un uso no se corrige (D114).
 3. **Traductor**: una tabla de equivalencias por herramienta (§ Equivalencias) que produce `UsageEvent v1`.
 4. **Cola y envío**: los de `08-cli.md`, con el filtro de canales (D58).
 
@@ -50,7 +50,7 @@ Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden l
 ## Seguridad y privacidad
 
 - Solo `127.0.0.1`. Los envíos exigen `Content-Type: application/json` y se rechaza cualquier petición con `Origin`, para que una página web no pueda escribir; `GET /healthz` no lleva cuerpo y solo dice qué Forge es (un id al azar de su `~/forge`) y si puede escribir. Sin secreto compartido: el ajuste de VS Code puede viajar a otros equipos con Settings Sync y así es igual e inofensivo en todos.
-- **Puerto**: 47318. Si lo tiene otro programa, o el Forge de otra cuenta del equipo, `forge setup` lo dice y no activa nada: el ajuste de VS Code viaja con Settings Sync y tiene que valer en todos los equipos. **En WSL**, el primero libre desde 47319: todas las distros comparten `127.0.0.1` y, según su red, también con Windows. `forge setup` lo elige una vez y lo guarda en `config.toml`; si más tarde lo tiene otro Forge, `forge doctor --fix` elige otro y reaplica la configuración.
+- **Puerto**: 47318. Si lo tiene otro programa, o el Forge de otra cuenta del equipo, `forge setup` lo dice y no activa nada: el ajuste de VS Code viaja con Settings Sync y tiene que valer en todos los equipos. **En WSL**, el primero libre desde 47319: todas las distros comparten `127.0.0.1` y, según su red, también con Windows. Se elige una vez, al instalar el servicio (también cuando lo instala una actualización), y se guarda en `config.toml`; si más tarde lo tiene otro Forge, `forge doctor --fix` elige otro y reaplica la configuración.
 - **Lista blanca antes de tocar el disco** (D4): solo se guardan los atributos que nombra este documento. De los desconocidos se apunta el nombre, nunca el valor. De los registros que no cuentan uso solo se guardan, con su nombre, sesión y hora: la señal de trabajo de cada herramienta (§ Equivalencias), con la carpeta, el repo o la rama que traiga (§ Carpeta, repo y rama); en Claude Code, todos, con su `event.sequence`; y en opencode, `SessionCompaction.compact`, con el id y el padre del span, también en `LLM.compile`. El resto se descarta: un mensaje de opencode son unos mil spans. Claude Code y Codex envían el email de la cuenta: se descarta aquí. El fichero de Copilot CLI lo escribe la propia herramienta, sin captura de contenido: el mismo filtro se aplica al pasarlo al diario.
 - Nunca se activa la captura de contenido de ninguna herramienta.
 
@@ -66,7 +66,7 @@ La hace `forge setup` y también la actualización del CLI. Guarda copia, cambia
 | Codex | `~/.codex/config.toml` → `[otel]` | `exporter` y `trace_exporter` (`otlp-http`, `protocol = "json"`), `metrics_exporter = "none"`, `log_user_prompt = false` |
 | VS Code | Ajustes de usuario; con Remote-WSL, los de máquina de la distro (`~/.vscode-server/data/Machine/settings.json`), con el puerto de la distro (se comprueba en P4.2b) | `chat.agentHost.otel.{enabled, exporterType: "otlp-http", otlpProtocol: "http/json", otlpEndpoint}`. Para el agente Local, que VS Code retira en febrero de 2027, `github.copilot.chat.otel.*` |
 
-El daemon no ve las variables del shell: si una cambia la carpeta de una herramienta, `forge setup` guarda esa carpeta en `settings` y el daemon usa esa.
+El daemon no ve las variables del shell: si una cambia la carpeta de una herramienta, `forge setup` guarda esa carpeta en `settings` y el daemon usa esa; hasta que se ejecute, la de por defecto.
 
 **opencode**: `set env` y `unset env` paran su servicio aunque el valor no cambie, y cortan la respuesta en curso. Por eso Forge mira antes si hace falta y, si está respondiendo, lo deja para otra pasada del daemon. Una ventana abierta lo vuelve a arrancar sola, ya con la telemetría. `forge uninstall` avisa si está respondiendo y pide confirmar; con `--yes`, sigue.
 

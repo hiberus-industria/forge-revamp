@@ -20,8 +20,8 @@ Siete reglas, siempre con la misma salida para los mismos ficheros:
   text      la SPA (`web/src/{screens,components,layout}`, sin `components/ui`) calcula un texto que
             `11-insights.md` no recoge (D106). De los `.tsx` mira las plantillas: ni el texto escrito
             en el JSX ni las cadenas sueltas.
-  reads     un paquete por hacer nombra un documento que no está en su «Lee»: quien lo
-            implemente no lo leería (AGENTS.md, regla 2).
+  reads     un paquete por hacer nombra un documento, o un apartado suyo, que no está en su «Lee»:
+            quien lo implemente no lo leería (AGENTS.md, regla 2).
 
 Las excepciones están en ALLOW, EXTERNAL, PENDING, PENDING_COMMANDS, LEGACY_COLUMNS y TEXTS, cada
 una con su motivo; una que ya no hace falta también es un error, para que no crezcan solas.
@@ -643,16 +643,23 @@ def check_reads():
     for f in OPEN_PHASES:
         text = (ROOT / f).read_text()
         for m in re.finditer(r"^### (P[\d.]+\w*) .*?(?=^##|\Z)", text, re.M | re.S):
-            listed, body = set(), []
+            listed, body, sections = set(), [], {}
             for i, line in enumerate(m[0].split("\n"), text[: m.start()].count("\n") + 1):
                 if line.startswith("**Lee:**"):
                     listed = {Path(d).name for d in DOC_NAME.findall(line)}
+                    # Sin paréntesis, el documento se lee entero.
+                    for doc, inside in re.findall(r"`([\w./-]+\.md)` \(([^()]*§[^()]*)\)", line):
+                        sections[Path(doc).name] = [s.strip() for s in re.findall(r"§ ([^,§]+)", inside)]
                 elif not line.startswith("**Fuera de alcance"):
                     body.append((i, line))
             for i, line in body:
                 for doc in DOC_NAME.findall(line):
                     if Path(doc).name not in listed | {Path(f).name}:
                         yield f, i, f"{m[1]} no tiene {doc} en su «Lee»"
+                for doc, title in re.findall(r"`([\w./-]+\.md)` § ([^,;:.()]+)", line):
+                    read = sections.get(Path(doc).name)
+                    if read and not any(title.startswith(s) or s.startswith(title.strip()) for s in read):
+                        yield f, i, f"{m[1]} no tiene {doc} § {title.strip()} en su «Lee»"
 
 
 def main() -> int:

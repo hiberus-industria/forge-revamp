@@ -155,7 +155,7 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 
 **Sin probar**
 - VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2b).
-- Que la variable de Copilot CLI sobreviva a un reinicio en Linux, Windows y WSL (P4.3).
+- Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3).
 - WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b). VS Code con Remote-WSL (P4.2b).
 - Las versiones publicadas después de las de la tabla (Copilot CLI 1.0.129, Codex 0.180.0, opencode 2.6.6).
 - La política de empresa en Claude Code y Codex. En Claude Code está documentado que gana a los ajustes de la persona.

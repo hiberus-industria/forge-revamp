@@ -39,7 +39,7 @@ El papel es el de cálculo de ingeniería (verde grisáceo pálido). El modo osc
 - Contraste AA (≥ 4,5:1) en todo el texto y en ambos modos; lo mide `make audit` en cada pantalla.
 - Solo dos colores con significado: lápiz rojo y subrayador. Los gráficos se hacen con tintas (escala azul-tinta → grafito), nunca con un color por categoría (tampoco el rojo).
 - **El rojo marca solo lo que pide acción o se sale de lo normal**, y siempre con un umbral fijo:
-  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin conexión, herramientas en pausa (D104), campos inválidos;
+  - pendiente o error: días sin confirmar, consumos «sin tarea», modelos sin decidir, dispositivos sin conexión, herramientas sin telemetría o con llamadas que faltan (D104), campos inválidos;
   - sesiones con contexto alto (3 o más llamadas por encima del 70 %, D106) y el CI en rojo en el trazo;
   - una issue por encima de 2× lo normal de su tipo («3,2 veces lo normal») y, en la ficha, cada medida por encima del doble de lo normal;
   - en Proyectos, la IA por hora más de un 30 % sobre la media del área;
@@ -167,19 +167,19 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Salud (`/health`, manager; Gestión; D105)
 
-¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo. Una hoja por problema (versiones, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas y el servidor; cada fila, qué es, de quién y su estado, y se abre en su sitio con qué pasa con los datos, el comando que lo arregla y a quién afecta. Son dos frases: no piden otra pantalla ni un panel. Al lado, el servidor. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema.
+¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo. Una hoja por problema (herramientas, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas y el servidor; cada fila, qué es, de quién y su estado, y se abre en su sitio con qué pasa con los datos, el comando que lo arregla y a quién afecta. Son dos frases: no piden otra pantalla ni un panel. Al lado, el servidor. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema.
 
 ## Ajustes (`/settings`, todos)
 
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
 - **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura.
-- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Leyendo», «Versión no probada» o «En pausa desde el 14» en rojo, con qué pasa con los datos (D104). Si otro dispositivo de la persona sí envía, se dice como un hecho (D172).
+- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Recibiendo» o, en rojo, «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € con su tarifa API (D213). Si otro dispositivo de la persona sí envía, se dice como un hecho (D172).
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 
 ## Primeros pasos (`/onboarding`)
 
-- **Ruta propia**: los pasos ocupan el sitio del menú, hechos con ✓, el actual con el subrayador y los que no tocan, bloqueados. Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso ya no sale.
-- **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (avanza sola con la primera señal), **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar) y **Tu mes** (se llena día a día; al acabar, «Revisar el primer día»).
+- **Ruta propia**: los pasos ocupan el sitio del menú, hechos con ✓, el actual con el subrayador y los que no tocan, bloqueados. Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso no sale.
+- **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (avanza sola con la primera señal) y **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar). Al acabar, «Ir a Tu trabajo».
 - La SPA **refleja** lo que hace el CLI; no lo repite.
 
 ## Estados vacíos y avisos
@@ -189,7 +189,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91). Con una herramienta del equipo en pausa, `◇ Forge no lee opencode 2.5` en lápiz rojo (D104); el toast de opencode dice lo mismo.
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` en lápiz rojo (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode` en lápiz rojo (D104); el toast de opencode dice lo mismo.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, lo normal de su tipo con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle
@@ -204,7 +204,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Lo que evitamos a propósito
 
-- La plantilla genérica de panel: tarjetas blancas idénticas con una cifra grande, azul corporativo y una fuente cualquiera. La primera propuesta del rediseño (D207) cayó ahí y se descartó.
+- La plantilla genérica de panel: tarjetas blancas idénticas con una cifra grande, azul corporativo y una fuente cualquiera (D207).
 - Tarjetas dentro de tarjetas (D208).
 - El panel de detalle al lado de una lista para todo (D209): estrechaba la lista y dejaba el detalle en una tira. Lo que tiene sustancia merece su ficha.
 - Títulos y anchos que cambian según lo que toque decir (D209).
@@ -215,4 +215,4 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Prototipo
 
-`docs/design/prototype/` es el punto de partida de P2.1a, con un visor local (ver su `README.md`). Sus medidas y su anatomía ya no son la referencia (D207); sus textos y sus casos siguen sirviendo para ver qué estados tiene cada pantalla.
+`docs/design/prototype/` es el punto de partida de P2.1a, con un visor local (ver su `README.md`). Sirve para ver qué estados tiene cada pantalla; las medidas, la anatomía y los textos los mandan `DESIGN.md`, este documento y `11-insights.md` (D207).

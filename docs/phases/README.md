@@ -7,9 +7,9 @@
 | [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1, P1.2, P1.2b, P1.3a, P1.3b1–2, P1.4a–c, P1.5 – P1.7a–b |
 | [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y tarea Redmine (sola por rama → issue de GitHub, o asignada en «Horas»); «Horas» envía las horas a Redmine; Tu trabajo con sus issues y su gasto del mes; statusline y toast. **Despliegue al equipo** | P2.1a, P2.1b, P2.2a, P2.2b, P2.3a1, P2.3a2, P2.3b, P2.3c, P2.4a1, P2.4a2, P2.4b, P2.4c, P2.4d, P2.5 |
 | [F3 · Integraciones, decisión y cierre](phase-3.md) | Coste y resultado de cada PR, Issues y ficha de la issue, notas de la semana, Proyectos y Equipo, cierre mensual e informe cliente | P3.1, P3.2a–b, P3.3a–b, P3.4a–b |
-| [F4 · Telemetría oficial](phase-4.md) | Forge recibe el uso por OpenTelemetry en vez de leer los ficheros internos de las herramientas, y añade Codex. No empieza hasta cumplir su condición de entrada (D215) | P4.1a–b, P4.2a–c, P4.3, P4.4a–b, P4.5, P4.6 |
+| [F4 · Telemetría oficial](phase-4.md) | Forge recibe por OpenTelemetry el uso de las cinco herramientas, Codex incluido. No empieza hasta cumplir su condición de entrada (D215) | P4.1a–b, P4.2a–c, P4.3, P4.4a–b, P4.5, P4.6 |
 
-**Despliegue al equipo** (D27, los 7 a la vez): al terminar F2. F1 se usa solo internamente; el backfill del mes en curso hace que no se pierda nada.
+**Despliegue al equipo** (D27, los 7 a la vez): al terminar F2. F1 se usa solo internamente. Forge cuenta desde que se instala (D25).
 
 ## Orden y paralelismo (para ir rápido)
 

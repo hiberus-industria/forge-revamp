@@ -4,11 +4,11 @@
 
 ```
                  ┌──────────── Máquina de cada persona (N por persona) ────────────┐
-                 │  Claude Code   Copilot CLI   VS Code+Copilot   opencode v2       │
-                 │      │ JSONL       │ SQLite        │ OTEL file     │ SQLite      │
-                 │      └─────────────┴───────┬───────┴───────────────┘             │
+                 │  Claude Code   opencode v2   Codex   VS Code      Copilot CLI    │
+                 │       └─────────────┴──────────┴────────┘ OTLP         │ fichero │
+                 │                          receptor → diario ◄───────────┘         │
                  │                   forge daemon (Go, user-space)                  │
-                 │        recolectores = ACL de harnesses → UsageEvent v1           │
+                 │        traductores = ACL de harnesses → UsageEvent v1            │
                  │        cola local (SQLite) · caché de contexto · statusline      │
                  └──────────────────────────────┬───────────────────────────────────┘
                                                 │ HTTPS (JWT Keycloak, device flow)
@@ -26,13 +26,13 @@
 
 | Contenedor | Tecnología | Responsabilidad |
 |---|---|---|
-| `forge` CLI + daemon | Go 1.26+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recolectar, normalizar al contrato, encolar y enviar; setup, doctor, statusline, resumen de «Horas» |
+| `forge` CLI + daemon | Go 1.26+, Bubble Tea/Lip Gloss/Huh, `modernc.org/sqlite` (sin CGO) | Recibir la telemetría de las herramientas, traducirla al contrato, encolar y enviar; setup, doctor, statusline, resumen de «Horas» |
 | `forge-api` | Node 22 + TypeScript, Hono, Zod, Drizzle ORM | API REST, webhooks GitHub, servir SPA e instaladores |
 | `forge-worker` | Mismo código que la API, otro entrypoint; pg-boss | Jobs: recálculo de imputación, valoración, snapshots de precios/FX, sync Redmine/GitHub, comentarios PR, cierre |
 | `web` | React 19 + Vite, TanStack Router/Query, shadcn/ui, ECharts | SPA |
 | PostgreSQL | Existente en Hetzner (base de datos `forge`) | Persistencia + cola de jobs |
 | Keycloak | Existente | Identidad: SPA (PKCE), CLI (device flow), API (JWT/JWKS) |
-| Backend de observabilidad | Existente (Grafana/Loki/Tempo/Prometheus, `otel.devhi.com.es`) | Recibe trazas, métricas y logs OTLP de `forge-api` y `forge-worker` (D130) |
+| Backend de observabilidad | Existente (Grafana/Loki/Tempo/Prometheus, `otel.devhi.com.es`) | Recibe trazas, métricas y logs OTLP de `forge-api` y `forge-worker` (D130); nunca la telemetría de las herramientas |
 
 **Orquestación (D129).** El AppHost de Aspire (`apphost/apphost.mts`, TypeScript) describe estos contenedores y sus dependencias. En local (`aspire run`) Postgres y Keycloak son contenedores y el dashboard de Aspire recibe la telemetría; para el servidor (`aspire publish`) lo existente entra como parámetros y se genera `deploy/compose/`.
 
@@ -50,9 +50,8 @@ forge/
 ├─ cli/                               # módulo Go
 │  ├─ cmd/forge/                      # main
 │  └─ internal/
-│     ├─ collect/                     # ACL de harnesses (uno por paquete)
-│     │  ├─ collector.go              # interfaz Collector + registro
-│     │  ├─ claudecode/  copilotcli/  copilotvscode/  opencode/   (kiro/ en fase posterior)
+│     ├─ receiver/                    # receptor OTLP/HTTP local y diario de señales (12)
+│     ├─ translate/                   # ACL de harnesses: un traductor por herramienta (04)
 │     ├─ event/                       # tipos del contrato UsageEvent v1 (generados), Validate con el schema embebido, ID (D110)
 │     ├─ queue/                       # cola local SQLite + envío con reintentos
 │     ├─ gitctx/                      # cwd → repo canónico, rama
@@ -109,7 +108,7 @@ forge/
 
 ## Flujos principales
 
-**Ingesta** — daemon lee fuentes → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → despierta los barridos `attribution.resolve` y `valuation.value`, que procesan todo consumo sin imputación o valoración vigente (D102).
+**Ingesta** — la herramienta envía su telemetría → receptor → diario → traductor → `UsageEvent v1` → cola local → `POST /v1/ingest/events` (lotes ≤ 500, gzip) → `usage` valida y hace upsert idempotente por `eventId` → despierta los barridos `attribution.resolve` y `valuation.value`, que procesan todo consumo sin imputación o valoración vigente (D102).
 
 **Imputación** — `attribution` resuelve cada evento (ver 05) → si no resuelve, el evento aparece en «Horas» como "Sin tarea" (D62, D85). Cambios del campo "Redmine" de una issue, ramas vinculadas o asignaciones manuales → job `attribution.recompute(openPeriod, scope)`. La imputación resuelve por separado la issue (análisis) y la tarea (contabilidad) (D98).
 
@@ -125,7 +124,7 @@ forge/
 
 ## Mantenibilidad
 
-- Añadir un harness = un paquete nuevo en `cli/internal/collect/` que implementa `Collector` + fixtures + fila en `channel_mappings` (migración, D96). El servidor no cambia de código de dominio (`tool.kind` es una cadena validada por patrón, no un enum).
+- Añadir un harness que publique OpenTelemetry = su tabla de equivalencias en `cli/internal/translate/` con fixtures + su activación en `cli/internal/harnesscfg/` + fila en `channel_mappings` (migración, D96). El servidor no cambia de código de dominio (`tool.kind` es una cadena validada por patrón, no un enum).
 - Añadir una herramienta externa = un adaptador nuevo en `server/src/integrations/` que implementa puertos existentes.
 - El contrato `usage-event.v1` solo admite cambios **aditivos**; un cambio incompatible crea `v2` y el servidor acepta ambos durante la transición. El servidor **ignora los campos desconocidos** (schema sin `additionalProperties: false`, Zod en `strip`, con log y métrica por campo ignorado) y un campo nuevo se publica antes en `server-v*` que en `cli-v*` (D112).
 - Versionado del CLI: el servidor publica `minCliVersion`; el daemon se auto-actualiza (`forge update`) si queda por debajo.

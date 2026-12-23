@@ -88,7 +88,7 @@ Solo si la BD se ha perdido o corrompido: volver a una imagen anterior no lo req
 1. Parar `forge-worker` y `forge-api`.
 2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h).
 3. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
-4. Pedir relectura a todos los dispositivos desde el día de la copia (`/admin/resync-requests`, P1.4a). Lo que el harness ya no conserve se pierde; VS Code no es recuperable.
+4. Pedir relectura a todos los dispositivos desde el día de la copia (`/admin/resync-requests`): cada uno vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde.
 5. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
 6. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
 

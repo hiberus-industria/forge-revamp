@@ -1,8 +1,6 @@
 # 11 · Reglas de lectura: referencias, notas, titulares y diagnósticos
 
-> **Cambia con F4** (D211, D212): turnos, regla R3 y estados de dispositivo. Describe lo que corre hoy; el diseño nuevo está en `12-telemetry.md` y cada paquete de `docs/phases/phase-4.md` actualiza su parte.
-
-> Decisiones D106 (reglas de lectura) y D107 (límite de contexto y compactaciones de Claude Code), 2026-12-09.
+> Decisiones D106 (reglas de lectura) y D107 (límite de contexto y compactaciones).
 >
 > Reúne **todo texto o color que Forge calcula** a partir de los datos: qué regla lo produce, con qué datos, qué umbral y qué frase sale. Nada de lo que muestre la SPA puede quedar fuera de este documento. Si una pantalla necesita un texto que no está aquí, primero se añade la regla.
 
@@ -10,25 +8,7 @@
 
 **Principio.** Ningún texto se escribe con IA (D94). Todo sale de una regla con umbral fijo y una plantilla de texto. Los umbrales están en la configuración de `reporting` y se revisan tras el primer mes.
 
-**Inconsistencias que resuelve:**
-
-| # | Inconsistencia | Resolución |
-|---|---|---|
-| I1 | Las notas del prototipo hablan del **80 %** de contexto; la regla, la leyenda, la statusline y el rojo, del **70 %** | **70 %** en todo. La nota da el pico real («hasta el 84 %»), no otro umbral |
-| I2 | «Una sesión de dos días sin reiniciar» no sale de ninguna regla | Es **Contexto alto**: la plantilla dice la duración de la sesión cuando pasa de un día. No hay sexta regla |
-| I3 | «Sobre la mitad», «casi cuatro veces», «más del triple»: redondeos libres | Cifras exactas: «3,8 veces lo normal» (un decimal), «el 46 % del coste» |
-| I4 | La misma nota se redacta distinto en Tu trabajo, Issues y la ficha | Una nota = **hecho** + **consejo fijo** de su regla. Issues muestra solo el hecho y la ficha usa el hecho como segunda frase de la entradilla |
-| I5 | El hallazgo de Equipo («las sesiones con el contexto lleno cuestan el doble») no sale de ninguna vista | Catálogo fijo de **cuatro hallazgos candidatos** con regla de selección (§ 5) |
-| I6 | «Dos Feature típicas» y «trazo típico de cada tipo»: sin definir | La issue entregada cuyo coste está más cerca de la mediana de su grupo (§ 5.3) |
-| I7 | Notas de Proyectos («Sube un 26 %… La mitad es el modelo de simulación», «Sube cada mes desde junio») sin regla | Dos reglas: **variación** y **concentración**. La de tendencia queda descartada (§ 6) |
-| I8 | «Ubuntu en WSL sí envía, así que falla Forge en Windows» es una deducción que Forge no puede hacer: no sabe que dos dispositivos comparten máquina | El diagnóstico sale del **heartbeat**. Que otro dispositivo de la persona sí envía se dice como un hecho, sin sacar conclusiones (§ 7) |
-| I9 | «Sin envíos > 48 h» marca en rojo a quien está de vacaciones | En rojo solo **sin heartbeat**. Con heartbeat y sin usos, el estado es «Sin uso desde…», en grafito (§ 7) |
-| I10 | Sesión en rojo «desde el 70 %» en la tabla de la ficha, frente a la regla de 3 llamadas | Una sola definición de **sesión con contexto alto** (§ 1), usada en la regla, el trazo, la tabla y Equipo |
-| I11 | D94 descarta la «previsión de coste» y D82 enseña la previsión del mes | D82 se mantiene: es lineal y solo del mes de la persona. D94 se refiere a predecir el coste de issues o proyectos |
-| I12 | Para Copilot, `models.dev` da la ventana del modelo, pero Copilot recorta el prompt por modelo (p. ej. 200.000 para Claude Opus 5.5): el % sale por debajo de lo real y R1 casi no salta | **Límite efectivo** (§ 1): campo opcional `contextLimit` en el contrato (D107) |
-| I13 | La compactación por «caída del contexto > 50 %» no detecta compactaciones en sesiones pequeñas: tras compactar, el system prompt y las herramientas (~25.000 tokens) dominan y el contexto no baja (prueba del 2026-12-09) | Sin heurística: todas las herramientas del MVP marcan la compactación (Claude Code con `compact_boundary`, D107) |
-| I14 | En Claude Code la llamada de compactación no está en el transcript principal: su coste se perdía | El recolector lee también `subagents/model-calls/` (D107) |
-| I15 | «Esfuerzo alto en turnos cortos» se medía sobre la semana de la persona y se anotaba en la issue que más aportaba: la cifra de la nota no era de esa issue | Se evalúa por issue, como las demás reglas |
+Reglas de redacción: cifras exactas («3,8 veces lo normal», «el 46 % del coste»), nunca redondeos verbales; un hecho es lo que Forge ve, no lo que deduce; y la misma cifra se calcula igual en todas las pantallas (§ 1).
 
 ## 1. Definiciones comunes
 
@@ -36,11 +16,10 @@
 |---|---|---|
 | Llamada | Un evento de uso (una petición al modelo) | contrato `usage-event.v1` |
 | Sesión | Las llamadas con el mismo `sessionId` del harness. Los subagentes cuentan en la sesión padre: si el harness les abre sesión propia, se agrupan en la raíz por `session.parentExternalId` (D109). Reanudar una sesión (`--resume`) es la misma sesión | `sessionId` |
-| Turno | Desde una llamada `initiator = user` hasta la siguiente del mismo tipo. Lo abre un mensaje que la persona envía con el agente parado o en cola; uno escrito durante el turno (*steering*) no abre otro (D113). Verificado por sondas en Claude Code, Copilot CLI y opencode. Un turno no sale de su sesión y pertenece a la semana de su primera llamada; sus llamadas de subagente cuentan en él. Su **esfuerzo** es el de su llamada `user`. Si `initiator` es nulo, no hay turnos y las reglas que los usan no se evalúan | `initiator` (D89) |
 | Contexto de una llamada | `input + cacheRead + cacheWrite`, sobre el **límite efectivo** | tokens |
-| Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto antes de la llamada para el mismo proveedor y modelo o, si no hay, el primero posterior (así Copilot CLI aprovecha el de VS Code, D184); `models.context_window` (models.dev). Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
+| Límite efectivo | El primero que exista: `contextLimit` del evento (lo que el harness permite de verdad); el último `contextLimit` visto antes de la llamada para el mismo proveedor y modelo o, si no hay, el primero posterior (D184); `models.context_window` (models.dev). Solo Claude Code da el suyo; Copilot recorta el prompt por debajo de la ventana del modelo, así que su % sale algo bajo. Sin ninguno no hay %, y el modelo no entra en las reglas de contexto | `contextLimit`, `models` (D107) |
 | **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
-| Compactación | Llamada `initiator = compaction`. Sin heurística: un harness que no la marca no cuenta compactaciones (solo el modo `inline` de VS Code) | `initiator` |
+| Compactación | Llamada `initiator = compaction`. No se deduce del contexto: una herramienta que no la marca no cuenta compactaciones | `initiator` |
 | Tasa de caché | `cacheRead / contexto`, sumado en la sesión | tokens |
 | Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra «sin referencia» o «sin horas», y la regla no se evalúa | — |
 | Umbral frente a cifra mostrada | Los umbrales se comparan con el **valor exacto**; la cifra se muestra redondeada (un decimal en «veces», % entero). Puede verse «2,0 veces» en rojo si el valor es 2,04 | — |
@@ -49,26 +28,27 @@
 | Día | Fecha en Europe/Madrid | — |
 | **Lo normal** | Mediana de la medida en las issues **entregadas del mismo tipo** en los **últimos 6 meses** cerrados en el momento del cálculo, con **al menos 10** en la muestra de esa medida (invariante 11). Sin muestra suficiente: «Sin referencia» | `mv_work_units` |
 | Veces lo normal | `valor / mediana`, con un decimal («3,8 veces lo normal»). Se usa también en issues en curso, con el coste hasta hoy | — |
-| Peso en el coste | Coste de las llamadas **imputadas a la issue en la semana** que pertenecen a las sesiones o turnos que cumplen la regla, sobre el coste de la issue en la semana, en % entero. Una sesión que toca varias issues se evalúa entera (p. ej. si tiene contexto alto), pero a cada issue solo le pesa el coste de sus llamadas. Se dice solo si es ≥ 30 % | — |
+| Peso en el coste | Coste de las llamadas **imputadas a la issue en la semana** que pertenecen a las sesiones que cumplen la regla, sobre el coste de la issue en la semana, en % entero. Una sesión que toca varias issues se evalúa entera (p. ej. si tiene contexto alto), pero a cada issue solo le pesa el coste de sus llamadas. Se dice solo si es ≥ 30 % | — |
 
 ## 2. Cobertura por herramienta
 
 Qué reglas se pueden evaluar con cada harness. «—» significa que la regla ignora esos usos, sin avisar.
 
-| Medida | Claude Code | Copilot CLI | Copilot VS Code | opencode v2 |
+| Medida | Claude Code | Copilot (CLI y VS Code) | opencode v2 | Codex |
 |---|---|---|---|---|
-| Contexto por llamada | ✅ | ✅ (`assistant_usage_events`) | ✅ | ✅ |
-| Turnos (`initiator = user`) | ✅ desde 2.1.304, solo en interactivo (con `-p` no hay `origin`) | ✅ desde 2026-07-23 (el *steering* no abre turno) | ✅ | ✅ (las filas `synthetic` no son turno) |
-| Esfuerzo (`effort`) | ✅ | ✅ | ⚠️ solo si va en `request.options` | ✅ (`variant`) |
-| Límite efectivo | models.dev | aprendido de VS Code, si no models.dev | ✅ `max_prompt_tokens` | models.dev |
-| Compactación | ✅ `model-calls` (manual y automática verificadas, D113) | ✅ | ✅ (salvo modo `inline`) | ✅ |
+| Contexto por llamada | ✅ | ✅ | ✅ | ✅ |
+| Esfuerzo (`effort`) | ✅ | ✅ | ⚠️ el de la sesión, no el de cada llamada | ✅ |
+| Límite efectivo | ✅ `context_window_size` | models.dev | models.dev | models.dev |
+| Compactación | ✅ | ✅ | ✅ | — (cuenta en el coste, sin marca propia) |
 | Caché | ✅ | ✅ | ✅ | ✅ |
-| Subagentes | ✅ | ✅ | ✅ | ✅ |
-| Aviso en vivo | statusline | — | — | toast |
+| Subagentes | ✅ | ✅ | ✅ | — |
+| Aviso en vivo | statusline | — | toast | — |
+
+De dónde sale cada dato: `12-telemetry.md` § Equivalencias. Codex de terminal vale 0 € (D213): entra en las reglas de forma de trabajar, pero no pesa en el coste.
 
 Kiro (fase posterior) no tiene tokens: queda fuera de todas las reglas de forma de trabajar y solo cuenta en coste.
 
-Señales de resultado (D90): solo desde que se instala la GitHub App, sin backfill. Antes no hay PR, rondas ni CI, y las medianas tardan en formarse.
+Señales de resultado (D90): solo desde que se instala la GitHub App: lo anterior no tiene PR, rondas ni CI, y las medianas tardan en formarse.
 
 ## 3. Grupo A · Lo normal de su tipo (referencias)
 
@@ -81,7 +61,6 @@ Dónde se ve: trazo (banda gris), etiqueta de la issue, ficha, comentario de la 
 | Rondas de revisión | commits distintos revisados por humanos (D90) | ídem | > 2× |
 | Horas en Redmine | horas imputadas a la tarea frente a las estimadas, solo si la tarea tiene una única issue (D181) | issues con estimación | > 2× la estimación |
 | Contexto máximo | máx. % de contexto de sus sesiones | entregadas | > 2× (o sesión con contexto alto) |
-| Turnos de la persona | número de turnos | con `initiator` | > 2× |
 | Caché | tasa de caché | entregadas | < la mitad de lo normal |
 | Subagentes | % del coste en subagentes | entregadas | sin rojo (es un dato, no un problema) |
 | Tamaño de la PR | ± líneas, ficheros, commits | con PR | sin rojo |
@@ -89,9 +68,11 @@ Dónde se ve: trazo (banda gris), etiqueta de la issue, ficha, comentario de la 
 
 **Banda de lo normal en el trazo**: empieza en la primera sesión de la issue y dura la mediana de la duración de su tipo.
 
-## 4. Grupo B · Notas de la semana (cinco reglas)
+## 4. Grupo B · Notas de la semana (cuatro reglas)
 
 Se evalúan sobre los usos de la persona en la semana (lunes a domingo). Cada regla produce como mucho una nota por issue y la issue muestra **una**: la de mayor peso en el coste; si empatan, va primero la que aparece antes en la tabla. Las notas van en grafito y a lápiz aunque comenten algo marcado en rojo.
+
+Los identificadores de las reglas (R1, R2, R4 y R5) son estables y no son correlativos.
 
 **Forma de la nota**: **hecho** (con cifras) + **consejo** (frase fija de la regla). En Tu trabajo e Issues se lee al pasar por el icono de su fila; en la ficha, bajo su trazo (D208).
 
@@ -99,22 +80,16 @@ Se evalúan sobre los usos de la persona en la semana (lunes a domingo). Cada re
 |---|---|---|---|---|
 | R1 | **Contexto alto** | Alguna sesión de la issue con contexto alto (§ 1) | «{Una sesión \| N sesiones}{ de D días \| de H h} por encima del 70 % de contexto, hasta el {pico} %.{ Ahí se fue el {peso} % del coste.}» | «Una sesión nueva con un resumen sale más barata.» |
 | R2 | **Muchas compactaciones** | La issue acumula ≥ 3 compactaciones en la semana | «{N} compactaciones en {M} sesiones.» | «Partir el trabajo en sesiones más cortas evita resumir tantas veces.» |
-| R3 | **Esfuerzo alto en turnos cortos** | > 30 % del coste de la issue en la semana va a turnos de ≤ 3 llamadas con `effort` `high` o `max` | «Esfuerzo {máximo \| alto} en {N} turnos de una a tres llamadas: {importe}, el {peso} % de su coste esta semana.» | «Para preguntas cortas, con el esfuerzo medio basta.» |
 | R4 | **Caché baja** | Una sesión de ≥ 10 llamadas con tasa de caché < 50 % | «{Una sesión \| N sesiones} con el {tasa} % de caché.» | «Cambiar de modelo o de instrucciones a mitad de sesión rompe la caché.» |
 | R5 | **Issue cara** | Coste > 2× lo normal de su tipo (con referencia). Vale también en curso, con el coste hasta hoy | No es una nota: «{X,X}×» en rojo en la columna «Normal» (en texto, «{X,X} veces lo normal») | — |
 
 R5 no es una nota: su cifra ya va en rojo junto al coste.
 
-**Ejemplos del prototipo, reescritos** (cifras calculadas con los datos del propio prototipo):
+**Ejemplos:**
 
-| Antes | Después |
-|---|---|
-| «Dos días seguidos por encima del 80 % de contexto. Ahí se fue casi la mitad.» | «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste. Una sesión nueva con un resumen sale más barata.» |
-| «Una sesión de dos días sin reiniciar: 27 € antes de abrir la PR.» | «Una sesión de 2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue el 80 % del coste. Una sesión nueva con un resumen sale más barata.» |
-| «El jueves, una hora al 84 %. Una sesión nueva con un resumen sale más barata.» | «Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %. Una sesión nueva con un resumen sale más barata.» (peso del 16 %: no se dice) |
-| «Esfuerzo máximo para preguntas de una o dos llamadas: con el medio basta.» | «Esfuerzo máximo en 6 turnos de una a tres llamadas: 1,10 €, el 46 % de su coste esta semana. Para preguntas cortas, con el esfuerzo medio basta.» |
-| «Ya cuesta casi cuatro veces lo normal y sigue abierta.» (Issues) | Su nota de la semana (contexto alto); «3,9 veces lo normal» ya va en rojo junto al coste |
-| «Tres sesiones largas con el contexto lleno.» | «3 sesiones por encima del 70 % de contexto, hasta el 86 %. Ahí se fue el 45 % del coste.» |
+- «2 sesiones por encima del 70 % de contexto, hasta el 88 %. Ahí se fue el 44 % del coste. Una sesión nueva con un resumen sale más barata.»
+- «Una sesión de 2 días por encima del 70 % de contexto, hasta el 76 %. Ahí se fue el 80 % del coste. Una sesión nueva con un resumen sale más barata.»
+- «Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %. Una sesión nueva con un resumen sale más barata.» (peso del 16 %: no se dice)
 
 Sin nota, la fila no dice nada.
 
@@ -184,15 +159,14 @@ El estado de un dispositivo sale del **último heartbeat** y del **último uso r
 | Estado | Se cumple si… | Color | Texto (Ajustes, para la persona / Salud, en su detalle) |
 |---|---|---|---|
 | **Sin conexión** | Dos días laborables enteros sin heartbeat (calendario laboral, D172); si otro dispositivo de la persona se conecta, en grafito y sin contar | rojo | «Tu {dispositivo} no se conecta desde el {día}.» / «Lo que uses en él llegará cuando vuelva. Si está encendido, ejecuta `forge doctor` en él.» Si otro dispositivo de la persona sí se conecta, se añade el hecho: «{Otro dispositivo} sí envía.» |
-| **Sin uso** | Heartbeat al día, sin usos > 48 h y ningún recolector en pausa | grafito | «Sin uso desde el {día}.» (no cuenta como problema) |
-| **Herramienta en pausa** | Algún recolector `paused` (D104) | rojo | «{herramienta} en pausa desde el {día}.» + qué pasa con los datos + plazo de retención |
-| **Versión no probada** | Algún recolector `untested` | grafito | «Se lee. Falta su fixture.» |
+| **Sin uso** | Heartbeat al día, sin usos > 48 h y ninguna herramienta en los dos estados siguientes | grafito | «Sin uso desde el {día}.» (no cuenta como problema) |
+| **No llega telemetría** | Alguna herramienta en `no_telemetry` (D104) | rojo | «No llega la telemetría de {herramienta} desde el {día}.» + «Ejecuta `forge doctor --fix` en él.» Si la fija la empresa (D30): «La configura tu empresa: ese uso no se cuenta.», en grafito y sin contar |
+| **Faltan llamadas** | Alguna herramienta en `missing_calls` (D104) | rojo | «Faltan llamadas de {herramienta} desde el {día}.» + «Forge guarda las señales {N} días más: se recuperarán al corregirlo.» |
 | **Forge antiguo** | CLI < `minCliVersion` | rojo | «Forge {versión}: no recibe relecturas.» |
-| **VS Code sin configurar** | Fallo (`fail`) de `doctor` en `vscode.settings`, `vscode.server_env` o `vscode.telemetry_file` (D133) | rojo | «No llega su Copilot de VS Code.» |
 | **Usos descartados** | Contador de canales descartados > 0 (D58) | grafito | «{herramienta} con {canal}: no lo paga Hiberus.» |
 | **Envío a Redmine fallido** (de la persona, no del dispositivo) | Sin clave o clave inválida (401) | rojo | «Forge no puede enviar tus horas a Redmine.» + «Cambia la clave en Cuenta: las horas pendientes se enviarán solas.» Cuenta en el contador de Ajustes. Un envío **rechazado** se ve en su día de Horas y cuenta en el contador de Horas (D167) |
 
-Salud además lista, en este orden (D105): versiones por revisar (con «Se pierde en {días} días.» según la retención), relecturas, dispositivos, issues con tarea que no vale y servidor (job periódico atrasado: sin terminar bien en dos periodos (15 min los barridos de usos), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
+Salud además lista, en este orden (D105): herramientas por revisar (con «Se pierde en {días} días.» según lo que queda de diario), relecturas, dispositivos, issues con tarea que no vale y servidor (job periódico atrasado: sin terminar bien en dos periodos (15 min los barridos de usos), o con pendientes sin motivo conocido > 1 h, D171; desde el 1 de noviembre, calendario laboral del año siguiente sin cargar: «Falta el calendario laboral de {año}.», D108).
 
 `h1` de Salud: el problema con el plazo más corto. `h1` de Ajustes: el primer problema de la persona.
 
@@ -201,9 +175,9 @@ Salud además lista, en este orden (D105): versiones por revisar (con «Se pierd
 | Dónde | Regla | Texto |
 |---|---|---|
 | Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |
-| Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, recolector en pausa (D33, D50, D104) | según D33 |
+| Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, herramienta sin telemetría (D33, D50, D104) | según D33 |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
-| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión o herramienta en pausa desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «{herramienta} en pausa desde el {d}: llegará como ajuste.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito con enlace a Salud (D197) | — |
+| Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión o herramienta sin telemetría desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «No llega la telemetría de {herramienta} desde el {d}.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.»), en grafito con enlace a Salud (D197) | — |
 | Tu gasto del mes | Previsión lineal (D82, D145: total ÷ laborables transcurridos, hoy incluido, × laborables del mes; solo el mes de hoy): «A este ritmo, {importe} a fin de mes.» Sin rojo | — |
 
 ## 9. Todos los umbrales
@@ -215,8 +189,6 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 | Contexto alto (llamada) | 70 % | R1, trazo, tabla, Equipo, statusline |
 | Contexto alto (llamadas por sesión) | 3 | sesión con contexto alto |
 | Muchas compactaciones | 3 por issue y semana (R2); 3 en total en la issue (H4) | R2, H4 |
-| Turno corto | ≤ 3 llamadas | R3 |
-| Esfuerzo alto en turnos cortos | > 30 % del coste de la issue en la semana | R3 |
 | Caché baja | < 50 % en sesiones de ≥ 10 llamadas | R4 |
 | Issue cara / medida fuera de lo normal | > 2× la mediana | R5, ficha |
 | Peso en el coste que se menciona | ≥ 30 % | notas |
@@ -233,36 +205,22 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 | Dispositivo sin conexión | Dos días laborables sin heartbeat (D172) | Salud, Ajustes |
 | Barrido atrasado | 15 min / 1 h | Salud |
 | Calendario del año siguiente sin cargar | desde el 1 de noviembre | Salud (D108) |
-| Formato no reconocido (CLI) | 20 % de ≥ 20 registros; 24 h sin eventos con actividad | D104 |
+| Faltan llamadas (CLI) | 24 h con señales y ninguna con tokens | D104 |
 
 ## 10. Read models
 
-- `mv_session_stats` añade `context_limit` (el efectivo), `peak_context_pct`, `high_context` (bool), `high_context_cost`, `compactions` y `cache_rate`.
-- `mv_work_units` añade `effort_dominant` y `high_context_sessions`.
+- `mv_session_stats` lleva `context_limit` (el efectivo), `peak_context_pct`, `high_context` (bool), `high_context_cost`, `compactions` y `cache_rate`.
+- `mv_work_units` lleva `effort_dominant` y `high_context_sessions`.
 - `v_context_limits`: tramos de vigencia del `contextLimit` visto por `(provider_raw, model_id)`, para el límite efectivo (D184).
-- `mv_call_stats`: cada llamada con su sesión raíz, turno, tramo entre compactaciones y contexto; de ella salen las otras dos y las notas de la semana.
+- `mv_call_stats`: cada llamada con su sesión raíz, tramo entre compactaciones y contexto; de ella salen las otras dos y las notas de la semana.
 - Las notas de Issues y de la ficha se evalúan sobre la última semana con usos de la issue (D186).
 - Las notas, los hallazgos y las notas de Proyectos **no se guardan**: se calculan al pedir el dashboard (bajo volumen, 7 personas). La API devuelve la regla y sus cifras (`{rule, facts}`) y la SPA rellena la plantilla: el texto vive en un solo sitio (`web/`).
 
-## 11. Aplicado en el prototipo (2026-12-09)
-
-1. **Tu trabajo, Issues y la ficha**: notas según § 4 (70 %, pico, peso en %, consejo fijo en Tu trabajo, solo el hecho en Issues). En «Endpoint de pedidos» la sesión de dos días sale en rojo los dos días.
-2. **Tu trabajo**: entradilla «más del doble de lo normal» (umbral de R5). **Issues**: entradilla con la issue más cara frente a lo normal. **Ficha**: la entradilla añade el hecho de su nota.
-3. **Equipo**: titular y entradilla según H1; hojas en orden de efecto (H2 esfuerzo, H3 evolución), notas fijas que definen lo comparado; resúmenes de los trazos típicos según § 5.3; notas de las cinco vistas, solo definiciones.
-4. **Proyectos**: notas según P1 y P2; se quitan las de tendencia y las explicaciones que Forge no puede saber.
-5. **Salud, Ajustes y Estados vacíos**: «Sin conexión» en lugar de «Sin envíos»; el WSL que sí envía, como hecho; un dispositivo conectado sin uso, en grafito.
-
-## 12. Verificado y pendiente
-
-- **Verificado (2026-12-09, Claude Code 2.1.340, sesión de prueba con Haiku):** la compactación deja `system/compact_boundary` (`trigger`, `preTokens`, `postTokens`, `durationMs`) en el transcript principal y la llamada que resume, con su `usage`, en `<sesión>/subagents/model-calls/calls.jsonl.record` (`attachment.type = model_call`, `source = compact`); fueron el 10 % del coste de la sesión. `/clear` abre un `sessionId` nuevo, enlazado con una línea `derived-from` (`via: clear`). En modo `-p` las líneas `user` no llevan `origin`.
-- **Verificado (D113):** la compactación automática también va a `model-calls` (sonda 2.1.340); en los datos locales el fichero aparece desde 2.1.339, solo con `source = compact`.
-- **Pendiente (P1.5):** confirmar en un fichero real que el span `chat` trae `copilot_chat.request.max_prompt_tokens`.
-
-## 13. Descartado
+## 11. Descartado
 
 | Qué | Por qué |
 |---|---|
-| Regla «sesión larga» (sesión de varios días sin reiniciar) | Lo caro de una sesión larga es el contexto: ya lo cubre R1 con la duración en el texto. Una sexta regla duplicaría notas |
+| Regla «sesión larga» (sesión de varios días sin reiniciar) | Lo caro de una sesión larga es el contexto: ya lo cubre R1 con la duración en el texto. Otra regla duplicaría notas |
 | «… antes de abrir la PR» en las notas | Junta dos fuentes (sesiones y etapas de la PR) en una nota. El trazo ya dibuja el hito al lado de las sesiones |
 | Notas de tendencia en Proyectos («sube cada mes desde junio», «por encima de la media los tres meses») | Requieren series de meses y reglas de racha. Con P1 basta para la retro |
 | Deducir qué máquina falla comparando dispositivos («así que falla Forge en Windows») | Forge no sabe qué dispositivos comparten máquina y la deducción puede ser falsa. Se dice el hecho y se manda a `forge doctor` |
@@ -270,8 +228,7 @@ Configuración de `reporting` (servidor) salvo los del CLI. Revisables tras el p
 | Hallazgos libres o elegidos por IA | D94. El catálogo de § 5.2 se amplía añadiendo filas |
 | Causalidad en los hallazgos («por eso cuestan más») | Con 7 personas son correlaciones. Se describen y la retro decide qué probar (D93) |
 | Comparar con lo normal sin muestra suficiente, o con otros tipos | Invariante 11 y D93 |
-| Deducir compactaciones por la caída del contexto | Falla en sesiones pequeñas (I13) y ya no hace falta: todas las herramientas del MVP las marcan |
-| Leer `events.jsonl` de Copilot CLI para su límite de contexto | Lleva mensajes y respuestas (D89: no se abren ficheros nuevos con contenido). Se aprende el límite de VS Code para el mismo modelo |
-| Notas de turnos y esfuerzo para usos sin `initiator` o `effort` (versiones antiguas, parte de VS Code) | No hay dato. La regla los ignora sin avisar |
+| Deducir compactaciones por la caída del contexto | Falla en sesiones pequeñas: tras compactar, el system prompt y las herramientas (~25.000 tokens) dominan y el contexto no baja. Las herramientas las marcan |
+| Notas sobre cuántos mensajes escribe la persona | Forge no lo mide (D212) |
 | Contexto y forma de trabajar para Kiro | Solo créditos, sin tokens |
-| Señales de GitHub anteriores a la instalación de la App | D90, D94 (sin backfill) |
+| Señales de GitHub anteriores a la instalación de la App | D90, D94 |

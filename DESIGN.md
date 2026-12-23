@@ -85,7 +85,7 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 | `sheet` | Hojas, controles y lo que flota (menús, paneles). Las capas se distinguen por tono | Sombras |
 | `ink` | Texto, lo confirmado, botón principal | — |
 | `graphite` | Lo secundario y lo provisional | Texto principal |
-| `red-pencil` | **Pendiente, error o umbral fijo**: contadores del menú, «Sin tarea», herramienta en pausa, campo inválido, contexto ≥ 70 %, una issue a más de 2× lo normal | Categoría, gasto del mes, «mucho» sin umbral |
+| `red-pencil` | **Pendiente, error o umbral fijo**: contadores del menú, «Sin tarea», herramienta sin telemetría, campo inválido, contexto ≥ 70 %, una issue a más de 2× lo normal | Categoría, gasto del mes, «mucho» sin umbral |
 | `highlighter` | **Dónde estás**: hoy, la pantalla del menú, la opción o la pestaña elegida | Decoración, botones |
 | `highlighter-soft` | Fila elegida (la del detalle), marcada o recién cambiada | Fondos de sección |
 | `rule` | Reglas entre filas y borde de los controles | — |

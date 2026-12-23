@@ -80,7 +80,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 - **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: pide elegir la tarea (la issue se conserva, D98) o rellenar el campo.
 - **Confirmar día**: exige la versión del día que vio la persona (si cambió, 409, D154) y que no quede nada "Sin tarea" (el botón dice cuántos faltan); un día sin usos no se confirma. Fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada (o con la clave inválida), el día se confirma igual y las horas quedan pendientes de envío, con aviso; se envían solas al guardar la clave (y un cron horario reintenta las pendientes y las fallidas transitorias). Estados del envío de cada línea, en § Envío a Redmine.
 - **Reabrir día** (mientras el mes esté abierto): descongela y recalcula; las líneas de las tareas que siguen conservan los minutos editados (D155). Reabrir no toca Redmine: lo enviado sigue allí hasta reconfirmar (D161); al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas** (04 § Redmine, reconciliación).
-- **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan y nacen congelados (D150), pero no cambian las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir. Editar minutos, asignar o deshacer en un día confirmado exige reabrirlo (D155).
+- **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan y nacen congelados (D150), sin tocar las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir. Editar minutos, asignar o deshacer en un día confirmado exige reabrirlo (D155).
 - **Concurrencia** (D154): las órdenes sobre un día van de una en una por persona-día; los lotes de imputación y confirmar/reabrir se ordenan con un bloqueo del día (compartido/exclusivo), así ningún uso queda sin congelar en un día confirmado.
 - **Líneas** (D159): se guardan (`timesheet_lines`) y se rehacen con cada cambio de imputación del día abierto; un día confirmado no se rehace.
 - **Recordatorio**: si algún día pasado tiene actividad sin confirmar, sea laborable o no (no depende del calendario laboral, D108) → statusline/toast `◇ ayer sin confirmar`; en la SPA, el contador de días en «Horas» del menú y la acción principal de Tu trabajo («Confirmar el jueves 17»). Las pestañas de la semana y la tira del mes llevan a los días pasados.
@@ -97,7 +97,7 @@ Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmin
 
 ## Envío a Redmine (D160, D161, D162)
 
-Confirmar deja, en su misma transacción, una fila `time_entry_exports` por línea en `pending` (horas = minutos de la línea) y pone a 0 h las filas de tareas que ya no tienen línea. El job `timesheets.export` (uno a la vez por persona-día; lee filas y líneas al ejecutarse, no al encolar) lleva el día a Redmine:
+Confirmar deja, en su misma transacción, una fila `time_entry_exports` por línea en `pending` (horas = minutos de la línea) y pone a 0 h las filas de tareas sin línea. El job `timesheets.export` (uno a la vez por persona-día; lee filas y líneas al ejecutarse, no al encolar) lleva el día a Redmine:
 
 | Situación | Acción | Estado |
 |---|---|---|
@@ -105,7 +105,7 @@ Confirmar deja, en su misma transacción, una fila `time_entry_exports` por lín
 | Fila sin id y con entrada `[Forge]` de esa tarea (un `POST` anterior sin respuesta) | la adopta y `PUT` | `sent` |
 | Fila con id, mismas horas y comentario | nada | `sent` |
 | Fila con id y otras horas o comentario | `PUT` (404: la persona la borró → `POST`) | `sent` |
-| Fila con 0 h (la línea ya no está o tiene 0 h) | `DELETE` de la suya o de la que adopte (404 cuenta como borrada) | `deleted` |
+| Fila con 0 h (sin línea, o con una de 0 h) | `DELETE` de la suya o de la que adopte (404 cuenta como borrada) | `deleted` |
 | Red, 5xx, 429 | — | `failed` transitorio: lo reintenta el cron horario |
 | 403, 404 al crear, 422 (tarea cerrada…), tarea sin número | — | `failed` rechazado, con el mensaje de Redmine: espera a reconfirmar o a guardar una clave |
 | 401 | se marca la clave inválida y se para | sigue `pending` |
@@ -143,7 +143,7 @@ Una rama `(repo, branch)` es de integración si:
 
 No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar Forge: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
 
-Cuando una rama pasa a ser de integración (PR hacia un destino nuevo) o deja de serlo (se vincula a una issue), se recalcula el coste de las PRs con esa head y se actualiza su comentario.
+Cuando una rama pasa a ser de integración (PR hacia un destino nuevo) o vuelve a ser de feature (se vincula a una issue), se recalcula el coste de las PRs con esa head y se actualiza su comentario.
 
 Limitaciones aceptadas: el coste de las PRs de integración no incluye el trabajo hecho en su rama (p. ej. resolver sus conflictos) salvo que se impute a una de sus issues; una rama encadenada **sin issue** cuenta como de integración y su PR sale corta; una rama de integración cuyo nombre empiece por un número que coincide con una issue existente se tomaría por feature.
 

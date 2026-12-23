@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -367,5 +368,13 @@ func TestWSLWithSystemd(t *testing.T) {
 	}
 	if err := Uninstall(ctx, e); err != nil || fileExists(e.unitPath()) {
 		t.Fatalf("uninstall: %v", err)
+	}
+}
+
+// Un proceso de fondo no hereda el servidor del comando que lo arranca (D217).
+func TestDaemonEnvDropsTheServer(t *testing.T) {
+	got := daemonEnv([]string{"HOME=/h", "FORGE_SERVER_URL=https://otro", "FORGE_HOME=/f", "forge_server_url=x", "FORGE_SERVER_URL_X=1"})
+	if want := []string{"HOME=/h", "FORGE_HOME=/f", "FORGE_SERVER_URL_X=1"}; !slices.Equal(got, want) {
+		t.Fatalf("env = %q", got)
 	}
 }

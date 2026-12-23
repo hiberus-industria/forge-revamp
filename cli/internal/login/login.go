@@ -223,7 +223,7 @@ func Explain(err error) string {
 			". Entra con la primera cuenta o, para usar otra, ejecuta antes forge uninstall --purge (borra también lo que quede por enviar) y vuelve a instalar Forge."
 	case errors.As(err, &server):
 		return "Hay " + theme.Count(server.Pending, "uso pendiente", "usos pendientes") + " de enviar a " + server.Registered +
-			" y vas a entrar en " + server.Requested + ". Para enviarlos, vuelve a poner el primero (FORGE_SERVER_URL o server_url en ~/forge/config.toml) y espera a que forge status no cuente ninguno. Para borrarlos, ejecuta forge uninstall --purge y vuelve a instalar Forge."
+			" y vas a entrar en " + server.Requested + ". Para enviarlos, vuelve a poner el primero (FORGE_SERVER_URL o server_url en ~/forge/config.toml), ejecuta forge login y espera a que forge status no cuente ninguno. Para borrarlos, ejecuta forge uninstall --purge y vuelve a instalar Forge."
 	case errors.Is(err, context.Canceled):
 		return "Login cancelado."
 	case errors.Is(err, ErrServerUnreachable):

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -51,7 +52,9 @@ func TestUpdateEndToEnd(t *testing.T) {
 
 	h := home.At(filepath.Join(dir, "forge"))
 	must(t, h.Ensure())
-	env := append(os.Environ(), home.DevEnv+"="+h.Root(), "FORGE_SERVER_URL="+srv.URL, "OTEL_EXPORTER_OTLP_ENDPOINT=")
+	// El servidor va en config.toml: los procesos de fondo no heredan FORGE_SERVER_URL.
+	must(t, config.SaveServerURL(h.Config(), srv.URL))
+	env := append(os.Environ(), home.DevEnv+"="+h.Root(), config.ServerURLEnv+"=", "OTEL_EXPORTER_OTLP_ENDPOINT=")
 
 	// El daemon (o el supervisor en Windows) en marcha con 0.1.0.
 	var proc *exec.Cmd

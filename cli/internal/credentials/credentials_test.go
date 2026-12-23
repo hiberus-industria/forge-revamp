@@ -204,3 +204,33 @@ func TestHelperProcessToken(t *testing.T) {
 	}
 	fmt.Println("token=" + tok)
 }
+
+// Entre un forge login en otro servidor y el reinicio del daemon, este sigue con
+// el anterior: el token nuevo no le llega, ni se renueva, ni para el envío (D217).
+func TestSourcesDoNotGiveATokenOfAnotherServer(t *testing.T) {
+	ctx := context.Background()
+	s := store(t.TempDir())
+	c := credentials.Credentials{ServerURL: "https://b", AccessToken: "token-b", Expiry: time.Now().Add(time.Hour)}
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	refresh := func(context.Context, credentials.Credentials) (auth.Token, error) {
+		t.Error("no debe renovar la sesión de otro servidor")
+		return auth.Token{}, errors.New("unexpected")
+	}
+	a := &credentials.DaemonSource{Store: s, Server: "https://a", Refresh: refresh}
+	for name, get := range map[string]func() (string, error){
+		"Token":   func() (string, error) { return a.Token(ctx) },
+		"Renew":   func() (string, error) { return a.Renew(ctx, "token-a") },
+		"Current": func() (string, error) { return credentials.CurrentSource{Store: s, Server: "https://a"}.Token(ctx) },
+	} {
+		tok, err := get()
+		if tok != "" || !errors.Is(err, credentials.ErrOtherServer) || errors.Is(err, api.ErrSessionExpired) {
+			t.Errorf("%s = %q, %v", name, tok, err)
+		}
+	}
+	b := &credentials.DaemonSource{Store: s, Server: "https://b", Refresh: refresh}
+	if tok, err := b.Token(ctx); err != nil || tok != "token-b" {
+		t.Fatalf("su servidor: %q, %v", tok, err)
+	}
+}

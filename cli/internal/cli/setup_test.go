@@ -15,7 +15,7 @@ import (
 
 func TestSetupAsksForLoginOnlyWhenNeeded(t *testing.T) {
 	ctx := context.Background()
-	l := local{home: home.At(t.TempDir())}
+	l := local{home: home.At(t.TempDir()), server: "https://forge.example.com"}
 	if err := l.home.Ensure(); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,23 @@ func TestSetupAsksForLoginOnlyWhenNeeded(t *testing.T) {
 	if err := device.Save(ctx, db, device.Registration{ID: "dev-1"}); err != nil {
 		t.Fatal(err)
 	}
+	expect(false, "con todo, de un CLI que no guardaba el servidor")
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-1", Server: "https://otro.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	expect(true, "dispositivo de otro servidor")
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-1", Server: l.server}); err != nil {
+		t.Fatal(err)
+	}
 	expect(false, "con todo")
+	if err := l.credentials().Save(credentials.Credentials{AccessToken: "a", ServerURL: "https://otro.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	expect(true, "sesión de otro servidor")
+	if err := l.credentials().Save(credentials.Credentials{AccessToken: "a", ServerURL: l.server}); err != nil {
+		t.Fatal(err)
+	}
+	expect(false, "con todo, otra vez")
 	for _, reason := range []string{queue.BlockedSessionExpired, queue.BlockedDeviceRevoked, queue.BlockedNoAccess} {
 		if err := queue.Block(ctx, db, reason, errors.New("x"), time.Now()); err != nil {
 			t.Fatal(err)

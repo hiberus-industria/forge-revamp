@@ -14,6 +14,8 @@
 set -euo pipefail
 
 DEFAULT_URL="https://forge.devhi.com.es"
+CHOSEN_URL="${FORGE_URL:-}" # vacío: la persona no ha elegido servidor
+CHOSEN_URL="${CHOSEN_URL%/}"
 FORGE_URL="${FORGE_URL:-$DEFAULT_URL}"
 FORGE_URL="${FORGE_URL%/}"
 INSTALL_DIR="${FORGE_INSTALL_DIR:-$HOME/.local/bin}"
@@ -104,9 +106,10 @@ case ":$PATH:" in
     ;;
 esac
 
-# Solo si el servidor no es el de siempre (pruebas): el resto de comandos lo leen igual.
-if [ "$FORGE_URL" != "$DEFAULT_URL" ]; then
-  export FORGE_SERVER_URL="$FORGE_URL"
+# Solo si la persona dio FORGE_URL: setup lo guarda en ~/forge/config.toml, de donde lo leen el
+# daemon y los demás comandos (no heredan esta variable). Sin FORGE_URL se queda el que hubiera.
+if [ -n "$CHOSEN_URL" ]; then
+  export FORGE_SERVER_URL="$CHOSEN_URL"
 fi
 
 # Con `curl | bash` la entrada es el propio script: setup pregunta por la terminal.
@@ -116,5 +119,5 @@ elif { exec 3</dev/tty; } 2>/dev/null; then
   exec 3<&-
   exec "$bin" setup </dev/tty
 else
-  echo "Sin terminal: termina la instalación con «forge setup»."
+  echo "Sin terminal: termina la instalación con «${CHOSEN_URL:+FORGE_SERVER_URL=$CHOSEN_URL }forge setup»."
 fi

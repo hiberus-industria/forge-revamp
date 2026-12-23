@@ -14,6 +14,8 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/auth"
 	"github.com/hiberus-industria/forge/cli/internal/browser"
+	"github.com/hiberus-industria/forge/cli/internal/config"
+	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/login"
 	"github.com/hiberus-industria/forge/cli/internal/machine"
@@ -46,6 +48,9 @@ func newLoginCmd() *cobra.Command {
 			if err := tui.RunLogin(cmd.Context(), os.Stdout, loginDeps(l, db, noBrowser)); err != nil {
 				return err
 			}
+			if err := keepServer(l); err != nil {
+				return err
+			}
 			// Con la sesión ya iniciada, el daemon puede leer y enviar.
 			autoEnsure(cmd)
 			return nil
@@ -53,6 +58,24 @@ func newLoginCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador: solo mostrar la dirección y el código")
 	return cmd
+}
+
+// keepServer deja en config.toml el servidor que llegó por FORGE_SERVER_URL, para
+// que el daemon envíe a ese (D217), y reinicia el daemon si arrancó con otro. Va
+// después del login: si la persona no ha podido entrar, no cambia nada.
+func keepServer(l local) error {
+	if config.ServerFromEnv() != "" {
+		if err := config.SaveServerURL(l.home.Config(), l.server); err != nil {
+			return fmt.Errorf("no se ha podido guardar el servidor en config.toml; ponlo a mano (server_url) y ejecuta forge setup: %w", err)
+		}
+	}
+	// Con daemon.json ilegible no se sabe a dónde envía: se reinicia igual.
+	// Sin daemon en marcha, la señal no hace nada.
+	info, ok, err := control.ReadDaemonInfo(l.home)
+	if err == nil && (!ok || info.Server == l.server) {
+		return nil
+	}
+	return control.Send(l.home, control.Restart)
 }
 
 // loginDeps son las piezas del login (forge login y forge setup).

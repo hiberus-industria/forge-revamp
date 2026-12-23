@@ -156,6 +156,11 @@ func checkSession(ctx context.Context, d Deps) collect.Finding {
 		f.Status, f.Code, f.Detail, f.Fix = collect.CheckFail, "device_not_registered", "Este equipo no está registrado.", "forge login"
 		return f
 	}
+	if c.For(d.Server) != nil {
+		f.Status, f.Code, f.Fix = collect.CheckFail, "session_other_server", "forge login"
+		f.Detail = "La sesión es de " + c.ServerURL + " y este equipo está configurado para " + d.Server + ": no se envía nada."
+		return f
+	}
 	if d.DB != nil {
 		b, err := queue.ReadBlocked(ctx, d.DB)
 		switch {

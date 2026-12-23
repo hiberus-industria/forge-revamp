@@ -48,8 +48,8 @@ func newSetupCmd() *cobra.Command {
 			}
 			defer func() { err = errors.Join(err, db.Close()) }()
 
-			// 1. Sesión (si ya la hay, el equipo está registrado y el envío no
-			// está parado, no se repite).
+			// 1. Sesión (si ya la hay, el equipo está registrado en este servidor y
+			// el envío no está parado, no se repite).
 			if need, err := needsLogin(ctx, l, db); err != nil {
 				return err
 			} else if need {
@@ -57,9 +57,12 @@ func newSetupCmd() *cobra.Command {
 					return err
 				}
 			}
+			if err := keepServer(l); err != nil {
+				return err
+			}
 
 			// 2. Clave de Redmine (posponible): con el token vigente, sin refrescarlo.
-			key := redmineKeyStep(ctx, api.New(l.server, credentials.CurrentSource{Store: l.credentials()}), !yes && interactive())
+			key := redmineKeyStep(ctx, api.New(l.server, credentials.CurrentSource{Store: l.credentials(), Server: l.server}), !yes && interactive())
 
 			// 3. Harnesses y confirmación de lo que se va a cambiar.
 			reg, env := collectors(), l.collectEnv()
@@ -99,17 +102,22 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-// needsLogin: sin credenciales válidas, sin dispositivo registrado o con el
-// envío parado, que solo forge login reanuda (D216).
+// needsLogin: sin credenciales válidas, sin dispositivo registrado, con la
+// sesión o el dispositivo de otro servidor (D217) o con el envío parado, que
+// solo forge login reanuda (D216).
 func needsLogin(ctx context.Context, l local, db *sql.DB) (bool, error) {
-	if _, err := l.credentials().Load(); errors.Is(err, credentials.ErrNotLoggedIn) || errors.Is(err, credentials.ErrUnreadable) {
+	c, err := l.credentials().Load()
+	if errors.Is(err, credentials.ErrNotLoggedIn) || errors.Is(err, credentials.ErrUnreadable) {
 		return true, nil
 	} else if err != nil {
 		return false, err
 	}
-	id, err := optional(device.ID(ctx, db))
-	if err != nil || id == "" {
-		return true, err
+	reg, err := device.Load(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if reg.ID == "" || c.For(l.server) != nil || (reg.Server != "" && reg.Server != l.server) {
+		return true, nil
 	}
 	blocked, err := queue.ReadBlocked(ctx, db)
 	return blocked != nil, err

@@ -1,5 +1,7 @@
 # 04 · Capas anticorrupción (ACL)
 
+> **Cambia con F4** (D211, D212): § ACL de harnesses. Describe lo que corre hoy; el diseño nuevo está en `12-telemetry.md` y cada paquete de `docs/phases/phase-4.md` actualiza su parte.
+
 Cada sistema externo habla su idioma. Una ACL es un adaptador que **traduce en ambos sentidos** entre ese idioma y el dominio, de forma que ningún concepto externo (issue, time_entry, nano_aiu, providerID…) contamine `domain/` ni `application/`.
 
 ## Principios

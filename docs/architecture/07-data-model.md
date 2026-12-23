@@ -1,5 +1,7 @@
 # 07 · Modelo de datos (PostgreSQL)
 
+> **Cambia con F4** (D211, D212): `tok_reasoning`, `initiator`, estados de recolector y `backfill`. Describe lo que corre hoy; el diseño nuevo está en `12-telemetry.md` y cada paquete de `docs/phases/phase-4.md` actualiza su parte.
+
 Una base de datos `forge` en el Postgres existente. Un **esquema por módulo** para hacer visible la propiedad de las tablas (un módulo solo escribe en su esquema; escribe en otro solo llamando a la API pública del dueño, y lee de otros solo vía su API o vistas publicadas en `reporting`; D116). Migraciones con Drizzle Kit, solo hacia delante. IDs `uuid` v7 (ordenables). Importes en `numeric(18,6)`; tokens en `bigint`. Requiere **Postgres ≥ 15** (`UNIQUE NULLS NOT DISTINCT`); P1.2 lo comprueba y, si hace falta, lo actualiza (lo gestiona el equipo).
 
 **Referencias a un consumo**: siempre `usage_event_id uuid → usage.usage_events.id`. El `event_id` (hash) solo sirve para deduplicar en la ingesta.

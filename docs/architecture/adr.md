@@ -3,9 +3,13 @@
 Formato breve: contexto → decisión → consecuencias. Las decisiones de producto están en `docs/grilling/decisions.md`.
 
 ### ADR-01 · Recolección local en vez de APIs de vendors
+> Sigue vigente en lo esencial (se recoge en cada equipo, sin APIs de administración); de dónde se lee cambia con ADR-16.
+
 **Contexto:** sin acceso a APIs administrativas. **Decisión:** daemon en cada máquina que lee fuentes locales de cada harness. **Consecuencias:** cobertura depende de formatos (algunos no documentados) que cambian sin aviso y con versiones distintas en el equipo → recolectores versionados con fixtures y `doctor`; un formato desconocido pausa el recolector sin mover el cursor, así que retrasa datos en vez de perderlos, y se avisa a la persona y a los managers (D104). El plazo para arreglarlo es la retención local de cada harness.
 
 ### ADR-02 · Ficheros locales como única fuente, sin receptor OTLP
+> **Sustituida por ADR-16** (2026-12-23). Describe lo que corre hasta que termine F4.
+
 **Contexto:** managed settings corporativos podrían pisar config OTEL (D30); los JSONL/SQLite permiten backfill. **Decisión:** sin receptor OTLP; solo lectura de ficheros (VS Code usa su exportador OTEL *a fichero*, que es su único registro de uso). El OpenTelemetry de los demás harnesses queda fuera (D94). **Consecuencias:** sin puertos abiertos en local; menor dependencia de config del usuario.
 
 ### ADR-03 · Contrato canónico `UsageEvent v1` en el borde
@@ -46,3 +50,6 @@ Formato breve: contexto → decisión → consecuencias. Las decisiones de produ
 
 ### ADR-15 · Fallos esperados como valores (`Result`)
 **Contexto:** con excepciones, el tipo de una función no dice cómo puede fallar y el manejo de errores queda disperso. **Decisión:** `Result<T, E>` propio en `shared/kernel` con errores tipados para todo fallo esperado; excepciones solo para lo inesperado; en Go, `(T, error)` con errores envueltos (D128). **Consecuencias:** los errores forman parte de la firma y el compilador obliga a tratarlos; los bordes traducen excepciones de librerías; sin dependencia externa en el dominio.
+
+### ADR-16 · OpenTelemetry de las herramientas, con receptor local
+**Contexto:** los ficheros internos de cada herramienta cambian sin aviso y cada cambio para la recolección (ADR-02, D104). Las cinco publican ya su uso con OpenTelemetry, documentado por su fabricante. **Decisión:** un receptor OTLP/HTTP en `127.0.0.1` guarda las señales en un diario local y una tabla corta por herramienta las traduce a `UsageEvent v1` (D211, `12-telemetry.md`). El puerto lo tiene launchd, systemd o un guardián mínimo, no el receptor, porque las herramientas apenas reintentan. Copilot CLI escribe en un fichero, con su exportador oficial. **Consecuencias:** un solo idioma y sin formatos internos; hay que configurar cada herramienta y vigilar que la configuración siga puesta; no hay histórico anterior a la instalación ni red de seguridad si Forge no está; los nombres de atributos aún pueden cambiar, pero se corrigen en una tabla y se vuelve a traducir el diario.

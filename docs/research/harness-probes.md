@@ -49,7 +49,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 
 ## Interfaces oficiales frente a los ficheros internos (2026-12-22)
 
-> Evidencia para decidir si Forge pasa de leer ficheros internos a la telemetría que publica cada harness. **No es una decisión**: ADR-02 y D94 siguen vigentes. macOS, una máquina; Claude Code 2.1.345, Copilot CLI 1.0.124, opencode 2.5.0, VS Code 1.151.0 con Copilot Chat 0.79.0. Escenarios `otel*` de `probe.py` (los dos de opencode, en serie: comparten servicio).
+> Evidencia con la que se decidió pasar de los ficheros internos a la telemetría que publica cada harness (**D211**, ADR-16). Lo posterior está en *Viabilidad por sistema*. macOS, una máquina; Claude Code 2.1.345, Copilot CLI 1.0.124, opencode 2.5.0, VS Code 1.151.0 con Copilot Chat 0.79.0. Escenarios `otel*` de `probe.py` (los dos de opencode, en serie: comparten servicio).
 
 | Harness | Escenario | Comprobación | Resultado |
 |---|---|---|---|
@@ -103,11 +103,59 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | VS Code 1.151.1 (`code chat`) | — | Con OTel activado por entorno (`COPILOT_OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`), el Agent Host envía por OTLP las señales de Codex y las del motor de Copilot (una llamada auxiliar con tokens y nano AIU), sin texto. Los ajustes `chat.agentHost.otel.*` y una sesión completa con Copilot siguen sin probar | ⚠️ 1 intento |
 | VS Code (`code chat`) | — | Con **Local** elegido en el selector, `code chat` abrió la sesión con Copilot: el harness Local queda **sin probar**, y también `chat.agentHost.otel.*` | ⚠️ 1 intento |
 
-**Lectura.** OTLP sirve como idioma común de los tres, con un solo receptor local: Claude Code y Copilot CLI con su OTel nativo, y opencode también con el nativo, sin plugin: su OTel no lleva el uso de la compactación (tampoco en la rama `dev`), pero sale exacto restando lo recibido al total de `session.get`. Límites de esa resta: no dice el modelo si se configura `agents.compaction.model`, y junta con la compactación otras llamadas auxiliares, como los títulos. La pérdida con el daemon parado se evita si el puerto es del sistema y no del daemon: launchd en macOS y sockets de systemd en Linux (los dos probados; en Linux, en un contenedor desechable, con las herramientas reales, un modelo simulado y un receptor de prueba). El servicio necesita `StartLimitIntervalSec=0`, para que varias caídas seguidas no lo dejen parado. WSL sin systemd queda como el puerto sin proteger; en Windows tendría que tenerlo el supervisor (sin probar). El histórico se puede importar con los lectores actuales, pero **con fecha de corte por equipo en los tres**: la clave de Forge no viene en OTel (en Claude Code es `message.id`, salvo en la compactación, que usa `requestId`; en Copilot CLI y opencode, el id de la fila).
+**Lectura.** OTLP sirve como idioma común de los tres, con un solo receptor local: Claude Code y Copilot CLI con su OTel nativo, y opencode también con el nativo, sin plugin: su OTel no lleva el uso de la compactación (tampoco en la rama `dev`), pero sale exacto restando lo recibido al total de `session.get`. Límites de esa resta: no dice el modelo si se configura `agents.compaction.model`, y junta con la compactación otras llamadas auxiliares, como los títulos. La pérdida con el daemon parado se evita si el puerto es del sistema y no del daemon: launchd en macOS y sockets de systemd en Linux (los dos probados; en Linux, en un contenedor desechable, con las herramientas reales, un modelo simulado y un receptor de prueba). El servicio necesita `StartLimitIntervalSec=0`, para que varias caídas seguidas no lo dejen parado. WSL sin systemd queda como el puerto sin proteger; en Windows tendría que tenerlo el supervisor (probado después, ver *Viabilidad por sistema*). (Sin efecto desde D214, que empieza de cero:) el histórico se podría importar con los lectores actuales, pero **con fecha de corte por equipo en los tres**: la clave de Forge no viene en OTel (en Claude Code es `message.id`, salvo en la compactación, que usa `requestId`; en Copilot CLI y opencode, el id de la fila).
 
-**Qué funciones de Forge afectaría.** Sin nada que releer dejan de valer las relecturas (`forge resync`, D56, D58, D105) y la garantía de D104 (un cambio de formato retrasa datos, no los pierde), salvo que el daemon guarde en disco las señales recibidas. La recuperación del mes al instalar (D25) sigue necesitando los lectores actuales. En opencode no habría turnos: ni «Turnos de la persona» ni la nota de esfuerzo alto en turnos cortos (R3). Si la organización fija el destino de OTel, el de Forge no recibe nada (documentado en Claude Code; sin probar). Coste, imputación, Horas, cierre y coste por PR tienen todos sus datos; el razonamiento por separado no lo usa ninguna pantalla ni cambia el precio.
+**Qué funciones de Forge afectaría** (lo decidido está en D212). Sin nada que releer dejan de valer las relecturas (`forge resync`, D56, D58, D105) y la garantía de D104 (un cambio de formato retrasa datos, no los pierde), salvo que el daemon guarde en disco las señales recibidas. La recuperación del mes al instalar (D25) sigue necesitando los lectores actuales. En opencode no habría turnos: ni «Turnos de la persona» ni la nota de esfuerzo alto en turnos cortos (R3). Si la organización fija el destino de OTel, el de Forge no recibe nada (documentado en Claude Code; sin probar). Coste, imputación, Horas, cierre y coste por PR tienen todos sus datos; el razonamiento por separado no lo usa ninguna pantalla ni cambia el precio.
 
 **Herramientas parecidas** (código o documentación leídos, no ejecutados): [AixleHQ/flow](https://github.com/AixleHQ/flow/blob/HEAD/docs/design/agent-telemetry.md) recibe por OTLP los tres harnesses y Codex, con Copilot CLI por `http://`; [DEVtheOPS/opencode-plugin-otel](https://github.com/DEVtheOPS/opencode-plugin-otel) hace un plugin de opencode v2 que emite OTel desde `session.step.ended`, sin tratar la compactación; [KB1SLN-Labs/agent-observability](https://github.com/KB1SLN-Labs/agent-observability) usa el OTel de Claude Code y Codex.
+
+## Viabilidad por sistema (2026-12-23)
+
+> Condición de entrada de F4 (D215). Herramientas reales contra un modelo simulado, sin cuentas ni gasto: `tools/otlp-viability/suite.py`. Se comparan las llamadas servidas con las recibidas. Claude Code 2.1.345, Codex 0.169.0, Copilot CLI 1.0.124, opencode 2.5.0. El receptor es de prueba: el de Forge aún no existe (P4.1a).
+
+| Herramienta | macOS | Linux | Windows | WSL con systemd | WSL sin systemd |
+|---|---|---|---|---|---|
+| Claude Code | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Codex (terminal) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Copilot CLI | ✅ | ✅ | ✅ | ✅ | ✅ |
+| opencode | ✅ | ✅ | ✅ | ✅ | ✅ |
+| VS Code, agentes Copilot y Local | sin probar | ✅ (contenedor) | sin probar | sin probar | sin probar |
+| VS Code, agentes Codex y Claude | sin probar | sin probar | sin probar | sin probar | sin probar |
+
+✅ = ninguna llamada perdida en los casos exigidos. CI de GitHub, 2026-12-23: 20 de 20 casos como se esperaba en cada sistema (17 sin pérdida y los 3 de control, que pierden como se espera); Windows, tres veces seguidas. El puerto lo guarda launchd en macOS, systemd en Linux y WSL con systemd, y el guardián en Windows y WSL sin systemd.
+
+Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada mensaje), `crash` (muerto justo tras el mensaje, mientras se cierra la sesión) y `long` (mensajes de 12 s con el receptor muriendo cada 1,5 s). Más allá de lo exigido: `slow` (45 s sin atender) y `exit` (lo mismo con la sesión ya cerrada). En Copilot CLI, fichero normal y fichero renombrado a mitad. `plain` es el control: puerto cerrado 15 s, y ahí **se espera** perder llamadas en todos los sistemas.
+
+**Lo que enseñó la batería**
+- Se probaron tres guardianes. (1) El receptor vuelve a abrir el puerto: pierde 4 de 4 en `crash`. (2) El guardián le presta el puerto abierto: bien en macOS y WSL, pero en Windows el puerto queda atado al proceso muerto («The parameter is incorrect»); soltándolo con `NtSetInformationFile` seguían fallando opencode (0 llamadas) y algún relevo. (3) **El guardián acepta la petición y la entrega al receptor, reintentando**: el elegido.
+- macOS y Linux guardan una conexión aunque el cliente ya se haya ido; **Windows la descarta**. Allí alguien tiene que aceptar al instante: el guardián.
+- **Cuánto silencio aguantan**, con un mensaje de 12 s y la sesión cerrada al acabar: Claude Code recibe todo con el receptor mudo hasta 14 s y pierde la llamada con 18 y 30 s (2 de 2 en cada uno); Codex llega con todos. Cada herramienta espera su primer envío y, si se cierra sin respuesta, no manda el último. De ahí el requisito de volver en menos de 2 s cuando el puerto lo guardan launchd o systemd. Con el guardián elegido no se pierde nada ni con 30 s (8 de 8).
+- Con el puerto prestado, `exit` con Codex perdió 1 llamada en una ejecución de WSL sin systemd; no se repitió en 28 intentos. Con el guardián elegido no ha vuelto a pasar.
+
+**Comprobaciones sueltas**
+
+| Harness | Comprobación | Resultado |
+|---|---|---|
+| Codex 0.169.0 | Sesión reanudada dos veces con compactación automática | ✅ 5 de 5 llamadas |
+| Codex | La carpeta no va en los logs, pero sí en las trazas (`cwd` del span `run_sampling_request`), sin texto | ✅ |
+| Codex | El registro con tokens no lleva id propio: la clave es conversación, `event.timestamp` (ms) y tokens | ⚠️ |
+| Codex | Hooks de usuario | ❌ no se ejecutan hasta que la persona los aprueba en `/hooks` |
+| Copilot CLI 1.0.124 | Vaciar el fichero cuatro veces con la sesión abierta | ✅ 4 de 4, sin huecos |
+| Copilot CLI | Cortarlo con Ctrl-C o SIGTERM | ✅ 3 de 3 |
+| Copilot CLI | Matarlo con `kill -9` | ❌ pierde la última llamada (2 de 3) |
+| Copilot CLI | Hook `sessionStart` | ❌ lleva `initialPrompt`, texto de la persona (D4). `agentStop` y `sessionEnd` dan sesión y carpeta sin texto |
+| Copilot CLI | **Telemetría fijada por la empresa** (`/etc/github-copilot/managed-settings.json`, en un contenedor) con destino propio, o apagada | ❌ **Forge no recibe nada** (0 de 1 en cada caso; tampoco con `COPILOT_OTEL_EXPORTER_TYPE=file`) |
+| Copilot CLI | Política de empresa que no fija destino | ✅ 1 de 1 |
+| VS Code 1.151.1, agente Copilot | Solo con sus ajustes, receptor muerto antes de cada mensaje; contenedor Linux y modelo simulado | ✅ 3 de 3, con repo, rama y carpeta |
+| VS Code, agente Local | Igual | ✅ 2 de 2 |
+| VS Code + Copilot CLI | Con la variable de Copilot CLI puesta para el usuario, VS Code la hereda y escribe una copia de la llamada en el fichero | ⚠️ se descarta por `gen_ai.conversation.id` |
+
+**Sin probar**
+- VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2b).
+- Que la variable de Copilot CLI sobreviva a un reinicio en Linux, Windows y WSL (P4.3).
+- WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b). VS Code con Remote-WSL (P4.2b).
+- Las versiones publicadas después de las de la tabla (Copilot CLI 1.0.129, Codex 0.180.0, opencode 2.6.6).
+- La política de empresa en Claude Code y Codex. En Claude Code está documentado que gana a los ajustes de la persona.
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

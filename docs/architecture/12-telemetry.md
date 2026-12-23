@@ -1,0 +1,111 @@
+# 12 · Telemetría de las herramientas
+
+Diseño de la recolección a partir de F4 (D211). Hasta que F4 termine, lo que corre es lo descrito en `04-acl.md` y `08-cli.md`. La evidencia de cada afirmación está en `docs/research/harness-probes.md`; el plan, en `docs/phases/phase-4.md`.
+
+## La idea
+
+Cada herramienta publica su uso con **OpenTelemetry**, un formato estándar que sus fabricantes documentan. Forge lo recibe en el propio equipo, en vez de leer los ficheros internos de cada una, que cambian sin aviso.
+
+```
+Claude Code ─┐
+opencode ────┤ OTLP/HTTP JSON            ┌──────────┐   ┌────────┐   ┌───────────┐
+Codex ───────┼──► 127.0.0.1:47318 ─────► │ receptor │─► │ diario │─► │ traductor │─► cola ─► servidor
+VS Code ─────┘                           └──────────┘   └────────┘   └───────────┘
+Copilot CLI ───► fichero (JSON por línea) ──────────────────▲             ▲
+avisos de carpeta (hooks) ──────────────────────────────────┘   git local ┘
+```
+
+1. **Receptor**: escucha solo en el propio equipo. Filtra, escribe en el diario y entonces responde 200. No hace nada más, para atender al instante.
+2. **Diario**: ficheros en `~/forge/telemetry/`, 30 días. Permite volver a traducir si una equivalencia estaba mal.
+3. **Traductor**: una tabla de equivalencias por herramienta (§ Equivalencias) que produce `UsageEvent v1`.
+4. **Lo demás no cambia**: cola, envío, canales (D58), valoración, imputación, Horas y cierre.
+
+## El puerto no se cierra nunca
+
+Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden llamadas. Por eso el puerto no es del receptor, sino de algo que no se cae con él. Mientras el receptor vuelve, las conexiones esperan.
+
+| Sistema | Quién tiene el puerto | Cómo lo recibe Forge |
+|---|---|---|
+| macOS | launchd (`Sockets`, `inetdCompatibility {Wait: true}`, `RunAtLoad`, `KeepAlive`) | Descriptor 0, con `net.FileListener` (vale sin CGO) |
+| Linux y WSL con systemd | `.socket` de usuario, con `StartLimitIntervalSec=0` en el servicio | Descriptor 3 |
+| Windows y WSL sin systemd | Un **guardián** mínimo de Forge, que lanza el receptor y lo relanza si cae | El guardián acepta la petición, la tiene en memoria y se la entrega al receptor, reintentando hasta que la guarda |
+
+- El guardián responde 200 cuando el receptor ha escrito; si tarda más de 1 s, responde igual y sigue intentándolo. Lo único que se puede perder es lo que tenga en memoria si lo matan a él.
+- **Descartado**: prestar al receptor el puerto abierto, como hacen launchd y systemd. En Windows se rompe tras el primer relevo, a opencode no le llega nada y el sistema descarta las conexiones cuyo cliente ya se fue. Ejemplo y prueba del diseño elegido en `tools/otlp-viability/rx`.
+- El guardián no interpreta la petición, no escribe en disco y no se actualiza salvo que cambie él mismo: cuanto menos haga, menos motivos tiene para caerse. Al actualizarse a sí mismo cierra el puerto un instante, así que lo hace sin sesiones abiertas o al arrancar.
+- El receptor es un proceso propio, distinto del daemon que lee git y habla con el servidor.
+- Con launchd y systemd, **el receptor tiene que volver a atender en menos de 2 s**, también al actualizarse. La cola guarda las conexiones, pero en un mensaje largo la herramienta se queda esperando su primer envío y, si se cierra entonces, no manda el último: Claude Code aguanta unos 2 s tras acabar y Codex unos 5 s. En launchd, `ThrottleInterval` a 1 s (por defecto son 10).
+- **WSL sin systemd**: nada arranca solo. `forge setup` ofrece activar systemd, sin obligar. Si la persona no quiere, Forge arranca desde el shell y desde el hook `SessionStart` de Claude Code. El daemon deja de apagarse a los 30 min sin uso: ya no puede saber si hay uso sin escuchar.
+
+**Lo que se sigue perdiendo**: el uso hecho con Forge desinstalado, con el puerto cerrado (equipo recién arrancado en WSL sin systemd) o con la herramienta matada a la fuerza antes de enviar su última llamada.
+
+## Seguridad y privacidad
+
+- Solo `127.0.0.1`. Se exige `Content-Type: application/json` y se rechaza cualquier petición con `Origin`, para que una página web no pueda escribir. Sin secreto compartido: el ajuste de VS Code puede viajar a otros equipos con Settings Sync y así es igual e inofensivo en todos.
+- Puerto fijo (47318). Si está ocupado por otro programa, `forge setup` lo dice y no activa nada.
+- **Lista blanca antes de tocar el disco** (D4): solo se guardan los atributos de § Equivalencias. De los desconocidos se apunta el nombre, nunca el valor. Claude Code y Codex envían el email de la cuenta: se descarta aquí.
+- Nunca se activa la captura de contenido de ninguna herramienta.
+
+## Activación (D211)
+
+La hace `forge setup` y también la actualización del CLI. Guarda copia, cambia lo mínimo, lo cuenta a la persona y `forge uninstall` lo deshace. **Si la persona ya envía su telemetría a otro sitio, no se toca** y se avisa de que esa herramienta no se contará. Lo mismo si la fija la empresa: su política gana a los ajustes de la persona (probado en Copilot CLI).
+
+| Herramienta | Dónde | Qué |
+|---|---|---|
+| Claude Code | `~/.claude/settings.json` → `env` | `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_LOGS_EXPORTER=otlp`, `OTEL_METRICS_EXPORTER=none`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| Copilot CLI | Variable de entorno del usuario | `COPILOT_OTEL_FILE_EXPORTER_PATH` (su `settings.json` no tiene efecto) |
+| opencode | `opencode service set env` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| Codex | `~/.codex/config.toml` → `[otel]` | `exporter` y `trace_exporter` (`otlp-http`, `protocol = "json"`), `metrics_exporter = "none"`, `log_user_prompt = false` |
+| VS Code | Ajustes de usuario | `chat.agentHost.otel.{enabled, exporterType: "otlp-http", otlpProtocol: "http/json", otlpEndpoint}`. Para el agente Local, que VS Code retira en febrero de 2027, `github.copilot.chat.otel.*` |
+
+**Copilot CLI va por fichero** porque así no ocupa la variable estándar `OTEL_EXPORTER_OTLP_ENDPOINT`, que afectaría a otros programas. Forge lo lee por posición y lo vacía cuando lo ha consumido: con la sesión abierta no pierde nada.
+
+## Carpeta, repo y rama
+
+La imputación necesita la carpeta. El repo y la rama salen de git en local, como hoy (`gitctx`, reflog).
+
+| Herramienta | De dónde sale la carpeta |
+|---|---|
+| Claude Code | Hooks `SessionStart` y `CwdChanged`; `SubagentStart` para un subagente en su propio worktree |
+| Copilot CLI y agente Copilot de VS Code | Hook `agentStop` (y `sessionEnd` de reserva) en `~/.copilot/hooks/` |
+| opencode | `session.get` de su servicio |
+| Codex | Atributo `cwd` del span `run_sampling_request`. El resto de sus trazas se descarta: pesan cerca de 1 MB cada dos turnos |
+
+**Hooks prohibidos**, porque reciben el texto de la persona: `UserPromptSubmit` de Claude Code y `sessionStart` de Copilot (`initialPrompt`). De los demás solo se leen la sesión y la carpeta.
+
+## Equivalencias
+
+| Dato | Claude Code | Copilot (CLI y VS Code) | opencode | Codex |
+|---|---|---|---|---|
+| Registro que cuenta | `event.name = api_request` | span `chat …` | span `SessionStep.attempt` | `event.kind = response.completed` con `output_token_count` |
+| Clave (`eventId`) | sesión + `request_id` | `traceId` + `spanId` | `traceId` + `spanId` | conversación + `event.timestamp` + tokens (no da id propio) |
+| Modelo | `model` | `gen_ai.request.model` | `gen_ai.request.model` | `model` |
+| Entrada | `input_tokens` (sin caché) | `gen_ai.usage.input_tokens` (**con** caché) | igual que Copilot | `input_token_count` (**con** caché) |
+| Salida (con el razonamiento dentro; `reasoning = 0`, D111) | `output_tokens` | `gen_ai.usage.output_tokens` | igual | `output_token_count` |
+| Lectura de caché | `cache_read_tokens` | `gen_ai.usage.cache_read.input_tokens` | igual | `cached_token_count` |
+| Coste informado | `cost_usd` (no se usa: se valora con D81) | `github.copilot.nano_aiu` | `opencode.usage.cost_usd` | — |
+| Sesión | `session.id` | `gen_ai.conversation.id` | `session.id` | `conversation.id` |
+| Esfuerzo | `effort` | `gen_ai.request.reasoning.level` | el de la sesión (`session.get`) | `model_reasoning_effort` |
+| Subagente | `agent_id` | `github.copilot.initiator` | sesión con `parentID` | — |
+| Compactación | `query_source = compact` | `github.copilot.request.type = compaction` | total de la sesión menos lo recibido | sus llamadas llegan, sin marca propia |
+| Límite de contexto | `context_window_size` | models.dev | models.dev | models.dev |
+
+`contextLimit` de Claude Code llega en cada llamada, así que sobra el apaño de la statusline (D173).
+
+## Una llamada, una sola vez
+
+- Reenvíos de la misma señal: misma clave, no se duplica.
+- **VS Code con Copilot**: hereda la variable de Copilot CLI y puede escribir en el fichero una segunda copia (`copilot-chat`) de lo que ya envía por el puerto (`github-copilot`). Comparten `gen_ai.conversation.id`: si el agente ya cuenta esa conversación, se ignora la copia.
+- `service.namespace = vscode.agent-host` distingue VS Code de la terminal.
+- **Claude y Codex dentro de VS Code**: envían a un solo destino por sesión, según su código. Sin comprobar con cuenta real; es condición de P4.2b.
+
+## Cuando algo deja de llegar
+
+Sustituye a los estados de D104. Sin ficheros internos no hay «en pausa» ni «versión no probada».
+
+| Estado | Cuándo | Qué se hace |
+|---|---|---|
+| **No llega telemetría** | La configuración falta o cambió, o un hook avisa de una sesión y no llega ninguna llamada suya | `doctor` lo dice y `doctor --fix` lo repara |
+| **Faltan llamadas** | Llegan señales de la herramienta pero ninguna con tokens durante 24 h, o hay huecos en `event.sequence` de Claude Code | Aviso a la persona y en Salud: hay que revisar la tabla de equivalencias |
+
+Con la tabla corregida, `forge resync` vuelve a traducir el **diario** (30 días) con un `parserRev` mayor (D56). Ya no relee la herramienta.

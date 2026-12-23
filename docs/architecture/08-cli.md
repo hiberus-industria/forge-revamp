@@ -1,5 +1,7 @@
 # 08 · CLI y daemon (`forge`)
 
+> **Cambia con F4** (D211, D212): daemon, servicio y configuración de harnesses. Describe lo que corre hoy; el diseño nuevo está en `12-telemetry.md` y cada paquete de `docs/phases/phase-4.md` actualiza su parte.
+
 Un único binario Go por SO/arquitectura (más `forge-daemon.exe` en Windows, ver abajo). Sin runtime, sin CGO (`modernc.org/sqlite`), compilado con GoReleaser: `darwin/{amd64,arm64}`, `linux/{amd64,arm64}`, `windows/amd64`.
 
 ## Comandos

@@ -1,5 +1,7 @@
 # 09 · API y SPA
 
+> **Cambia con F4** (D211, D212): Salud, Ajustes y Primeros pasos. Describe lo que corre hoy; el diseño nuevo está en `12-telemetry.md` y cada paquete de `docs/phases/phase-4.md` actualiza su parte.
+
 ## API REST
 
 Fuente de verdad: `contracts/openapi.yaml`. Prefijo `/v1`. JSON, errores RFC 9457 (`application/problem+json`). Autenticación Bearer JWT de Keycloak. Paginación por cursor.

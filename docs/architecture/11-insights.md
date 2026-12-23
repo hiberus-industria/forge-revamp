@@ -1,5 +1,7 @@
 # 11 · Reglas de lectura: referencias, notas, titulares y diagnósticos
 
+> **Cambia con F4** (D211, D212): turnos, regla R3 y estados de dispositivo. Describe lo que corre hoy; el diseño nuevo está en `12-telemetry.md` y cada paquete de `docs/phases/phase-4.md` actualiza su parte.
+
 > Decisiones D106 (reglas de lectura) y D107 (límite de contexto y compactaciones de Claude Code), 2026-12-09.
 >
 > Reúne **todo texto o color que Forge calcula** a partir de los datos: qué regla lo produce, con qué datos, qué umbral y qué frase sale. Nada de lo que muestre la SPA puede quedar fuera de este documento. Si una pantalla necesita un texto que no está aquí, primero se añade la regla.

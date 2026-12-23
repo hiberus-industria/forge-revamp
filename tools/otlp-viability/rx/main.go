@@ -90,15 +90,17 @@ func guard(out, port string) {
 		os.Exit(1)
 	}
 	for {
-		// Un duplicado nuevo por hijo: en Windows, el que usó un hijo queda atado a su cola de E/S y no sirve al siguiente.
 		f, err := l.(*net.TCPListener).File()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		c := child(out, f)
-		c.Stderr = os.Stderr
-		_ = c.Run()
+		if c, err := child(out, f); err != nil {
+			fmt.Fprintln(os.Stderr, "prestar el puerto:", err)
+		} else {
+			c.Stderr = os.Stderr
+			_ = c.Run()
+		}
 		_ = f.Close()
 		if _, err := os.Stat(out + ".stop"); err == nil {
 			return

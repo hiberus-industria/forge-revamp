@@ -7,8 +7,8 @@ import (
 	"os/exec"
 )
 
-func child(out string, f *os.File) *exec.Cmd {
+func child(out string, f *os.File) (*exec.Cmd, error) {
 	c := exec.Command(os.Args[0], "inherit", out, "3")
 	c.ExtraFiles = []*os.File{f}
-	return c
+	return c, nil
 }

@@ -36,6 +36,9 @@ jobs:
         with: { go-version: stable, cache: false }
       - uses: actions/setup-node@v5
         with: { node-version: 22, package-manager-cache: false }
+      - name: Relevo del puerto entre receptores
+        run: go test -count=3 .
+        working-directory: tools/otlp-viability/rx
       - name: Instalar los harnesses
         run: |
           npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"

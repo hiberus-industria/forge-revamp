@@ -48,14 +48,15 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 **Entregables:**
 - `forge-daemon.exe` como guardián; el mismo guardián en WSL sin systemd, con arranque desde el shell y desde `SessionStart`.
 - `forge update` sin cerrar el puerto, salvo si cambia el propio guardián (al arrancar o tras 10 min sin recibir nada). En WSL sin systemd, en marcha mientras lo esté la distro.
+- `forge daemon --ensure` arranca el guardián aunque el daemon siga vivo; en Windows, los `.old` llevan la versión (`08-cli.md` § Actualización, paso 3).
 - `forge setup` ofrece activar systemd en WSL.
-**Aceptación:** la suite pasa en Windows y en WSL sin systemd con el receptor de Forge; una actualización a mitad de sesión no pierde llamadas; con WSL en red *mirrored*, donde Windows y la distro comparten `127.0.0.1`, no chocan los dos Forge o `setup` lo avisa.
+**Aceptación:** la suite pasa en Windows y en WSL sin systemd con el receptor de Forge; dos actualizaciones seguidas a mitad de sesión, sin reiniciar el equipo, no fallan ni pierden llamadas; si se mata solo el guardián, el siguiente comando `forge` lo arranca; con WSL en red *mirrored*, donde Windows y la distro comparten `127.0.0.1`, no chocan los dos Forge o `setup` lo avisa.
 **Fuera de alcance:** traducir.
 
 ### P4.2a · Traductores de Claude Code y Codex
 
 **Objetivo:** convertir sus señales en usos con tarea.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § Claude Code, § Codex), `08-cli.md` (§ Comandos, § Daemon), D213.
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ La idea, § Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § Claude Code, § Codex), `08-cli.md` (§ Comandos, § Daemon), D56, D114, D213.
 **Entregables:** `cli/internal/translate` con la tabla de cada herramienta y su ejecutor (diario → cola), con la espera de la carpeta y el apunte en el diario de la carpeta, el repo y la rama de cada uso; hooks de carpeta de Claude Code; fixtures con la forma de señales reales, sin datos reales; `make dev` genera señales falsas de Claude Code por el receptor.
 **Aceptación:** la misma sesión de Claude Code da los mismos tokens con el traductor y con `cli/internal/collect/claudecode` (herramienta, subagente, compactación, reanudar), salvo las sugerencias (`prompt_suggestion`), que solo llegan por telemetría; repetir la traducción no duplica; volver a traducir con un `parserRev` mayor corrige los tokens de un uso cuyo worktree se borró, sin `immutable_changed`; un subagente en su worktree sale con su carpeta; Codex da carpeta y tokens con compactación incluida.
 **Fuera de alcance:** configurar las herramientas.
@@ -71,17 +72,17 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 ### P4.2c · Traductor de opencode
 
 **Objetivo:** opencode v2 completo, con la compactación.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § opencode), `docs/research/harness-probes.md` (filas `otel-total`).
-**Entregables:** traductor; carpeta, esfuerzo y sesión padre con `session.get`; compactación = total de la sesión − lo recibido.
-**Aceptación:** el total por sesión coincide con el de opencode en tokens y coste, con herramienta, subagente y compactación; una sesión empezada antes de activar la telemetría no mete su gasto anterior; con el servicio de opencode parado, espera hasta 24 h y no inventa; sin compactación, solo faltan los títulos (el 0,05 %, D101).
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § opencode), `docs/research/harness-probes.md` (filas `otel-total` y § Comportamientos que el diseño da por hechos).
+**Entregables:** traductor; carpeta, esfuerzo y sesión padre con `session.get`; compactación = total de la sesión − lo ya contado, con la sesión libre (`04-acl.md` § opencode).
+**Aceptación:** el total por sesión coincide con el de opencode en tokens y coste, con herramienta, subagente y compactación; una sesión empezada antes de activar la telemetría no mete su gasto anterior; dos compactaciones en una sesión, y un mensaje sin compactar, dan cada gasto una sola vez; con el servicio de opencode parado, espera hasta 24 h y no inventa; sin compactación, solo faltan los títulos (el 0,05 %, D101).
 **Fuera de alcance:** opencode v1.
 
 ### P4.3 · Activación automática
 
 **Objetivo:** que nadie tenga que configurar nada a mano.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Carpeta, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
-**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104 y qué hacer según el motivo (`11-insights.md` § 7); el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
-**Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta (en Copilot CLI, la aplicación del terminal), llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
+**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin señales son `sessions_without_signals`); `doctor` y `doctor --fix` con los dos estados de D104 y qué hacer según el motivo (`11-insights.md` § 7); el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
+**Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta (en Copilot CLI, la aplicación del terminal), llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; actualizar Forge no para el servicio de opencode si su configuración ya es la buena, ni corta una respuesta si no lo es; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
 **Fuera de alcance:** configuración impuesta por la organización.
 
 ### P4.4a · Contrato y servidor
@@ -101,7 +102,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 
 **Objetivo:** que las pantallas sean las de `09-api-spa.md`.
 **Lee:** `AGENTS.md`, `DESIGN.md`, `docs/design/visual-direction.md`, `09-api-spa.md` (§ Pantallas), `11-insights.md` (§ 4, § 5, § 7, § 8, § 9, § 12).
-**Entregables:** Salud y Ajustes con «No llega telemetría» y «Faltan llamadas»; Primeros pasos con sus tres pasos; Codex con su nombre y a 0 €. Se borra la parte de la SPA de § Código que se borra. Los textos quedan como en `11-insights.md`: los que sobran hoy en la SPA están en `TEXTS` de `tools/doc-audit/check.py`, «se borran en P4.4b», y esa lista acaba vacía.
+**Entregables:** Salud y Ajustes con «No llega telemetría» y «Faltan llamadas»; Primeros pasos con sus tres pasos; Codex con su nombre y a 0 €. Se borra la parte de la SPA de § Código que se borra. Los textos quedan como en `11-insights.md`. Los que sobran hoy y ve el comprobador están en `TEXTS` de `tools/doc-audit/check.py`, «se borran en P4.4b», y esa lista acaba vacía; los que no ve, en el último apartado de este fichero.
 **Aceptación:** e2e en verde; `make audit` revisado en claro, oscuro y móvil.
 **Fuera de alcance:** rediseñar pantallas.
 
@@ -110,7 +111,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 **Objetivo:** ver que funciona fuera de la CI antes del corte.
 **Lee:** `AGENTS.md`, este fichero, `docs/research/harness-probes.md` (§ Viabilidad por sistema).
 **Entregables:** dos versiones previas del CLI, firmadas con la misma clave y publicadas en un repositorio de releases aparte, contra un servidor de prueba con lo de P4.4 que lee ese repositorio (`FORGE_CLI_RELEASES_REPO`): el servidor publicado no las ve. El de prueba lleva su propia BD y va **sin** `REDMINE_URL` ni `GITHUB_APP_ID`: con ellas escribiría en las horas y en las PRs reales, y para comparar lo contado no hacen falta. Además, una guía corta para el PC con Windows (y su WSL) del usuario; resultados anotados.
-**Aceptación:** un día de trabajo real en Mac, Windows y WSL en el que Forge cuenta lo mismo que cada herramienta, con un reinicio del equipo y una actualización de Forge por medio.
+**Aceptación:** un día de trabajo real en Mac, Windows y WSL en el que Forge cuenta lo mismo que cada herramienta, con un reinicio del equipo y las dos actualizaciones de Forge por medio, estas sin reiniciar entre ellas.
 **Fuera de alcance:** publicar para todos.
 
 ### P4.6 · Corte
@@ -153,7 +154,7 @@ El único sitio, aparte de las comparaciones de P4.2a y P4.2b, donde se nombra l
 | Dónde | Qué | Paquete |
 |---|---|---|
 | Servidor | `notRereadable` y la lista `known` sin `codex` de `server/src/main/health.ts`; estados `untested` y `paused`; la retención por herramienta de `server/src/main/health.ts`; turnos y la regla de esfuerzo en turnos cortos (`reading-rules.ts`, consultas y `openapi.yaml`); el paso de recuperación del mes en `onboarding.ts` | P4.4a |
-| SPA | Los textos y pantallas de lo anterior (`onboarding-model.ts`, `health-model.ts`, `settings-model.ts`, `period-close-model.ts`, `work-unit-text.ts`) | P4.4b |
+| SPA | Los textos y pantallas de lo anterior (`onboarding-model.ts`, `health-model.ts`, `settings-model.ts`, `period-close-model.ts`, `work-unit-text.ts`); en `health.tsx`, «Si un recolector leyó mal…»; en `settings-model.ts`, «Leyendo»; en `onboarding.tsx`, la recuperación del mes; en el ejemplo y la lista de Privacidad de `settings.tsx`, `initiator: "user"` y «tú» como origen de una llamada (D89) | P4.4b |
 | CLI | `cli/internal/collect/` y sus tests; `forge debug schema` y `forge debug fixtures` con `~/forge/diagnostics/`; `[collectors]` de `config.toml`; `~/forge/telemetry/vscode/`; la ventana de contexto en `state/claude-context/`; los estados `paused` y `untested` en `internal/{ctxcache,daemon,doctor,hint,tui,harnesscfg/opencode}` y `Collectors` y `Backfill` en `internal/api`; `--fake-collector`, `--fake-tool` y `--fake-count` (también en `apphost/apphost.mts`); el backfill de `forge setup`; `collector_state` y `backfill_*` en `state.db`; el exportador a fichero (su ruta viaja con Settings Sync y no vale en otro equipo) y `server-env-setup` de `cli/internal/harnesscfg/vscode/` (se borra lo que los escribe; lo que los quita se queda, porque lo usan la actualización y `uninstall`) | P4.6 |
 | CLI | La parada del daemon a los 30 min en WSL (`--idle-exit`), que mira la actividad de los recolectores | P4.3 |
 | Sondas | Los escenarios de `tools/harness-probe/probe.py` que leen ficheros internos | P4.6 |

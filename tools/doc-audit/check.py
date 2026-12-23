@@ -129,7 +129,7 @@ EXTERNAL = {
     "librerías y pruebas": "toThrow beforeAll globalSetup parentbased_always_on",
     "GitHub": "pull_requests display_title",
     "Claude Code": "CLAUDE_CODE_ENABLE_TELEMETRY CLAUDE_AUTOCOMPACT_PCT_OVERRIDE api_request "
-    "prompt_suggestion cache_creation_5m_tokens cache_creation_1h_tokens query_source",
+    "prompt_suggestion user_prompt cache_creation_5m_tokens cache_creation_1h_tokens query_source",
     "Codex": "trace_exporter metrics_exporter log_user_prompt run_sampling_request "
     "input_token_count output_token_count cached_token_count model_reasoning_effort",
     "Copilot CLI": "agentStop sessionEnd sessionStart initialPrompt",
@@ -141,8 +141,8 @@ EXTERNAL = {
 # código los tiene, dejarlos aquí es un error.
 PENDING = {
     "P4.2a": "waiting_calls",
-    "P4.2c": "session_baselines",
-    "P4.3": "tool_state missing_calls_after config_missing other_destination sessions_without_calls no_tokens "
+    "P4.2c": "session_totals",
+    "P4.3": "tool_state missing_calls_after config_missing port_closed other_destination sessions_without_signals no_tokens "
     "sequence_gaps",
     "P4.4a": "paid_by_company no_telemetry missing_calls",
 }
@@ -262,6 +262,11 @@ TEXTS = {
     """,
     "se borran en P4.4b": """
         se pierde en
+        VS Code sin configurar
+        No llega su Copilot de VS Code. Se repara con
+        Tus dispositivos envían
+        Tus dispositivos envían y Redmine recibe tus horas
+        Tu {} sí envía
         Las herramientas se leen, los dispositivos envían y los barridos van al día
         Lo que use en él llegará cuando vuelva
         Lo que use en él llegará cuando vuelva. Si está encendido, que lo compruebe con
@@ -624,7 +629,7 @@ def check_texts(files: list[str]):
                 long = [p for p in fixed if len(p) >= 8 and " " in p]
                 # Con trozos largos basta con que estén; en un `.ts` ya los ha mirado lo de arriba.
                 if not is_text(text) or has(shapes, text) or (
-                    long and (f.endswith(".ts") or all(p in document for p in long))
+                    long and (f.endswith(".ts") or all(has(document, p) for p in long))
                 ):
                     continue
                 needed.add(text)

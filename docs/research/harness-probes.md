@@ -67,7 +67,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | Claude Code | otel-socket | Receptor muerto (`kill -9`) antes de cada turno y al cerrar la sesión, con **el puerto en manos de launchd** (activación por socket: arranca el proceso con la primera conexión) | ✅ 5 de 5 turnos, 4 muertes |
 | Claude Code | otel-context | `OTEL_METRICS_INCLUDE_REPOSITORY=true` añade el repo (`vcs.repository.url.full`) a cada evento | ✅ |
 | Claude Code | otel-context | Hook de tipo `http` al mismo receptor: `UserPromptSubmit` da `session_id` y `cwd`. `SessionStart` no llegó por HTTP (como comando, sí) | ✅ |
-| Claude Code | otel-gap | `event.sequence` (correlativo por sesión) delata el hueco | ✅ |
+| Claude Code | otel-gap | `event.sequence` (correlativo del proceso) delata el hueco | ✅ |
 | Copilot CLI | otel | Exportador a fichero: cada fila de la BD tiene su span `chat` con los mismos tokens y nano AIU | ✅ 6 de 6 |
 | Copilot CLI | otel, otel-http | La compactación va marcada con `github.copilot.request.type = compaction` (su `initiator` es `agent`) | ✅ |
 | Copilot CLI | otel-http | Por OTLP a un `http://` local, sin certificados: mismas llamadas que la BD (tokens, nano AIU). La web de GitHub dice que no exporta; `copilot help monitoring` y el changelog lo limitan a cuando hay variables de certificado | ✅ 4 de 4 |
@@ -85,7 +85,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | opencode | otel-plugin | `session.usage.recorded` (llamadas de título y compactación, sin texto) no llega al plugin en 2.5.0: se usa `session.compaction.ended` | ⚠️ |
 | opencode | otel-total | **Sin plugin**: OTel nativo con el puerto en manos de launchd y el receptor muerto (`kill -9`) antes de los turnos | ✅ 6 de 6 llamadas |
 | opencode | otel-total | Compactación sin plugin: el total de la sesión (`session.get`: `cost`, `tokens`) menos lo recibido por OTel es igual a la fila `compaction` de la BD, en tokens y coste; en el subagente da cero | ✅ |
-| opencode | otel-total | El span `SessionCompaction.compact` (sin uso) avisa de que hubo compactación; `session.get` trae la carpeta y responde con el servicio parado (`opencode api --standalone`) | ✅ |
+| opencode | otel-total | El span `SessionCompaction.compact` (sin uso) sale al compactar, y también sin compactar (§ Comportamientos que el diseño da por hechos); `session.get` trae la carpeta y responde con el servicio parado (`opencode api --standalone`) | ✅ |
 | opencode | — | `GET /api/event?types=session.usage.updated` da en vivo el total de la sesión tras cada llamada, compactación incluida, sin texto | ✅ |
 | Claude Code | otel-fields | Cada llamada trae esfuerzo, velocidad, duración, caché de 5 min y 1 h y el límite de contexto (`context_window_size`); no trae `message.id` ni el razonamiento por separado | ✅ |
 | Claude Code | otel-fields | La carpeta de un subagente que trabaja en su propio worktree sale uniendo el `agent_id` de OTel con el hook `SubagentStart` | ✅ |
@@ -159,6 +159,21 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 - WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b). VS Code con Remote-WSL (P4.2b).
 - Las versiones publicadas después de las de la tabla (Copilot CLI 1.0.129, Codex 0.180.0, opencode 2.6.6).
 - La política de empresa en Claude Code y Codex. En Claude Code está documentado que gana a los ajustes de la persona.
+
+## Comportamientos que el diseño da por hechos (2026-12-23)
+
+Herramientas reales contra el modelo simulado, en macOS: `python3 tools/otlp-viability/behavior.py`. Claude Code 2.1.345 y opencode 2.5.0.
+
+| Harness | Escenario | Comprobación | Resultado |
+|---|---|---|---|
+| Claude Code | claude-sequence | `event.sequence` lo llevan todos los eventos (`user_prompt`, `plugin_loaded`…), no solo `api_request` | ✅ |
+| Claude Code | claude-sequence | Es del proceso: `/clear` abre otra sesión y sigue la cuenta; reanudar en otro proceso la empieza en 0 con la misma sesión | ✅ |
+| opencode | opencode-restart | `service set env` para el servicio aunque el valor sea el mismo, y corta con error la respuesta en curso; `unset env`, igual; `get env` no | ✅ |
+| opencode | opencode-restart | `session.active` está vacío si opencode está libre y trae la sesión que responde | ✅ |
+| opencode | a mano | Una ventana abierta y libre vuelve a arrancar el servicio sola en menos de 5 s y sigue funcionando | ✅ |
+| opencode | opencode-totals | `SessionCompaction.compact` sale en cada mensaje, compacte o no; solo si compacta lleva dentro un span `LLM.compile` (también en la automática, comprobada a mano) | ✅ |
+| opencode | a mano | En reposo también envía spans (56 en 75 s, ninguno `LLM.compile`); un mensaje, 1.037 spans y 480 KB, con un `LLM.compile` que lleva la sesión | ✅ |
+| opencode | opencode-totals | Dos compactaciones en una sesión: total − llamadas − compactaciones anteriores = lo que gastó cada una | ✅ |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

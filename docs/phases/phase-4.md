@@ -38,7 +38,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 - `cli/internal/service`: LaunchAgent con `Sockets` y `.socket` de systemd.
 - La suite de viabilidad, capaz de usar el receptor real de Forge en lugar del de prueba.
 - El daemon de `make dev` usa otro puerto, para convivir con un Forge instalado en el mismo equipo.
-**Aceptación:** la suite pasa entera en macOS, Linux y WSL con systemd **con el receptor de Forge**; ni el email ni ningún texto llegan al diario; se rechazan las peticiones con `Origin` y los envíos que no son JSON; disco lleno → no responde 200, tampoco en `/healthz`; muerto o actualizado, vuelve a atender en menos de 2 s.
+**Aceptación:** la suite pasa entera en macOS, Linux y WSL con systemd **con el receptor de Forge**; ni el email ni ningún texto llegan al diario; se rechazan las peticiones con `Origin` y los envíos que no son JSON; disco lleno → no responde 200, tampoco en `/healthz`; muerto o actualizado, vuelve a atender en menos de 2 s; un receptor que falla siempre al arrancar no cierra el puerto, tampoco con un systemd anterior a la 255, y al arreglarlo vuelve a atender solo.
 **Fuera de alcance:** traducir, Windows.
 
 ### P4.1b · Guardián para Windows y WSL sin systemd
@@ -47,7 +47,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ El puerto), `08-cli.md` (§ Servicio, § Actualización), `tools/otlp-viability/rx/`.
 **Entregables:**
 - `forge-daemon.exe` como guardián; el mismo guardián en WSL sin systemd, con arranque desde el shell y desde `SessionStart`.
-- `forge update` sin cerrar el puerto, salvo si cambia el propio guardián (al arrancar o tras 10 min sin recibir nada). En WSL sin systemd, en marcha mientras lo esté la distro.
+- `forge update` sin cerrar el puerto, salvo si cambia el propio guardián (al arrancar o tras 10 min sin recibir señales, aunque el daemon siga preguntando por `/healthz`). En WSL sin systemd, en marcha mientras lo esté la distro.
 - `forge daemon --ensure` arranca el guardián aunque el daemon siga vivo; en Windows, los `.old` llevan la versión (`08-cli.md` § Actualización, paso 3).
 - `forge setup` ofrece activar systemd en WSL.
 **Aceptación:** la suite pasa en Windows y en WSL sin systemd con el receptor de Forge; dos actualizaciones seguidas a mitad de sesión, sin reiniciar el equipo, no fallan ni pierden llamadas; si se mata solo el guardián, el siguiente comando `forge` lo arranca; con el guardián vivo y el receptor sin arrancar, `/healthz` no contesta 200; con WSL en red *mirrored*, donde Windows y la distro comparten `127.0.0.1`, no chocan los dos Forge o `setup` lo avisa.
@@ -72,9 +72,9 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 ### P4.2c · Traductor de opencode
 
 **Objetivo:** opencode v2 completo, con la compactación.
-**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § opencode), `docs/research/harness-probes.md` (filas `otel-total` y § Comportamientos que el diseño da por hechos).
-**Entregables:** traductor; carpeta, esfuerzo y sesión padre con `session.get`; compactación = total de la sesión − lo ya contado, con la sesión libre (`04-acl.md` § opencode).
-**Aceptación:** el total por sesión coincide con el de opencode en tokens y coste, con herramienta, subagente y compactación; una sesión empezada antes de activar la telemetría no mete su gasto anterior; dos compactaciones en una sesión, y un mensaje sin compactar, dan cada gasto una sola vez; con el servicio de opencode parado, espera hasta 24 h y no inventa; sin compactación, solo faltan los títulos (el 0,05 %, D101).
+**Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § opencode), `08-cli.md` (§ Daemon, § Centro Forge), `docs/research/harness-probes.md` (filas `otel-total` y § Comportamientos que el diseño da por hechos).
+**Entregables:** traductor; carpeta, esfuerzo y sesión padre con `session.get`; compactación = total de la sesión − lo ya contado, con la sesión libre (`04-acl.md` § opencode); la clave de `settings` con la hora de activación, que rellena P4.3.
+**Aceptación:** el total por sesión coincide con el de opencode en tokens y coste, con herramienta, subagente y compactación; una sesión empezada antes de activar la telemetría no mete su gasto anterior; dos compactaciones en una sesión, y un mensaje sin compactar, dan cada gasto una sola vez; volver a traducir una sesión, con línea base o sin ella, no cambia su total si la tabla no cambia sus tokens; con el servicio de opencode parado, espera hasta 24 h y no inventa; sin compactación, solo faltan los títulos (el 0,05 %, D101).
 **Fuera de alcance:** opencode v1.
 
 ### P4.3 · Activación automática
@@ -110,7 +110,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 
 **Objetivo:** ver que funciona fuera de la CI antes del corte.
 **Lee:** `AGENTS.md`, este fichero, `docs/research/harness-probes.md` (§ Viabilidad por sistema).
-**Entregables:** dos versiones previas del CLI, firmadas con la misma clave y publicadas en un repositorio de releases aparte, contra un servidor de prueba con lo de P4.4 que lee ese repositorio (`FORGE_CLI_RELEASES_REPO`): el servidor publicado no las ve. El de prueba lleva su propia BD y va **sin** `REDMINE_URL` ni `GITHUB_APP_ID`: con ellas escribiría en las horas y en las PRs reales, y para comparar lo contado no hacen falta. Además, una guía corta para el PC con Windows (y su WSL) del usuario; resultados anotados.
+**Entregables:** dos versiones previas del CLI, firmadas con la misma clave y publicadas en un repositorio de releases aparte, contra un servidor de prueba con lo de P4.4 que lee ese repositorio (`FORGE_CLI_RELEASES_REPO`): el servidor publicado no las ve. Cada equipo de prueba lleva la URL de ese servidor en `server_url` de `~/forge/config.toml`: `FORGE_URL` solo llega a `forge setup`, no al daemon. El de prueba lleva su propia BD y va **sin** `REDMINE_URL` ni `GITHUB_APP_ID`: con ellas escribiría en las horas y en las PRs reales, y para comparar lo contado no hacen falta. Además, una guía corta para el PC con Windows (y su WSL) del usuario; resultados anotados.
 **Aceptación:** un día de trabajo real en Mac, Windows y WSL en el que Forge cuenta lo mismo que cada herramienta, con un reinicio del equipo y las dos actualizaciones de Forge por medio, estas sin reiniciar entre ellas.
 **Fuera de alcance:** publicar para todos.
 

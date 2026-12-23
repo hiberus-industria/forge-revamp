@@ -38,7 +38,7 @@ Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue
 | `REDMINE_URL` | URL base de Redmine, sin `/` final. Vacío = sin Redmine: no se guardan claves ni se sincroniza el catálogo |
 | `WEB_URL` | URL pública de la SPA (`https://forge.devhi.com.es`), para el enlace del comentario de la PR (D189). Vacío = sin enlace |
 | `ENCRYPTION_KEYS` | Secreto. Anillo con el que se cifran las claves de Redmine: `1:<clave>` con `<clave>` = `openssl rand -base64 32`. Para rotar, poner la nueva delante (`2:<nueva>,1:<anterior>`). Guardar una copia en el gestor de secretos del equipo: sin él, las claves guardadas no se pueden leer. Vacío = sin Redmine |
-| `GITHUB_APP_ID` | Id numérico de la GitHub App de Forge (en su página de ajustes, «App ID»). Vacío = sin GitHub: no se leen issues ni ramas y nada se imputa solo |
+| `GITHUB_APP_ID` | Id numérico de la GitHub App de Forge (en su página de ajustes, «App ID»). Vacío = sin GitHub: no se leen issues ni ramas y nada se imputa solo. No desinstales y reinstales la App: Forge solo sigue las PRs creadas desde su instalación (D75), y hay que reiniciar `forge-api` y `forge-worker` |
 | `GITHUB_APP_PRIVATE_KEY` | Secreto. Clave privada de la App (`.pem` que da GitHub). En una línea: `base64 -w0 app.pem` (recomendado) o el PEM con los saltos de línea escritos como `\n`. Solo la usa forge-worker |
 | `GITHUB_WEBHOOK_SECRET` | Secreto. El *webhook secret* de la App; forge-api comprueba con él la firma de `POST /webhooks/github`. Vacío = la ruta no existe y solo queda la sincronización cada 15 min |
 | `FORGE_TAG` | Opcional: versión de la imagen; por defecto `latest`. Fijarla detiene las actualizaciones automáticas |
@@ -108,6 +108,7 @@ Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/
 5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde.
 6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
 7. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
+8. Avisar al equipo: un dispositivo dado de alta después de la copia recibe 403 hasta que ejecute `forge login`, y los días confirmados después de la copia hay que confirmarlos otra vez.
 
 **Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), ejecutar el paso 3, arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.
 

@@ -189,7 +189,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104). Con el envío parado, `◇ Forge: sesión caducada, forge login` o `◇ Forge: dispositivo revocado`. Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104); con una recién activada, `◇ reinicia Codex para que Forge la cuente` (D211). Con el envío parado, `◇ Forge: sesión caducada, forge login` o `◇ Forge: dispositivo revocado`. Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, cuántas veces lo normal de su tipo, con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle

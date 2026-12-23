@@ -172,6 +172,9 @@ Herramientas reales contra el modelo simulado, en macOS: `python3 tools/otlp-via
 | Claude Code | claude-sequence | Un comando local (`/context`, `/cost`) envía `user_prompt` sin llamar al modelo; `assistant_response` solo sale si el modelo contesta | ✅ |
 | opencode | opencode-totals | `session.get` da la hora de creación de la sesión (`time.created`) | ✅ |
 | opencode | a mano | `session.active` trae la sesión también mientras compacta | ✅ |
+| opencode | a mano | Una sesión bifurcada (`session.fork`, `run --fork`) empieza con total 0 y su propia hora de creación | ✅ |
+| opencode | a mano | El span `LLM.compile` llega antes de que el modelo conteste (a los 3 s, con una respuesta de 12 s) | ✅ |
+| systemd 252 (Debian 12, contenedor) | a mano | Un servicio que falla al instante deja el `.socket` en `failed` (`trigger-limit-hit`) tras 20 intentos y el puerto cerrado. Con `TriggerLimitIntervalSec=0` y 1 s de espera antes de salir, sigue abierto | ✅ |
 | opencode | opencode-restart | `session.active` está vacío si opencode está libre y trae la sesión que responde | ✅ |
 | opencode | a mano | Una ventana abierta y libre vuelve a arrancar el servicio sola en menos de 5 s y sigue funcionando | ✅ |
 | opencode | opencode-totals | `SessionCompaction.compact` sale en cada mensaje, compacte o no; solo si compacta lleva dentro un span `LLM.compile` (también en la automática, comprobada a mano) | ✅ |

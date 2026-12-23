@@ -177,7 +177,7 @@ Salud además lista, en este orden (D105): herramientas por revisar, una fila po
 |---|---|---|
 | Statusline (Claude Code) | % de contexto **instantáneo** ≥ 70 %, leído del JSON de la statusline (no espera a 3 llamadas: es un aviso en vivo) | `▲ contexto 78 %` |
 | Statusline / toast | Tarea resuelta, sin tarea, días sin confirmar, cierre desde el día 25, herramienta sin telemetría o con llamadas que faltan (D33, D50, D104), envío parado | según D33 |
-| Statusline, toast y `forge status` | Herramienta que `forge setup` o una actualización ha activado, hasta su primera señal y como mucho 7 días (D211). opencode, no: no lo necesita | `◇ reinicia {herramienta} para que Forge la cuente`; con Copilot CLI, `◇ cierra y abre la aplicación del terminal para que Forge cuente Copilot CLI` |
+| Statusline, toast y `forge status` | Herramienta que Forge ha activado (`setup`, actualización o `doctor --fix`), hasta su primera señal y como mucho 7 días (D211). opencode, no: no lo necesita | `◇ reinicia {herramienta} para que Forge la cuente`; con Copilot CLI, `◇ cierra y abre la aplicación del terminal para que Forge cuente Copilot CLI` |
 | Comentario de la PR | Total, desglose por herramienta, tarea Redmine y, con referencia, «{X,X} veces lo normal de una {tipo}». Sin nombres | — |
 | Cierre de mes | Por persona, días con uso sin confirmar (laborables o no, D108): «Faltan el {días}.» (vista previa: «Se cierra sin el {días}.»; cerrado: «Se cerró sin confirmar el {días}.», en grafito); dispositivo sin conexión, o herramienta sin telemetría (salvo si va a otro sitio porque lo decidió la persona o lo fija su empresa) o con llamadas que faltan, desde antes de fin de mes: «{dispositivo} sin conexión desde el {d}.», «No llega la telemetría de {herramienta} desde el {d}.», «Faltan llamadas de {herramienta} desde el {d}.», o varios del mismo tipo en una línea («{N} dispositivos sin conexión desde el {d más antiguo}.», «No llega la telemetría de {N} herramientas desde el {d más antiguo}.», «Faltan llamadas de {N} herramientas desde el {d más antiguo}.»), en grafito (D197) | — |
 | Tu gasto del mes | Previsión lineal (D82, D145: total ÷ laborables transcurridos, hoy incluido, × laborables del mes; solo el mes de hoy): «A este ritmo, {importe} a fin de mes.» Sin rojo | — |
@@ -209,7 +209,8 @@ Configuración de `reporting` (servidor), salvo los del CLI; el 70 % y las 3 lla
 | Dispositivo sin conexión | Dos días laborables sin heartbeat (D172) | Salud, Ajustes |
 | Job periódico atrasado (D171) | Sin terminar bien en 15 min (valoración e imputación), 30 min (GitHub y el comentario de las PRs), 2 h (Redmine y el envío pendiente), 24 h (las vistas) o 26 h (los precios); o con usos sin motivo conocido de más de 1 h | Salud |
 | Calendario del año siguiente sin cargar | desde el 1 de noviembre | Salud (D108) |
-| Faltan llamadas (CLI) | 24 h entre dos señales de trabajo sin ninguna llamada con tokens entre medias, o huecos en la numeración de Claude Code | D104 |
+| Faltan llamadas (CLI) | 24 h; la regla, en `12-telemetry.md` § Cuando no llega algo | D104 |
+| Aviso de reiniciar una herramienta (CLI) | hasta su primera señal, 7 días como mucho | Statusline, toast y `forge status` (D211) |
 
 ## 10. Read models
 
@@ -274,7 +275,7 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Cierre de mes · días por persona | Días confirmados sobre días con uso | «{n} de {N}» · para un lector de pantalla, «{persona}: {n} de {N} días confirmados» |
 | Cierre de mes · unidades de una suscripción | Créditos o usos | «{N} créditos» o «{N} usos» |
 | Cierre de mes · meses cerrados | Historial | «Cerrado el {fecha} por {persona \| ti}.» · «Reabierto el {fecha} por {persona \| ti}: «{motivo}».» |
-| Catálogo · modelos | Alias pendiente o recién decidido | «Impiden cerrar {mes}», en rojo · la herramienta del alias o «En cualquier herramienta» · «Parece {modelo}» · «{N} usos» · decidido: «{modelo}», «Se valora a su precio.» o «Sin precio», «Sin tarifa API; sin coste si la herramienta no lo reporta.» |
+| Catálogo · modelos | Alias pendiente o recién decidido; {mes}, el más antiguo sin cerrar | «Impiden cerrar {mes}», en rojo · la herramienta del alias o «En cualquier herramienta» · «Parece {modelo}» · «{N} usos» · decidido: «{modelo}», «Se valora a su precio.» o «Sin precio», «Sin tarifa API; sin coste si la herramienta no lo reporta.» |
 | Catálogo · proyectos de Redmine | Últimas horas | «Redmine #{n}», con «horas el {día}», «sin horas recientes» o «descartado» |
 | Catálogo · clientes y proyectos | Estado | «interno», «archivado» o «recién añadido» · «archivado», «recién dado de alta» o «cerrado en Redmine» |
 | Catálogo · suscripciones | Precio vigente y su origen | «{X} $ por crédito» o «Sin precio por crédito» · «Tarifa API del modelo» · «Lo que reporta la herramienta o la tarifa de {proveedor}» · «manual, desde el {fecha}» o «models.dev, cada día» · en su diálogo, «{X} $ desde el {fecha}» |
@@ -284,7 +285,7 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Ajustes · última señal y último envío | Último heartbeat y último envío a Redmine | «{SO}, Forge {versión}, última señal {hace cuánto}» · «{día}, a las {hora}» o «Ninguno todavía» |
 | Ajustes · calendario laboral | Jornada, festivos y jornada reducida del año (D108) | «{h} de {día} a {día}, {h} los {día}» · «{d}, {d} y {d} de {mes}» · «Del {d} de {mes} al {d} de {mes}, {h}» · «Ninguno», «Ninguna» o «Aún sin cargar» |
 | Ajustes · acceso | Rol | «Manager» o «Persona del equipo» |
-| Ajustes · dispositivo recién añadido | Sin heartbeat todavía | «Esperando su primera señal» |
+| Ajustes · dispositivo recién añadido | Sin heartbeat todavía y con menos de dos días laborables desde su alta; después, «Sin conexión» (§ 7, D172) | «Esperando su primera señal» |
 | Informe · titular, emisión y pie | Estado del mes | «Informe de {mes}», «Cerrado y listo para enviar.», «Emitido el {fecha}» y, al pie, «Cifras cerradas el {fecha}{, versión {N}}.» · «Borrador de {mes}», «Las cifras pueden cambiar hasta el cierre.», «Borrador del {fecha}» y, al pie, «Cifras provisionales a {fecha}.» |
 | Informe · resumen | Totales del informe (D194) | «{coste} de IA en {h} horas de trabajo: {€/h} por hora, en {N} proyectos.» o, sin horas, «{coste} de IA en {N} proyectos, sin horas en Redmine.» + «A la tarifa API de los proveedores serían {importe}.» + con ajustes, «Además, {importe} de ajustes de {meses}.» · «{N} usos sin precio, a 0 €» (D103) |
 | Informe · notas y modelos | Usos sin precio, ajustes y reparto del coste | «Los usos con un modelo sin precio cuentan a 0 €: no hay tarifa con la que valorarlos.» · «Los ajustes son usos de meses ya cerrados que llegaron o cambiaron después de su cierre.» · «{modelo} ({%} %), {modelo} ({%} %), otros ({%} %)» |

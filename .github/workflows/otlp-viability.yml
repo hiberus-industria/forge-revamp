@@ -40,7 +40,7 @@ jobs:
         run: |
           npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"
           mkdir -p "$HOME/oc" && cd "$HOME/oc" && curl -fsSLO "https://opencode.ai/files/bin/$OPENCODE/${{ matrix.asset }}"
-          case "${{ matrix.asset }}" in *.zip) unzip -q ./*.zip ;; *) tar xzf ./*.tar.gz ;; esac
+          case "${{ matrix.asset }}" in *windows*) python -m zipfile -e ./*.zip . ;; *.zip) unzip -q ./*.zip ;; *) tar xzf ./*.tar.gz ;; esac
           bin=$(dirname "$(find "$HOME/oc" -type f \( -name opencode -o -name opencode.exe \) | head -1)")
           if command -v cygpath >/dev/null; then cygpath -w "$bin"; else echo "$bin"; fi >> "$GITHUB_PATH"
       - name: Sesión de systemd del usuario

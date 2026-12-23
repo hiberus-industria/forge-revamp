@@ -113,7 +113,7 @@ La semana de la persona contada por sus issues (D36).
 - En la barra, «Issues › osiris-platform #1150»; bajo el título, «Feature, entregada el viernes 18» y, a su lado, «Ver en GitHub».
 - **Día a día**: el trazo grande, un día por columna, con los hitos nombrados debajo y la nota con su consejo. Pulsar una sesión la marca también en la tabla.
 - **Sesiones**: el día, una vez por día; persona (solo managers), herramienta, llamadas, contexto y coste.
-- Al lado, **Frente a una Feature normal**: una tabla con cada medida y lo normal de su tipo, en rojo lo que se sale de lo normal (más del doble; en la caché, menos de la mitad; en las horas, más del doble de lo estimado). Una lista corta se compara mejor que cuatro cifras grandes y ocho barras. **Modelos**: el reparto y, en una línea, el esfuerzo. **Datos**: cliente, proyecto, tarea y el tamaño de la PR.
+- Al lado, **Frente a una Feature normal**: una tabla con cada medida y lo normal de su tipo, en rojo lo que se sale de lo normal (más del doble; en el contexto, también si alguna sesión tuvo contexto alto; en la caché, menos de la mitad; en las horas, más del doble de lo estimado). Una lista corta se compara mejor que cuatro cifras grandes y ocho barras. **Modelos**: el reparto y, en una línea, el esfuerzo. **Datos**: cliente, proyecto, tarea y el tamaño de la PR.
 - Sin referencia (menos de 10 entregadas de su tipo) o sin tipo, la tabla sale sin lo normal y lo dice.
 
 ## Equipo (`/team`, todos; D91, D93)

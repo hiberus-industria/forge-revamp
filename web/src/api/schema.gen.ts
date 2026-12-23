@@ -1273,7 +1273,7 @@ export interface components {
        * @example tensorx
        */
       fallbackPriceProvider: string | null;
-      /** @description Precio por crédito de hoy; nulo en `usd`. */
+      /** @description Precio por crédito de hoy; nulo en `usd` y en `credits` si aún no hay precio vigente. */
       currentUnitPriceUsd: string | null;
       /** @description De la más reciente a la más antigua; vacío en `usd`. */
       unitPrices: {
@@ -1360,13 +1360,7 @@ export interface components {
        * @description Por qué no se puede cerrar ahora; nulo si se puede o ya está cerrado.
        * @enum {string|null}
        */
-      closeBlockedBy:
-        | "not_finished"
-        | "before_launch"
-        | "already_closed"
-        | "previous_open"
-        | "blocked"
-        | null;
+      closeBlockedBy: "not_finished" | "before_launch" | "previous_open" | "blocked" | null;
     };
     PeriodChecklist: components["schemas"]["PeriodSummary"] & {
       undecidedModels: {
@@ -2564,7 +2558,7 @@ export interface components {
         lastSeenAt: string | null;
         problems: components["schemas"]["DeviceProblem"][];
       }[];
-      /** @description Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). */
+      /** @description Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). Como mucho, 100. */
       chargeCodeIssues: {
         /** Format: uuid */
         workItemId: string;
@@ -2624,7 +2618,7 @@ export interface components {
       }[];
       /**
        * @description Trabajos cuyo último intento falló en los últimos 7 días (D138,
-       *     D171); suman al contador.
+       *     D171); suman al contador. Como mucho, 50.
        */
       failedJobs: {
         queue: string;

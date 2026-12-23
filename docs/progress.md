@@ -279,7 +279,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
     - (19) Una tarea de Redmine que la primera clave no puede ver se marca borrada aunque otra clave la vea, y sus usos sin confirmar quedan «Sin tarea» (D119, D153; `resolveMissing` en `sync-tracker.ts`).
     - (4) `audit_log` no recoge la lectura por un manager del detalle de otra persona (`server/src/modules/reporting`) ni, al confirmar o reabrir un día, las entradas de Redmine corregidas o borradas (D124).
     - (17) Una issue borrada o transferida cuyo webhook se pierde queda en curso para siempre: la sincronización no compara con las abiertas guardadas (D151; `refreshOpenIssues` en `sync-code-host.ts`).
-    - (18) Si se reinstala la GitHub App, la sincronización falla hasta reiniciar los procesos y las PRs que ya seguía no se actualizan más (`installation` en `integrations/github/client.ts`; `applyChangeRequest` en `sync-code-host.ts`).
+    - (18) Si se reinstala la GitHub App, la sincronización falla hasta reiniciar `forge-worker` y las PRs que ya seguía no se actualizan más (`installation` en `integrations/github/client.ts`; `applyChangeRequest` en `sync-code-host.ts`).
     - (27) Un fallo pasajero de `/v1/me` quita la pantalla entera y se pierde lo que se esté escribiendo (`web/src/layout/app-shell.tsx`).
   - Enseñan o calculan algo que no es:
     - (10) Un cliente archivado no sale en «Informes de {mes}» ni en el selector de Informes, tampoco de meses cerrados en los que tuvo uso (D86; `web/src/screens/period-close.tsx`, `web/src/screens/report.tsx`).

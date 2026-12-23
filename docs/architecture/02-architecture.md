@@ -39,6 +39,8 @@ PostgreSQL (los datos y la cola) y Keycloak (OIDC) ya existen en la infraestruct
 
 ## Estructura del repositorio (monorepo)
 
+Lo principal; no lista todos los paquetes internos.
+
 ```
 forge/
 ├─ aspire.config.json                 # AppHost, versión del SDK de Aspire y sus integraciones

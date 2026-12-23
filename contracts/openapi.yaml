@@ -2281,6 +2281,9 @@ components:
               const: confirmed
             modelId:
               type: string
+              minLength: 3
+              maxLength: 300
+              pattern: "/"
               examples: [microsoft/mai-code-2-flash]
         - type: object
           additionalProperties: false
@@ -2313,7 +2316,7 @@ components:
             - "null"
           examples: [tensorx]
         currentUnitPriceUsd:
-          description: Precio por crédito de hoy; nulo en `usd`.
+          description: Precio por crédito de hoy; nulo en `usd` y en `credits` si aún no hay precio vigente.
           type:
             - string
             - "null"
@@ -2432,7 +2435,7 @@ components:
         closeBlockedBy:
           description: Por qué no se puede cerrar ahora; nulo si se puede o ya está cerrado.
           type: [string, "null"]
-          enum: [not_finished, before_launch, already_closed, previous_open, blocked, null]
+          enum: [not_finished, before_launch, previous_open, blocked, null]
     PeriodChecklist:
       allOf:
         - $ref: "#/components/schemas/PeriodSummary"
@@ -4717,7 +4720,7 @@ components:
                 items:
                   $ref: "#/components/schemas/DeviceProblem"
         chargeCodeIssues:
-          description: Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153).
+          description: Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). Como mucho, 100.
           type: array
           items:
             type: object
@@ -4826,7 +4829,7 @@ components:
         failedJobs:
           description: |
             Trabajos cuyo último intento falló en los últimos 7 días (D138,
-            D171); suman al contador.
+            D171); suman al contador. Como mucho, 50.
           type: array
           items:
             type: object
@@ -5081,6 +5084,7 @@ components:
         usageEventIds:
           type: array
           minItems: 1
+          maxItems: 5000
           items:
             type: string
             format: uuid
@@ -5091,6 +5095,8 @@ components:
         groupKey:
           description: La `key` de un grupo «Sin tarea» de la vista del día.
           type: string
+          minLength: 1
+          maxLength: 2000
     TimesheetDaySummary:
       type: object
       required: [day, status, uses, unresolved, minutes, workHours, export]

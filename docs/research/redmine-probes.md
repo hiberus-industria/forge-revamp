@@ -10,6 +10,7 @@ python3 tools/redmine-probe/probe.py --project mi-proyecto    # identificador de
 python3 tools/redmine-probe/probe.py --write 4521 --day 2026-12-14   # + ciclo de escritura en la tarea 4521
 python3 tools/redmine-probe/probe.py --out /ruta/informe.md   # guarda la tabla
 python3 tools/redmine-probe/probe.py --hierarchy              # jerarquía con nombres y campos personalizados
+python3 tools/redmine-probe/probe.py --non-member mi-proyecto # horas que ve quien no es miembro
 ```
 
 - La URL sale de `--url`, de `FORGE_REDMINE_URL` o se pregunta; la clave sale de `REDMINE_API_KEY` o se pregunta. Hay que ejecutarla en una terminal propia: pide la clave sin mostrarla.
@@ -17,6 +18,7 @@ python3 tools/redmine-probe/probe.py --hierarchy              # jerarquía con n
 - Usa la clave de una persona **sin privilegios de administrador** que sea miembro de los proyectos que se analizan: así se ve lo mismo que verá Forge con la clave de cualquier miembro (D52). Sin `--project`, se analizan a fondo hasta 3 proyectos en los que esa clave tiene horas en los últimos 60 días.
 - Al final imprime la **forma de las respuestas** (claves y tipos, sin valores): sirve para rehacer las fixtures de `server/src/integrations/redmine/__fixtures__` con la forma real.
 - `--hierarchy` es aparte: imprime **nombres** de proyectos y valores de sus campos personalizados, y dónde están sus tareas y horas, para decidir qué son los proyectos padre. Esa salida **no** se copia al repo.
+- `--non-member` también es aparte: con la clave de un miembro del proyecto y la de otra persona que no lo sea (`REDMINE_NON_MEMBER_API_KEY` o se pregunta sin eco), compara cuántas horas del proyecto ve cada una. Solo lee, y su tabla sí se copia aquí.
 - No imprime nombres, emails, asuntos ni comentarios (D4). La tabla final no lleva la URL ni ids de proyecto (repo público): se pega en *Resultados* tal cual.
 - **Duda nueva sobre Redmine**: se añade una comprobación a `probe.py`, se ejecuta y se anota aquí.
 
@@ -38,6 +40,7 @@ python3 tools/redmine-probe/probe.py --hierarchy              # jerarquía con n
 | Pn-T3 | `status.is_closed` coincide con los estados (Redmine ≥ 5.1) | Estado cerrado mal calculado |
 | Pn-T4 | Las tareas se asignan a personas miembro | Un grupo asignado se guarda como si fuera una persona |
 | Pn-H, Pn-H2 | La clave de un miembro ve las horas de todo el proyecto, filtradas por proyecto y ventana (D52, D146) | IA por hora y el informe cliente se quedan cortos |
+| N1, N2 | Qué horas del proyecto devuelve la clave de quien no es miembro (D52). Forge da por hecho que pueden faltar: con ella añade y corrige, pero no borra | Nada que corregir: si las ve todas, la regla solo es prudente |
 | R30 | Una tarea inexistente da 404 (D119) | Tareas borradas sin detectar |
 | W1 | `POST /time_entries.json` sin `activity_id` crea la entrada con la actividad predeterminada (D87) | Hay que enviar actividad: revisar D87 |
 | W1b | Sin enviar campos personalizados, la entrada creada tiene los mismos valores que las que la persona crea a mano | Horas de Forge con campos vacíos en los informes de Redmine |
@@ -46,6 +49,8 @@ python3 tools/redmine-probe/probe.py --hierarchy              # jerarquía con n
 | W4 | `DELETE` borra la entrada | Reabrir un día dejaría horas huérfanas |
 
 ## Resultados
+
+Pendiente de ejecutar en la instancia: N1 y N2 (`--non-member`), que necesitan las claves de dos personas.
 
 (Pegar aquí la tabla de cada ejecución con la versión de Redmine si se conoce. Lo más reciente, arriba.)
 

@@ -144,7 +144,7 @@ P5.6a ─► P5.6b
 - Las horas que faltan en una lectura se marcan borradas aunque la clave no sea de un miembro y pueda no verlas todas (`syncTimeEntries` en `postgres-catalog-repository.ts`).
 
 **Entregables:**
-- Una sola función que pregunta a todas las claves, compartida con la consulta del campo «Redmine» (`lookupTask` en `sync-code-host.ts`): un 404 basta para borrar; un 403 pasa a la siguiente; si ninguna la ve y alguna no pudo contestar, no se toca nada. Con el campo «Redmine» recién puesto, sin respuesta no se guarda el valor, y la siguiente pasada vuelve a preguntar (D153).
+- Una sola función que pregunta a todas las claves, compartida con la consulta del campo «Redmine» (`TrackerReaders` en `catalog/application/tracker-readers.ts`): un 404 basta para borrar; un 403 pasa a la siguiente; si ninguna la ve y alguna no pudo contestar, no se toca nada. Con el campo «Redmine» recién puesto, sin respuesta no se guarda el valor, y la siguiente pasada vuelve a preguntar (D153).
 - Las horas de un proyecto solo se borran si las leyó la clave de un miembro.
 - Reparación: cada pasada vuelve a preguntar por las tareas marcadas borradas en los últimos 60 días y recupera las que existan. Se recalculan sus usos.
 - `tools/redmine-probe/probe.py` con una comprobación opcional: qué horas devuelve la clave de quien no es miembro. El resultado va a `docs/research/redmine-probes.md`.

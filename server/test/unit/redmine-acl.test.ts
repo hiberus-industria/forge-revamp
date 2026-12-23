@@ -203,7 +203,7 @@ describe("cliente", () => {
   it("una tarea: 404 → gone, 403 → hidden, en otro proyecto → found", async () => {
     const state = fakeRedmineState();
     state.issues.set(4523, (fixture("issue-moved.json") as { issue: never }).issue);
-    state.hidden.add(4522);
+    state.hiddenIssues.set(ANA_KEY, new Set([4522]));
     const { session } = tracker(state);
     expect(await session.task("9999")).toEqual({ ok: true, value: { kind: "gone" } });
     expect(await session.task("4522")).toEqual({ ok: true, value: { kind: "hidden" } });

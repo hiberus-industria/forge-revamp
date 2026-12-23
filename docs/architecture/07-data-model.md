@@ -11,7 +11,7 @@ sweep_runs(job PRIMARY KEY /*attribution.resolve|valuation.value|pricing.snapsho
         last_started_at, last_finished_at NULL, last_succeeded_at NULL, processed int, error text NULL,
         config_hash text NULL /*valuation.value: huella de pricing y de channel_mappings aplicada (D117, D143); reporting.refresh: huella de lo que alimenta las vistas*/)
         -- D102, D105: última pasada de cada job periódico; cada job escribe solo su fila con el puerto de shared/sweeps; los pendientes se cuentan al consultar
-audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb)   -- consulta técnica (SQL), sin pantalla; solo añadir; todos los módulos escriben con audit.record (D116); se crea en P1.2
+audit_log(id, at, actor_person_id NULL, action, entity_type, entity_id, payload jsonb)   -- consulta técnica (SQL), sin pantalla; solo añadir; todos los módulos escriben con audit.record (D116)
 ```
 
 ## identity
@@ -20,16 +20,16 @@ audit_log(id, at, actor_person_id, action, entity_type, entity_id, payload jsonb
 persons(id, keycloak_sub UNIQUE, email, name,         -- permisos en Keycloak (D63)
         redmine_user_id NULL UNIQUE,                     -- de /users/current.json al guardar la clave (D116)
         onboarding_intro_at NULL, onboarding_dismissed_at NULL, -- Primeros pasos: lo que no se deduce (D169)
-        created_at, deactivated_at)
+        created_at, deactivated_at NULL)
 devices(id, person_id → persons, label, os /*darwin|linux|windows|wsl*/, arch,
-        machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at)
+        machine_hash /*sha256 del id de máquina del SO*/, created_at, revoked_at NULL)
         -- UNIQUE(person_id, machine_hash) WHERE revoked_at IS NULL: registro idempotente; uno revocado no impide
         -- dar de alta otro en la misma máquina; la última señal y la versión, solo en device_status (D123)
 device_status(device_id PRIMARY KEY → devices, at, cli_version,
         tools jsonb               /*por herramienta: detectada, versión, estado ok|no_telemetry|missing_calls,
                                     motivo y desde cuándo, registros malformados por motivo, último uso (D104)*/,
         discarded_channels jsonb  /*D58: contador por herramienta + proveedor*/,
-        doctor jsonb)
+        doctor jsonb NULL)
                                   -- último heartbeat; alimenta /admin/health, Ajustes › Dispositivos y Primeros pasos
 resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since date,
         min_cli_version, reason, requested_by → persons, requested_at)   -- D104: volver a traducir el diario local, pedido por un manager
@@ -46,8 +46,8 @@ credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, exter
 ## catalog
 
 ```sql
-clients(id, name /*UNIQUE lower(name)*/, aliases text[], internal bool, archived_at)   -- D86: solo se crean en Forge; internal no se archiva; seed «Hiberus Industria 5.0» (D78)
-projects(id, client_id → clients, name, aliases text[], archived_at)   -- archivado: no se sincroniza ni se ofrece para imputar (D147); enlace a Redmine en external_refs (redmine, project)
+clients(id, name /*UNIQUE lower(name)*/, aliases text[], internal bool, archived_at NULL)   -- D86: solo se crean en Forge; internal no se archiva; seed «Hiberus Industria 5.0» (D78)
+projects(id, client_id → clients, name, aliases text[], archived_at NULL)   -- archivado: no se sincroniza ni se ofrece para imputar (D147); enlace a Redmine en external_refs (redmine, project)
 external_projects(system /*redmine*/, external_id, name, identifier, last_seen_at, dismissed_at NULL, last_hours_on NULL /*D148*/,
         closed bool /*cerrado en Redmine, D149*/, has_children bool /*agrupa subproyectos: no es candidato, D149*/,
         PRIMARY KEY(system, external_id))   -- candidatos (D23, D147): lo que ve alguna clave; dados de alta = con external_refs; descartados = dismissed_at
@@ -75,7 +75,7 @@ change_requests(id, repository_id, number /*UNIQUE(repository_id, number)*/, tit
         merged_at NULL, closed_at NULL,
         additions int NULL, deletions int NULL, changed_files int NULL, commits int NULL)   -- D90; ventana de coste de la PR; base_branch detecta ramas de integración (D75); el comentario de coste está en reporting.pr_comments (D116)
 change_request_reviews(change_request_id, external_id, state /*approved|changes_requested|commented|dismissed*/,
-        by_bot bool, commit_sha, submitted_at, PRIMARY KEY(change_request_id, external_id))   -- solo metadatos; rondas = commit_sha distintos con by_bot = false
+        by_bot bool, commit_sha NULL, submitted_at, PRIMARY KEY(change_request_id, external_id))   -- solo metadatos; rondas = commit_sha distintos con by_bot = false
 change_request_checks(change_request_id, head_sha, kind /*check_suite|workflow_run*/, external_id, name,
         conclusion, attempt int, completed_at, PRIMARY KEY(change_request_id, kind, external_id, attempt))   -- con la PR: un SHA puede ser head de varias PRs   -- CI en rojo antes del merge y re-runs (D90)
 work_item_events(work_item_id, external_id /*id del evento de la timeline*/, kind /*reopened*/, at,
@@ -83,7 +83,7 @@ work_item_events(work_item_id, external_id /*id del evento de la timeline*/, kin
 branches(repository_id, name, created_at, PRIMARY KEY(repository_id, name))   -- del webhook create (created_at = llegada del aviso), única fuente de la creación de una rama; insertar si no existe (D122, D151)
 webhook_deliveries(delivery_id PRIMARY KEY /*X-GitHub-Delivery*/, event, received_at)   -- dedupe de webhooks (D121); se olvidan a los 7 días
 change_request_work_items(change_request_id, work_item_id, PRIMARY KEY(change_request_id, work_item_id))
-external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb,
+external_refs(id, entity_type, entity_id, system, kind, external_id, meta jsonb NULL,
         UNIQUE(system, kind, external_id))
 -- meta guarda datos propios del sistema externo que el dominio no necesita (opacos)
 -- issues: (github, issue, '<github_id del repo>#<número>'); una issue transferida conserva su fila antigua como alias hacia el mismo work item (D118)
@@ -102,12 +102,12 @@ sessions(id, device_id, tool_kind, external_id, parent_external_id NULL /*sesió
         UNIQUE(device_id, tool_kind, external_id))   -- sin título: opt-in fuera del MVP (D80)
 usage_events(
   id uuid, event_id text UNIQUE,                 -- hash determinista del contrato
-  person_id, device_id, session_id, tool_kind, tool_version,
+  person_id, device_id, session_id, tool_kind, tool_version NULL,
   provider_raw, model_raw,                       -- suscripción y modelo canónico se resuelven al valorar y van en valuations (D117)
   occurred_at timestamptz, period char(7),       -- 'YYYY-MM' Europe/Madrid
   tok_input, tok_output, tok_cache_read, tok_cache_write_5m, tok_cache_write_1h, tok_reasoning /*0 = sin desglose, D111*/ bigint,
   reported_cost_usd numeric NULL, reported_credits numeric NULL,   -- sin escala: lo reportado, sin redondear
-  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en «Horas»*/, ctx_path_kind,
+  ctx_repo NULL, ctx_branch NULL, ctx_path NULL /*relativa al home; agrupa lo pendiente en «Horas»*/, ctx_path_kind NULL,
   speed /*standard|fast*/ DEFAULT 'standard', parser_rev int,   -- D57, D56
   duration_ms NULL, estimated bool, ingested_at,
   initiator NULL /*agent|subagent|compaction, D89*/, effort NULL /*low|medium|high|max*/,
@@ -135,7 +135,7 @@ model_aliases(id, raw, tool_kind NULL /*NULL: cualquier herramienta; los crea as
 catalog_models(provider, model_key, match_key /*clave normalizada, D139*/, model_id /*canónico*/, canonical_raw,
         canonical_declared, name, open_weights, context_window NULL, priced, last_seen_on date,
         PRIMARY KEY(provider, model_key))   -- lo que publica models.dev; índices (match_key), (model_id)
-price_versions(id, provider, model_key, input, output, cache_read, cache_write,
+price_versions(id, provider, model_key, input, output, cache_read NULL, cache_write NULL,
         cache_write_1h NULL, reasoning NULL, over_200k jsonb NULL, tiers jsonb NULL, valid_from date /*D137*/, source_hash,
         UNIQUE(provider, model_key, valid_from))   -- repetir un snapshot del mismo día no duplica; correcciones por migración (04 § ACL de precios y tipos de cambio)
 fx_rates(date PRIMARY KEY, usd_eur numeric(12,6), source /*published|carried, D137*/)
@@ -226,7 +226,7 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo
 - `v_change_request_costs`: coste por PR, herramienta y partida (ventana de la rama salvo ramas de integración, D75, D83, D122). Vista normal: la lee el comentario de la PR cada 15 min; se materializa si alguna lectura lo pide.
 - `v_context_limits` (D107, D184): tramos de vigencia del `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117): un tramo empieza cuando el límite cambia y el primero vale también hacia atrás. Límite efectivo de una llamada = `coalesce(usage_events.context_limit, el tramo vigente en su occurred_at, models.context_window)`: el % de una llamada pasada no cambia al llegar un límite nuevo.
 - `mv_call_stats` (P3.4a): una fila por llamada con su sesión raíz, su esfuerzo, su tramo entre compactaciones, el contexto, el límite efectivo y su fracción, si es del hilo principal (ni subagente ni compactación, D185), su coste y su issue. Base de las otras dos vistas y de las notas de la semana.
-- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 %) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
+- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 % sin compactar entre ellas) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
 - `mv_work_units` (D88, D90, D99, D181, D182): por work item con usos (sin las borradas), tipo, estado y cierre (si es entregada lo decide quien lee, con `FORGE_LAUNCH_DATE`, D179), coste y tarifa API, llamadas, primera y última, sesiones, sesiones con contexto alto y su pico, personas, compactaciones, tasa de caché, coste en subagentes, esfuerzo dominante (el de más coste, D106), PRs (mergeadas, cerradas sin merge, rama creada → lista → primera revisión → último merge, tamaño), rondas, CI en rojo antes del merge, reaperturas, horas Forge (minutos de «Horas» repartidos por usos) y, solo si la tarea tiene una única issue, horas en Redmine y estimadas (D181). Base de Issues, de la ficha, de Equipo y de las medianas por tipo, que se calculan al leer (6 meses móviles, D183).
 - **Refresco** (`reporting.refresh`, cada 5 min y al arrancar el worker): rehace `mv_call_stats`, `mv_session_stats`, `mv_work_units` y `mv_daily_person_project` en ese orden, con `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si cambió la huella de lo que las alimenta (usos, imputación, valoración, catálogo de GitHub, «Horas», horas de Redmine, modelos); la huella va como `config_hash` a `sweep_runs`.
 

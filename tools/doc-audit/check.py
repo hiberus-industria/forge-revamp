@@ -15,7 +15,8 @@ Cinco reglas, siempre con la misma salida para los mismos ficheros:
             «fichero.md › Título», este también en el código), que no existe.
   code      se nombra un endpoint, tabla, columna, variable, campo, función, job, métrica,
             pantalla, objetivo de make o comando de forge que no existe; o hay en el contrato,
-            en las migraciones o en el compose algo que su documento no recoge.
+            en las migraciones o en el compose algo que su documento no recoge; o una columna
+            admite nulo y el modelo de datos no lo dice.
 
 Las excepciones están en ALLOW, cada una con su motivo; una excepción que ya no hace falta
 también es un error, para que la lista no crezca sola.
@@ -113,6 +114,7 @@ RETIRED = [
 # (fichero, texto exacto de la línea, motivo)
 ALLOW: list[tuple[str, str, str]] = [
     ("docs/architecture/11-insights.md", "«Redmine ya no acepta tu clave.", "es el texto de un aviso"),
+    ("docs/architecture/11-insights.md", "«Ya no publica {proveedores}»", "es el texto de un aviso"),
     (PROGRESS, "crear `server/config/work-calendar/2027.yaml`", "la duda pide crear ese fichero"),
 ]
 
@@ -132,11 +134,14 @@ EXTERNAL = {
 # Nombres del diseño que aún no están en el código, con el paquete que los crea. Cuando el
 # código los tiene, dejarlos aquí es un error.
 PENDING = {
-    "P4.1b": "tool_state missing_calls_after",
+    "P4.1b": "tool_state missing_calls_after config_missing other_destination sessions_without_calls no_tokens "
+    "sequence_gaps",
+    "P4.2a": "waiting_calls",
     "P4.4a": "paid_by_company",
     "P4.5": "no_telemetry missing_calls",
-    "backlog, D69": "branch",
 }
+# Comandos de `forge` que aún no existen, igual.
+PENDING_COMMANDS = {"receiver": "P4.1a", "hook": "P4.2a", "branch": "backlog, D69"}
 # Columnas que siguen en las migraciones y no en el diseño (phase-4.md § Código que se borra).
 LEGACY_COLUMNS = {"device_status.backfill", "device_status.collectors"}
 
@@ -229,24 +234,60 @@ def shape(path: str) -> str:
     return re.sub(r"\{[^}]*\}", "{}", re.sub(r"^/v1(?=/)", "", path)).rstrip("./*")
 
 
-def migrated_schema() -> dict[str, set[str]]:
-    """Tablas y columnas que dejan las migraciones; las vistas, sin columnas."""
-    tables: dict[str, set[str]] = {}
+def migrated_schema() -> dict[str, dict[str, bool]]:
+    """Tablas y columnas que dejan las migraciones, y si admiten nulo; las vistas, sin columnas."""
+    tables: dict[str, dict[str, bool]] = {}
     name = r'(?:"\w+"\.)?"(\w+)"'
+    change = re.compile(
+        rf'''CREATE TABLE (?:IF NOT EXISTS )?{name} \((?P<body>.*?)\n\);'''
+        rf'''|ALTER TABLE {name} ADD COLUMN (?:IF NOT EXISTS )?"(?P<add>\w+)"(?P<type>[^;]*)'''
+        rf'''|ALTER TABLE {name} DROP COLUMN (?:IF EXISTS )?"(?P<drop>\w+)"'''
+        rf'''|ALTER TABLE {name} RENAME COLUMN "(?P<old>\w+)" TO "(?P<new>\w+)"'''
+        rf'''|ALTER TABLE {name} ALTER COLUMN "(?P<alter>\w+)" (?P<null>SET|DROP) NOT NULL'''
+        rf'''|(?P<gone>DROP TABLE) (?:IF EXISTS )?{name}'''
+        r'''|CREATE (?:MATERIALIZED )?VIEW (?:"?\w+"?\.)?"?(?P<view>\w+)''',
+        re.S,
+    )
     for f in sorted((ROOT / "server/drizzle").glob("*.sql")):
-        sql = f.read_text()
-        for m in re.finditer(rf"CREATE TABLE (?:IF NOT EXISTS )?{name} \((.*?)\n\);", sql, re.S):
-            tables[m.group(1)] = set(re.findall(r'^\s*"(\w+)" ', m.group(2), re.M))
-        for m in re.finditer(rf'ALTER TABLE {name} (ADD|DROP) COLUMN (?:IF (?:NOT )?EXISTS )?"(\w+)"', sql):
-            (set.add if m.group(2) == "ADD" else set.discard)(tables[m.group(1)], m.group(3))
-        for m in re.finditer(rf'ALTER TABLE {name} RENAME COLUMN "(\w+)" TO "(\w+)"', sql):
-            tables[m.group(1)].discard(m.group(2))
-            tables[m.group(1)].add(m.group(3))
-        for m in re.finditer(rf"DROP TABLE (?:IF EXISTS )?{name}", sql):
-            tables.pop(m.group(1), None)
-        for m in re.finditer(r'CREATE (?:MATERIALIZED )?VIEW (?:"?\w+"?\.)?"?(\w+)', sql):
-            tables.setdefault(m.group(1), set())
+        for m in change.finditer(f.read_text()):
+            table = next((g for g in m.groups() if g), "") if not m["view"] else m["view"]
+            if m["view"]:
+                tables.setdefault(table, {})
+            elif m["body"] is not None:
+                columns = re.findall(r'^\s*"(\w+)" (.*)$', m["body"], re.M)
+                keys = " ".join(re.findall(r"PRIMARY KEY\(([^)]*)\)", m["body"]))
+                tables[table] = {
+                    c: not re.search(r"NOT NULL|PRIMARY KEY", t) and f'"{c}"' not in keys for c, t in columns
+                }
+            elif m["add"]:
+                tables[table][m["add"]] = "NOT NULL" not in m["type"]
+            elif m["drop"]:
+                tables[table].pop(m["drop"], None)
+            elif m["old"]:
+                tables[table][m["new"]] = tables[table].pop(m["old"])
+            elif m["alter"]:
+                tables[table][m["alter"]] = m["null"] == "DROP"
+            elif m["gone"]:
+                tables.pop(table, None)
     return tables
+
+
+def documented_columns(text: str, table: str) -> dict[str, bool]:
+    """Columnas que lista 07 para una tabla, y si las marca `NULL`."""
+    start = re.search(rf"^\s*{table}\s*\(", text, re.M)
+    if not start:
+        return {}
+    parts, depth = [""], 0
+    for ch in re.sub(r"--[^\n]*|/\*.*?\*/", "", text[start.end() :], flags=re.S):
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        if depth < 0:
+            break
+        if ch == "," and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += ch
+    named = [(re.search(r"\w+", p), p) for p in parts]
+    return {m.group(0): bool(re.search(r"(?<!NOT )\bNULL\b", p)) for m, p in named if m}
 
 
 def code_words(files: list[str]) -> set[str]:
@@ -295,7 +336,7 @@ def check_code(files: list[str], lines: list[tuple[str, int, str]]):
                 yield f, n, f"make {target}"
         for command in re.findall(r"`forge ([a-z]+)", line):
             named.add(command)
-            if command not in commands and command not in pending:
+            if command not in commands and command not in PENDING_COMMANDS:
                 yield f, n, f"forge {command}"
         if f.endswith("09-api-spa.md") and (m := re.match(r"\| `(/[^`]*)` \| \*\*", line)):
             for route in re.split(r"`, `", m.group(1)):
@@ -313,14 +354,17 @@ def check_code(files: list[str], lines: list[tuple[str, int, str]]):
         for name in [table, *sorted(columns)]:
             if name not in documented and f"{table}.{name}" not in LEGACY_COLUMNS:
                 yield model, 0, f"falta {table}.{name}"
+        for name, marked in documented_columns(text, table).items():
+            if name in columns and columns[name] != marked:
+                yield model, 0, f"{table}.{name} {'admite' if columns[name] else 'no admite'} nulo"
     guide = (ROOT / "deploy/README.md").read_text()
     compose = (ROOT / "deploy/compose/docker-compose.yaml").read_text()
     for name in sorted(set(re.findall(r"\$\{(\w+)", compose))):
         if f"`{name}`" not in guide:
             yield "deploy/README.md", 0, f"falta el parámetro {name}"
-    for name in sorted((external | pending) - named):
+    for name in sorted((external | pending | set(PENDING_COMMANDS)) - named):
         yield "tools/doc-audit/check.py", 0, f"excepción sin uso: {name}"
-    for name in sorted(pending & (words - {"branch"})):
+    for name in sorted((pending & words) | (set(PENDING_COMMANDS) & commands)):
         yield "tools/doc-audit/check.py", 0, f"{name} ya está en el código: quítalo de PENDING"
 
 

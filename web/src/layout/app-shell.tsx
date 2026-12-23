@@ -18,7 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect } from "react";
-import { ApiError } from "../api/client.ts";
+import { problemType } from "../api/client.ts";
 import { useApp, useCurrentMe, useMe } from "../app-context.tsx";
 import { Empty, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -252,7 +252,7 @@ export function Frame(props: {
 
 /** Sin `/v1/me` no hay menú: se explica qué pasó y cómo seguir. */
 function MeFailed(props: { error: Error; onRetry: () => void; onSignOut: () => void }) {
-  const forbidden = props.error instanceof ApiError && props.error.status === 403;
+  const forbidden = problemType(props.error) === "urn:forge:no-access";
   return (
     <Frame>
       <PageHeader

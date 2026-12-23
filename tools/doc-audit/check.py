@@ -145,7 +145,6 @@ PENDING = {
     "P4.3": "tool_state missing_calls_after config_missing port_closed other_destination sessions_without_signals no_tokens "
     "sequence_gaps",
     "P4.4a": "paid_by_company no_telemetry missing_calls",
-    "P5.2a": "provider_unavailable",
     "P5.2b": "no_access",
     "P5.6a": "v_session_roots",
 }

@@ -5,7 +5,7 @@ import { unwrap } from "../api/client.ts";
 import { useApp, useMe } from "../app-context.tsx";
 import { CopyField } from "../components/copy-field.tsx";
 import { DayBars } from "../components/day-bars.tsx";
-import { Empty, Loading, PageHeader, Section } from "../components/page.tsx";
+import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Segmented } from "../components/ui/segmented.tsx";
 import {
@@ -319,6 +319,8 @@ function RedmineStep(props: { onNext: () => void }) {
         <Loading />
       ) : key.state === "unavailable" ? (
         <Empty message="Este servidor no está conectado a Redmine: puedes seguir." />
+      ) : key.query.error && key.query.data === undefined ? (
+        <LoadFailed what="los datos de tu clave" onRetry={() => void key.query.refetch()} />
       ) : saved ? (
         <Empty message={`Clave guardada: entras en Redmine como ${saved.login}.`} />
       ) : (

@@ -14,6 +14,7 @@ import type { Id } from "../../src/shared/kernel/index.ts";
 const ANA = "00000000-0000-7000-8000-0000000000a1" as PersonId;
 const LUIS = "00000000-0000-7000-8000-0000000000b2" as PersonId;
 const DEVICE = "00000000-0000-7000-8000-0000000000d1" as DeviceId;
+const NEW_DEVICE = "00000000-0000-7000-8000-0000000000d2" as DeviceId;
 
 const usage = (over: Partial<IncomingUsage> = {}, eventId = "sha256:a"): IncomingUsage => ({
   eventId,
@@ -78,12 +79,16 @@ describe("classifyReingest (D114)", () => {
     expect(classifyReingest(saved, higher(base), ANA).kind).toBe("superseded");
   });
 
+  it("parserRev mayor desde otro dispositivo de la misma persona → superseded", () => {
+    const next = higher(base, { identity: { ...base.identity, deviceId: NEW_DEVICE } });
+    expect(classifyReingest(saved, next, ANA).kind).toBe("superseded");
+  });
+
   it.each([
     ["occurredAt", { occurredAt: new Date("2026-12-05T10:00:01Z") }],
     ["provider", { providerRaw: "github-copilot" }],
     ["session", { session: { externalId: "s2", parentExternalId: null } }],
     ["context", { context: { ...base.identity.context, branch: "otra" } }],
-    ["device", { deviceId: "00000000-0000-7000-8000-0000000000d2" as DeviceId }],
   ])("parserRev mayor con otro %s → immutable_changed", (_, change) => {
     const next = higher(base, { identity: { ...base.identity, ...change } });
     expect(classifyReingest(saved, next, ANA)).toEqual({
@@ -108,6 +113,14 @@ describe("planIngest", () => {
       "duplicated",
     ]);
     const plan = planIngest([a, higher(a)], new Map(), ANA);
+    expect(plan.outcomes.map((o) => o.kind)).toEqual(["accepted", "superseded"]);
+    expect(plan.inserts).toEqual([higher(a)]);
+  });
+
+  it("repetido en el lote desde otro dispositivo: conserva el primero", () => {
+    const a = usage();
+    const moved = higher(a, { identity: { ...a.identity, deviceId: NEW_DEVICE } });
+    const plan = planIngest([a, moved], new Map(), ANA);
     expect(plan.outcomes.map((o) => o.kind)).toEqual(["accepted", "superseded"]);
     expect(plan.inserts).toEqual([higher(a)]);
   });

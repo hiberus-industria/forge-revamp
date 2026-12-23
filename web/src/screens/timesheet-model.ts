@@ -1,5 +1,6 @@
 // «Horas» (05 § Revisión diaria, visual-direction § Horas): los textos y cálculos de la pantalla,
 // sin React, para probarlos solos.
+import type { ProblemType } from "../api/client.ts";
 import type { components } from "../api/schema.gen.ts";
 import {
   addIsoDays,
@@ -73,12 +74,18 @@ export const dayStatus = (day: TimesheetDay, key: KeyState): string => {
   }
 };
 
-/** Estado de la clave de Redmine para «Horas» y Ajustes (D162). */
+/**
+ * Estado de la clave de Redmine para «Horas» y Ajustes (D162). `unavailable` es solo que este Forge
+ * no tiene Redmine, y lo dice el `type` del error: otro 503 no habla de Redmine (D216).
+ */
 export type KeyState = "ok" | "missing" | "invalid" | "unavailable";
 
-export const keyState = (key: RedmineKey | null | undefined, status: number | null): KeyState => {
-  if (status === 503) return "unavailable";
-  if (key === undefined) return "ok"; // aún cargando: no se avisa de nada
+export const keyState = (
+  key: RedmineKey | null | undefined,
+  problem: ProblemType | null,
+): KeyState => {
+  if (problem === "urn:forge:tracker-not-configured") return "unavailable";
+  if (key === undefined) return "ok"; // cargando o sin poder leerla: no se avisa de nada
   if (key === null) return "missing";
   return key.invalid ? "invalid" : "ok";
 };

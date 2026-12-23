@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keycloakIdentityProvider } from "../../src/integrations/keycloak/jwt-identity-provider.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import {
   checkServerVersion,
@@ -15,7 +16,12 @@ import {
 } from "../../src/shared/db/client.ts";
 import { systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
 import { buildTestApp, type TestApp } from "../support/app.ts";
-import { TEST_AUDIENCE as AUDIENCE, TEST_ISSUER as ISSUER, testTokens } from "../support/jwt.ts";
+import {
+  TEST_AUDIENCE as AUDIENCE,
+  TEST_ISSUER as ISSUER,
+  TEST_CLIENTS,
+  testTokens,
+} from "../support/jwt.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 let testDb: TestDb | undefined;
@@ -61,7 +67,7 @@ type MeBody = {
   roles: string[];
   counters: Record<string, number>;
 };
-type ProblemBody = { status: number; title: string };
+type ProblemBody = { type: string; status: number; title: string };
 const json = async <T>(res: Response): Promise<T> => (await res.json()) as T;
 
 const me = async (token?: string) =>
@@ -103,7 +109,41 @@ describe("API base", () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
     expect(res.headers.get("www-authenticate")).toContain("Bearer");
-    expect((await json<ProblemBody>(res)).status).toBe(401);
+    expect(await json<ProblemBody>(res)).toMatchObject({ type: "about:blank", status: 401 });
+  });
+
+  it("con el JWKS caído → 503 con su type, ningún 401 ni petición de login (D216)", async () => {
+    const down = keycloakIdentityProvider({
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      clients: TEST_CLIENTS,
+      // El puerto 1 no lo escucha nadie: la conexión se rechaza.
+      jwksUrl: "http://127.0.0.1:1/certs",
+    });
+    const tokens = { ...(await testTokens()), identityProvider: down };
+    const { call } = await buildTestApp(testDb as TestDb, { tokens, calendar: workCalendar([]) });
+    const token = await sign(ana());
+    for (const [method, path] of [
+      ["GET", "/v1/me"],
+      ["GET", "/v1/me/credentials/redmine"],
+      ["POST", "/v1/ingest/events"],
+      ["POST", "/v1/devices/heartbeat"],
+    ] as const) {
+      const res = await call(token, method, path, method === "POST" ? {} : undefined);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("www-authenticate")).toBeNull();
+      expect((await json<ProblemBody>(res)).type).toBe("urn:forge:identity-unavailable");
+    }
+    // Sin token no hay nada que comprobar.
+    expect((await call(null, "GET", "/v1/me")).status).toBe(401);
+  });
+
+  it("sin Redmine en el servidor → 503 con su type", async () => {
+    const res = await app.request("/v1/me/credentials/redmine", {
+      headers: { Authorization: `Bearer ${await sign(ana())}` },
+    });
+    expect(res.status).toBe(503);
+    expect((await json<ProblemBody>(res)).type).toBe("urn:forge:tracker-not-configured");
   });
 
   it.each([
@@ -168,6 +208,7 @@ describe("API base", () => {
   it("token válido sin roles de Forge → 403 y no crea persona", async () => {
     const res = await me(await sign(ana({ sub: "kc-nadie", resource_access: {} })));
     expect(res.status).toBe(403);
+    expect((await json<ProblemBody>(res)).type).toBe("urn:forge:no-access");
     const { rows } = await pool.query(
       "SELECT 1 FROM identity.persons WHERE keycloak_sub = 'kc-nadie'",
     );
@@ -180,7 +221,9 @@ describe("API base", () => {
     await pool.query(
       "UPDATE identity.persons SET deactivated_at = now() WHERE keycloak_sub = 'kc-baja'",
     );
-    expect((await me(token)).status).toBe(403);
+    const res = await me(token);
+    expect(res.status).toBe(403);
+    expect((await json<ProblemBody>(res)).type).toBe("urn:forge:no-access");
   });
 });
 

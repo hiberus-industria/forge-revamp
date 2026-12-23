@@ -7,7 +7,11 @@ export interface CurrentPerson {
   readonly roles: readonly Role[];
 }
 
-export type AuthenticationError = "unauthenticated" | "forbidden";
+export type AuthenticationError =
+  | { readonly kind: "unauthenticated" }
+  | { readonly kind: "forbidden" }
+  /** No se ha podido comprobar el token (D216). */
+  | { readonly kind: "provider_unavailable"; readonly reason: string };
 
 export type Authenticate = (
   token: string | null,
@@ -24,11 +28,17 @@ export const authenticate =
     clock: Clock;
   }): Authenticate =>
   async (token) => {
-    if (!token) return err("unauthenticated");
+    if (!token) return err({ kind: "unauthenticated" });
     const verified = await deps.identityProvider.verify(token);
-    if (!verified.ok) return err("unauthenticated");
+    if (!verified.ok) {
+      return err(
+        verified.error.kind === "provider_unavailable"
+          ? verified.error
+          : { kind: "unauthenticated" },
+      );
+    }
     const identity = verified.value;
-    if (!canUseForge(identity)) return err("forbidden");
+    if (!canUseForge(identity)) return err({ kind: "forbidden" });
 
     let person = await deps.persons.findBySubject(identity.subject);
     if (!person) {
@@ -45,6 +55,6 @@ export const authenticate =
         name: identity.name,
       });
     }
-    if (person.deactivatedAt) return err("forbidden");
+    if (person.deactivatedAt) return err({ kind: "forbidden" });
     return ok({ person, roles: identity.roles });
   };

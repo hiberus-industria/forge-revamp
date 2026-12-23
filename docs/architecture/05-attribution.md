@@ -111,7 +111,7 @@ Confirmar deja, en su misma transacción, una fila `time_entry_exports` por lín
 | Sin clave o sin gestor configurado | nada | sigue `pending` |
 | Día reabierto | nada | cada fila sigue como estaba |
 
-Disparadores: confirmar (encola el día), guardar una clave (encola todos los días de la persona con filas `pending` o `failed`, también las rechazadas) y el cron horario `timesheets.exportPending` (los `pending` y los fallidos transitorios de todos). Reabrir no envía nada. La hoja del día muestra el estado del envío del día y de cada línea (`export`).
+Disparadores: confirmar (encola el día), guardar una clave (encola todos los días de la persona con filas `pending` o `failed`, también las rechazadas) y el cron horario `timesheets.exportPending` (los `pending` y los fallidos transitorios de todos). Reabrir no envía nada. La hoja del día muestra el estado del envío del día y de cada línea (`export`): con algo rechazado, «Redmine no aceptó parte de las horas»; si solo hay fallos transitorios, que el envío se está reintentando, sin rojo.
 
 ## Recálculo
 

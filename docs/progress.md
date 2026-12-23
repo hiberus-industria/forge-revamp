@@ -49,13 +49,14 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 
 ## Sesión en curso
 
-- **F4 · Telemetría oficial** (2026-12-23): diseño, decisiones (D211 a D215) y plan escritos, sin código de producto. Los documentos describen ese diseño; lo que hay en el repositorio y no está en él se lista en `phases/phase-4.md` § Código que se borra. Batería de viabilidad en `tools/otlp-viability` y `.github/workflows/otlp-viability.yml`. Claude Code, Codex, Copilot CLI y opencode pasan en macOS, Linux, Windows y WSL (con y sin systemd). Hay dos excepciones aceptadas y dos pendientes de que el usuario las acepte (`phases/phase-4.md` § Condición de entrada). Después, P4.1a y, en paralelo, P4.4a.
+- **F5 · El código cumple el diseño** (2026-12-23): plan y decisiones (D216 a D220) escritos en `phases/phase-5.md`, sin código de producto. Son 18 paquetes en 7 bloques. **Siguiente paquete: P5.1**, que se publica antes del 1 de enero de 2027.
+- **F4 · Telemetría oficial** (2026-12-23): diseño, decisiones (D211 a D215) y plan escritos, sin código de producto. Los documentos describen ese diseño; lo que hay en el repositorio y no está en él se lista en `phases/phase-4.md` § Código que se borra. Batería de viabilidad en `tools/otlp-viability` y `.github/workflows/otlp-viability.yml`. Claude Code, Codex, Copilot CLI y opencode pasan en macOS, Linux, Windows y WSL (con y sin systemd). La condición de entrada está cumplida, con cuatro excepciones aceptadas que se comprueban durante la fase (`phases/phase-4.md` § Condición de entrada). Empieza cuando se cierran los bloques 1 a 6 de F5, con P4.1a y, en paralelo, P4.4a.
 - **Interfaz (D207 a D210)** publicada el 2026-12-22 (`server-v0.26.0`, sin versión nueva del CLI). Falta aceptarla en producción, con datos reales: títulos, proyectos y equipos reales son los que rompieron la anterior.
 - Publicado con `server-v0.26.1` (2026-12-22): en Safari (visto en el iPhone Duo) el menú se quedaba corto al plegarse la barra del navegador (`h-svh` → `h-dvh` en `ui/sidebar`).
 - P3.3a y P3.3b publicadas el 2026-12-21 (`server-v0.24.0`, `cli-v0.5.0`). En producción, el primer mes que se cierra es diciembre de 2026 (`FORGE_LAUNCH_DATE` = 2026-12-15, D192); noviembre y anteriores no salen en Cierre de mes.
 - Pendiente de ver en producción cuando algún tipo llegue a 10 issues entregadas: banda de lo normal, «N veces lo normal» y la línea de referencia del comentario de la PR (cubiertos por tests y e2e).
 - P3.2a y P3.2b publicadas el 2026-12-22 (`server-v0.25.0`), junto con `cli-v0.5.1` (identidad de ficheros recreados), y aceptadas en producción el mismo día. `FORGE_MIN_CLI_VERSION=0.5.1`: los CLI instalados se actualizan solos.
-- Siguiente paso concreto: antes del 31 de diciembre, cargar y publicar `2027.yaml` (ver *Dudas abiertas*). El 1 de enero, cerrar diciembre en producción y revisar el informe (ningún mes se ha cerrado aún con datos reales).
+- Con fecha: antes del 31 de diciembre, cargar y publicar `2027.yaml` (ver *Dudas abiertas*). El 1 de enero, cerrar diciembre en producción y revisar el informe (ningún mes se ha cerrado aún con datos reales).
 - Pendiente de ver en producción cuando un tipo llegue a 10 entregadas: el titular de Equipo, los trazos típicos y las cinco vistas. Hasta entonces, «Cuánto falta para comparar».
 
 ## Decisiones tomadas durante la implementación
@@ -264,47 +265,13 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 ## Dudas abiertas
 
 - [ ] Releases · Confirmar que la clave de firma (D131) está también en el gestor de secretos del equipo y que se borró la copia local: no se puede comprobar desde el repositorio.
-- [ ] F4 · Valores numéricos de atributos desconocidos: el diario anota solo su nombre (`architecture/12-telemetry.md`), así que si una herramienta cambia el nombre de un atributo de tokens, ese intervalo se pierde. Guardar también su valor numérico permitiría recuperarlo, a cambio de ampliar lo que se guarda (D4). Mientras no se decida, solo el nombre.
-- [ ] P4.4a · Tarifa API de Codex de terminal (D213): se ve en cada uso y en Proyectos con «Tarifa API»; en el informe de cliente no suma en ninguna columna. Confirmarlo al empezar el paquete.
-- [ ] Redmine · Las horas de un proyecto se leen con la clave de cualquiera que lo vea si ningún miembro tiene clave (D52). Con la de un miembro está comprobado que devuelve las de todos; con la de alguien que no lo es, no: podría dar una cifra parcial. Comprobarlo con `tools/redmine-probe/probe.py`.
-- [ ] Catálogo · Cambiar de cliente un proyecto con meses cerrados publica en el siguiente cierre un ajuste negativo al cliente anterior y otro positivo al nuevo (D194). Confirmar que es lo que se quiere.
-- [ ] Seguridad · No hay recifrado automático de las claves de Redmine al rotar el anillo (`architecture/10-cross-cutting.md` § Seguridad): la versión antigua se conserva hasta que cada persona guarda su clave otra vez. Decidir si hace falta un job.
+- [x] F4 · Valores numéricos de atributos desconocidos: se guardan, solo en el diario local y nunca texto (D104, 2026-12-23, con el usuario).
+- [x] P4.4a · Tarifa API de Codex de terminal: se ve en cada uso y en Proyectos con «Tarifa API», y no suma en ninguna columna del informe de cliente (D213, 2026-12-23, con el usuario).
+- [x] Redmine · Horas de un proyecto leídas con la clave de quien no es miembro: podrían venir incompletas, así que se añaden y se corrigen, pero no se borra ninguna (D52, 2026-12-23). P5.3a lo comprueba con la sonda.
+- [x] Catálogo · Cambiar de cliente un proyecto con meses cerrados mueve su gasto como ajuste en el siguiente cierre, y el diálogo lo avisa (D194, 2026-12-23, con el usuario).
+- [x] Seguridad · Rotación de las claves de cifrado: `forge-worker` vuelve a cifrar al arrancar (D219, 2026-12-23; P5.5a).
 - [ ] CLI · `TestAppendingWriterAcrossReadsAndTruncationLosesNothing` (`cli/internal/collect/copilotvscode`) falla siempre en macOS 27, también en `main` (visto el 2026-12-23): tras vaciar el fichero, una llamada se lee dos veces. El servidor no la duplica (misma clave), y ese lector se borra en P4.6.
-- [ ] El código no cumple lo decidido, o falla (visto al revisar la documentación, 2026-12-23). El número es fijo; el orden, por gravedad:
-  - Paran el envío, pierden datos o no los siguen:
-    - (13) Tras quitar un dispositivo en Ajustes, `forge login` no reanuda el envío: los usos de la cola llevan el id anterior y el servidor rechaza el lote entero con 403, también lo nuevo que va detrás (`register` en `cli/internal/login/login.go`; `ingest.ts`). Además, `forge login` deja entrar con otra cuenta en el mismo `~/forge` y su cola pasaría a esa persona. Al arreglarlo, corregir también «su uso pendiente se pierde» (`settings.tsx`).
-    - (14) Si Keycloak no sirve sus claves un momento, el servidor responde 401 a tokens válidos y cada daemon que envíe entonces se para hasta que su dueño haga `forge login`; `08-cli.md` solo lo admite con `invalid_grant` (`jwt-identity-provider.ts`; `fail` en `cli/internal/queue/sender.go`; `daemon.go`). Lo correcto: 503 en el servidor y, en el CLI, refrescar una vez antes de parar.
-    - (15) Un 404 o 408 del proxy aparta en `dead_letter` hasta 500 usos válidos en vez de reintentarlos (`fail` en `cli/internal/queue/sender.go`).
-    - (16) Con `FORGE_URL`, el instalador configura `forge setup` contra otro servidor, pero el daemon envía al de producción (`server/install/`, `cli/internal/cli/daemon.go`). Mientras tanto, `server_url` en `config.toml`.
-    - (19) Una tarea de Redmine que la primera clave no puede ver se marca borrada aunque otra clave la vea, y sus usos sin confirmar quedan «Sin tarea» (D119, D153; `resolveMissing` en `sync-tracker.ts`).
-    - (4) `audit_log` no recoge la lectura por un manager del detalle de otra persona (`server/src/modules/reporting`) ni, al confirmar o reabrir un día, las entradas de Redmine corregidas o borradas (D124).
-    - (17) Una issue borrada o transferida cuyo webhook se pierde queda en curso para siempre: la sincronización no compara con las abiertas guardadas (D151; `refreshOpenIssues` en `sync-code-host.ts`).
-    - (18) Si se reinstala la GitHub App, la sincronización falla hasta reiniciar `forge-worker` y las PRs que ya seguía no se actualizan más (`installation` en `integrations/github/client.ts`; `applyChangeRequest` en `sync-code-host.ts`).
-    - (27) Un fallo pasajero de `/v1/me` quita la pantalla entera y se pierde lo que se esté escribiendo (`web/src/layout/app-shell.tsx`).
-  - Enseñan o calculan algo que no es:
-    - (10) Un cliente archivado no sale en «Informes de {mes}» ni en el selector de Informes, tampoco de meses cerrados en los que tuvo uso (D86; `web/src/screens/period-close.tsx`, `web/src/screens/report.tsx`).
-    - (11) «Más recientes» en Issues, el orden por defecto, enseña el orden de la API, que es por coste (`sorted` en `web/src/screens/issues-model.ts`).
-    - (12) Con Redmine caído, el día dice «Redmine no aceptó parte de las horas» aunque Forge lo vaya a reintentar solo (D160; `web/src/screens/timesheet-model.ts`).
-    - (20) Un dispositivo que nunca se ha conectado cuenta como problema en el menú y en Salud, pero Ajustes dice «Todo al día» (D172; `deviceState` en `web/src/screens/settings-model.ts`).
-    - (21) Un manager no tiene enlace al Tu trabajo de quien no ha entregado ninguna issue en el periodo (D92, D191; `teamFacets` en `reporting/domain/team.ts`, `command-palette.tsx`).
-    - (22) A quien pierde el rol se le dice «dispositivo revocado» y se le manda a `forge login`, que falla (`cli/internal/hint/hint.go`, `cli/internal/tui/status.go`).
-    - (25) Catálogo dice «Impiden cerrar» con el mes en curso aunque el bloqueado sea el anterior (`web/src/screens/catalog.tsx`).
-    - (26) Al elegir «Sin precio», Catálogo dice «Sus usos quedan sin coste.», y no es así si la herramienta lo reporta (D103; `catalog-decide.tsx`).
-    - (28) Salud pinta como correcto «Webhooks de GitHub · Ninguno recibido» (`DESIGN.md` § Components; `health-model.ts`).
-    - (29) Si falla la carga de un proyecto, el titular dice que no tiene uso de IA (`web/src/screens/project.tsx`).
-    - (5) Los usos rechazados no se ven en Salud: el heartbeat lleva un aviso sin número ni motivo (D114; `cli/internal/doctor/doctor.go`).
-    - (3) Quitar la clave de Redmine se confirma en la propia hoja, no en un diálogo (`DESIGN.md` § Components; `settings.tsx`).
-    - (9) Si el modelo lo crea un manager al decidir un alias en Catálogo, su tarifa API no mira el proveedor de respaldo del canal: un modelo de pesos abiertos de LiteLLM no se queda con la de TensorX (D139, D29; `decide` en `server/src/modules/pricing/application/models.ts`). Solo cambia la cifra «Tarifa API», no el coste, salvo que TensorX no publique precio para ese modelo.
-    - (2) Tu trabajo no aplica `FORGE_LAUNCH_DATE` a lo entregado (D179; `week-issues.ts`); solo se nota en semanas anteriores al 15-12-2026.
-    - (7) La comparación con el periodo anterior acepta el mes del lanzamiento aunque Forge empezara a mitad (D201; `projects.ts` y `team.ts`); se corrige en P4.6.
-    - (1) Las estadísticas por sesión suben un solo nivel, no toda la cadena de subagentes (D109; `server/drizzle/0014_work_units.sql` y `postgres-reporting-repository.ts`).
-  - Internos:
-    - (6) Dos dominios nombran Redmine: `identity/domain/onboarding.ts` y `reporting/domain/work-units.ts` (`AGENTS.md` § Reglas no negociables); y la composición (`server/src/main/health.ts` y `pr-comment.ts`) nombra herramientas, que la regla solo permite en adaptadores y en el CLI: decidir con el usuario si la regla incluye `main/`.
-    - (8) Ningún test mira las métricas de negocio del servidor (`10-cross-cutting.md` § Testing, D130).
-    - (23) Un equipo WSL se registra como `linux` (`07-data-model.md`; `register` en `cli/internal/login/login.go`).
-    - (24) Leer una PR con issues de cierre borra la rama por defecto del repo hasta la siguiente pasada (`postgres-code-repository.ts`).
-    - (30) En Windows, reinstalar con `FORGE_VERSION` apunta esa versión en «Aplicaciones instaladas» aunque se instale la última (`server/install/install.ps1`).
-
+- [ ] El código no cumple lo decidido, o falla, en 30 puntos (vistos al revisar la documentación, 2026-12-23): cada uno está en su paquete de `phases/phase-5.md`, en «Corrige», con el sitio del código.
 
 - [x] D188 · Scope de `forge-web` y `forge-cli` aplicado en el realm de producción y comprobado con *Evaluate* (2026-12-16).
 - [ ] **Antes de febrero de 2027** · VS Code retira el agente Local. F4 tiene que estar publicada para entonces o el uso de Copilot en VS Code se queda sin contar.

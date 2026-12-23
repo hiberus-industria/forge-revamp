@@ -189,7 +189,7 @@ Según cuánto haya que contar, no siempre igual:
 | `Kbd` | Una tecla, en una ayuda |
 | `Notice` | El resultado que tiene que seguir a la vista en su hoja |
 | `Empty` | Qué pasa y el siguiente paso con su botón. El porqué, solo si no se sobreentiende |
-| `Loading`, `LoadFailed` | El hueco de unas filas, quieto; qué no se pudo cargar y «Reintentar» |
+| `Loading`, `LoadFailed` | El hueco de unas filas, quieto; qué no se pudo cargar y «Reintentar», solo si no hay nada que enseñar (D220) |
 | Trazo de la issue | `components/issue-trace.tsx`. Ver `visual-direction.md` |
 
 ## Motion

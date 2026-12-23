@@ -76,7 +76,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 - Servidor: `GET /v1/cli/config` público con `{issuer, clientId}` de Keycloak, para que el CLI solo necesite la URL del servidor (por defecto la de producción; `FORGE_SERVER_URL` o `config.toml` la cambian). El issuer de producción no va en el repo.
 - `forge login/logout/status` con Bubble Tea y Lip Gloss (spinner, código grande, tarjetas; paquete `tui/theme`, respeta `NO_COLOR`); device flow Keycloak y registro idempotente del dispositivo (D123, `machine_hash`).
 - Credenciales en `~/forge/state/` (DPAPI en Windows, `0600` en macOS/Linux, D64); solo el daemon refresca el token (lock).
-- 401 sin refresco o 403 de dispositivo revocado → el daemon para el envío y `forge status` lo muestra.
+- Sesión caducada, dispositivo revocado o cuenta sin acceso (D216) → el daemon para el envío y `forge status` lo muestra.
 - El daemon entra en el AppHost como recurso de desarrollo apuntando a la API local.
 **Aceptación:** prueba de extremo a extremo con `aspire run` (login, registro, envío y heartbeat contra la API local); tests: device flow contra un Keycloak de prueba; credenciales ilegibles para otro usuario (`0600`) y cifradas en Windows; dos procesos no refrescan a la vez; `invalid_grant` para el envío sin perder la cola.
 **Fuera de alcance:** `forge setup` y el resto de la TUI (P1.7), servicio de SO.

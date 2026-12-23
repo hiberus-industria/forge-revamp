@@ -107,7 +107,7 @@ forge/
 1. `domain` solo importa su propio `domain` y `shared/kernel`. Sin I/O, sin fechas del sistema (usa `Clock`), sin librerías externas.
 2. `application` importa su `domain` y la API pública (`index.ts`) de otros módulos. Nunca el `domain` interno de otro módulo.
 3. `integrations/*` implementa puertos declarados por `application` de algún módulo. Los formatos externos (*time_entry*) solo aparecen aquí y en `adapters/`; los de cada herramienta (*nano_aiu*), en el CLI. «Issue» es vocabulario propio (`03-domain.md` § Lenguaje ubicuo).
-4. `main/` es el único que conoce todo (composición manual, sin contenedor DI).
+4. `main/` es el único que conoce todo (composición manual, sin contenedor DI). Los nombres de herramientas y de sistemas externos pueden salir en los adaptadores, en `integrations/`, en `main/` y en la configuración; nunca en `domain/` ni en `application/`.
 5. Módulos se comunican por **llamadas síncronas a su API pública** o por **jobs** (pg-boss) para trabajo asíncrono. Sin bus de eventos externo.
 
 **Errores (D128).** Un fallo esperado es un valor: `Result<T, E>` con `E` tipado, desde el dominio hasta el adaptador de entrada, que lo traduce (HTTP → `problem+json`, job → completar o fallar con motivo). Las excepciones quedan para lo inesperado y llegan al manejador global (500) o paran el proceso. Los adaptadores de salida e `integrations/*` convierten las excepciones de sus librerías en errores del puerto.

@@ -29,6 +29,7 @@ device_status(device_id PRIMARY KEY → devices, at, cli_version,
         tools jsonb               /*por herramienta: detectada, versión, estado ok|no_telemetry|missing_calls,
                                     motivo y desde cuándo, registros malformados por motivo, último uso (D104)*/,
         discarded_channels jsonb  /*D58: contador por herramienta + proveedor*/,
+        rejected jsonb NULL       /*D218: usos rechazados en 30 días, por herramienta y motivo*/,
         doctor jsonb NULL)
                                   -- último heartbeat; alimenta /admin/health, Ajustes › Dispositivos y Primeros pasos
 resync_requests(id, tool_kind, tool_version NULL /*todas si es nulo*/, since date,
@@ -40,7 +41,7 @@ resync_request_devices(request_id → resync_requests, device_id → devices,
         -- el estado (hecha, Forge antiguo, fuera tras 14 días sin heartbeat o revocado, pendiente) se deduce al leer (D170)
 credentials(person_id, system /*redmine*/, secret_ciphertext, key_version, external_login /*login de Redmine, para mostrarlo*/,
         last4, invalid_at NULL /*401 de Redmine: no se usa hasta guardar otra*/, updated_at,
-        PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con clave de entorno
+        PRIMARY KEY(person_id, system))   -- cifrado AES-256-GCM con la versión activa del anillo (D219)
 ```
 
 ## catalog
@@ -225,8 +226,9 @@ pr_comments(change_request_id PRIMARY KEY, external_comment_id, body_hash /*solo
 - `mv_daily_person_project` (P3.2a, D200): gasto valorado por día de Madrid, persona, proyecto (nulo = sin imputar), tarea, issue y herramienta; coste, tarifa API y usos. Sin el cliente, que se toma de `projects` al leer (puede cambiar sin usos nuevos, D86). Base de Proyectos en los meses abiertos y del gasto por día en todos, salvo si el periodo incluye un mes cerrado anterior a `FORGE_LAUNCH_DATE` (D214).
 - `v_change_request_costs`: coste por PR, herramienta y partida (ventana de la rama salvo ramas de integración, D75, D83, D122). Vista normal: la lee el comentario de la PR cada 15 min; se materializa si alguna lectura lo pide.
 - `v_context_limits` (D107, D184): tramos de vigencia del `context_limit` visto por `(provider_raw, model_id)` (`model_id` de `valuations`, D117): un tramo empieza cuando el límite cambia y el primero vale también hacia atrás. Límite efectivo de una llamada = `coalesce(usage_events.context_limit, el tramo vigente en su occurred_at, models.context_window)`: el % de una llamada pasada no cambia al llegar un límite nuevo.
+- `v_session_roots` (D109): la **sesión raíz** de cada sesión, subiendo por `parent_external_id` toda la cadena dentro del mismo dispositivo y herramienta. Si falta un padre, la última conocida es la raíz; un ciclo se corta. La usan las tres vistas siguientes y la ficha de la issue.
 - `mv_call_stats` (P3.4a): una fila por llamada con su sesión raíz, su esfuerzo, su tramo entre compactaciones, el contexto, el límite efectivo y su fracción, si es del hilo principal (ni subagente ni compactación, D185), su coste y su issue. Base de las otras dos vistas y de las notas de la semana.
-- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (se sigue `parent_external_id` dentro del mismo dispositivo y herramienta; las sesiones de subagentes suman en su raíz), llamadas, límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 % sin compactar entre ellas) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
+- `mv_session_stats` (D89, D106, D109): por **sesión raíz** (las sesiones de subagentes suman en la suya), llamadas, límite efectivo, contexto máximo y su % (`peak_context_pct`), si es **sesión con contexto alto** (`high_context`, ≥ 3 llamadas con el contexto ≥ 70 % sin compactar entre ellas) y su coste, compactaciones, % de coste en subagentes, tasa de caché (`cacheRead / contexto`), duración y coste. Solo cuentan para el contexto alto y el pico las llamadas del hilo principal (D185); el 70 % y las 3 llamadas están en la vista (cambiarlos exige una migración).
 - `mv_work_units` (D88, D90, D99, D181, D182): por work item con usos (sin las borradas), tipo, estado y cierre (si es entregada lo decide quien lee, con `FORGE_LAUNCH_DATE`, D179), coste y tarifa API, llamadas, primera y última, sesiones, sesiones con contexto alto y su pico, personas, compactaciones, tasa de caché, coste en subagentes, esfuerzo dominante (el de más coste, D106), PRs (mergeadas, cerradas sin merge, rama creada → lista → primera revisión → último merge, tamaño), rondas, CI en rojo antes del merge, reaperturas, horas Forge (minutos de «Horas» repartidos por usos) y, solo si la tarea tiene una única issue, horas en Redmine y estimadas (D181). Base de Issues, de la ficha, de Equipo y de las medianas por tipo, que se calculan al leer (6 meses móviles, D183).
 - **Refresco** (`reporting.refresh`, cada 5 min y al arrancar el worker): rehace `mv_call_stats`, `mv_session_stats`, `mv_work_units` y `mv_daily_person_project` en ese orden, con `REFRESH MATERIALIZED VIEW CONCURRENTLY` (cada una con su índice único), solo si cambió la huella de lo que las alimenta (usos, imputación, valoración, catálogo de GitHub, «Horas», horas de Redmine, modelos); la huella va como `config_hash` a `sweep_runs`.
 

@@ -43,7 +43,7 @@ Este fichero es para agentes de IA. Léelo entero al empezar cada sesión. Es co
 
 ## Reglas no negociables
 
-- **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas solo aparecen en adaptadores (`adapters/`, `integrations/`) y en el CLI (`cli/internal/translate/`, `cli/internal/harnesscfg/`).
+- **Dominio agnóstico**: `server/src/modules/*/domain` no conoce Redmine, GitHub, Copilot, Claude, models.dev… ni importa nada fuera de `domain` y `shared/kernel`. Los nombres de herramientas y de sistemas externos solo aparecen en adaptadores (`adapters/`, `integrations/`), en `main/`, en la configuración y en el CLI (`cli/internal/translate/`, `cli/internal/harnesscfg/`).
 - **Toda integración entra por una ACL**: un adaptador que traduce el idioma externo a tipos del dominio, con tests de contrato sobre fixtures con la forma de respuestas reales, sin datos reales.
 - **Solo metadatos**: nunca se leen ni envían prompts, respuestas ni código (D4). Los títulos de sesión son opt-in.
 - **Unidades brutas + valoración separada**: los eventos guardan tokens/créditos; el dinero se calcula con tablas fechadas (precio, tipo de cambio). Nunca sobrescribas un evento para "corregir" un precio.

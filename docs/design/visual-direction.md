@@ -86,7 +86,7 @@ portal-proveedores #142, Feature                      ░░░░░░
 
 ## Navegación (D95, D207, D209)
 
-- **Buscar** (`Ctrl K`), lo primero del menú: pantallas y, al escribir, issues, proyectos y, para un manager, la semana de una persona.
+- **Buscar** (`Ctrl K`), lo primero del menú: pantallas y, al escribir, issues, proyectos y, para un manager, la semana de cualquiera con uso de IA en los últimos tres meses.
 - Barra lateral de shadcn, plegable a iconos (`Ctrl B`), que recuerda cómo se dejó. Horas va con Tu trabajo, Issues y Equipo: es de todos los días. Detrás, Gestión; al pie, Ajustes y la persona, cuyo menú lleva «Tema» (un submenú que no se cierra al elegir) y «Salir».
 - Sin rol de manager, Gestión solo tiene Proyectos (D95).
 - **Contadores en rojo**, sin fondo, a la derecha (en tinta, en la pantalla en la que estás): días sin confirmar o con un envío rechazado (D167), cosas por decidir, lo que falla en Salud (D105), lo que falta en Ajustes. Un lector de pantalla oye qué cuentan. Son el aviso de lo pendiente: no hay banners.
@@ -101,11 +101,11 @@ La semana de la persona contada por sus issues (D36).
 - El título dice la semana: «Entregaste 3 issues por 68,30 €». Debajo, qué semana es: los porqués están en cada fila.
 - **Issues**: «Entregadas» y «En curso», cada grupo con su total, y cada issue con su trazo y sus cifras.
 - Al lado, **Horas**, solo si queda algo: cuántas sin confirmar, si el cierre se acerca y «Confirmar el jueves 17». Y **Tu gasto en diciembre** (D82): el total, la previsión, un día por columna y lo de cada suscripción.
-- Un manager ve la semana de cualquier persona desde Equipo (D92), sin lo pendiente de Horas.
+- Un manager ve la semana de cualquier persona desde Equipo o desde «Buscar» (D92, D191), sin lo pendiente de Horas.
 
 ## Issues (`/work-items`, todos)
 
-- «21 issues, 6 en curso y 15 entregadas». Filtros: Mías / Todo el equipo, tipo y proyecto. Orden: recientes, coste, veces lo normal o sesiones.
+- «21 issues, 6 en curso y 15 entregadas». Filtros: Mías / Todo el equipo, tipo y proyecto. Orden: recientes (las que están en curso, por su último uso; las entregadas, por su fecha de entrega), coste, veces lo normal o sesiones.
 - La misma lista que Tu trabajo, a todo el ancho. En «Todo el equipo», una columna dice de quién es: el nombre para managers y «Tú» u «Otra persona» para el resto (D92).
 
 ## Ficha de la issue (`/work-items/:id`, todos)
@@ -123,7 +123,7 @@ Pensada para la retro mensual.
 - El título es el hallazgo de más efecto (`11-insights.md` § 5.2) y la entradilla, su segunda medida. Filtros: periodo, cliente, herramienta y, solo managers, persona.
 - **Dos Feature típicas, día a día**: una por grupo del hallazgo. Sin hallazgo, la issue normal de cada tipo.
 - **Por tipo de issue**: una sola tabla para coste y ciclo, qué salió y cómo se trabajó, con **los tipos en columnas**: lo que se compara queda uno al lado del otro. Cada medida se define al pasar por su nombre. Los tipos con menos de 10 entregadas no ocupan columna: una línea dice cuántas llevan.
-- Al lado, los dos hallazgos siguientes y **Modelo y esfuerzo**. Después, **Por herramienta** y, solo managers, **Feature por persona** (D92): quien no llega a 10 sale con los huecos que le faltan, sin cifras.
+- Al lado, los dos hallazgos siguientes y **Modelo y esfuerzo**. Después, **Por herramienta** y, solo managers, **Feature por persona** (D92): quien no llega a 10 sale con los huecos que le faltan, sin cifras. Están todas las personas con uso en el periodo, también si nadie ha entregado nada: desde aquí se abre la semana de cada una.
 - Sin referencia en ningún tipo, «Cuánto falta para comparar»: los huecos de cada tipo.
 
 ## Horas (`/timesheet`, todos)
@@ -150,11 +150,11 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - **Modelos sin decidir**: la misma lista que en Catálogo.
 - **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». Debajo del nombre, solo si hay algo: qué días faltan o qué dispositivo no envía (D104, D105). El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: «Cerrar» primero enseña cómo quedará el mes, con las filas afectadas marcadas y sus días en cuadro hueco. Entonces, «Cerrar así» o «Esperar». La consecuencia se ve en los datos, no en un texto legal.
-- Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes. **Reabrir** pide un motivo y solo vale para el último; no se ofrece en un mes anterior al lanzamiento (D214).
+- Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes; los de clientes archivados, al final y con «(archivado)» (D86). Un ajuste que suma 0 € no sale (D194). **Reabrir** pide un motivo y solo vale para el último; no se ofrece en un mes anterior al lanzamiento (D214).
 
 ## Informe de cliente (`/reports`, manager)
 
-- «Informe de octubre»; el cliente ya está en el filtro y en grande en el documento. Acciones: «Guardar PDF» (la impresión del navegador, D69) y «Excel». Filtros: cliente, mes y detalle (Proyectos, Tareas, o PR y modelos; D49).
+- «Informe de octubre»; el cliente ya está en el filtro y en grande en el documento. Acciones: «Guardar PDF» (la impresión del navegador, D69) y «Excel». Filtros: cliente (los archivados con uso o ajustes en el mes, al final), mes y detalle (Proyectos, Tareas, o PR y modelos; D49).
 - **Es el documento tal como se imprime**, en A4 y siempre en claro. El emisor y la fecha, el cliente, una frase con el total, una tabla por proyecto y, según el detalle, sus tareas, PR y modelos; al pie, «Cómo leer este informe» (D103). Sin nombres de personas (D10, D59).
 - Mes abierto = borrador: el documento con letra de lápiz, «Borrador: las cifras pueden cambiar hasta el cierre» al imprimir y «Imprimir borrador».
 
@@ -163,17 +163,17 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - «Cinco cosas por decidir». «Sincronizar» a la derecha.
 - Cuatro pestañas: **Por decidir** (con su número; se abre en ella si hay algo), **Clientes** (D86), **Proyectos** y **Suscripciones** (D81).
 - **Por decidir**: dos listas que se marcan y se responden desde la barra flotante (D209). En modelos, la sugerencia sale en la fila («Parece GPT-5.3 Codex») y la primera al asignar; nada se aplica solo. En proyectos, se elige un cliente, se da de alta uno en su diálogo o se descartan. Lo respondido se queda en su sitio con su respuesta.
-- En Clientes y Proyectos, lo que se puede hacer con cada fila va en su «⋯», y lo que pide un dato o confirmar, en un diálogo. Los demás proyectos de Redmine son la otra vista de Proyectos (D148).
+- En Clientes y Proyectos, lo que se puede hacer con cada fila va en su «⋯», y lo que pide un dato o confirmar, en un diálogo. «Cambiar de cliente» avisa cuando hay algún mes cerrado desde el lanzamiento: «Si este proyecto tiene gasto en meses cerrados, pasará al cliente nuevo como ajuste en el próximo cierre. Las horas de esos meses no se mueven.» (D194). Los demás proyectos de Redmine son la otra vista de Proyectos (D148).
 
 ## Salud (`/health`, manager; Gestión; D105)
 
-¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo o qué pasa con los datos. Una hoja por problema (herramientas, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas; cada fila, qué es, de quién y su estado, y se abre en su sitio con qué pasa con los datos, el comando que lo arregla y a quién afecta. Son dos frases: no piden otra pantalla ni un panel. Al lado, el servidor. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema.
+¿Estamos perdiendo datos? El título es lo más urgente y la entradilla, su plazo o qué pasa con los datos. Una hoja por problema (herramientas, dispositivos, issues con una tarea que no vale), solo si lo hay, y después las relecturas; cada fila, qué es, de quién y su estado, y se abre en su sitio con qué pasa con los datos, el comando que lo arregla y a quién afecta. Son dos frases: no piden otra pantalla ni un panel. Al lado, el servidor. «Pedir relectura» es un diálogo (D170). Un dispositivo conectado sin uso no es un problema. Los usos que rechaza el servidor salen con su motivo, sin sumar al contador (D218).
 
 ## Ajustes (`/settings`, todos)
 
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
-- **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura.
-- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € con su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172).
+- **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura. Quitar la clave se confirma en un diálogo: «Las horas que confirmes esperarán a que pongas otra.»
+- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € con su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172). Quitar uno se confirma en un diálogo que dice que lo pendiente se envía si se vuelve a entrar en él con `forge login`.
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 
 ## Primeros pasos (`/onboarding`)
@@ -185,11 +185,12 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Estados vacíos y avisos
 
 - Dentro de la hoja que estaría llena: qué pasa y el siguiente paso, con el control **en el mismo sitio** (la clave de Redmine se pega en Horas, no en Ajustes). El porqué, solo si no se sobreentiende.
+- Lo que ya se ve se conserva aunque falle una lectura. Si no hay nada que enseñar, la hoja dice qué no se pudo leer y ofrece «Reintentar»: nunca un vacío ni un «no hay» (D220).
 - Errores sin disculpas ni vaguedad: qué falla y qué pasa con los datos («El servidor no responde. Tus dispositivos guardan el uso y lo enviarán cuando vuelva.»).
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104); con una recién activada, `◇ reinicia Codex para que Forge la cuente` (D211). Con el envío parado, `◇ Forge: sesión caducada, forge login` o `◇ Forge: dispositivo revocado`. Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104); con una recién activada, `◇ reinicia Codex para que Forge la cuente` (D211). Con el envío parado, `◇ Forge: sesión caducada, forge login`, `◇ Forge: dispositivo revocado, forge login` o `◇ Forge: tu cuenta no tiene acceso` (D216). Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, cuántas veces lo normal de su tipo, con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle

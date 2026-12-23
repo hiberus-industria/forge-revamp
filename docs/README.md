@@ -21,7 +21,7 @@ docs/
 │  ├─ 11-insights.md           reglas de lectura: lo normal, notas, titulares, umbrales
 │  ├─ 12-telemetry.md          telemetría de las herramientas por OpenTelemetry
 │  └─ adr.md                  decisiones de arquitectura
-├─ phases/                     plan F1–F4 en paquetes de una sesión cada uno
+├─ phases/                     plan F1–F5 en paquetes de una sesión cada uno
 ├─ design/                     dirección visual, tokens y prototipo de la SPA
 ├─ review/                     auditoría de la documentación (2026-12-09)
 ├─ research/                   evidencia con fecha, no decisión

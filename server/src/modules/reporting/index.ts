@@ -146,13 +146,14 @@ export const createReportingModule = (deps: {
     pendingDays: deps.pendingDays,
     calendar: deps.calendar,
     closeState,
+    launch: units.config.launch,
     clock: deps.clock,
     annotate: annotateWeekIssues(units),
   });
   const projects = getProjectsDashboard({
     repository: postgresProjectsRepository(deps.db),
     closedPeriods,
-    launch: launchPeriod,
+    launch: units.config.launch,
     thresholds: units.config.thresholds,
     clock: deps.clock,
   });
@@ -161,7 +162,6 @@ export const createReportingModule = (deps: {
     team: postgresTeamRepository(deps.db),
     closedPeriods,
     launch: units.config.launch,
-    launchPeriod,
     personType: PERSON_TABLE_TYPE,
     thresholds: units.config.thresholds,
     clock: deps.clock,

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type AmountMode,
+  comparableRange,
   monthsOf,
   type ProjectCostRow,
   type ProjectHoursRow,
@@ -11,10 +12,12 @@ import {
 } from "../../src/modules/reporting/domain/projects.ts";
 import { DEFAULT_THRESHOLDS } from "../../src/modules/reporting/domain/reading-rules.ts";
 import {
+  type Day,
   type Decimal,
   formatDecimal,
   type Period,
   parseDecimal,
+  startOfDay,
 } from "../../src/shared/kernel/index.ts";
 
 const dec = (v: string): Decimal => {
@@ -100,6 +103,34 @@ describe("periodo anterior", () => {
     const quarter = { from: "2026-12" as Period, to: "2027-02" as Period };
     expect(monthsOf(quarter)).toEqual(["2026-12", "2027-01", "2027-02"]);
     expect(previousRange(quarter)).toEqual({ from: "2026-09", to: "2026-11" });
+  });
+
+  const months = (from: string, to = from) => ({ from: from as Period, to: to as Period });
+  const december15 = startOfDay("2026-12-15" as Day);
+  const december1 = startOfDay("2026-12-01" as Day);
+
+  it("con el lanzamiento a mitad de mes, ese mes no se compara y el siguiente sí (D201)", () => {
+    expect(comparableRange(months("2027-01"), december15)).toBeNull();
+    expect(comparableRange(months("2027-02"), december15)).toEqual(months("2027-01"));
+  });
+
+  it("con el lanzamiento el día 1 de Madrid, ese mes se compara", () => {
+    expect(comparableRange(months("2027-01"), december1)).toEqual(months("2026-12"));
+    expect(comparableRange(months("2026-12"), december1)).toBeNull();
+  });
+
+  it("varios meses, solo si los anteriores son todos enteros", () => {
+    expect(comparableRange(months("2027-03", "2027-05"), december15)).toBeNull();
+    expect(comparableRange(months("2027-04", "2027-06"), december15)).toEqual(
+      months("2027-01", "2027-03"),
+    );
+    expect(comparableRange(months("2027-03", "2027-05"), december1)).toEqual(
+      months("2026-12", "2027-02"),
+    );
+  });
+
+  it("sin fecha de lanzamiento se compara siempre", () => {
+    expect(comparableRange(months("2027-01"), null)).toEqual(months("2026-12"));
   });
 });
 

@@ -64,6 +64,7 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
       title: string;
       type: string | null;
       closed_at: string | null;
+      state: string;
       state_reason: string | null;
       used_in_week: boolean;
       cost_eur: string | null;
@@ -80,7 +81,7 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
         FROM mine GROUP BY work_item_id
       )
       SELECT w.id, r.canonical AS repository, w.number, w.title, w.type,
-             w.closed_at::text AS closed_at, w.state_reason, i.used_in_week, i.cost_eur
+             w.closed_at::text AS closed_at, w.state, w.state_reason, i.used_in_week, i.cost_eur
       FROM items i
       JOIN catalog.work_items w ON w.id = i.work_item_id
       JOIN catalog.repositories r ON r.id = w.repository_id
@@ -94,6 +95,7 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
       title: r.title,
       type: r.type,
       closedAt: r.closed_at ? new Date(r.closed_at) : null,
+      state: r.state,
       stateReason: r.state_reason,
       usedInWeek: r.used_in_week,
       costEur: amount(r.cost_eur),

@@ -123,7 +123,7 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 
 ## Layout
 
-Todas las pantallas tienen la misma anatomía y salen de `web/src/components/page.tsx`:
+Todas las pantallas de la app tienen la misma anatomía (Primeros pasos lleva su propio marco, abajo) y salen de `web/src/components/page.tsx`:
 
 1. **Barra lateral** (`ui/sidebar`, de shadcn): 240 px, plegable a iconos (`Ctrl B`). Arriba, **Buscar** (`Ctrl K`); después, Tu trabajo, Issues, Equipo y Horas; Gestión; al pie, Ajustes y la persona. Lo pendiente es un número en rojo a la derecha; plegada, un punto. En el móvil es un panel.
 2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto) y el periodo. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
@@ -133,6 +133,10 @@ Todas las pantallas tienen la misma anatomía y salen de `web/src/components/pag
 6. **`Columns`** si algo acompaña a lo principal: a la derecha, 320 px, y sigue al desplazarse. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
 
 Todo mide lo mismo en todas las pantallas (1360 px como mucho), también el informe y Ajustes. El sitio de la barra de desplazamiento se reserva siempre (`scrollbar-gutter`): sin eso, la página salta 15 px entre una pantalla larga y una corta. Lo comprueba `e2e/shell.spec.ts`.
+
+### Primeros pasos
+
+`/onboarding` se hace una vez y de principio a fin, así que no usa el marco de la app sino `web/src/layout/steps-shell.tsx`: sin barra lateral ni barra de página. Arriba, la marca y la salida («Terminar más tarde»); debajo, una columna centrada de 720 px con los pasos, el titular y **una hoja por paso**, con su botón de seguir al pie. Comparte tipografía, colores y componentes con el resto. (D211)
 
 ### Dónde va cada acción
 
@@ -186,6 +190,7 @@ Según cuánto haya que contar, no siempre igual:
 | `Dialog` | Un formulario corto o una confirmación (`alert`) que diga la consecuencia. Nunca un formulario que se abre dentro de la hoja |
 | `toast` | Lo que acaba de pasar, sin mover la página. El último sustituye al anterior |
 | `CopyField` | Un comando que se pega en una terminal, con su botón |
+| `InstallGuide` | Cómo se instala Forge: sistema, dónde se pega y su comando. La misma en Primeros pasos y en Ajustes |
 | `Kbd` | Una tecla, en una ayuda |
 | `Notice` | El resultado que tiene que seguir a la vista en su hoja |
 | `Empty` | Qué pasa y el siguiente paso con su botón. El porqué, solo si no se sobreentiende |

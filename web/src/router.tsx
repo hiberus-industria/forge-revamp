@@ -53,7 +53,7 @@ const root = createRootRoute({
   ),
 });
 
-/** Las pantallas de la app, con su menú; Primeros pasos va aparte, con su columna de pasos. */
+/** Las pantallas de la app, con su menú; Primeros pasos va aparte, con su propio marco. */
 const app = createRoute({
   getParentRoute: () => root,
   id: "app",

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   connectedText,
-  defaultOs,
   firstPending,
-  installCommand,
   monthDoneLead,
   monthState,
   monthStrip,
@@ -68,17 +66,6 @@ describe("Primeros pasos", () => {
     expect(reachable(steps({ intro: true }), 1)).toBe(2);
     expect(reachable(steps({ intro: true, install: true }), 2)).toBe(4);
     expect(reachable(steps({}), 3)).toBe(3);
-  });
-
-  it("el comando lleva el origen de la página y el SO del navegador elige la pestaña", () => {
-    expect(installCommand("unix", "https://forge.example")).toBe(
-      "curl -fsSL https://forge.example/install.sh | bash",
-    );
-    expect(installCommand("windows", "https://forge.example")).toBe(
-      "irm https://forge.example/install.ps1 | iex",
-    );
-    expect(defaultOs("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
-    expect(defaultOs("Mozilla/5.0 (X11; Linux x86_64)")).toBe("unix");
   });
 
   it("nombra los dispositivos conectados", () => {

@@ -1,7 +1,7 @@
 // Aceptación de P2.4c (docs/phases/phase-2.md): Primeros pasos con la usuaria de prueba del realm de
 // desarrollo, contra `make dev`. El CLI se simula con la API: alta del dispositivo, heartbeat e
 // ingesta. Ver e2e/README.md.
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   api,
   event,
@@ -21,6 +21,18 @@ const signIn = async (page: Page) => {
   await page.locator("#kc-login").click();
 };
 
+/** Cómo se instala: un sistema cada vez, dónde se pega y su comando. */
+const expectInstallGuide = async (place: Locator) => {
+  await expect(place.getByText("Pega esto en una terminal")).toBeVisible();
+  await expect(
+    place.getByText(/^curl -fsSL http:\/\/localhost:\d+\/install\.sh \| bash$/),
+  ).toBeVisible();
+  await place.getByRole("radio", { name: "Windows" }).click();
+  await expect(place.getByText("Pega esto en PowerShell")).toBeVisible();
+  await expect(place.getByText(/^irm http:\/\/localhost:\d+\/install\.ps1 \| iex$/)).toBeVisible();
+  await expect(place.getByText(/^curl /)).toHaveCount(0);
+};
+
 const steps = (page: Page) => page.getByRole("navigation", { name: "Primeros pasos" });
 
 test("una persona sin dispositivos instala Forge y la página avanza sola con el heartbeat", async ({
@@ -29,10 +41,12 @@ test("una persona sin dispositivos instala Forge y la página avanza sola con el
   const token = await prepare();
   await signIn(page);
 
-  // Primer acceso sin dispositivos: Primeros pasos, con su ruta y su columna de pasos.
+  // Primer acceso sin dispositivos: Primeros pasos, con su ruta y su marco, sin el menú de la app.
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(steps(page)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /menú/i })).toHaveCount(0);
+  await expect(steps(page).getByRole("button", { name: /Instala Forge/ })).toBeDisabled();
   await expect(page.getByRole("heading", { level: 1, name: "Antes de empezar" })).toBeVisible();
   await page.getByRole("button", { name: "Entendido, continuar" }).click();
 
@@ -40,9 +54,7 @@ test("una persona sin dispositivos instala Forge y la página avanza sola con el
   await expect(
     page.getByRole("heading", { level: 1, name: "Instala Forge en tu dispositivo" }),
   ).toBeVisible();
-  await expect(
-    page.getByText(/curl -fsSL http:\/\/localhost:\d+\/install\.sh \| bash/),
-  ).toBeVisible();
+  await expectInstallGuide(page.locator("main"));
   const waiting = page.getByRole("button", { name: "Esperando a tu dispositivo…" });
   await expect(waiting).toBeDisabled();
   await expect(steps(page).getByRole("button", { name: /Instala Forge/ })).not.toContainText("✓");
@@ -78,6 +90,11 @@ test("una persona sin dispositivos instala Forge y la página avanza sola con el
   await expect(steps(page).getByRole("button", { name: /Tu mes/ })).toContainText("✓");
   await page.getByRole("link", { name: "Revisar el primer día" }).click();
   await expect(page).toHaveURL(new RegExp(`/timesheet\\?day=${today}`));
+
+  // Otro dispositivo, desde Ajustes: la misma guía que en Primeros pasos.
+  await page.goto("/settings?tab=devices");
+  await page.getByRole("button", { name: "Añadir dispositivo" }).click();
+  await expectInstallGuide(page.getByRole("dialog", { name: "Añadir un dispositivo" }));
 });
 
 test("«Terminar más tarde» lleva a Tu trabajo, que recuerda los pasos que faltan", async ({
@@ -99,4 +116,8 @@ test("«Terminar más tarde» lleva a Tu trabajo, que recuerda los pasos que fal
   await expect(page).not.toHaveURL(/\/onboarding/);
   await page.getByRole("link", { name: "Seguir con los primeros pasos" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Antes de empezar" })).toBeVisible();
+
+  // Sin dispositivos, Ajustes enseña la misma guía en la página.
+  await page.goto("/settings?tab=devices");
+  await expectInstallGuide(page.locator("main"));
 });

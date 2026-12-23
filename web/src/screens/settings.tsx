@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { CopyField } from "../components/copy-field.tsx";
+import { InstallGuide } from "../components/install-guide.tsx";
 import { List, ListRow } from "../components/list.tsx";
 import {
   Columns,
@@ -26,7 +27,6 @@ import { isManager } from "../layout/navigation.ts";
 import { cn } from "../lib/utils.ts";
 import { formatLongDay, formatNumber, formatTime, isoDay, madridDate } from "../locale.ts";
 import { problemText } from "./catalog-queries.ts";
-import { type InstallOs, installCommand } from "./onboarding-model.ts";
 import { KEY_QUERY, RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
 import {
   ago,
@@ -344,8 +344,8 @@ function DevicesTab(props: {
   }
   if (devices.length === 0) {
     return (
-      <Section title="Instala Forge">
-        <InstallCommands />
+      <Section title="Comando de instalación">
+        <InstallGuide />
       </Section>
     );
   }
@@ -359,21 +359,6 @@ function DevicesTab(props: {
   );
 }
 
-const INSTALL: readonly (readonly [string, InstallOs])[] = [
-  ["macOS, Linux y WSL", "unix"],
-  ["Windows, en PowerShell", "windows"],
-];
-const InstallCommands = () => (
-  <div className="flex flex-col gap-4">
-    {INSTALL.map(([where, os]) => (
-      <div key={os}>
-        <p className="type-caption mb-1.5 text-graphite">{where}</p>
-        <CopyField command={installCommand(os, window.location.origin)} />
-      </div>
-    ))}
-  </div>
-);
-
 function AddDevice() {
   return (
     <Dialog>
@@ -385,10 +370,10 @@ function AddDevice() {
       </DialogTrigger>
       <DialogContent
         title="Añadir un dispositivo"
-        description="Pega el comando en una terminal del equipo nuevo."
-        className="w-[min(560px,calc(100vw-32px))]"
+        description="Un comando en el equipo nuevo, sin permisos de administrador."
+        className="w-[min(656px,calc(100vw-32px))]"
       >
-        <InstallCommands />
+        <InstallGuide />
       </DialogContent>
     </Dialog>
   );

@@ -35,16 +35,6 @@ export const reachable = (steps: OnboardingSteps, visited: StepNumber): StepNumb
   return Math.max(byData, visited) as StepNumber;
 };
 
-export type InstallOs = "unix" | "windows";
-
-/** Comando de instalación (08 § Instalación en un comando), con el origen de la página. */
-export const installCommand = (os: InstallOs, origin: string): string =>
-  os === "unix" ? `curl -fsSL ${origin}/install.sh | bash` : `irm ${origin}/install.ps1 | iex`;
-
-/** El sistema del navegador decide la pestaña que se abre; en Windows, PowerShell. */
-export const defaultOs = (userAgent: string): InstallOs =>
-  /Windows/i.test(userAgent) ? "windows" : "unix";
-
 /** Dispositivos que ya enviaron su primera señal, el más reciente primero. */
 export const connectedDevices = (devices: readonly Device[]): Device[] =>
   devices

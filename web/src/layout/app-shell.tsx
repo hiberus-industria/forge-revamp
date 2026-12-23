@@ -206,7 +206,7 @@ function AppSidebar(props: {
 }
 
 /** El marco: menú, barra y página, siempre en el mismo sitio. */
-export function Frame(props: {
+function Frame(props: {
   sidebar?: ReactNode;
   /** Dónde se está: el nombre de la pantalla o, en un detalle, el enlace a su lista. */
   place?: ReactNode;
@@ -277,7 +277,7 @@ function MeFailed(props: { error: Error; onRetry: () => void; onSignOut: () => v
 
 /**
  * Raíz: sin `/v1/me` no se pinta ninguna pantalla. Debajo, la app con su menú (`AppShell`) o
- * Primeros pasos, que tiene ruta propia y lista sus pasos en la columna (D95).
+ * Primeros pasos, que tiene ruta y marco propios (`StepsShell`, D211).
  */
 export function RootShell() {
   const { session } = useApp();

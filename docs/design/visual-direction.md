@@ -174,11 +174,13 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
 - **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura.
 - **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Leyendo», «Versión no probada» o «En pausa desde el 14» en rojo, con qué pasa con los datos (D104). Si otro dispositivo de la persona sí envía, se dice como un hecho (D172).
+- **Instalar en otro equipo** es la misma guía que en Primeros pasos (`InstallGuide`): un sistema cada vez, empezando por el del navegador, dónde se pega (en Windows, PowerShell) y su comando.
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 
 ## Primeros pasos (`/onboarding`)
 
-- **Ruta propia**: los pasos ocupan el sitio del menú, hechos con ✓, el actual con el subrayador y los que no tocan, bloqueados. Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso ya no sale.
+- **Ruta y marco propios** (`StepsShell`, D211): no es una pantalla más de la app, así que no lleva su menú, su barra ni el buscador. Arriba, la marca y «Terminar más tarde»; debajo, una columna centrada de 720 px con los pasos en una línea, el titular y una sola hoja. Los pasos hechos llevan ✓, el actual va con el subrayador y los que no tocan, bloqueados; en móvil quedan los números, porque el nombre ya lo dice el titular.
+- Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso ya no sale.
 - **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (avanza sola con la primera señal), **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar) y **Tu mes** (se llena día a día; al acabar, «Revisar el primer día»).
 - La SPA **refleja** lo que hace el CLI; no lo repite.
 

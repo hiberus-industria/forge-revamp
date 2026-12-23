@@ -50,6 +50,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 ## Sesión en curso
 
 - **Interfaz (D207 a D210)** publicada el 2026-12-22 (`server-v0.26.0`, sin versión nueva del CLI). Falta aceptarla en producción, con datos reales: títulos, proyectos y equipos reales son los que rompieron la anterior.
+- **Primeros pasos con marco propio (D211)** y una sola guía de instalación: validado por el usuario en local; en PR desde `feat/onboarding-layout`, sin publicar.
 - Ninguna abierta. P3.3a y P3.3b publicadas el 2026-12-21 (`server-v0.24.0`, `cli-v0.5.0`). En producción, el primer mes que se cierra es diciembre de 2026 (`FORGE_LAUNCH_DATE` = 2026-12-15, D192); noviembre y anteriores no salen en Cierre de mes.
 - Pendiente de ver en producción cuando algún tipo llegue a 10 issues entregadas: banda de lo normal, «N veces lo normal» y la línea de referencia del comentario de la PR (cubiertos por tests y e2e).
 - P3.2a y P3.2b publicadas el 2026-12-22 (`server-v0.25.0`), junto con `cli-v0.5.1` (identidad de ficheros recreados), y aceptadas en producción el mismo día. `FORGE_MIN_CLI_VERSION=0.5.1`: los CLI instalados se actualizan solos.
@@ -258,6 +259,8 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-22 · interfaz · Bug del servidor encontrado al sembrar datos de varias personas: en `GET /v1/dashboards/home`, los minutos sin confirmar venían de una subconsulta correlacionada con las columnas sin calificar y sumaban las horas de todas las personas y días. Ahora se agrupan por hoja; el test de integración añade horas de otra persona y de otro día.
 - 2026-12-22 · interfaz · `FORGE_LAUNCH_DATE` se puede dar al arrancar el entorno local (`apphost.mts`, solo en modo `run`) para tener meses que cerrar y periodos que comparar; el compose publicado no cambia.
 - 2026-12-22 · interfaz · D210: tema Claro, Oscuro o Sistema en el menú de la persona (sustituye al «sin selector» de P2.1a). Un control segmentado dentro del menú no convenció; queda el submenú de shadcn. Comprobado en local y con la versión compilada bajo la CSP real: los mismos colores que antes en los dos temas y sin parpadeo al cargar.
+- 2026-12-23 · interfaz · D211, a petición del usuario: Primeros pasos había heredado la barra lateral y la barra de página al unificar el marco. Pasa a tener el suyo (`layout/steps-shell.tsx`): marca y salida arriba, pasos en una línea y una columna centrada. Mismos pasos y misma lógica (D168, D169). `make audit` recorre ahora cada paso, no solo el que toque.
+- 2026-12-23 · interfaz · La guía de instalación estaba hecha dos veces (selector de sistema en Primeros pasos; dos comandos seguidos en «Añadir dispositivo» y en Ajustes sin dispositivos). Queda una, `components/install-guide.tsx`, que en Windows dice «Pega esto en PowerShell»: el comando no vale en el símbolo del sistema.
 
 ## Dudas abiertas
 

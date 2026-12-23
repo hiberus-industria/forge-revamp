@@ -162,7 +162,6 @@ TEXTS = {
         Más veces lo normal
         Más sesiones
         PR y modelos
-        Copilot CLI
         Copilot en VS Code
         Confirmar y enviar a Redmine
         Usadas estos días
@@ -263,6 +262,10 @@ TEXTS = {
     """,
     "se borran en P4.4b": """
         se pierde en
+        Las herramientas se leen, los dispositivos envían y los barridos van al día
+        Lo que use en él llegará cuando vuelva
+        Lo que use en él llegará cuando vuelva. Si está encendido, que lo compruebe con
+        Lo que uses en él llegará cuando vuelva
         {} días con actividad
         {} por ahora
         {} recuperados

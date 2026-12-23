@@ -40,7 +40,7 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 
 ### Carpeta, repo y rama
 
-- El traductor recibe la carpeta de cada llamada (`12-telemetry.md` § Carpeta, repo y rama) y resuelve `context.repo` y `context.branch` con `gitctx`, cacheado por ruta. Si la ruta no existe, `repo = null` y se conserva `path`. Sin carpeta, el uso aparece en «Horas» como «Sin tarea», en el grupo «sin carpeta».
+- El traductor recibe la carpeta de cada llamada (`12-telemetry.md` § Carpeta, repo y rama) y resuelve `context.repo` y `context.branch` con `gitctx`, cacheado por ruta. Si la ruta no existe, `repo = null` y se conserva `path`. Al volver a traducir un uso no se resuelve otra vez: vale lo que se apuntó en el diario la primera (`12-telemetry.md` § La idea). Sin carpeta, el uso aparece en «Horas» como «Sin tarea», en el grupo «sin carpeta».
 - **Repo canónico** desde `origin`: `host/owner/name`. Tras renombrar o transferir el repo, el clon mantiene el `origin` viejo: el servidor lo casa por `repositories.aliases` (D118). Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
 - **Rama en el momento de la llamada** (D66): `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o con `t` anterior a la entrada más antigua → `branch = null` (el uso queda «Sin tarea» en «Horas», D85).
 - **Ruta normalizada**: home por `~`, separador `/`, sin el nombre de usuario; `pathKind` indica el origen.

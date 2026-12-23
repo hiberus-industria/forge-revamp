@@ -16,7 +16,7 @@ avisos de carpeta (hooks) ──────────────────
 ```
 
 1. **Receptor**: escucha solo en el propio equipo. Filtra, escribe en el diario y entonces responde 200. No hace nada más, para atender al instante.
-2. **Diario**: ficheros en `~/forge/telemetry/`, uno por día y por proceso que escribe (receptor y daemon), 30 días. Así ninguno comparte fichero con otro. Guarda las señales filtradas, los avisos de carpeta y lo que se pregunta a opencode, y permite volver a traducir si una equivalencia estaba mal.
+2. **Diario**: ficheros en `~/forge/telemetry/`, uno por día y por proceso que escribe (receptor y daemon), 30 días. Así ninguno comparte fichero con otro. Guarda las señales filtradas, los avisos de carpeta, lo que se pregunta a opencode y, de cada uso traducido, la carpeta, el repo y la rama con que salió. Permite volver a traducir si una equivalencia estaba mal: el uso conserva esa carpeta, ese repo y esa rama, porque el worktree puede haberse borrado y el contexto de un uso no se corrige (D114).
 3. **Traductor**: una tabla de equivalencias por herramienta (§ Equivalencias) que produce `UsageEvent v1`.
 4. **Cola y envío**: los de `08-cli.md`, con el filtro de canales (D58).
 
@@ -121,9 +121,11 @@ Donde la entrada incluye la caché, el traductor resta la lectura y la escritura
 
 | Estado | Cuándo | Qué se hace |
 |---|---|---|
-| **No llega telemetría** | La configuración que puso Forge falta o ha cambiado, o tres sesiones seguidas avisadas por un hook siguen sin ninguna llamada una hora después (una sola puede ser abrir y cerrar sin escribir) | Aviso a la persona y en Salud; `doctor --fix` lo repara. Si la telemetría va a otro sitio porque la persona o su empresa lo decidió, no se toca: se dice que ese uso no se cuenta |
+| **No llega telemetría** | La configuración que puso Forge falta o ha cambiado, o tres sesiones seguidas avisadas por un hook siguen sin ninguna llamada una hora después (una sola puede ser abrir y cerrar sin escribir) | Aviso a la persona y en Salud. `doctor --fix` repara la configuración y el servicio. Si están bien y las sesiones siguen sin llamadas, falta reiniciar la herramienta (con Copilot CLI, la aplicación del terminal) o su empresa fija la telemetría sin que Forge lo vea; el aviso pide primero reiniciar. Si la telemetría va a otro sitio porque la persona o su empresa lo decidió, no se toca: se dice que ese uso no se cuenta |
 | **Faltan llamadas** | Llegan señales de la herramienta pero ninguna con tokens durante 24 h, o hay huecos en `event.sequence` de Claude Code | Aviso a la persona y en Salud. Sin tokens: revisar la tabla de equivalencias. Con huecos: señales que no llegaron; revisar el puerto y el servicio. Un hueco no se rellena: el estado vuelve a `ok` tras 24 h con llamadas y sin huecos nuevos |
 
 **Motivos** (lista cerrada; el heartbeat y `tool_state` llevan el código, y el texto sale de `11-insights.md` § 7). De «No llega telemetría»: `config_missing` (falta o ha cambiado), `other_destination` (la persona la envía a otro sitio), `managed` (la fija su empresa) y `sessions_without_calls`. De «Faltan llamadas»: `no_tokens` y `sequence_gaps`. `other_destination` y `managed` no cuentan como problema: se ven en Ajustes, Salud y `forge doctor`, y no salen en la statusline, el toast, los contadores ni el checklist de cierre.
+
+**Lo que Forge no puede saber.** Codex, opencode y el agente Local de VS Code no avisan de sus sesiones. Si su configuración está bien y no envían nada, no salta ningún estado. Por eso Ajustes enseña cuándo fue el último uso de cada herramienta, y no dice que esté recibiendo.
 
 **Qué se recupera.** Con la tabla corregida, `forge resync` vuelve a traducir el **diario** (30 días) con un `parserRev` mayor (D56): sirve cuando el dato estaba guardado y se entendió mal. No se recupera lo que no está en el diario: una señal que no llegó, o un atributo que el fabricante renombró, del que solo se apunta el nombre hasta que la tabla lo conoce.

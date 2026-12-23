@@ -56,8 +56,8 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 
 **Objetivo:** convertir sus señales en usos con tarea.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Carpeta, § Equivalencias), `04-acl.md` (§ ACL de harnesses, § Claude Code, § Codex), `08-cli.md` (§ Comandos, § Daemon), D213.
-**Entregables:** `cli/internal/translate` con la tabla de cada herramienta y su ejecutor (diario → cola), con la espera de la carpeta; hooks de carpeta de Claude Code; fixtures con la forma de señales reales, sin datos reales; `make dev` genera señales falsas de Claude Code por el receptor.
-**Aceptación:** la misma sesión de Claude Code da los mismos tokens con el traductor y con `cli/internal/collect/claudecode` (herramienta, subagente, compactación, reanudar), salvo las sugerencias (`prompt_suggestion`), que solo llegan por telemetría; repetir la traducción no duplica; un subagente en su worktree sale con su carpeta; Codex da carpeta y tokens con compactación incluida.
+**Entregables:** `cli/internal/translate` con la tabla de cada herramienta y su ejecutor (diario → cola), con la espera de la carpeta y el apunte en el diario de la carpeta, el repo y la rama de cada uso; hooks de carpeta de Claude Code; fixtures con la forma de señales reales, sin datos reales; `make dev` genera señales falsas de Claude Code por el receptor.
+**Aceptación:** la misma sesión de Claude Code da los mismos tokens con el traductor y con `cli/internal/collect/claudecode` (herramienta, subagente, compactación, reanudar), salvo las sugerencias (`prompt_suggestion`), que solo llegan por telemetría; repetir la traducción no duplica; volver a traducir con un `parserRev` mayor corrige los tokens de un uso cuyo worktree se borró, sin `immutable_changed`; un subagente en su worktree sale con su carpeta; Codex da carpeta y tokens con compactación incluida.
 **Fuera de alcance:** configurar las herramientas.
 
 ### P4.2b · Traductores de Copilot CLI y VS Code
@@ -80,7 +80,7 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 
 **Objetivo:** que nadie tenga que configurar nada a mano.
 **Lee:** `AGENTS.md`, `12-telemetry.md` (§ Activación, § Carpeta, § Cuando no llega algo), `08-cli.md` (§ Comandos, § Daemon, § Centro Forge, § Actualización, § Configuración de harnesses, § Desinstalación), `11-insights.md` (§ 7, § 8).
-**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104; el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
+**Entregables:** `harnesscfg` para las cinco herramientas; aviso a la persona tras actualizar, y cuando la empresa fija la telemetría de una herramienta (`managed`, solo si se ve en su fichero de política, como el de Copilot CLI; si no se ve, sus sesiones sin llamadas son `sessions_without_calls`); `doctor` y `doctor --fix` con los dos estados de D104 y qué hacer según el motivo (`11-insights.md` § 7); el daemon calcula el estado de cada herramienta (`tool_state`), lo envía en `tools` del heartbeat y lo enseña en `forge status`, la statusline, el toast y `forge context --json`; `uninstall` lo deshace; `resync` sobre el diario; servicio y configuración al día tras actualizar (`08-cli.md` § Actualización, paso 7). El daemon ejecuta solo los traductores, para no contar dos veces: `cli/internal/collect` queda para los tests de comparación. Se borra la parada a los 30 min en WSL, que depende de ese código: sin él, el daemon se pararía con gente trabajando.
 **Aceptación:** en un equipo limpio, tras `forge setup` y reiniciar la herramienta (en Copilot CLI, la aplicación del terminal), llega el primer uso de cada una; quien ya tiene un destino de OTel lo conserva y ve el aviso; un equipo con la última versión anterior a F4, actualizado solo por `minCliVersion`, recibe el primer uso de cada herramienta sin ejecutar `forge setup`; instalar y desinstalar deja los ficheros como estaban; la variable de Copilot CLI sobrevive a un reinicio en macOS, Linux, Windows y WSL (**sin probar aún**: si falla en alguno, parar y decidir, D215).
 **Fuera de alcance:** configuración impuesta por la organización.
 
@@ -100,8 +100,8 @@ P4.2a va antes de P4.2b y P4.2c, que usan su ejecutor y su espera de la carpeta.
 ### P4.4b · SPA
 
 **Objetivo:** que las pantallas sean las de `09-api-spa.md`.
-**Lee:** `AGENTS.md`, `DESIGN.md`, `docs/design/visual-direction.md`, `09-api-spa.md` (§ Pantallas), `11-insights.md` (§ 5, § 7, § 8, § 12).
-**Entregables:** Salud y Ajustes con «No llega telemetría» y «Faltan llamadas»; Primeros pasos con sus tres pasos; Codex con su nombre y a 0 €. Se borra la parte de la SPA de § Código que se borra.
+**Lee:** `AGENTS.md`, `DESIGN.md`, `docs/design/visual-direction.md`, `09-api-spa.md` (§ Pantallas), `11-insights.md` (§ 4, § 5, § 7, § 8, § 9, § 12).
+**Entregables:** Salud y Ajustes con «No llega telemetría» y «Faltan llamadas»; Primeros pasos con sus tres pasos; Codex con su nombre y a 0 €. Se borra la parte de la SPA de § Código que se borra. Los textos quedan como en `11-insights.md`: los que sobran hoy en la SPA están en `TEXTS` de `tools/doc-audit/check.py`, «se borran en P4.4b», y esa lista acaba vacía.
 **Aceptación:** e2e en verde; `make audit` revisado en claro, oscuro y móvil.
 **Fuera de alcance:** rediseñar pantallas.
 

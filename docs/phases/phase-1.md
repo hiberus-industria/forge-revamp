@@ -114,7 +114,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 **Lee:** `AGENTS.md`, `08-cli.md` (§ Comandos: setup y doctor), `04-acl.md` (§ opencode v2, configuración de LiteLLM).
 **Decidido al empezar** (2026-12-10, con el usuario): P1.7 se divide en P1.7a y P1.7b; el instalador solo verifica el SHA-256 (D132); `doctor` en el heartbeat con identificador, nivel y código (D133).
 **Entregables:**
-- `forge setup` (Bubble Tea/Huh): login (si hace falta) → crear `~/forge` → detección → activar la configuración de los harnesses y decir qué se ha cambiado → servicio → resumen de lo activado y de qué herramientas hay que reiniciar.
+- `forge setup` (Bubble Tea/Huh): login (si hace falta) → crear `~/forge` → detección → instalar el servicio → activar la configuración de los harnesses y decir qué se ha cambiado → resumen de lo activado y de qué herramientas hay que reiniciar.
 - El daemon ejecuta las comprobaciones de `doctor` cada hora y envía sus fallos en el heartbeat (`device_status.doctor`, D133); `forge doctor --fix` reaplica la configuración de los harnesses y el servicio.
 - `forge doctor` con las comprobaciones de `08-cli.md` (incluidos los modelos de LiteLLM sin precio en la configuración de opencode, D101; el estado de cada herramienta, D104).
 **Aceptación:** `doctor` detecta servicio parado (y el fallo llega a `device_status.doctor` en el siguiente heartbeat; `doctor --fix` lo corrige si es de configuración), telemetría de una herramienta sin configurar y llamadas que faltan (tests).

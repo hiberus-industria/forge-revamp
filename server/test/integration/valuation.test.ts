@@ -21,6 +21,7 @@ import { testPricingModule } from "../support/pricing.ts";
 import { settledUsageHistory } from "../support/usage.ts";
 
 const COPILOT = "01938000-0000-7000-8000-000000000001";
+const CODEX = "01938000-0000-7000-8000-000000000004";
 const LITELLM = "01938000-0000-7000-8000-000000000003";
 const MANAGER = newId<"Person">();
 
@@ -401,6 +402,57 @@ describe("barrido valuation.value", () => {
     expect(await pendingOf(unmapped)).toMatchObject({ reason: "no_subscription" });
     const alias = await pendingAlias(`mystery-model-${suffix}`);
     expect((await valuation.countByAlias()).get(alias?.id ?? "")).toBe(1);
+  });
+
+  it("Codex: 0 € con su tarifa API en la terminal; créditos de Copilot en VS Code (D213)", async () => {
+    const { insertEvent } = await world();
+    const codex = (provider: string) =>
+      insertEvent({
+        tool: "codex",
+        provider,
+        model: "gpt-5.3-codex",
+        at: "2026-12-09T10:00:00Z",
+      });
+    const terminal = await codex("openai");
+    const vscode = await codex("github-copilot");
+    await drain();
+    const free = await row(terminal);
+    expect(free).toMatchObject({
+      subscription_id: CODEX,
+      model_id: "openai/gpt-5.3-codex",
+      unit: "usd",
+      cost_usd: "0.000000",
+      cost_eur: "0.000000",
+      units_method: "calculated",
+    });
+    const tariff = Number(free?.api_cost_usd);
+    expect(tariff).toBeGreaterThan(0);
+    expect(Number(free?.units)).toBe(tariff);
+    // El de VS Code no reporta créditos: tokens × github-copilot / precio por crédito.
+    const paid = await row(vscode);
+    expect(paid).toMatchObject({
+      subscription_id: COPILOT,
+      unit: "credits",
+      units_method: "calculated",
+    });
+    expect(Number(paid?.cost_usd)).toBeGreaterThan(0);
+    expect(Number(paid?.units)).toBeCloseTo(
+      Number(paid?.cost_usd) / Number(paid?.unit_price_usd),
+      6,
+    );
+
+    // Quién la paga entra en la huella: cambiarlo revalora los meses abiertos (D117).
+    const paidBy = (company: boolean) =>
+      pool.query("UPDATE pricing.subscriptions SET paid_by_company = $1 WHERE id = $2", [
+        company,
+        CODEX,
+      ]);
+    await paidBy(true);
+    await drain();
+    expect(Number((await row(terminal))?.cost_usd)).toBe(tariff);
+    await paidBy(false);
+    await drain();
+    expect(await row(terminal)).toMatchObject({ cost_usd: "0.000000" });
   });
 
   it("repetir el barrido no cambia nada", async () => {

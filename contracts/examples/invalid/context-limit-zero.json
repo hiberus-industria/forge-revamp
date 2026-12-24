@@ -39,7 +39,7 @@
     "pathKind": "posix"
   },
   "durationMs": 4210,
-  "initiator": "user",
+  "initiator": "agent",
   "effort": "high",
   "contextLimit": 0,
   "estimated": false

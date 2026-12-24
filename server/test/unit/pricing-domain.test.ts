@@ -138,6 +138,7 @@ describe("precio por crédito", () => {
     name: "Copilot",
     unit: "credits",
     fallbackPriceProvider: "github-copilot",
+    paidByCompany: true,
   };
   const prices = [
     { subscriptionId: copilot.id, unitPriceUsd: "0.01", validFrom: day("2026-06-01") },

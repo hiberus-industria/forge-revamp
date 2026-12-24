@@ -69,8 +69,6 @@ const issue = (o: Options = {}): Issue => {
       sessions: 1,
       persons: 1,
       compactions: 0,
-      userTurns: 4,
-      hasInitiator: true,
       cacheRate: 0.8,
       subagentCostEur: dec(0),
       peakContextPct: 40,

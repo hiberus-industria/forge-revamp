@@ -245,9 +245,8 @@ test("Ajustes no habla de Redmine si no pudo leer la clave", async ({ page }) =>
     status: {
       at: new Date().toISOString(),
       cliVersion: "0.6.0",
-      collectors: [],
+      tools: [],
       discardedChannels: [],
-      backfill: null,
     },
   };
   await answer(page, "/v1/me/devices", { items: [device] });

@@ -1,7 +1,7 @@
 import type { DeviceStatus } from "./device.ts";
 
 /**
- * Los cuatro pasos de Primeros pasos (09 § Primeros pasos, D168, D169). Se deducen de lo que ya
+ * Los tres pasos de Primeros pasos (D169, 09 § Pantallas). Se deducen de lo que ya
  * hay; solo «Antes de empezar» y «Terminar más tarde» se guardan en la persona.
  */
 export interface OnboardingSteps {
@@ -11,8 +11,6 @@ export interface OnboardingSteps {
   readonly install: boolean;
   /** «Conecta Redmine»: hay una clave válida, se diera en `forge setup` o en la SPA. */
   readonly redmine: boolean;
-  /** «Tu mes»: algún dispositivo vivo terminó la recuperación del mes (D168). */
-  readonly month: boolean;
 }
 
 export interface Onboarding {
@@ -35,7 +33,6 @@ export const onboarding = (input: {
     intro: input.introAt !== null || install,
     install,
     redmine: input.trackerKeyValid,
-    month: input.statuses.some((s) => s?.backfill?.doneAt != null),
   };
   return {
     steps,

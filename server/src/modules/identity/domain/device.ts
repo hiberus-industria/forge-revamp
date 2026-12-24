@@ -37,20 +37,62 @@ export const deviceToReuse = (
   return null;
 };
 
-/** Estado de un recolector en el último heartbeat (D104). */
-export interface CollectorStatus {
+/** Lo que llega de una herramienta (D104, 12 § Cuando no llega algo). */
+export const TOOL_STATES = ["ok", "no_telemetry", "missing_calls"] as const;
+export type ToolState = (typeof TOOL_STATES)[number];
+
+/** Por qué no está en `ok`: lista cerrada y, si se cumplen varios, por este orden (12). */
+export const TOOL_REASONS = [
+  "managed",
+  "other_destination",
+  "port_closed",
+  "config_missing",
+  "sessions_without_signals",
+  "no_tokens",
+  "sequence_gaps",
+] as const;
+export type ToolReason = (typeof TOOL_REASONS)[number];
+
+/**
+ * Una herramienta en el último heartbeat (D104). Que `state`, `reason` y `since` casen entre sí es
+ * cosa del CLI: aquí puede llegar cualquier combinación.
+ */
+export interface ToolStatus {
   readonly toolKind: string;
   readonly detected: boolean;
-  readonly harnessVersion: string | null;
-  /** Rango de versiones del harness cubierto por las fixtures del recolector. */
-  readonly testedRange: { readonly min: string | null; readonly max: string | null } | null;
-  readonly state: "ok" | "untested" | "paused";
-  readonly reason: string | null;
+  readonly version: string | null;
+  readonly state: ToolState;
+  readonly reason: ToolReason | null;
   readonly since: string | null;
   /** Registros malformados por motivo. */
   readonly malformed: Readonly<Record<string, number>>;
-  readonly lastEventAt: string | null;
+  readonly lastUseAt: string | null;
 }
+
+/** Herramienta detectada que no está al día, cuente o no como problema: sale en Salud (11 § 7). */
+export const needsReview = (tool: ToolStatus): boolean => tool.detected && tool.state !== "ok";
+
+/**
+ * Lo que cuenta como problema en los contadores, el titular de Salud y Cierre de mes (D104): no, si
+ * la telemetría va a otro sitio porque la persona o su empresa lo decidió.
+ */
+export const isToolProblem = (tool: ToolStatus): boolean =>
+  needsReview(tool) && tool.reason !== "managed" && tool.reason !== "other_destination";
+
+/** Días que guarda el diario del dispositivo (D104, 11 § 9). */
+export const DIARY_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Días que el diario aún guarda lo que llegó sin tokens desde `since`: corregida la tabla, se
+ * vuelve a traducir. Nulo en lo demás, que no se recupera del diario (12 § Qué se recupera).
+ */
+export const diaryDaysLeft = (tool: ToolStatus, now: Date): number | null => {
+  if (tool.state !== "missing_calls" || tool.reason !== "no_tokens" || !tool.since) return null;
+  const elapsed = Math.floor(Math.max(0, now.getTime() - Date.parse(tool.since)) / DAY_MS);
+  return Math.max(0, DIARY_DAYS - elapsed);
+};
 
 /** Consumos descartados en local por canal que no paga Hiberus (D58): solo el recuento. */
 export interface DiscardedChannel {
@@ -67,27 +109,17 @@ export interface RejectedUsage {
   readonly count: number;
 }
 
-/**
- * Recuperación del mes en la primera pasada del daemon (D168): desde qué día lee y cuándo terminó
- * (una pasada completa con la cola vacía). Nulo con un CLI anterior a D168.
- */
-export interface Backfill {
-  /** `AAAA-MM-DD`. */
-  readonly since: string;
-  readonly doneAt: string | null;
-}
-
 /** Último heartbeat de un dispositivo. */
 export interface DeviceStatus {
   readonly deviceId: DeviceId;
   readonly at: Date;
   readonly cliVersion: string;
-  readonly collectors: readonly CollectorStatus[];
+  /** Vacío con un CLI anterior. */
+  readonly tools: readonly ToolStatus[];
   readonly discardedChannels: readonly DiscardedChannel[];
   /** Nulo con un CLI anterior a D218. */
   readonly rejected: readonly RejectedUsage[] | null;
   readonly doctor: Readonly<Record<string, unknown>> | null;
-  readonly backfill: Backfill | null;
 }
 
 /** Relectura pendiente para un dispositivo (D104). */
@@ -155,7 +187,7 @@ export const connectionOf = (
   return other ? "covered" : "offline";
 };
 
-const REJECTED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const REJECTED_WINDOW_MS = 30 * DAY_MS;
 
 /**
  * Lo rechazado que sigue contando (D218). El CLI ya cuenta solo 30 días; si el último heartbeat es
@@ -166,13 +198,11 @@ export const recentRejected = (status: DeviceStatus | null, now: Date): readonly
     ? status.rejected
     : [];
 
-export const hasPausedCollector = (status: DeviceStatus | null): boolean =>
-  status?.collectors.some((c) => c.state === "paused") ?? false;
-
 /**
  * Lo que cuenta en el menú (Ajustes para la persona, Salud para un manager; D95, D105): sin
  * conexión (y sin otro dispositivo de la persona que sí se conecte, D172) o con alguna herramienta
- * en pausa. Un dispositivo con los dos problemas cuenta una vez.
+ * sin telemetría o con llamadas que faltan (D104). Un dispositivo con los dos problemas cuenta una
+ * vez.
  */
 export const needsAttention = (
   entry: DeviceEntry,
@@ -180,7 +210,8 @@ export const needsAttention = (
   now: Date,
   calendar: WorkCalendar,
 ): boolean =>
-  connectionOf(entry, entries, now, calendar) === "offline" || hasPausedCollector(entry.status);
+  connectionOf(entry, entries, now, calendar) === "offline" ||
+  (entry.status?.tools.some(isToolProblem) ?? false);
 
 /** Versión `X.Y.Z` (con sufijos ignorados); nula si no se entiende (p. ej. `dev`). */
 const versionParts = (raw: string): [number, number, number] | null => {

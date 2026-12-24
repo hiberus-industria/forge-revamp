@@ -5,7 +5,7 @@ export type SubscriptionId = Id<"Subscription">;
 /** Comodín de proveedor: cualquier proveedor de la herramienta (D58). */
 export const ANY_PROVIDER = "*";
 
-/** Canal que paga Hiberus: herramienta + proveedor (o comodín) → suscripción (D58, D117). */
+/** Canal que registra Forge: herramienta + proveedor (o comodín) → suscripción (D58, D117). */
 export interface ChannelMapping {
   readonly toolKind: string;
   readonly providerRaw: string;

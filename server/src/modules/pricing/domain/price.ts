@@ -63,7 +63,7 @@ export const newPriceVersions = (
 
 /**
  * Precio vigente un día (D137). Antes de la primera versión vale la primera: un modelo entra en el
- * catálogo el día que la sincronización lo ve, aunque haya usos anteriores (p. ej. de un backfill).
+ * catálogo el día que la sincronización lo ve, aunque haya usos anteriores (p. ej. de una relectura).
  */
 export const priceAt = (versions: readonly PriceVersion[], day: Day): PriceVersion | null => {
   const current = versionAt(versions, day);

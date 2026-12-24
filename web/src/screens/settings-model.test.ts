@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   type Device,
+  type DeviceTool,
   deviceState,
   deviceStateText,
   deviceTone,
   isProblem,
   settingsHeadline,
+  toolState,
 } from "./settings-model.ts";
 
 const NOW = new Date("2026-12-16T10:00:00Z");
@@ -20,9 +22,8 @@ const device = (over: Partial<Device> = {}): Device => ({
   status: {
     at: "2026-12-16T09:58:00Z",
     cliVersion: "0.6.0",
-    collectors: [],
+    tools: [],
     discardedChannels: [],
-    backfill: null,
   },
   ...over,
 });
@@ -92,5 +93,59 @@ describe("dispositivo que nunca se ha conectado: cuenta desde su alta (D172)", (
     const state = deviceState(never("covered"), NOW);
     expect(deviceStateText(state)).toBe("Sin conexión desde el viernes\u00a011");
     expect([isProblem(state), deviceTone(state)]).toEqual([false, "quiet"]);
+  });
+});
+
+describe("herramientas que no llegan (11 § 7, D104)", () => {
+  const tool = (over: Partial<DeviceTool> = {}): DeviceTool => ({
+    toolKind: "claude_code",
+    detected: true,
+    version: "2.1.341",
+    state: "ok",
+    reason: null,
+    since: null,
+    malformed: {},
+    lastUseAt: null,
+    diaryDaysLeft: null,
+    ...over,
+  });
+  const since = "2026-12-15T08:00:00Z";
+  const withTool = (t: DeviceTool) =>
+    device({
+      status: { at: NOW.toISOString(), cliVersion: "0.6.0", tools: [t], discardedChannels: [] },
+    });
+
+  it("sin telemetría o con llamadas que faltan es un problema y sale en el titular", () => {
+    const silent = tool({ state: "no_telemetry", reason: "port_closed", since });
+    const d = withTool(silent);
+    const state = deviceState(d, NOW);
+    expect([isProblem(state), deviceTone(state)]).toEqual([true, "bad"]);
+    expect(deviceStateText(state)).toBe(
+      "No llega la telemetría de Claude Code desde el martes\u00a015",
+    );
+    expect(toolState(silent)).toEqual({ text: "No llega telemetría desde el 15", problem: true });
+    expect(settingsHeadline("ok", [d], NOW)).toEqual({
+      title: "No llega la telemetría de Claude Code en tu HIB-LT-04512 desde el martes\u00a015.",
+      lead: null,
+      tab: "devices",
+    });
+    const missing = withTool(tool({ state: "missing_calls", reason: "no_tokens", since }));
+    expect(deviceStateText(deviceState(missing, NOW))).toBe(
+      "Faltan llamadas de Claude Code desde el martes\u00a015",
+    );
+  });
+
+  it("la que va a otro sitio se ve sin contar, y una combinación rara no rompe nada", () => {
+    for (const reason of ["managed", "other_destination"] as const) {
+      const elsewhere = tool({ state: "no_telemetry", reason, since });
+      expect(toolState(elsewhere)).toEqual({
+        text: "No llega telemetría desde el 15",
+        problem: false,
+      });
+      expect(isProblem(deviceState(withTool(elsewhere), NOW))).toBe(false);
+    }
+    const odd = tool({ state: "missing_calls" });
+    expect(toolState(odd)).toEqual({ text: "Faltan llamadas", problem: true });
+    expect(deviceStateText(deviceState(withTool(odd), NOW))).toBe("Faltan llamadas de Claude Code");
   });
 });

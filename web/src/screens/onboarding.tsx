@@ -1,36 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
 import { reading } from "../api/reading.ts";
 import { useApp, useMe } from "../app-context.tsx";
-import { DayBars } from "../components/day-bars.tsx";
 import { InstallGuide } from "../components/install-guide.tsx";
 import { Empty, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { toast } from "../components/ui/toast.tsx";
 import { StepsShell } from "../layout/steps-shell.tsx";
-import { isoDay, madridDate } from "../locale.ts";
 import { problemText } from "./catalog-queries.ts";
 import {
   connectedDevices,
   connectedText,
   firstPending,
-  type MonthState,
-  monthState,
-  monthStrip,
-  monthSummary,
-  monthTexts,
-  monthTitle,
   reachable,
   STEPS,
   type StepNumber,
 } from "./onboarding-model.ts";
 import { KEY_QUERY, RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
 import { Points } from "./settings.tsx";
-import { collectorName, type Device } from "./settings-model.ts";
+import { type Device, toolLabel } from "./settings-model.ts";
 
-/** Mientras se espera al CLI (primer heartbeat, fin de la recuperación) se pregunta cada 3 s. */
+/** Mientras se espera el primer heartbeat del CLI se pregunta cada 3 s. */
 const POLL_MS = 3_000;
 
 /** Sin nada leído y con fallo se deja de preguntar: lo dice la hoja, con «Reintentar» (D220). */
@@ -40,9 +32,9 @@ const poll = (query: { state: { data: unknown; error: Error | null } }): number 
 const DEVICES_QUERY = ["me", "devices"] as const;
 
 /**
- * Primeros pasos (`/onboarding`, visual-direction § Primeros pasos, D168, D169, D221): ruta y
+ * Primeros pasos (`/onboarding`, visual-direction § Primeros pasos, D169, D221): ruta y
  * marco propios, sin el menú de la app. La SPA refleja lo que hace el CLI: cada paso se completa desde
- * donde se haga y la página avanza sola con el primer heartbeat, la clave y la recuperación.
+ * donde se haga y la página avanza sola con el primer heartbeat y la clave.
  */
 export function OnboardingScreen() {
   const { api } = useApp();
@@ -53,14 +45,13 @@ export function OnboardingScreen() {
     initial.data ? firstPending(initial.data.onboarding.steps) : 1,
   );
   const [visited, setVisited] = useState<StepNumber>(step);
-  const waiting = step === 2 || step === 4;
+  const waiting = step === 2;
   const me = useMe(waiting ? POLL_MS : undefined);
   const onboarding = me.data?.onboarding;
   const devices = useQuery({
     queryKey: DEVICES_QUERY,
     queryFn: async () => unwrap(await api.GET("/v1/me/devices")).items,
-    // En «Tu mes» solo afinan la nota: ahí se sigue preguntando aunque fallen.
-    refetchInterval: step === 2 ? poll : waiting ? POLL_MS : false,
+    refetchInterval: waiting ? poll : false,
   });
   const mark = useMutation({
     mutationFn: async (body: { intro?: true; dismissed?: true }) =>
@@ -72,7 +63,6 @@ export function OnboardingScreen() {
     onError: (error) => toast(problemText(error, "No se pudo guardar. Prueba otra vez."), true),
   });
   const known = reading(devices);
-  const month = useMonth(step === 4, onboarding?.steps.month ?? false, known.data);
   if (!onboarding) return null;
 
   const limit = reachable(onboarding.steps, visited);
@@ -95,7 +85,7 @@ export function OnboardingScreen() {
       current={step - 1}
       onGo={(i) => go((i + 1) as StepNumber)}
       exit={
-        // En el último ya no queda nada que dejar para luego.
+        // El último tiene su propia salida: «Lo haré más tarde».
         step === STEPS.length ? null : (
           <Button variant="ghost" disabled={mark.isPending} onClick={later}>
             Terminar más tarde
@@ -135,10 +125,8 @@ export function OnboardingScreen() {
       return shell(
         "Conecta Redmine",
         "Con tu clave, las horas que confirmes llegan a Redmine.",
-        <RedmineStep onNext={next} />,
+        <RedmineStep />,
       );
-    case 4:
-      return shell(month.title, month.lead, <MonthStep {...month} />);
   }
 }
 
@@ -185,9 +173,9 @@ function InstallStep(props: {
   const tools = [
     ...new Set(
       connected
-        .flatMap((d) => d.status?.collectors ?? [])
-        .filter((c) => c.detected)
-        .map(collectorName),
+        .flatMap((d) => d.status?.tools ?? [])
+        .filter((t) => t.detected)
+        .map(toolLabel),
     ),
   ];
   return (
@@ -220,7 +208,9 @@ function InstallStep(props: {
 
 // ---- 3 · Conecta Redmine
 
-function RedmineStep(props: { onNext: () => void }) {
+function RedmineStep() {
+  const navigate = useNavigate();
+  const home = () => void navigate({ to: "/" });
   const key = useRedmineKey();
   const queryClient = useQueryClient();
   const saved = key.query.data && key.state === "ok" ? key.query.data : null;
@@ -247,92 +237,17 @@ function RedmineStep(props: { onNext: () => void }) {
       )}
       <Foot>
         {done ? null : (
-          <Button variant="ghost" onClick={props.onNext}>
+          <Button variant="ghost" onClick={home}>
             Lo haré más tarde
           </Button>
         )}
-        <Button variant="primary" disabled={!done} onClick={props.onNext}>
-          Continuar
+        <Button variant="primary" disabled={!done} onClick={home}>
+          Ir a Tu trabajo
         </Button>
       </Foot>
     </Section>
   );
 }
-
-// ---- 4 · Tu mes
-
-/** El mes que se recupera: mientras no acaba, se pregunta cada 3 s. */
-function useMonth(enabled: boolean, done: boolean, devices: readonly Device[] | undefined) {
-  const { api } = useApp();
-  const today = madridDate(new Date());
-  const from = isoDay({ ...today, day: 1 });
-  const to = isoDay(today);
-  const state = monthState(done, devices ?? []);
-  const month = useQuery({
-    queryKey: ["timesheets", from, to],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/me/timesheets", { params: { query: { from, to } } })).days,
-    refetchInterval: state === "done" ? false : poll,
-    enabled,
-  });
-  const { data: days, failed } = reading(month);
-  const summary = days ? monthSummary(days) : null;
-  const retry = () => void month.refetch();
-  /** Sin leer los dispositivos no se sabe si alguno ya ha enviado su primera señal. */
-  const unsure = state === "waiting" && devices === undefined;
-  return { today, state, unsure, days, failed, retry, summary, ...monthTexts(state, summary) };
-}
-
-function MonthStep(props: ReturnType<typeof useMonth>) {
-  const { today, state, days, summary } = props;
-  return (
-    <Section
-      title={monthTitle(today)}
-      aside={summary ? monthAside(state, summary.active) : undefined}
-    >
-      {props.failed ? (
-        <LoadFailed what="los días del mes" onRetry={props.retry} />
-      ) : !days ? (
-        <Loading />
-      ) : (
-        <DayBars label="Horas de cada día" bars={monthStrip(today, days)} height={104} />
-      )}
-      <Foot
-        note={
-          state === "done" || props.unsure
-            ? undefined
-            : state === "running"
-              ? "Los días aparecen a medida que llegan."
-              : state === "unknown"
-                ? "Tu versión de Forge no informa del avance: ejecuta forge update."
-                : "Empezará con la primera señal de tu dispositivo."
-        }
-      >
-        {state === "done" || state === "unknown" ? (
-          <>
-            <Button asChild>
-              <Link to="/" search={{}}>
-                Ir a Tu trabajo
-              </Link>
-            </Button>
-            {summary?.firstDay ? (
-              <Button asChild variant="primary">
-                <Link to="/timesheet" search={{ day: summary.firstDay }}>
-                  Revisar el primer día
-                </Link>
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-      </Foot>
-    </Section>
-  );
-}
-
-const monthAside = (state: MonthState, active: number): string => {
-  const days = active === 1 ? "1 día con actividad" : `${active} días con actividad`;
-  return state === "done" ? `${days} recuperados.` : `${days} por ahora`;
-};
 
 /** Pie de la hoja: una nota y, a la derecha, seguir. */
 function Foot(props: { note?: string | undefined; children: ReactNode }) {

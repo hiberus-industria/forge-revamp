@@ -61,7 +61,6 @@ const type = (name: string | null, o: Partial<TeamType> = {}): TeamType => ({
   peakContextPct: normal(61),
   highContextSessions: 7,
   compactions: normal(0),
-  userTurns: normal(28),
   subagentShare: normal(0.14),
   cacheRate: normal(0.87),
   mix: [],
@@ -82,7 +81,6 @@ const short = (name: string | null, delivered: number): TeamType =>
     peakContextPct: normal(null),
     highContextSessions: null,
     compactions: normal(null),
-    userTurns: normal(null),
     subagentShare: normal(null),
     cacheRate: normal(null),
     typical: null,
@@ -348,7 +346,6 @@ describe("las cinco vistas", () => {
       ["Contexto máximo", "61 %", "61 %"],
       ["Sesiones con contexto alto", "7", "7"],
       ["Compactaciones", "0", "0"],
-      ["Turnos", "28", "28"],
       ["Coste en subagentes", "14 %", "14 %"],
       ["Caché", "87 %", "87 %"],
     ]);

@@ -1,5 +1,6 @@
 // Aceptación de P1.3a: registro de dispositivos, heartbeat e ingesta idempotente (D56, D114, D123).
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -114,33 +115,183 @@ describe("Dispositivos (D123)", () => {
     expect((await call("ana", "DELETE", `/v1/me/devices/${id}`)).status).toBe(404);
   });
 
+  const tool = (over: Record<string, unknown> = {}) => ({
+    toolKind: "claude_code",
+    detected: true,
+    version: "2.1.340",
+    state: "ok",
+    reason: null,
+    since: null,
+    malformed: { bad_json: 2 },
+    lastUseAt: "2026-12-10T09:00:00Z",
+    ...over,
+  });
+  const beat = (deviceId: string, tools: unknown) =>
+    call("ana", "POST", "/v1/devices/heartbeat", {
+      deviceId,
+      cliVersion: "0.6.0",
+      tools,
+      discardedChannels: [{ toolKind: "opencode", providerRaw: "opencode-go", count: 7 }],
+      doctor: { checks: [] },
+    });
+  const statusOf = async (id: string) =>
+    (
+      await json<{
+        items: { id: string; status: { cliVersion: string; tools: unknown[] } | null }[];
+      }>(await call("ana", "GET", "/v1/me/devices"))
+    ).items.find((d) => d.id === id)?.status;
+
   it("heartbeat guarda device_status y responde minCliVersion y relecturas", async () => {
     const { id } = await register("ana", "m-4");
+    const res = await beat(id, [tool()]);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ minCliVersion: "0.3.0", resyncRequests: [] });
+    const status = await statusOf(id);
+    expect(status?.cliVersion).toBe("0.6.0");
+    expect(status?.tools).toEqual([{ ...tool(), diaryDaysLeft: null }]);
+  });
+
+  it("un estado o un motivo desconocido → 400; una combinación rara se guarda (D104)", async () => {
+    const { id } = await register("ana", "m-6");
+    expect((await beat(id, [tool({ state: "paused" })])).status).toBe(400);
+    expect((await beat(id, [tool({ state: "no_telemetry", reason: "otro" })])).status).toBe(400);
+    // Un 400 lo dejaría sin `minCliVersion`: solo se miran los valores, no que casen.
+    const odd = [
+      tool({ reason: "managed", since: "2026-12-01T00:00:00Z" }),
+      tool({ toolKind: "codex", state: "missing_calls", reason: "port_closed" }),
+      tool({ toolKind: "opencode", state: "no_telemetry" }),
+    ];
+    const res = await beat(id, odd);
+    expect(res.status).toBe(200);
+    expect((await statusOf(id))?.tools).toEqual(odd.map((t) => ({ ...t, diaryDaysLeft: null })));
+    const manager = await forge.tokens.as("jefa", { manager: true });
+    expect((await forge.call(manager, "GET", "/v1/admin/health")).status).toBe(200);
+  });
+
+  it("lo que publica la herramienta no se rechaza por su forma: se recorta y se limpia", async () => {
+    const { id } = await register("ana", "m-8");
+    const emoji = "\u{1F600}";
+    const versions: [string, string | null][] = [
+      ["", null],
+      ["  ", null],
+      ["\0", null],
+      ["2.1\0.340 ", "2.1.340"],
+      ["9".repeat(101), "9".repeat(100)],
+      // El corte parte el emoji: medio carácter no cabe en `jsonb`.
+      [`${"9".repeat(99)}${emoji}`, "9".repeat(99)],
+      [`2.1 ${emoji}`, `2.1 ${emoji}`],
+    ];
+    const providers: [string, string][] = [
+      ["", ""],
+      ["otro\0", "otro"],
+      ["p".repeat(201), "p".repeat(200)],
+    ];
     const res = await call("ana", "POST", "/v1/devices/heartbeat", {
       deviceId: id,
-      cliVersion: "0.3.1",
-      collectors: [
-        {
-          toolKind: "claude_code",
-          detected: true,
-          harnessVersion: "2.1.340",
-          testedRange: { min: "2.1.300", max: "2.1.340" },
-          state: "ok",
-          reason: null,
-          since: null,
-          malformed: { bad_json: 2 },
-          lastEventAt: "2026-12-10T09:00:00Z",
-        },
-      ],
-      discardedChannels: [{ toolKind: "opencode", providerRaw: "opencode-go", count: 7 }],
-      doctor: { service: "ok" },
+      cliVersion: "0.6.0",
+      tools: versions.map(([version]) => tool({ version })),
+      discardedChannels: providers.map(([providerRaw]) => ({
+        toolKind: "opencode",
+        providerRaw,
+        count: 1,
+      })),
+      doctor: null,
     });
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ minCliVersion: "0.3.0", resyncRequests: [] });
-    const list = await json<{ items: { id: string; status: { cliVersion: string } | null }[] }>(
-      await call("ana", "GET", "/v1/me/devices"),
+    expect(await statusOf(id)).toMatchObject({
+      tools: versions.map(([, version]) => ({ version })),
+      discardedChannels: providers.map(([, providerRaw]) => ({ providerRaw })),
+    });
+  });
+
+  it("tools y doctor de más de 64 KB → 413, y se conserva el estado anterior", async () => {
+    const { id } = await register("ana", "m-9");
+    expect((await beat(id, [tool()])).status).toBe(200);
+    const before = await statusOf(id);
+    const malformed = Object.fromEntries(
+      Array.from({ length: 1000 }, (_, i) => [`${i}`.padStart(80, "x"), 1]),
     );
-    expect(list.items.find((d) => d.id === id)?.status?.cliVersion).toBe("0.3.1");
+    const res = await beat(id, [tool({ version: "9.9.9", malformed })]);
+    expect(res.status).toBe(413);
+    expect(await statusOf(id)).toEqual(before);
+  });
+
+  it("un CLI anterior sigue: su heartbeat se acepta, recibe minCliVersion y sus usos entran", async () => {
+    const { id } = await register("ana", "m-7");
+    const old: Record<string, unknown> = {
+      ...JSON.parse(
+        readFileSync(new URL("../fixtures/old-heartbeat.json", import.meta.url), "utf8"),
+      ),
+      deviceId: id,
+    };
+    const { backfill: _, ...older } = old;
+    // El de la última versión publicada, el de una anterior a D168 y uno con lo que se ignora mal formado.
+    for (const body of [old, older, { ...old, collectors: "?", backfill: { since: 1 } }]) {
+      const res = await call("ana", "POST", "/v1/devices/heartbeat", body);
+      expect(res.status).toBe(200);
+      expect(await json(res)).toEqual({ minCliVersion: "0.3.0", resyncRequests: [] });
+    }
+    const status = await statusOf(id);
+    expect(status).toMatchObject({ cliVersion: "0.5.1", tools: [] });
+    const batch = [
+      event(id, { initiator: "user" }),
+      event(id, {
+        tool: { kind: "opencode", version: "2.5.0" },
+        provider: { raw: "litellm" },
+        session: { externalId: "ses-oc" },
+      }),
+    ];
+    expect(await json<IngestBody>(await ingest("ana", batch))).toMatchObject({
+      accepted: 2,
+      rejected: [],
+    });
+  });
+
+  it("el heartbeat no usa collectors ni backfill: se guarda igual con esas columnas o sin ellas", async () => {
+    // Base propia: borrar las columnas (lo hará P4.7) no puede verlo otro test.
+    const own = await startTestDb();
+    try {
+      const app = await buildTestApp(own, { tokens: forge.tokens });
+      const send = (method: string, path: string, body?: unknown) =>
+        app.call(tokens.ana, method, path, body);
+      const device = await json<{ id: string }>(
+        await send("POST", "/v1/devices", {
+          deviceId: null,
+          label: "ana-pc",
+          os: "linux",
+          arch: "amd64",
+          machineHash: sha("drop"),
+        }),
+      );
+      const save = async (version: string) => {
+        const res = await send("POST", "/v1/devices/heartbeat", {
+          deviceId: device.id,
+          cliVersion: version,
+          tools: [tool()],
+          discardedChannels: [],
+          doctor: null,
+        });
+        expect(res.status).toBe(200);
+        const list = await json<{ items: { status: { cliVersion: string } }[] }>(
+          await send("GET", "/v1/me/devices"),
+        );
+        expect(list.items[0]?.status.cliVersion).toBe(version);
+      };
+      const columns = await own.pool.query(
+        `SELECT column_name FROM information_schema.columns
+         WHERE table_schema = 'identity' AND table_name = 'device_status'
+           AND column_name IN ('collectors', 'backfill')`,
+      );
+      expect(columns.rows).toHaveLength(2);
+      await save("0.6.0");
+      await own.pool.query(
+        "ALTER TABLE identity.device_status DROP COLUMN collectors, DROP COLUMN backfill",
+      );
+      await save("0.6.1");
+    } finally {
+      await stopTestDb(own);
+    }
   });
 
   it("heartbeat de un dispositivo de otra persona o revocado → 403", async () => {
@@ -148,7 +299,7 @@ describe("Dispositivos (D123)", () => {
     const body = (deviceId: string) => ({
       deviceId,
       cliVersion: "0.3.1",
-      collectors: [],
+      tools: [],
       discardedChannels: [],
       doctor: null,
     });
@@ -231,6 +382,28 @@ describe("Ingesta (D56, D114)", () => {
       before: { tokens: { output: 20 } },
       after: { tokens: { output: 99 } },
     });
+  });
+
+  it("initiator user, de un CLI anterior, se guarda como agent, también al sustituir medidas", async () => {
+    const stored = async (eventId: string) =>
+      (
+        await pool.query<{ initiator: string }>(
+          "SELECT initiator FROM usage.usage_events WHERE event_id = $1",
+          [eventId],
+        )
+      ).rows[0]?.initiator;
+    const e = event(anaDevice, { initiator: "user" });
+    expect(await json<IngestBody>(await ingest("ana", [e]))).toMatchObject({ accepted: 1 });
+    expect(await stored(e.eventId)).toBe("agent");
+    // Una fila guardada por la imagen anterior: la vuelve a mandar el CLI, con una revisión mayor.
+    await pool.query("UPDATE usage.usage_events SET initiator = 'user' WHERE event_id = $1", [
+      e.eventId,
+    ]);
+    expect(await json<IngestBody>(await ingest("ana", [{ ...e, parserRev: 2 }]))).toMatchObject({
+      superseded: 1,
+      rejected: [],
+    });
+    expect(await stored(e.eventId)).toBe("agent");
   });
 
   it("parserRev mayor con otro occurredAt → immutable_changed", async () => {
@@ -342,12 +515,14 @@ describe("Ingesta (D56, D114)", () => {
 });
 
 describe("Canales (D58)", () => {
-  it("GET /v1/ingest/channels publica los canales que paga Hiberus", async () => {
+  it("GET /v1/ingest/channels publica los canales que registra Forge", async () => {
     const body = await json<{ items: { toolKind: string; provider: string }[] }>(
       await call("ana", "GET", "/v1/ingest/channels"),
     );
     expect(body.items).toContainEqual({ toolKind: "claude_code", provider: "*" });
     expect(body.items).toContainEqual({ toolKind: "opencode", provider: "litellm" });
+    expect(body.items).toContainEqual({ toolKind: "codex", provider: "openai" });
+    expect(body.items).toContainEqual({ toolKind: "codex", provider: "github-copilot" });
     expect(body.items).not.toContainEqual(expect.objectContaining({ provider: "opencode-go" }));
   });
 
@@ -363,5 +538,9 @@ describe("Canales (D58)", () => {
     expect(await code("claude_code", "anthropic")).toBe("claude_enterprise");
     expect(await code("opencode", "github-copilot")).toBe("copilot");
     expect(await usage.subscriptionFor("opencode", "opencode-go")).toBeNull();
+    // Codex (D213): el de terminal, con la cuenta de cada persona; el de VS Code, por Copilot.
+    expect(await code("codex", "openai")).toBe("codex");
+    expect(await code("codex", "github-copilot")).toBe("copilot");
+    expect(await usage.subscriptionFor("codex", "azure")).toBeNull();
   });
 });

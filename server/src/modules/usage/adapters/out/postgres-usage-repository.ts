@@ -80,6 +80,7 @@ const toStored = (row: EventRow, session: SessionRow): StoredUsage => ({
     reportedCredits: number(row.reportedCredits),
     speed: row.speed as Measures["speed"],
     durationMs: row.durationMs,
+    // Una fila antigua puede llevar `user` hasta P4.7: solo se ve en el «antes» de la auditoría.
     initiator: row.initiator as Measures["initiator"],
     effort: row.effort as Measures["effort"],
     contextLimit: row.contextLimit,

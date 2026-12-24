@@ -57,10 +57,10 @@ export type {
 } from "./application/ports.ts";
 export type {
   DeviceProblem,
-  HarnessVersion,
   ResyncProgress,
   TeamHealth,
   TeamHealthService,
+  ToolHealth,
 } from "./application/team-health.ts";
 export type { TrackerKeys } from "./application/tracker-key.ts";
 export type { DeviceId } from "./domain/device.ts";
@@ -104,9 +104,9 @@ export interface IdentityModule {
   readonly authenticate: Authenticate;
   readonly devices: Devices;
   readonly menuCounters: MenuCountersOf;
-  /** Versiones, dispositivos y relecturas del equipo (Salud, D105). */
+  /** Herramientas, dispositivos y relecturas del equipo (Salud, D105). */
   readonly team: TeamHealthService;
-  /** Primeros pasos (D168, D169). */
+  /** Primeros pasos (D169). */
   readonly onboarding: OnboardingProgress;
   /** Clave personal de Redmine; nula si el servidor no tiene gestor o anillo de claves. */
   readonly trackerKeys: TrackerKeys | null;
@@ -123,12 +123,8 @@ export const createIdentityModule = (deps: {
   calendar: WorkCalendar;
   /** Versión mínima del CLI que publica el heartbeat (`FORGE_MIN_CLI_VERSION`). */
   minCliVersion: string;
-  /** Salud: retención y herramientas que se pueden releer (configuración del servidor). */
-  harnesses?: {
-    retentionDays: (toolKind: string) => number | null;
-    notRereadable: ReadonlySet<string>;
-    known: readonly string[];
-  };
+  /** Herramientas que conoce el servidor, para pedir una relectura desde Salud. */
+  knownTools?: readonly string[];
   /** Trabajos fallidos y barridos atrasados (reporting, D171); sin ella, 0. */
   serverProblems?: () => Promise<number>;
   /** Cosas por decidir en Catálogo (las cuenta pricing); sin ella, 0. */
@@ -181,9 +177,7 @@ export const createIdentityModule = (deps: {
       clock: deps.clock,
       calendar: deps.calendar,
       minCliVersion: deps.minCliVersion,
-      retentionDays: deps.harnesses?.retentionDays ?? (() => null),
-      notRereadable: deps.harnesses?.notRereadable ?? new Set(),
-      knownTools: deps.harnesses?.known ?? [],
+      knownTools: deps.knownTools ?? [],
     }),
     menuCounters: menuCounters({
       repository: deviceRepository,

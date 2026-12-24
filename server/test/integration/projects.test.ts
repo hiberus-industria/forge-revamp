@@ -11,6 +11,7 @@ import { buildTestApp, type TestApp } from "../support/app.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 const CLAUDE = "01938000-0000-7000-8000-000000000002";
+const CODEX = "01938000-0000-7000-8000-000000000004";
 const LAUNCH = new Date("2026-12-01T00:00:00+01:00");
 
 let testDb: TestDb | undefined;
@@ -54,7 +55,10 @@ interface Dashboard {
   clients: { id: string; name: string; amountEur: string; projects: Project[] }[];
 }
 
-/** Un uso valorado (FX 1); la tarifa API, el doble. Sin tarea, queda sin imputar. */
+/**
+ * Un uso valorado (FX 1); la tarifa API, el doble. Sin tarea, queda sin imputar. Uno de Codex, de
+ * terminal: 0 € y su tarifa API (D213).
+ */
 const use = async (
   at: string,
   cost: string,
@@ -83,9 +87,9 @@ const use = async (
   await pool.query(
     `INSERT INTO valuation.valuations (usage_event_id, subscription_id, model_id, units, unit,
        cost_usd, api_cost_usd, units_method, fx_rate_date, valued_at)
-     VALUES ($1, $2, 'anthropic/claude-test', $3::numeric, 'usd', $3::numeric, $3::numeric * 2,
+     VALUES ($1, $2, 'anthropic/claude-test', $3::numeric, 'usd', $4::numeric, $3::numeric * 2,
        'reported', '2026-12-01', now())`,
-    [id, CLAUDE, cost],
+    o.tool === "codex" ? [id, CODEX, cost, "0"] : [id, CLAUDE, cost, cost],
   );
   await pool.query(
     `INSERT INTO attribution.attributions (usage_event_id, status, source, charge_code_id,
@@ -252,6 +256,20 @@ describe("Proyectos (P3.2a)", () => {
       },
     ]);
     expect(project(await get(await manager(), "?mode=api"), gemelo).amountEur).toBe("60.000000");
+  });
+
+  it("Codex de terminal no suma en Coste y sí en Tarifa API, también con el mes cerrado (D213)", async () => {
+    await use("2026-12-03T09:00:00Z", "4", { chargeCode: modelo, workItem: issue, tool: "codex" });
+    await refresh();
+    const token = await manager();
+    const check = async (query = "?period=2026-12") => {
+      expect(project(await get(token, query), gemelo).amountEur).toBe("30.000000");
+      expect(project(await get(token, `${query}&mode=api`), gemelo).amountEur).toBe("68.000000");
+    };
+    await check();
+    now = new Date("2027-01-12T10:00:00Z");
+    expect((await app.call(token, "POST", "/v1/periods/2026-12/close")).status).toBe(200);
+    await check();
   });
 
   it("sin rol de manager, ni personas ni enlace al informe (D10, D198)", async () => {

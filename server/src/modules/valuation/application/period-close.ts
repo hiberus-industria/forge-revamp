@@ -107,9 +107,12 @@ export interface PeriodsPort {
   ): Promise<void>;
 }
 
-/** Dispositivo sin conexión o recolector en pausa: aviso que no bloquea (D55, D104). */
+/**
+ * Dispositivo sin conexión, o herramienta sin telemetría o con llamadas que faltan: aviso que no
+ * bloquea (D55, D104).
+ */
 export interface CloseWarning {
-  readonly kind: "offline" | "paused";
+  readonly kind: "offline" | "no_telemetry" | "missing_calls";
   readonly personId: string;
   readonly personName: string;
   readonly deviceLabel: string;
@@ -183,7 +186,7 @@ export const periodClose = (deps: {
   clock: Clock;
   /** Mes del lanzamiento (D179, D192); nulo: desde el primer mes con usos. */
   launch: Period | null;
-  /** Avisos de dispositivos y recolectores con problemas desde antes de `before`. */
+  /** Avisos de dispositivos y herramientas con problemas desde antes de `before`. */
   warnings: (before: Date) => Promise<readonly CloseWarning[]>;
 }): PeriodClose => {
   const { repository, periods, audit, clock } = deps;

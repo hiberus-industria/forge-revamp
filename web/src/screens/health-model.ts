@@ -10,11 +10,18 @@ import {
   monthName,
   parseIsoDay,
 } from "../locale.ts";
-import { ago, osName } from "./settings-model.ts";
+import {
+  ago,
+  isToolProblem,
+  osName,
+  toolLabel,
+  toolProblemText,
+  toolState,
+} from "./settings-model.ts";
 import { repoName, toolName } from "./timesheet-model.ts";
 
 export type HealthReport = components["schemas"]["HealthReport"];
-export type HarnessVersion = HealthReport["versions"][number];
+export type ToolHealth = HealthReport["tools"][number];
 export type ResyncProgress = components["schemas"]["ResyncRequestProgress"];
 export type ProblemDevice = HealthReport["devices"][number];
 export type ChargeCodeIssue = HealthReport["chargeCodeIssues"][number];
@@ -63,71 +70,57 @@ const shortDate = (day: string): string => {
   return `${d.day} ${monthName(d.month).slice(0, 3)}`;
 };
 
-const versionName = (v: { toolKind: string; harnessVersion: string | null }): string =>
-  v.harnessVersion ? `${toolName(v.toolKind)} ${v.harnessVersion}` : toolName(v.toolKind);
+// ---- Herramientas por revisar (D104)
 
-// ---- Versiones por revisar (D104)
-
-const daysLeftOf = (v: HarnessVersion): number | null => {
-  const left = v.paused.map((p) => p.daysLeft).filter((d): d is number => d !== null);
+/** Lo que queda de diario a la que menos tiene; nulo si no hay nada que recuperar en él. */
+const daysLeftOf = (t: ToolHealth): number | null => {
+  const left = t.affected.map((d) => d.diaryDaysLeft).filter((d): d is number => d !== null);
   return left.length ? Math.min(...left) : null;
 };
 
-const versionFacts = (v: HarnessVersion): Fact[] => [
-  ...(v.testedMax ? [{ label: "Última versión probada", value: v.testedMax }] : []),
-  ...(v.malformed > 0
-    ? [{ label: "Registros descartados", value: formatNumber(v.malformed) }]
-    : []),
-];
+const firstSince = (t: ToolHealth): string | null =>
+  t.affected.map((d) => d.since).sort()[0] ?? null;
 
-/** Las versiones en pausa o sin probar; las demás van en una línea aparte. */
-export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
-  versions
-    .filter((v) => v.state !== "ok")
-    .map((v) => {
-      const key = `${v.toolKind}|${v.harnessVersion ?? ""}`;
-      if (v.state === "untested") {
-        return {
-          key,
-          name: versionName(v),
-          meta: plural(v.devices, "dispositivo", "dispositivos"),
-          state: "Sin probar",
-          problem: false,
-          note: "Se lee, aún sin comprobar.",
-          facts: versionFacts(v),
-        };
-      }
-      const since = v.paused.map((p) => p.since).sort()[0];
-      const left = daysLeftOf(v);
+/** «Lo guardado se borra en 26 días.»; vacío si no hay nada que recuperar en el diario. */
+const diaryNote = (t: ToolHealth): string => {
+  const left = daysLeftOf(t);
+  if (left === null) return "";
+  return left === 0
+    ? "Lo más antiguo guardado ya se ha borrado."
+    : `Lo guardado se borra en ${plural(left, "día", "días")}.`;
+};
+
+/** Una fila por herramienta, versión y motivo de las que no están al día. */
+export const toolRows = (tools: readonly ToolHealth[]): Row[] =>
+  tools
+    .filter((t) => t.state !== "ok")
+    .map((t) => {
+      const state = toolState({ ...t, since: firstSince(t) });
       return {
-        key,
-        name: versionName(v),
-        meta: namesOf(v.paused.map((p) => p.personName)),
-        state: since ? `En pausa desde el ${madridDate(new Date(since)).day}` : "En pausa",
-        problem: true,
-        note:
-          v.retentionDays === null
-            ? `${toolName(v.toolKind)} no borra nada.`
-            : left === 0
-              ? "Ya puede haber datos perdidos."
-              : `Se pierde en ${plural(left ?? v.retentionDays, "día", "días")}.`,
-        noteProblem: v.retentionDays !== null,
+        key: [t.toolKind, t.version, t.state, t.reason].join("|"),
+        name: toolLabel(t),
+        meta: namesOf(t.affected.map((d) => d.personName)),
+        state: state.text,
+        problem: state.problem,
+        note: diaryNote(t),
         facts: [
-          ...v.paused.map((p) => ({
-            label: p.deviceLabel,
-            sub: p.personName,
-            value: `desde el ${madridDate(new Date(p.since)).day}`,
+          ...t.affected.map((d) => ({
+            label: d.deviceLabel,
+            sub: d.personName,
+            value: `desde el ${madridDate(new Date(d.since)).day}`,
           })),
-          ...versionFacts(v),
+          ...(t.malformed > 0
+            ? [{ label: "Registros descartados", value: formatNumber(t.malformed) }]
+            : []),
         ],
       };
     });
 
 /** «Al día: Claude Code 2.1.339 y opencode 2.4.3.»; nulo si no hay ninguna. */
-export const upToDateLine = (versions: readonly HarnessVersion[]): string | null => {
-  const ok = versions.filter((v) => v.state === "ok").map(versionName);
+export const upToDateLine = (tools: readonly ToolHealth[]): string | null => {
+  const ok = tools.filter((t) => t.state === "ok").map(toolLabel);
   if (ok.length === 0) return null;
-  return `${versions.some((v) => v.state !== "ok") ? "Al día" : "Todas al día"}: ${namesOf(ok)}.`;
+  return `${tools.some((t) => t.state !== "ok") ? "Al día" : "Todas al día"}: ${namesOf(ok)}.`;
 };
 
 // ---- Relecturas (D104, D170)
@@ -405,23 +398,17 @@ export const serverRows = (s: ServerHealth, now: Date): ServerRow[] => {
 // ---- Titular (11 § 7: el problema con el plazo más corto)
 
 export const healthHeadline = (h: HealthReport, now: Date): { title: string; lead: string } => {
-  const paused = h.versions.filter((v) => v.state === "paused");
-  const first = [...paused].sort(
-    (a, b) => (daysLeftOf(a) ?? Infinity) - (daysLeftOf(b) ?? Infinity),
-  )[0];
-  if (first) {
-    const p = first.paused[0];
+  // El servidor las manda por urgencia: la primera que cuenta es la del titular.
+  const tool = h.tools.find(isToolProblem);
+  if (tool) {
+    const [only, ...others] = tool.affected;
     const where =
-      first.paused.length === 1 && p
-        ? `el ${p.deviceLabel} de ${p.personName}`
-        : plural(first.paused.length, "dispositivo", "dispositivos");
-    const left = daysLeftOf(first);
+      only && others.length === 0
+        ? ` en el ${only.deviceLabel} de ${only.personName}`
+        : ` en ${plural(tool.affected.length, "dispositivo", "dispositivos")}`;
     return {
-      title: `Forge no lee ${versionName(first)} en ${where}.`,
-      lead:
-        left === null
-          ? `${toolName(first.toolKind)} no borra nada: llegará todo cuando se arregle.`
-          : `Hay ${plural(left, "día", "días")} para arreglarlo antes de que ${toolName(first.toolKind)} borre esos datos.`,
+      title: `${toolProblemText({ ...tool, since: firstSince(tool) }, where)}.`,
+      lead: diaryNote(tool),
     };
   }
   const failed = h.server.failedJobs[0];
@@ -470,9 +457,9 @@ export const devicesTitle = (devices: readonly ProblemDevice[]): string =>
     ? "Dispositivos"
     : `${plural(devices.length, "dispositivo", "dispositivos")} con problemas`;
 
-export const versionsTitle = (versions: readonly HarnessVersion[]): string => {
-  const n = versions.filter((v) => v.state !== "ok").length;
-  return n === 0 ? "Herramientas" : `${plural(n, "versión", "versiones")} por revisar`;
+export const toolsTitle = (tools: readonly ToolHealth[]): string => {
+  const n = tools.filter((t) => t.state !== "ok").length;
+  return n === 0 ? "Herramientas" : `${plural(n, "herramienta", "herramientas")} por revisar`;
 };
 
 /** El primer día del mes en curso: el «desde» que se propone al pedir una relectura. */

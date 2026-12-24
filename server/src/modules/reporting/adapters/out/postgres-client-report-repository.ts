@@ -42,6 +42,13 @@ const toCost = (r: CostRaw): ReportCostRow => ({
   unpricedEvents: r.unpriced_events,
 });
 
+/**
+ * Lo que paga cada persona no va en el informe (D213): ni coste, ni tarifa API, ni usos. El snapshot
+ * sí lo guarda, para Proyectos.
+ */
+const PAID_BY_COMPANY = sql`subscription_id IN (
+  SELECT id FROM pricing.subscriptions WHERE paid_by_company)`;
+
 export const postgresClientReportRepository = (db: Database): ClientReportRepository => {
   const costs = async (from: SQL): Promise<ReportCostRow[]> =>
     (
@@ -76,14 +83,14 @@ export const postgresClientReportRepository = (db: Database): ClientReportReposi
           unpriced_events
         FROM valuation.period_snapshots
         WHERE period = ${period} AND snapshot_version = ${version} AND adjusts_period IS NULL
-          AND client_id = ${clientId}`),
+          AND client_id = ${clientId} AND ${PAID_BY_COMPANY}`),
 
     liveCosts: (clientId, period) =>
       costs(sql`
         SELECT project_id, charge_code_id, work_item_id, model_id, cost_eur, api_cost_eur,
           1 AS events, (CASE WHEN units_method = 'unpriced' THEN 1 ELSE 0 END) AS unpriced_events
         FROM reporting.v_event_costs
-        WHERE period = ${period} AND client_id = ${clientId}`),
+        WHERE period = ${period} AND client_id = ${clientId} AND ${PAID_BY_COMPANY}`),
 
     async snapshotAdjustments(clientId, period, version): Promise<ReportAdjustmentRow[]> {
       const { rows } = await db.execute<{
@@ -97,6 +104,7 @@ export const postgresClientReportRepository = (db: Database): ClientReportReposi
         FROM valuation.period_snapshots
         WHERE period = ${period} AND snapshot_version = ${version}
           AND adjusts_period IS NOT NULL AND client_id = ${clientId} AND project_id IS NOT NULL
+          AND ${PAID_BY_COMPANY}
         GROUP BY adjusts_period, project_id
         ORDER BY adjusts_period`);
       return rows.map((r) => ({

@@ -59,7 +59,8 @@ const toIncoming = (e: UsageEventV1): IncomingUsage => ({
     reportedCredits: e.reported.credits,
     speed: e.speed,
     durationMs: e.durationMs,
-    initiator: e.initiator ?? null,
+    // `user` solo lo emite un CLI anterior: es una llamada del hilo principal, como `agent`.
+    initiator: e.initiator === "user" ? "agent" : (e.initiator ?? null),
     effort: e.effort ?? null,
     contextLimit: e.contextLimit ?? null,
     estimated: e.estimated,

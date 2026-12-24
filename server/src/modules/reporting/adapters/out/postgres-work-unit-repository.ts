@@ -16,7 +16,7 @@ import type {
   UnitSession,
   WorkUnitRepository,
 } from "../../application/ports.ts";
-import type { WeekIssueFacts, WeekSession, WeekTurn } from "../../domain/reading-rules.ts";
+import type { WeekIssueFacts, WeekSession } from "../../domain/reading-rules.ts";
 import type { IssueSession } from "../../domain/week-issues.ts";
 import type { WorkUnit } from "../../domain/work-units.ts";
 
@@ -62,8 +62,6 @@ interface UnitRow {
   sessions: number;
   persons: number;
   compactions: number;
-  user_turns: number;
-  has_initiator: boolean;
   cache_rate: string | null;
   subagent_cost_eur: string;
   peak_context_pct: string | null;
@@ -108,8 +106,6 @@ const toUnit = (r: UnitRow): WorkUnit => ({
   sessions: r.sessions,
   persons: r.persons,
   compactions: r.compactions,
-  userTurns: r.user_turns,
-  hasInitiator: r.has_initiator,
   cacheRate: num(r.cache_rate),
   subagentCostEur: amount(r.subagent_cost_eur),
   peakContextPct: num(r.peak_context_pct),
@@ -146,7 +142,7 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
              closed_at::text AS closed_at, charge_code_id, project_id, client_id,
              cost_eur::text AS cost_eur, api_cost_eur::text AS api_cost_eur, calls,
              first_use_at::text AS first_use_at, last_use_at::text AS last_use_at, sessions,
-             persons, compactions, user_turns, has_initiator, cache_rate::text AS cache_rate,
+             persons, compactions, cache_rate::text AS cache_rate,
              subagent_cost_eur::text AS subagent_cost_eur,
              peak_context_pct::text AS peak_context_pct, high_context_sessions, effort_dominant,
              change_requests, merged_change_requests, closed_unmerged,
@@ -216,29 +212,10 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
       WHERE ${inWeek}
       GROUP BY c.work_item_id, c.root_session_id, s.high_context, s.peak_context_pct, s.calls,
                s.cache_rate, s.ended_at, s.started_at`);
-    const turns = await db.execute<{
-      work_item_id: string;
-      calls: number;
-      effort: string | null;
-      issue_cost: string | null;
-    }>(sql`
-      SELECT c.work_item_id, max(c.turn_calls)::int AS calls, max(c.turn_effort) AS effort,
-             sum(c.cost_eur)::text AS issue_cost
-      FROM reporting.mv_call_stats c
-      WHERE ${inWeek} AND c.turn_seq IS NOT NULL
-      GROUP BY c.work_item_id, c.root_session_id, c.turn_seq`);
-
-    const facts = new Map<
-      string,
-      { costEur: Decimal; sessions: WeekSession[]; turns: WeekTurn[] }
-    >();
-    const of = (id: string) => {
-      const f = facts.get(id) ?? { costEur: DECIMAL_ZERO, sessions: [], turns: [] };
-      facts.set(id, f);
-      return f;
-    };
+    const facts = new Map<string, { costEur: Decimal; sessions: WeekSession[] }>();
     for (const r of sessions.rows) {
-      const f = of(r.work_item_id);
+      const f = facts.get(r.work_item_id) ?? { costEur: DECIMAL_ZERO, sessions: [] };
+      facts.set(r.work_item_id, f);
       const issueCostEur = amount(r.issue_cost);
       f.costEur = addDecimal(f.costEur, issueCostEur);
       f.sessions.push({
@@ -250,13 +227,6 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
         cacheRate: num(r.cache_rate),
         issueCostEur,
         compactions: r.compactions,
-      });
-    }
-    for (const r of turns.rows) {
-      of(r.work_item_id).turns.push({
-        calls: r.calls,
-        effort: r.effort,
-        issueCostEur: amount(r.issue_cost),
       });
     }
     return facts as ReadonlyMap<string, WeekIssueFacts>;
@@ -279,20 +249,18 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
       high_context: boolean;
       compactions: number;
       cache_rate: string | null;
-      user_turns: number;
     }>(sql`
       SELECT c.root_session_id, s.person_id, s.tool_kind, s.started_at::text AS started_at,
              s.ended_at::text AS ended_at, min(c.occurred_at)::text AS first_issue_at,
              max(c.occurred_at)::text AS last_issue_at, count(*)::int AS issue_calls,
              sum(c.cost_eur)::text AS issue_cost, s.calls, s.cost_eur::text AS cost_eur,
              s.peak_context_pct::text AS peak_context_pct, s.high_context, s.compactions,
-             s.cache_rate::text AS cache_rate, s.user_turns
+             s.cache_rate::text AS cache_rate
       FROM reporting.mv_call_stats c
       JOIN reporting.mv_session_stats s ON s.root_session_id = c.root_session_id
       WHERE c.work_item_id = ${workItemId}::uuid
       GROUP BY c.root_session_id, s.person_id, s.tool_kind, s.started_at, s.ended_at, s.calls,
-               s.cost_eur, s.peak_context_pct, s.high_context, s.compactions, s.cache_rate,
-               s.user_turns
+               s.cost_eur, s.peak_context_pct, s.high_context, s.compactions, s.cache_rate
       ORDER BY min(c.occurred_at)`);
     return rows.map(
       (r): UnitSession => ({
@@ -311,7 +279,6 @@ export const postgresWorkUnitRepository = (db: Database): WorkUnitRepository => 
         highContext: r.high_context,
         compactions: r.compactions,
         cacheRate: num(r.cache_rate),
-        userTurns: r.user_turns,
       }),
     );
   },

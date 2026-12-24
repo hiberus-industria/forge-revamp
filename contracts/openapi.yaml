@@ -541,7 +541,7 @@ paths:
       summary: Marca «Antes de empezar» o «Terminar más tarde» en Primeros pasos
       description: |
         Lo único de Primeros pasos que no se deduce (D169). Devuelve el estado
-        de los cuatro pasos, como `GET /v1/me`.
+        de los tres pasos, como `GET /v1/me`.
       requestBody:
         required: true
         content:
@@ -699,12 +699,14 @@ paths:
     post:
       operationId: deviceHeartbeat
       tags: [devices]
-      summary: Estado del dispositivo y de sus recolectores
+      summary: Estado del dispositivo y de sus herramientas
       description: |
-        Guarda el último estado (D104): versión del CLI, recolectores y
+        Guarda el último estado (D104): versión del CLI, herramientas y
         canales descartados (D58). Responde la versión mínima del CLI y las
         relecturas pendientes del dispositivo, que confirma en `resyncDone`
-        del siguiente heartbeat. `collectors` y `doctor` ≤ 64 KB.
+        del siguiente heartbeat. `tools` y `doctor` ≤ 64 KB. Los campos que
+        no conoce, como los de un CLI anterior, se ignoran: ese CLI también
+        recibe `minCliVersion`, que es lo que hace que se actualice.
       requestBody:
         required: true
         content:
@@ -1420,12 +1422,12 @@ paths:
       tags: [health]
       summary: Salud de Forge (manager)
       description: |
-        ¿Estamos perdiendo datos? (D105). Versiones de cada harness en uso con
-        los recolectores en pausa y los días que quedan antes de perder datos,
-        relecturas y su avance (D170), dispositivos con problemas (D172),
-        issues con un campo «Redmine» que no vale y servidor: última pasada de
-        cada job periódico, trabajos fallidos, pendientes de valoración por
-        motivo y avisos de integraciones (D171).
+        ¿Estamos perdiendo datos? (D105). Herramientas en uso por versión,
+        estado y motivo, con los días que quedan de diario si llegan llamadas
+        sin tokens (D104), relecturas y su avance (D170), dispositivos con
+        problemas (D172), issues con un campo «Redmine» que no vale y servidor:
+        última pasada de cada job periódico, trabajos fallidos, pendientes de
+        valoración por motivo y avisos de integraciones (D171).
       responses:
         "200":
           description: El informe de Salud.
@@ -1449,8 +1451,7 @@ paths:
       description: |
         Crea una petición para cada dispositivo vivo con esa herramienta (y
         versión) en su último heartbeat (D104); el heartbeat la entrega y
-        registra cuándo se hizo. 422 si la herramienta no se puede releer
-        (Copilot en VS Code) o si ningún dispositivo la tiene (D170).
+        registra cuándo se hizo. 422 si ningún dispositivo la tiene (D170).
       requestBody:
         required: true
         content:
@@ -1945,10 +1946,11 @@ paths:
       summary: Checklist de cierre de un mes (manager)
       description: |
         Lo que bloquea (modelos sin decidir y usos sin valorar del mes), los días con uso de cada
-        persona (confirmados o no, no bloquean, D50), avisos de dispositivos sin conexión y
-        recolectores en pausa desde antes de fin de mes (D55, D104), el total por suscripción
-        (del snapshot si está cerrado; si no, provisional) y los ajustes de meses anteriores que
-        publica este cierre (D194).
+        persona (confirmados o no, no bloquean, D50), avisos de dispositivos sin conexión y de
+        herramientas sin telemetría o con llamadas que faltan desde antes de fin de mes, salvo si
+        la telemetría va a otro sitio por decisión de la persona o de su empresa (D55, D104), el
+        total por suscripción (del snapshot si está cerrado; si no, provisional) y los ajustes de
+        meses anteriores que publica este cierre (D194).
       parameters:
         - name: period
           in: path
@@ -2407,7 +2409,7 @@ components:
               const: unpriced
     Subscription:
       type: object
-      required: [id, code, name, unit, fallbackPriceProvider, currentUnitPriceUsd, unitPrices]
+      required: [id, code, name, unit, paidByCompany, fallbackPriceProvider, currentUnitPriceUsd, unitPrices]
       properties:
         id:
           type: string
@@ -2421,6 +2423,11 @@ components:
         unit:
           type: string
           enum: [credits, usd]
+        paidByCompany:
+          description: |
+            Falso si la paga cada persona (D213): sus usos cuestan 0 €, con su tarifa API a la
+            vista, y no salen en el informe de cliente.
+          type: boolean
         fallbackPriceProvider:
           description: |
             Proveedor de la fuente de precios con el que se valora si la herramienta no
@@ -2623,7 +2630,7 @@ components:
                 properties:
                   kind:
                     type: string
-                    enum: [offline, paused]
+                    enum: [offline, no_telemetry, missing_calls]
                   personId:
                     type: string
                     format: uuid
@@ -3060,26 +3067,6 @@ components:
           required: [rule, facts]
           properties:
             rule:
-              const: short_high_effort
-            facts:
-              type: object
-              additionalProperties: false
-              required: [effort, turns, costEur, weightPct]
-              properties:
-                effort:
-                  type: string
-                  enum: [high, max]
-                turns:
-                  type: integer
-                costEur:
-                  $ref: "#/components/schemas/Euros"
-                weightPct:
-                  type: integer
-        - type: object
-          additionalProperties: false
-          required: [rule, facts]
-          properties:
-            rule:
               const: low_cache
             facts:
               type: object
@@ -3489,7 +3476,7 @@ components:
       additionalProperties: false
       required:
         [type, delivered, reference, costEur, durationDays, reviewRounds, ciRed, closedUnmerged,
-         reopened, peakContextPct, highContextSessions, compactions, userTurns, subagentShare,
+         reopened, peakContextPct, highContextSessions, compactions, subagentShare,
          cacheRate, mix, typical]
       properties:
         type:
@@ -3519,8 +3506,6 @@ components:
           description: Total del periodo, cada sesión una vez; nulo sin referencia.
           type: [integer, "null"]
         compactions:
-          $ref: "#/components/schemas/Normal"
-        userTurns:
           $ref: "#/components/schemas/Normal"
         subagentShare:
           $ref: "#/components/schemas/Normal"
@@ -3958,7 +3943,7 @@ components:
           type: object
           additionalProperties: false
           required:
-            [cost, durationDays, reviewRounds, peakContextPct, userTurns, cacheRate, subagentShare,
+            [cost, durationDays, reviewRounds, peakContextPct, cacheRate, subagentShare,
              readyToMergeHours]
           properties:
             cost:
@@ -3968,8 +3953,6 @@ components:
             reviewRounds:
               $ref: "#/components/schemas/Measured"
             peakContextPct:
-              $ref: "#/components/schemas/Measured"
-            userTurns:
               $ref: "#/components/schemas/Measured"
             cacheRate:
               $ref: "#/components/schemas/Measured"
@@ -3982,7 +3965,7 @@ components:
           type: object
           additionalProperties: false
           required:
-            [calls, sessions, highContextSessions, compactions, userTurns, effortDominant,
+            [calls, sessions, highContextSessions, compactions, effortDominant,
              firstUseAt, lastUseAt]
           properties:
             calls:
@@ -3993,9 +3976,6 @@ components:
               type: integer
             compactions:
               type: integer
-            userTurns:
-              description: Nulo si ningún uso trae `initiator`.
-              type: [integer, "null"]
             effortDominant:
               type: [string, "null"]
             firstUseAt:
@@ -4120,8 +4100,7 @@ components:
             additionalProperties: false
             required:
               [id, person, toolKind, startedAt, endedAt, firstIssueAt, lastIssueAt, issueCalls,
-               issueCostEur, calls, costEur, peakContextPct, highContext, compactions, cacheRate,
-               userTurns]
+               issueCostEur, calls, costEur, peakContextPct, highContext, compactions, cacheRate]
             properties:
               id:
                 description: Sesión raíz (las de subagentes suman en ella, D109).
@@ -4162,8 +4141,6 @@ components:
                 type: integer
               cacheRate:
                 type: [number, "null"]
-              userTurns:
-                type: integer
         models:
           description: Coste por modelo y esfuerzo, de más a menos.
           type: array
@@ -4281,13 +4258,12 @@ components:
         Primeros pasos (D168, D169). Los pasos se deducen: «Antes de empezar»
         está hecho si se marcó o ya hay un dispositivo con heartbeat; «Instala
         Forge», con un heartbeat de algún dispositivo vivo; «Conecta Redmine»,
-        con una clave válida (venga de `forge setup` o de la SPA); «Tu mes»,
-        cuando algún dispositivo terminó la recuperación del mes.
+        con una clave válida (venga de `forge setup` o de la SPA).
       required: [steps, pending, dismissed]
       properties:
         steps:
           type: object
-          required: [intro, install, redmine, month]
+          required: [intro, install, redmine]
           properties:
             intro:
               type: boolean
@@ -4295,13 +4271,11 @@ components:
               type: boolean
             redmine:
               type: boolean
-            month:
-              type: boolean
         pending:
           description: Pasos sin hacer (el recordatorio de Tu trabajo).
           type: integer
           minimum: 0
-          maximum: 4
+          maximum: 3
         dismissed:
           description: Pulsó «Terminar más tarde»; la SPA no la vuelve a abrir sola.
           type: boolean
@@ -4333,9 +4307,10 @@ components:
           minimum: 0
           description: |
             Dispositivos de la persona sin conexión (dos días laborables sin
-            heartbeat y ningún otro suyo conectado, D172) o con algún recolector
-            en pausa (D104), más uno si falta la clave de Redmine o es inválida
-            (D162).
+            heartbeat y ningún otro suyo conectado, D172) o con alguna herramienta
+            sin telemetría o con llamadas que faltan (D104; no cuenta si la
+            telemetría va a otro sitio por decisión de la persona o de su
+            empresa), más uno si falta la clave de Redmine o es inválida (D162).
         catalog:
           type: integer
           minimum: 0
@@ -4347,7 +4322,8 @@ components:
           minimum: 0
           description: |
             Lo que falla en Salud (D105): dispositivos del equipo sin conexión
-            (D172) o con algún recolector en pausa, trabajos fallidos y jobs
+            (D172) o con alguna herramienta sin telemetría o con llamadas que
+            faltan (D104, igual que en `settings`), trabajos fallidos y jobs
             periódicos atrasados (D171).
     UsageEvent:
       $ref: "./usage-event.v1.schema.json"
@@ -4453,8 +4429,10 @@ components:
               id:
                 description: >-
                   Comprobación: `forge.service`, `forge.session`, `forge.server`,
-                  `forge.version`, `forge.queue`, `collector.<toolKind>` o la de
-                  un harness (`vscode.settings`, `vscode.server_env`,
+                  `forge.version`, `forge.queue`, `tool.<toolKind>` (el estado de
+                  la herramienta, D104; Salud no la repite si esa herramienta ya
+                  sale por revisar), `collector.<toolKind>` (de un CLI anterior)
+                  o la de un harness (`vscode.settings`, `vscode.server_env`,
                   `vscode.agent_host`, `vscode.telemetry_file`,
                   `vscode.telemetry_size`, `vscode.ssh_remote`,
                   `claude_code.transcripts`, `opencode.litellm_prices`).
@@ -4463,45 +4441,49 @@ components:
                 type: string
                 enum: [warn, fail]
               code:
-                description: Motivo, p. ej. `service_not_installed`, `settings_missing`, `paused_format_unrecognized`.
+                description: Motivo, p. ej. `service_not_installed`, `settings_missing` o un `ToolReason`.
                 type: string
-    CollectorStatus:
+    ToolState:
+      type: string
+      enum: [ok, no_telemetry, missing_calls]
+      description: Lo que llega de una herramienta (D104, 12 § Cuando no llega algo).
+    ToolReason:
+      type: string
+      enum:
+        [managed, other_destination, port_closed, config_missing, sessions_without_signals,
+         no_tokens, sequence_gaps]
+      description: |
+        Por qué no está en `ok` (12 § Cuando no llega algo). Si se cumplen varios, va el primero
+        de esta lista. `managed` y `other_destination` no cuentan como problema.
+    ToolStatus:
       type: object
-      required:
-        [toolKind, detected, harnessVersion, testedRange, state, reason, since, malformed, lastEventAt]
+      description: |
+        Una herramienta en el último heartbeat (D104). El servidor comprueba los valores de cada
+        campo, no que `state`, `reason` y `since` casen entre sí: rechazar el heartbeat dejaría al
+        dispositivo sin `minCliVersion`.
+      required: [toolKind, detected, version, state, reason, since, malformed, lastUseAt]
       properties:
         toolKind:
           type: string
           pattern: "^[a-z][a-z0-9_]*$"
         detected:
           type: boolean
-        harnessVersion:
+        version:
+          description: |
+            La que publica la herramienta. No se rechaza por su forma: se guardan sus 100 primeros
+            caracteres, y una vacía como nula.
           type:
             - string
             - "null"
-        testedRange:
-          description: Versiones del harness cubiertas por las fixtures del recolector.
-          type:
-            - object
-            - "null"
-          required: [min, max]
-          properties:
-            min:
-              type:
-                - string
-                - "null"
-            max:
-              type:
-                - string
-                - "null"
         state:
-          type: string
-          enum: [ok, untested, paused]
+          $ref: "#/components/schemas/ToolState"
         reason:
-          type:
-            - string
-            - "null"
+          description: Nulo si está en `ok`.
+          anyOf:
+            - $ref: "#/components/schemas/ToolReason"
+            - type: "null"
         since:
+          description: Desde cuándo está en ese estado; nulo si está en `ok`.
           type:
             - string
             - "null"
@@ -4512,11 +4494,30 @@ components:
           additionalProperties:
             type: integer
             minimum: 0
-        lastEventAt:
+        lastUseAt:
+          description: Hora del último uso; nula si aún no hay ninguno.
           type:
             - string
             - "null"
           format: date-time
+    DeviceTool:
+      description: Una herramienta de un dispositivo, con lo que calcula el servidor.
+      allOf:
+        - $ref: "#/components/schemas/ToolStatus"
+        - type: object
+          required: [diaryDaysLeft]
+          properties:
+            diaryDaysLeft:
+              $ref: "#/components/schemas/DiaryDaysLeft"
+    DiaryDaysLeft:
+      description: |
+        Días que el diario del dispositivo (30 días, D104) aún guarda las señales de `since`. Solo
+        con `no_tokens`, lo único que se recupera al corregir la tabla; si no, nulo.
+      type:
+        - integer
+        - "null"
+      minimum: 0
+      maximum: 30
     DiscardedChannel:
       type: object
       required: [toolKind, providerRaw, count]
@@ -4524,6 +4525,7 @@ components:
         toolKind:
           type: string
         providerRaw:
+          description: El que publica la herramienta. Se guardan sus 200 primeros caracteres.
           type: string
         count:
           type: integer
@@ -4546,18 +4548,21 @@ components:
           minimum: 1
     Heartbeat:
       type: object
-      required: [deviceId, cliVersion, collectors, discardedChannels, doctor]
+      required: [deviceId, cliVersion, discardedChannels, doctor]
       properties:
         deviceId:
           type: string
           format: uuid
         cliVersion:
           type: string
-        collectors:
+        tools:
+          description: >-
+            Cada herramienta que Forge conoce, detectada o no (D104). Opcional:
+            los CLI anteriores no lo mandan.
           type: array
           maxItems: 50
           items:
-            $ref: "#/components/schemas/CollectorStatus"
+            $ref: "#/components/schemas/ToolStatus"
         discardedChannels:
           type: array
           maxItems: 200
@@ -4585,29 +4590,6 @@ components:
           items:
             type: string
             format: uuid
-        backfill:
-          description: >-
-            Recuperación del mes (D168). Opcional: los CLI anteriores no lo
-            mandan.
-          anyOf:
-            - $ref: "#/components/schemas/Backfill"
-            - type: "null"
-    Backfill:
-      type: object
-      description: |
-        Recuperación del mes en la primera pasada del daemon (D168): lee desde
-        el día 1 del mes en que se instaló y termina con una pasada completa y
-        la cola vacía (el mismo criterio que sigue `forge setup`).
-      required: [since, doneAt]
-      properties:
-        since:
-          type: string
-          format: date
-        doneAt:
-          type:
-            - string
-            - "null"
-          format: date-time
     ResyncRequest:
       type: object
       required: [id, toolKind, toolVersion, since, minCliVersion]
@@ -4659,26 +4641,22 @@ components:
           type:
             - object
             - "null"
-          required: [at, cliVersion, collectors, discardedChannels, backfill]
+          required: [at, cliVersion, tools, discardedChannels]
           properties:
             at:
               type: string
               format: date-time
             cliVersion:
               type: string
-            collectors:
+            tools:
+              description: Vacío con un CLI anterior.
               type: array
               items:
-                $ref: "#/components/schemas/CollectorStatus"
+                $ref: "#/components/schemas/DeviceTool"
             discardedChannels:
               type: array
               items:
                 $ref: "#/components/schemas/DiscardedChannel"
-            backfill:
-              description: Nulo con un CLI anterior a D168.
-              anyOf:
-                - $ref: "#/components/schemas/Backfill"
-                - type: "null"
         connection:
           $ref: "#/components/schemas/Connection"
     Connection:
@@ -4773,7 +4751,7 @@ components:
     HealthReport:
       type: object
       required:
-        [generatedAt, counter, versions, resyncs, rereadableTools, minCliVersion, devices, chargeCodeIssues, server]
+        [generatedAt, counter, tools, resyncs, rereadableTools, minCliVersion, devices, chargeCodeIssues, server]
       properties:
         generatedAt:
           type: string
@@ -4782,46 +4760,42 @@ components:
           description: Lo mismo que `counters.health` de `GET /me`.
           type: integer
           minimum: 0
-        versions:
+        tools:
           description: |
-            Cada versión de cada harness en uso (recolector que lo detecta), de la
-            peor a la mejor: en pausa, sin probar, al día.
+            Herramientas detectadas, una fila por herramienta, versión, estado y motivo (11 § 7):
+            primero las que no envían telemetría, después las que tienen llamadas que faltan (antes
+            las que tienen menos días de diario), las que la envían a otro sitio y las que están al
+            día.
           type: array
           items:
             type: object
-            required:
-              [toolKind, harnessVersion, devices, state, testedMax, malformed, retentionDays, paused]
+            required: [toolKind, version, state, reason, devices, malformed, affected]
             properties:
               toolKind:
                 type: string
-              harnessVersion:
+              version:
                 type:
                   - string
                   - "null"
+              state:
+                $ref: "#/components/schemas/ToolState"
+              reason:
+                anyOf:
+                  - $ref: "#/components/schemas/ToolReason"
+                  - type: "null"
               devices:
                 type: integer
-                minimum: 0
-              state:
-                type: string
-                enum: [ok, untested, paused]
-              testedMax:
-                type:
-                  - string
-                  - "null"
+                minimum: 1
               malformed:
                 description: Registros malformados descartados.
                 type: integer
                 minimum: 0
-              retentionDays:
-                description: Días que el harness guarda lo no leído; nulo si no borra.
-                type:
-                  - integer
-                  - "null"
-              paused:
+              affected:
+                description: Los dispositivos de la fila, si no está al día; vacío en `ok`.
                 type: array
                 items:
                   type: object
-                  required: [deviceId, deviceLabel, personName, since, daysLeft]
+                  required: [deviceId, deviceLabel, personName, since, diaryDaysLeft]
                   properties:
                     deviceId:
                       type: string
@@ -4833,18 +4807,15 @@ components:
                     since:
                       type: string
                       format: date-time
-                    daysLeft:
-                      description: Días antes de perder datos; nulo si el harness no borra.
-                      type:
-                        - integer
-                        - "null"
+                    diaryDaysLeft:
+                      $ref: "#/components/schemas/DiaryDaysLeft"
         resyncs:
           description: Las 20 últimas peticiones, de la más reciente a la más antigua.
           type: array
           items:
             $ref: "#/components/schemas/ResyncRequestProgress"
         rereadableTools:
-          description: Herramientas que se pueden releer (no Copilot en VS Code, D104).
+          description: "Herramientas que se pueden releer (D104): las que Forge conoce y las que hay en uso."
           type: array
           items:
             type: string

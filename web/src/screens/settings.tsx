@@ -31,9 +31,6 @@ import { problemText } from "./catalog-queries.ts";
 import { KEY_QUERY, RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
 import {
   ago,
-  collectorName,
-  collectorSource,
-  collectorState,
   type Device,
   deviceMeta,
   deviceState,
@@ -43,9 +40,11 @@ import {
   holidays,
   isProblem,
   otherSending,
-  pausedNote,
   reducedRanges,
   settingsHeadline,
+  toolLabel,
+  toolSource,
+  toolState,
   workdayRule,
 } from "./settings-model.ts";
 
@@ -398,7 +397,7 @@ function DeviceSection(props: { device: Device; devices: readonly Device[]; now:
   const { device, now } = props;
   const [removing, setRemoving] = useState(false);
   const state = deviceState(device, now);
-  const collectors = (device.status?.collectors ?? []).filter((c) => c.detected);
+  const tools = (device.status?.tools ?? []).filter((t) => t.detected);
   const offline = state.kind === "offline" || state.kind === "covered";
   const other = offline ? otherSending(props.devices, device.id) : null;
   const discarded = (device.status?.discardedChannels ?? []).some((c) => c.count > 0);
@@ -427,24 +426,17 @@ function DeviceSection(props: { device: Device; devices: readonly Device[]; now:
           <CopyField command="forge doctor" />
         </div>
       ) : null}
-      {state.kind === "paused"
-        ? state.collectors.map((c) => (
-            <p key={c.toolKind} className="mt-4 text-pretty">
-              {pausedNote(c)}
-            </p>
-          ))
-        : null}
       <ul aria-label={`Herramientas de ${device.label}`} className="mt-4 border-t border-rule">
-        {collectors.length > 0 ? (
-          collectors.map((c) => {
-            const s = collectorState(c);
+        {tools.length > 0 ? (
+          tools.map((t) => {
+            const s = toolState(t);
             return (
               <li
-                key={c.toolKind}
+                key={t.toolKind}
                 className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-b-0 last:pb-0"
               >
-                <span title={collectorSource(c.toolKind)}>{collectorName(c)}</span>
-                <Status tone={s.problem ? "bad" : c.state === "ok" ? "good" : "quiet"}>
+                <span title={toolSource(t.toolKind)}>{toolLabel(t)}</span>
+                <Status tone={s.problem ? "bad" : t.state === "ok" ? "good" : "quiet"}>
                   {s.text}
                 </Status>
               </li>

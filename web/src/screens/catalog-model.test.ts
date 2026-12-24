@@ -61,6 +61,7 @@ const copilot: Subscription = {
   code: "copilot",
   name: "Copilot",
   unit: "credits",
+  paidByCompany: true,
   fallbackPriceProvider: "github-copilot",
   currentUnitPriceUsd: "0.01",
   unitPrices: [{ validFrom: "2026-06-01", unitPriceUsd: "0.01" }],

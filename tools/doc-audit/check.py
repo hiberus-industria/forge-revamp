@@ -147,8 +147,6 @@ PENDING = {
     "P4.2c": "session_totals session_calls total_below_counted activated_at",
     "P4.3b": "last_run_version",
     "P4.3c": "tool_state missing_calls_after",
-    "P4.4a": "paid_by_company no_telemetry missing_calls config_missing port_closed other_destination "
-    "sessions_without_signals no_tokens sequence_gaps",
     "P4.6a": "beforeLaunch withDays application_name",
 }
 # Comandos de `forge` que aún no existen, igual.
@@ -265,7 +263,6 @@ TEXTS = {
         Sin él, enero cuenta los festivos como laborables
     """,
     "se borran en P4.4b": """
-        se pierde en
         VS Code sin configurar
         No llega su Copilot de VS Code. Se repara con
         Tus dispositivos envían
@@ -275,46 +272,10 @@ TEXTS = {
         Lo que use en él llegará cuando vuelva
         Lo que use en él llegará cuando vuelva. Si está encendido, que lo compruebe con
         Lo que uses en él llegará cuando vuelva
-        {} días con actividad
-        {} por ahora
-        {} recuperados
-        Última versión probada
-        Versión no probada
-        Sin probar
-        Se lee, aún sin comprobar
-        En pausa
-        En pausa desde el
-        en pausa desde
-        herramientas en pausa desde
-        llegará como ajuste
-        llegarán como ajuste
-        no borra nada
-        no borra nada: llegará todo cuando se arregle
-        Ya puede haber datos perdidos
-        para arreglarlo antes de que
-        borre esos datos
-        Forge no lee
-        Forge aún no entiende
-        Lo que uses se queda guardado y se enviará al actualizar Forge
-        y llegará cuando actualices Forge
         Ficheros de sesión
         Telemetría a fichero
         Base de datos local
         Datos locales
-        Te falta 1 de los 4 primeros pasos
-        de los 4 primeros pasos
-        Forge aún no ha terminado de recuperar tu mes
-        Recuperando tu mes
-        Leyendo lo que tus herramientas guardaron este mes
-        Tu mes, listo para revisar
-        No hay uso de IA este mes en tus dispositivos. Lo que hagas desde hoy aparecerá en Horas
-        se imputó solo
-        se imputaron solos
-        hay consumos sin tarea: te los pediremos en Horas
-        Mensajes de la persona
-        de una a tres llamadas
-        de su coste esta semana
-        Para preguntas cortas, con el esfuerzo medio basta
     """,
 }
 

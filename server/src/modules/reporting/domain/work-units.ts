@@ -36,9 +36,6 @@ export interface WorkUnit {
   readonly sessions: number;
   readonly persons: number;
   readonly compactions: number;
-  readonly userTurns: number;
-  /** Algún uso con `initiator`: sin él no hay turnos (11 § 1). */
-  readonly hasInitiator: boolean;
   readonly cacheRate: number | null;
   readonly subagentCostEur: Decimal;
   readonly peakContextPct: number | null;
@@ -72,7 +69,6 @@ export const MEASURES = [
   "durationDays",
   "reviewRounds",
   "peakContextPct",
-  "userTurns",
   "cacheRate",
   "subagentShare",
   "readyToMergeHours",
@@ -85,7 +81,6 @@ const DIRECTION: Record<MeasureKey, Direction> = {
   durationDays: "above",
   reviewRounds: "above",
   peakContextPct: "above",
-  userTurns: "above",
   cacheRate: "below",
   subagentShare: "none",
   readyToMergeHours: "above",
@@ -107,7 +102,6 @@ export const measuresOf = (u: WorkUnit, now: Date): Record<MeasureKey, number | 
       u.branchCreatedAt && durationEnd ? daysBetween(u.branchCreatedAt, durationEnd) : null,
     reviewRounds: merged ? u.reviewRounds : null,
     peakContextPct: u.peakContextPct,
-    userTurns: u.hasInitiator ? u.userTurns : null,
     cacheRate: u.cacheRate,
     subagentShare: cost > 0 ? toNumber(u.subagentCostEur) / cost : null,
     readyToMergeHours:

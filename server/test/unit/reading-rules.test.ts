@@ -1,5 +1,5 @@
 // Reglas de lectura (11 § 1, § 3 y § 4, P3.4a): lo normal con muestra mínima, issue entregada,
-// días naturales y las cuatro notas de la semana, cada una con un caso que la dispara y otro que no.
+// días naturales y las tres notas de la semana, cada una con un caso que la dispara y otro que no.
 import { describe, expect, it } from "vitest";
 import {
   daysBetween,
@@ -11,7 +11,6 @@ import {
   DEFAULT_THRESHOLDS as T,
   type WeekIssueFacts,
   type WeekSession,
-  type WeekTurn,
   weekNotes,
 } from "../../src/modules/reporting/domain/reading-rules.ts";
 import {
@@ -36,17 +35,9 @@ const session = (over: Partial<WeekSession> = {}): WeekSession => ({
   ...over,
 });
 
-const turn = (over: Partial<WeekTurn> = {}): WeekTurn => ({
-  calls: 5,
-  effort: "medium",
-  issueCostEur: eur("1"),
-  ...over,
-});
-
 const week = (over: Partial<WeekIssueFacts> = {}): WeekIssueFacts => ({
   costEur: eur("10"),
   sessions: [session()],
-  turns: [turn()],
   ...over,
 });
 
@@ -138,24 +129,6 @@ describe("notas de la semana (11 § 4)", () => {
     ]);
   });
 
-  it("R3 esfuerzo alto en turnos cortos: más del 30 % sí, el 30 % justo no", () => {
-    const exact = week({ turns: [turn({ calls: 2, effort: "high", issueCostEur: eur("3") })] });
-    expect(weekNotes(exact, T)).toEqual([]);
-    const over = week({
-      turns: [
-        turn({ calls: 1, effort: "max", issueCostEur: eur("2.6") }),
-        turn({ calls: 3, effort: "high", issueCostEur: eur("2") }),
-        turn({ calls: 4, effort: "max", issueCostEur: eur("5") }), // no es corto
-      ],
-    });
-    expect(weekNotes(over, T)).toEqual([
-      {
-        rule: "short_high_effort",
-        facts: { effort: "max", turns: 2, costEur: eur("4.6"), weightPct: 46 },
-      },
-    ]);
-  });
-
   it("R4 caché baja: sesión de 10 llamadas con menos del 50 % sí; de 9, no", () => {
     expect(weekNotes(week({ sessions: [session({ calls: 9, cacheRate: 0.2 })] }), T)).toEqual([]);
     expect(weekNotes(week({ sessions: [session({ calls: 10, cacheRate: 0.499 })] }), T)).toEqual([
@@ -163,10 +136,29 @@ describe("notas de la semana (11 § 4)", () => {
     ]);
   });
 
-  it("sin coste en la semana no se evalúa", () => {
-    expect(
-      weekNotes(week({ costEur: eur("0"), sessions: [session({ compactions: 5 })] }), T),
-    ).toEqual([]);
+  it("con coste 0 (solo Codex de terminal) se evalúan igual, sin decir el peso, y gana la primera", () => {
+    const free = week({
+      costEur: eur("0"),
+      sessions: [
+        session({
+          highContext: true,
+          peakContextPct: 88,
+          calls: 12,
+          cacheRate: 0.3,
+          compactions: 3,
+          issueCostEur: eur("0"),
+        }),
+      ],
+    });
+    expect(weekNotes(free, T)).toEqual([
+      {
+        rule: "high_context",
+        facts: { sessions: 1, durationMs: 3_600_000, peakPct: 88, weightPct: null },
+      },
+      { rule: "many_compactions", facts: { compactions: 3, sessions: 1 } },
+      { rule: "low_cache", facts: { sessions: 1, cacheRatePct: 30 } },
+    ]);
+    expect(issueNote(free, T)?.rule).toBe("high_context");
   });
 
   it("la issue muestra la nota de más peso; si empatan, la primera de la tabla", () => {
@@ -205,8 +197,6 @@ const unit = (over: Partial<WorkUnit> = {}): WorkUnit => ({
   sessions: 2,
   persons: 1,
   compactions: 0,
-  userTurns: 4,
-  hasInitiator: true,
   cacheRate: 0.8,
   subagentCostEur: eur("1"),
   peakContextPct: 50,

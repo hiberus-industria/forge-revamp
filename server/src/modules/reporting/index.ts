@@ -82,7 +82,7 @@ const NO_TARGET: ContextTarget = {
 };
 
 const EMPTY_TEAM: TeamHealth = {
-  versions: [],
+  tools: [],
   devices: [],
   resyncs: [],
   attention: 0,

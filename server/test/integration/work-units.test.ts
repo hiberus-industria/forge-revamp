@@ -1,5 +1,5 @@
 // Aceptación de P3.4a y P5.6a con Postgres real: `mv_call_stats`, `mv_session_stats` y `mv_work_units`
-// (turnos, subagentes y compactaciones; contexto alto con 2 y 3 llamadas; límite efectivo aprendido
+// (subagentes y compactaciones; contexto alto con 2 y 3 llamadas; límite efectivo aprendido
 // de VS Code, D184), la ficha (coste, rondas, CI y etapas de su PR, horas, D181), lo normal con 9 y
 // 10 issues, issues entregadas (D99, D179) y los nombres solo para managers (D92). P3.4b: el trazo
 // de Issues, la ficha con los hitos de su PR y la línea de referencia del comentario de la PR.
@@ -249,17 +249,11 @@ beforeAll(async () => {
     [ccSingle, ccShared, project],
   );
 
-  // S1: turnos, subagente y compactación. Dos llamadas al 70 % o más a cada lado de la
+  // S1: subagente y compactación. Dos llamadas al 70 % o más a cada lado de la
   // compactación: no es sesión con contexto alto.
   await session("s1");
   await session("s1-sub", "claude_code", "s1");
-  await call({
-    session: "s1",
-    at: "2026-12-01T10:00:00Z",
-    initiator: "user",
-    effort: "high",
-    input: 50_000,
-  });
+  await call({ session: "s1", at: "2026-12-01T10:00:00Z", effort: "high", input: 50_000 });
   await call({ session: "s1", at: "2026-12-01T10:01:00Z", input: 150_000 });
   await call({ session: "s1", at: "2026-12-01T10:02:00Z", input: 160_000 });
   await call({
@@ -276,7 +270,7 @@ beforeAll(async () => {
     input: 180_000,
   });
   await call({ session: "s1", at: "2026-12-01T10:04:00Z", input: 145_000 });
-  await call({ session: "s1", at: "2026-12-01T10:05:00Z", initiator: "user", input: 150_000 });
+  await call({ session: "s1", at: "2026-12-01T10:05:00Z", input: 150_000 });
 
   // La issue Feature de la ficha: entregada, con una PR mergeada y horas.
   feature = await issue({
@@ -292,7 +286,6 @@ beforeAll(async () => {
     await call({
       session: "s2",
       at: `2026-12-16T09:0${i}:00Z`,
-      initiator: i === 0 ? "user" : "agent",
       input,
       cacheRead: 100,
       cost: "2",
@@ -469,7 +462,7 @@ afterAll(async () => {
 const sessionStats = async (key: string) =>
   (
     await pool.query(
-      `SELECT calls, user_turns, compactions, high_context, peak_context_pct::float AS peak,
+      `SELECT calls, compactions, high_context, peak_context_pct::float AS peak,
               cost_eur::float AS cost, subagent_cost_eur::float AS subagent
        FROM reporting.mv_session_stats WHERE root_session_id = $1`,
       [sessionIds.get(key)],
@@ -498,25 +491,15 @@ describe("reporting.refresh", () => {
 });
 
 describe("mv_session_stats (11 § 1)", () => {
-  it("turnos de la persona, subagentes en su raíz y una compactación", async () => {
+  it("subagentes en su raíz y una compactación", async () => {
     expect(await sessionStats("s1")).toEqual({
       calls: 7,
-      user_turns: 2,
       compactions: 1,
       high_context: false,
       peak: 80, // ni el subagente (95 %) ni la compactación cuentan para el pico (D185)
       cost: 9,
       subagent: 3,
     });
-    const turns = await pool.query(
-      `SELECT turn_seq, max(turn_calls)::int AS calls, max(turn_effort) AS effort
-       FROM reporting.mv_call_stats WHERE root_session_id = $1 GROUP BY turn_seq ORDER BY turn_seq`,
-      [sessionIds.get("s1")],
-    );
-    expect(turns.rows).toEqual([
-      { turn_seq: "1", calls: 6, effort: "high" },
-      { turn_seq: "7", calls: 1, effort: null },
-    ]);
   });
 
   it("tres niveles son una sesión con todo su coste, llegue antes el padre o el hijo (D109)", async () => {
@@ -531,7 +514,6 @@ describe("mv_session_stats (11 § 1)", () => {
           session: `${prefix}-${level}`,
           tool: "opencode",
           at: `2026-11-03T10:0${i}:00Z`,
-          initiator: level === "root" ? "user" : "agent",
           input: level === "root" ? 20_000 : 190_000,
           cost: { root: "1", child: "2", grandchild: "4" }[level],
         });
@@ -540,7 +522,6 @@ describe("mv_session_stats (11 § 1)", () => {
       }
       expect(await sessionStats(`${prefix}-root`)).toEqual({
         calls: 3,
-        user_turns: 1,
         compactions: 0,
         high_context: false,
         peak: 10, // los dos niveles de subagentes no cuentan para el pico (D185)
@@ -628,7 +609,7 @@ describe("GET /v1/work-items/{id}/unit (ficha)", () => {
       },
       // 60 min × 3/4; la tarea solo tiene esta issue: horas de Redmine frente a 4 h, más del doble.
       hours: { forgeMinutes: 45, redmineHours: 9.5, estimatedHours: 4, overEstimate: true },
-      work: { sessions: 2, highContextSessions: 1, userTurns: 1 },
+      work: { sessions: 2, highContextSessions: 1 },
     });
     expect(body.measures.durationDays?.value).toBe(3);
     expect(body.measures.reviewRounds?.value).toBe(1);

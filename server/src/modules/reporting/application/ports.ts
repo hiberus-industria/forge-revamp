@@ -99,7 +99,6 @@ export interface UnitSession {
   readonly highContext: boolean;
   readonly compactions: number;
   readonly cacheRate: number | null;
-  readonly userTurns: number;
 }
 
 /** Coste de la issue por modelo y esfuerzo (Equipo, vista 4; la ficha). */

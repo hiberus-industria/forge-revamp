@@ -1,5 +1,5 @@
-// La parte de Salud que es de identity (D105): versiones de cada harness en uso, dispositivos con
-// problemas y relecturas (D104, D170, D172). Las pide un manager.
+// La parte de Salud que es de identity (D105): herramientas en uso, dispositivos con problemas y
+// relecturas (D104, D170, D172). Las pide un manager.
 import type { AuditRecorder } from "../../../shared/audit/index.ts";
 import {
   type Clock,
@@ -10,14 +10,19 @@ import {
   type WorkCalendar,
 } from "../../../shared/kernel/index.ts";
 import {
-  type CollectorStatus,
   connectionOf,
   type DeviceId,
   type DeviceOs,
+  type DeviceStatus,
+  diaryDaysLeft,
   isOlderVersion,
+  isToolProblem,
   needsAttention,
+  needsReview,
   type RejectedUsage,
   recentRejected,
+  type ToolReason,
+  type ToolState,
 } from "../domain/device.ts";
 import type { PersonId } from "../domain/person.ts";
 import {
@@ -29,31 +34,32 @@ import {
 } from "../domain/resync.ts";
 import type { DeviceRepository, StoredResync, TeamDevice } from "./ports.ts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** Las peticiones que se muestran en Salud. */
 const RECENT_RESYNCS = 20;
 
-export interface PausedDevice {
+/** Un dispositivo al que no le llega bien una herramienta. */
+export interface AffectedDevice {
   readonly deviceId: DeviceId;
   readonly deviceLabel: string;
   readonly personId: string;
   readonly personName: string;
   readonly since: Date;
-  /** Días que quedan antes de que el harness borre lo no leído; nulo si no borra (D105). */
-  readonly daysLeft: number | null;
+  /** Días que el diario aún guarda lo que llegó sin tokens; nulo en lo demás (D104). */
+  readonly diaryDaysLeft: number | null;
 }
 
-/** Una versión de un harness en uso en el equipo (D104). */
-export interface HarnessVersion {
+/** Una herramienta en uso en el equipo, con una versión, un estado y un motivo (D104, 11 § 7). */
+export interface ToolHealth {
   readonly toolKind: string;
-  readonly harnessVersion: string | null;
+  readonly version: string | null;
+  readonly state: ToolState;
+  readonly reason: ToolReason | null;
   readonly devices: number;
-  /** El peor estado de sus dispositivos: en pausa > sin probar > al día. */
-  readonly state: CollectorStatus["state"];
-  readonly testedMax: string | null;
   readonly malformed: number;
-  readonly retentionDays: number | null;
-  readonly paused: readonly PausedDevice[];
+  /** Cuenta como problema: no va a otro sitio porque la persona o su empresa lo decidió. */
+  readonly problem: boolean;
+  /** Vacío en `ok`. */
+  readonly affected: readonly AffectedDevice[];
 }
 
 export type DeviceProblem =
@@ -97,18 +103,18 @@ export interface ResyncProgress extends ResyncRequestRecord {
 }
 
 export interface TeamHealth {
-  readonly versions: readonly HarnessVersion[];
+  readonly tools: readonly ToolHealth[];
   readonly devices: readonly ProblemDevice[];
   readonly resyncs: readonly ResyncProgress[];
-  /** Lo que suma al contador de Salud: sin conexión o con un recolector en pausa (D105, D172). */
+  /** Lo que suma al contador de Salud: sin conexión o con una herramienta que no llega (D105, D172). */
   readonly attention: number;
-  /** Herramientas que se pueden releer (no Copilot en VS Code, D104). */
+  /** Herramientas que se pueden releer: las que conoce el servidor y las que hay en uso (D104). */
   readonly rereadable: readonly string[];
   /** `FORGE_MIN_CLI_VERSION`: la versión mínima que se propone al pedir una relectura. */
   readonly minCliVersion: string;
 }
 
-export type ResyncError = "not_rereadable" | "no_devices";
+export type ResyncError = "no_devices";
 
 export interface TeamHealthService {
   report(): Promise<TeamHealth>;
@@ -118,76 +124,75 @@ export interface TeamHealthService {
   ): Promise<Result<ResyncProgress, ResyncError>>;
 }
 
-const STATE_RANK: Record<CollectorStatus["state"], number> = { ok: 0, untested: 1, paused: 2 };
-
-/** Comprobaciones de `doctor` que fallan (`DoctorReport.checks`), sin interpretar el resto. */
-const failedChecks = (doctor: Readonly<Record<string, unknown>> | null): string[] => {
-  const checks = doctor?.checks;
+/**
+ * Comprobaciones de `doctor` que fallan (`DoctorReport.checks`), sin interpretar el resto y sin la
+ * de una herramienta que ya sale por revisar (11 § 12).
+ */
+const failedChecks = (status: DeviceStatus | null): string[] => {
+  const checks = status?.doctor?.checks;
   if (!Array.isArray(checks)) return [];
+  const reviewed = new Set(status?.tools.filter(needsReview).map((t) => `tool.${t.toolKind}`));
   return checks.flatMap((c: unknown) =>
     typeof c === "object" &&
     c !== null &&
     "status" in c &&
     c.status === "fail" &&
     "id" in c &&
-    typeof c.id === "string"
+    typeof c.id === "string" &&
+    !reviewed.has(c.id)
       ? [c.id]
       : [],
   );
 };
 
-const versionsOf = (
-  team: readonly TeamDevice[],
-  now: Date,
-  retentionDays: (toolKind: string) => number | null,
-): HarnessVersion[] => {
-  const groups = new Map<string, { key: HarnessVersion; paused: PausedDevice[] }>();
+/** Lo más urgente primero (11 § 7): sin telemetría, con llamadas que faltan, a otro sitio y al día. */
+const rankOf = (t: ToolHealth): number => {
+  if (t.state === "ok") return 3;
+  if (!t.problem) return 2;
+  return t.state === "no_telemetry" ? 0 : 1;
+};
+
+const fewestDays = (t: ToolHealth): number =>
+  Math.min(...t.affected.map((a) => a.diaryDaysLeft ?? Infinity));
+
+/** Una fila por herramienta, versión, estado y motivo de las detectadas (11 § 7). */
+const toolsOf = (team: readonly TeamDevice[], now: Date): ToolHealth[] => {
+  const groups = new Map<string, ToolHealth>();
   for (const { device, status, personName } of team) {
-    for (const c of status?.collectors ?? []) {
-      if (!c.detected) continue;
-      const id = `${c.toolKind}|${c.harnessVersion ?? ""}`;
-      const retention = retentionDays(c.toolKind);
-      const prev = groups.get(id);
-      const malformed = Object.values(c.malformed).reduce((a, b) => a + b, 0);
-      const key: HarnessVersion = {
-        toolKind: c.toolKind,
-        harnessVersion: c.harnessVersion,
-        devices: (prev?.key.devices ?? 0) + 1,
-        state: prev && STATE_RANK[prev.key.state] >= STATE_RANK[c.state] ? prev.key.state : c.state,
-        testedMax: prev?.key.testedMax ?? c.testedRange?.max ?? null,
-        malformed: (prev?.key.malformed ?? 0) + malformed,
-        retentionDays: retention,
-        paused: [],
+    for (const tool of status?.tools ?? []) {
+      if (!tool.detected) continue;
+      const reason = tool.state === "ok" ? null : tool.reason;
+      const key = [tool.toolKind, tool.version, tool.state, reason].join("|");
+      const prev = groups.get(key);
+      const affected: AffectedDevice = {
+        deviceId: device.id,
+        deviceLabel: device.label,
+        personId: device.personId,
+        personName,
+        // Sin fecha (el servidor no exige que case con el estado), la del heartbeat.
+        since: tool.since ? new Date(tool.since) : (status?.at ?? now),
+        diaryDaysLeft: diaryDaysLeft(tool, now),
       };
-      const paused = prev?.paused ?? [];
-      if (c.state === "paused") {
-        const since = c.since ? new Date(c.since) : (status?.at ?? now);
-        paused.push({
-          deviceId: device.id,
-          deviceLabel: device.label,
-          personId: device.personId,
-          personName,
-          since,
-          daysLeft:
-            retention === null
-              ? null
-              : Math.max(0, retention - Math.floor((now.getTime() - since.getTime()) / DAY_MS)),
-        });
-      }
-      groups.set(id, { key, paused });
+      groups.set(key, {
+        toolKind: tool.toolKind,
+        version: tool.version,
+        state: tool.state,
+        reason,
+        devices: (prev?.devices ?? 0) + 1,
+        malformed:
+          (prev?.malformed ?? 0) + Object.values(tool.malformed).reduce((a, b) => a + b, 0),
+        problem: isToolProblem(tool),
+        affected: needsReview(tool) ? [...(prev?.affected ?? []), affected] : [],
+      });
     }
   }
-  return [...groups.values()]
-    .map(({ key, paused }) => ({
-      ...key,
-      paused: paused.sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity)),
-    }))
-    .sort(
-      (a, b) =>
-        STATE_RANK[b.state] - STATE_RANK[a.state] ||
-        a.toolKind.localeCompare(b.toolKind) ||
-        (b.harnessVersion ?? "").localeCompare(a.harnessVersion ?? "", "es", { numeric: true }),
-    );
+  return [...groups.values()].sort(
+    (a, b) =>
+      rankOf(a) - rankOf(b) ||
+      fewestDays(a) - fewestDays(b) ||
+      a.toolKind.localeCompare(b.toolKind) ||
+      (b.version ?? "").localeCompare(a.version ?? "", "es", { numeric: true }),
+  );
 };
 
 const problemsOf = (
@@ -205,7 +210,7 @@ const problemsOf = (
   if (status && isOlderVersion(status.cliVersion, minCliVersion)) {
     problems.push({ kind: "old_cli", cliVersion: status.cliVersion });
   }
-  const checks = failedChecks(status?.doctor ?? null);
+  const checks = failedChecks(status);
   if (checks.length > 0) problems.push({ kind: "doctor", checks });
   const channels = (status?.discardedChannels ?? []).filter((c) => c.count > 0);
   if (channels.length > 0) problems.push({ kind: "discarded", channels });
@@ -250,10 +255,6 @@ export const teamHealth = (deps: {
   clock: Clock;
   calendar: WorkCalendar;
   minCliVersion: string;
-  /** Retención local de cada harness en días; nula si no borra (configuración del servidor). */
-  retentionDays: (toolKind: string) => number | null;
-  /** Herramientas que no se pueden releer (Copilot en VS Code trunca su fichero, D104). */
-  notRereadable: ReadonlySet<string>;
   /** Herramientas que conoce el servidor, para el formulario de relectura. */
   knownTools: readonly string[];
 }): TeamHealthService => {
@@ -264,11 +265,9 @@ export const teamHealth = (deps: {
       const team = await repository.listAllActive();
       const byId = new Map(team.map((t) => [t.device.id, t]));
       const resyncs = await repository.recentResyncs(RECENT_RESYNCS);
-      const inUse = new Set(
-        team.flatMap((t) => (t.status?.collectors ?? []).map((c) => c.toolKind)),
-      );
+      const inUse = team.flatMap((t) => (t.status?.tools ?? []).map((tool) => tool.toolKind));
       return {
-        versions: versionsOf(team, now, deps.retentionDays),
+        tools: toolsOf(team, now),
         devices: team
           .map((entry) => ({
             deviceId: entry.device.id,
@@ -282,15 +281,12 @@ export const teamHealth = (deps: {
           .filter((d) => d.problems.length > 0),
         resyncs: resyncs.map((r) => progressOf(r, byId, now)),
         attention: team.filter((entry) => needsAttention(entry, team, now, calendar)).length,
-        rereadable: [...new Set([...deps.knownTools, ...inUse])]
-          .filter((t) => !deps.notRereadable.has(t))
-          .sort(),
+        rereadable: [...new Set([...deps.knownTools, ...inUse])].sort(),
         minCliVersion: deps.minCliVersion,
       };
     },
 
     async requestResync(by, spec) {
-      if (deps.notRereadable.has(spec.toolKind)) return err("not_rereadable");
       const team = await repository.listAllActive();
       const targets = resyncTargets(spec, team);
       if (targets.length === 0) return err("no_devices");

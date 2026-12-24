@@ -186,7 +186,7 @@ const addEvent = async (e: {
   at: string;
   branch: string;
   usd: number;
-  tool?: "claude_code" | "opencode";
+  tool?: "claude_code" | "opencode" | "codex";
 }) => {
   const id = newId<"UsageEvent">();
   const at = new Date(e.at);
@@ -299,7 +299,7 @@ beforeEach(async () => {
     sweeps: postgresSweepRecorder(db, clock),
     clock,
   });
-  for (const tool of ["claude_code", "opencode"]) {
+  for (const tool of ["claude_code", "opencode", "codex"]) {
     sessions[tool] = randomUUID();
     await pool.query(
       `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
@@ -482,6 +482,18 @@ describe("comentario de coste", () => {
     expect(comment?.body).not.toContain(person);
     // Sin coste y sin comentario previo, no se comenta.
     expect(commentsOn(101)).toHaveLength(0);
+  });
+
+  it("Codex sale con su nombre si cuesta (VS Code) y no hace comentar si va a 0 € (terminal, D213)", async () => {
+    await addEvent({ at: "2026-12-10T09:00:00Z", branch: "56-login", usd: 0, tool: "codex" });
+    pr(100, "56-login", "main", { closingIssues: [{ repository: PICKING, number: 56 }] });
+    await sync();
+    await publish(null);
+    expect(commentsOn(100)).toHaveLength(0);
+    await addEvent({ at: "2026-12-10T10:00:00Z", branch: "56-login", usd: 1.23, tool: "codex" });
+    await sync();
+    await publish(null);
+    expect(commentsOn(100)[0]?.body).toContain("\nCodex 1,23 €\n");
   });
 
   it("dos actualizaciones de la PR generan un solo comentario, editado", async () => {

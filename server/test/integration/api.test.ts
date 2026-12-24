@@ -247,21 +247,20 @@ describe("Contadores del menú (D95)", () => {
     });
     return (await json<{ id: string }>(res)).id;
   };
-  const heartbeat = async (token: string, deviceId: string, state: "ok" | "paused") =>
+  const heartbeat = async (token: string, deviceId: string, state: "ok" | "no_telemetry") =>
     call(token, "POST", "/v1/devices/heartbeat", {
       deviceId,
       cliVersion: "0.1.2",
-      collectors: [
+      tools: [
         {
           toolKind: "claude_code",
           detected: true,
-          harnessVersion: "2.1.341",
-          testedRange: null,
+          version: "2.1.341",
           state,
-          reason: state === "paused" ? "schema_changed" : null,
+          reason: state === "ok" ? null : "config_missing",
           since: null,
           malformed: {},
-          lastEventAt: null,
+          lastUseAt: null,
         },
       ],
       discardedChannels: [],
@@ -275,10 +274,10 @@ describe("Contadores del menú (D95)", () => {
     expect(await counters(token)).toEqual({ timesheet: 0, settings: 0 });
   });
 
-  it("Ajustes cuenta los dispositivos sin conexión (sin otro suyo conectado, D172) o en pausa", async () => {
+  it("Ajustes cuenta los dispositivos sin conexión (sin otro suyo conectado, D172) o sin telemetría", async () => {
     const token = await as("kc-dani", ["forge-user"]);
-    const paused = await register(token, "dani-paused");
-    await heartbeat(token, paused, "paused");
+    const silent = await register(token, "dani-silent");
+    await heartbeat(token, silent, "no_telemetry");
     const offline = await register(token, "dani-offline");
     await heartbeat(token, offline, "ok");
     await pool.query(
@@ -292,7 +291,7 @@ describe("Contadores del menú (D95)", () => {
     expect(items.find((d) => d.id === offline)?.connection).toBe("covered");
 
     // Sin el otro, cuenta el que no se conecta.
-    await call(token, "DELETE", `/v1/me/devices/${paused}`);
+    await call(token, "DELETE", `/v1/me/devices/${silent}`);
     expect((await counters(token)).settings).toBe(1);
   });
 
@@ -313,7 +312,7 @@ describe("Contadores del menú (D95)", () => {
   });
 });
 
-describe("Primeros pasos (D168, D169)", () => {
+describe("Primeros pasos (D169)", () => {
   const sha = (v: string) => createHash("sha256").update(v).digest("hex");
   const as = (sub: string) =>
     sign(
@@ -330,7 +329,7 @@ describe("Primeros pasos (D168, D169)", () => {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   type Onboarding = {
-    steps: { intro: boolean; install: boolean; redmine: boolean; month: boolean };
+    steps: { intro: boolean; install: boolean; redmine: boolean };
     pending: number;
     dismissed: boolean;
   };
@@ -348,55 +347,35 @@ describe("Primeros pasos (D168, D169)", () => {
         }),
       )
     ).id;
-  const heartbeat = (token: string, deviceId: string, backfill?: unknown) =>
+  const heartbeat = (token: string, deviceId: string) =>
     call(token, "POST", "/v1/devices/heartbeat", {
       deviceId,
       cliVersion: "0.9.0",
-      collectors: [],
+      tools: [],
       discardedChannels: [],
       doctor: null,
-      ...(backfill === undefined ? {} : { backfill }),
     });
 
   it("sin dispositivos falta todo menos Redmine (servidor sin gestor) y no está pospuesto", async () => {
     const token = await as("kc-onb-nuria");
     expect(await onboarding(token)).toEqual({
-      steps: { intro: false, install: false, redmine: true, month: false },
-      pending: 3,
+      steps: { intro: false, install: false, redmine: true },
+      pending: 2,
       dismissed: false,
     });
   });
 
-  it("el primer heartbeat completa la instalación (y «Antes de empezar»); la recuperación, al terminar", async () => {
+  it("el primer heartbeat completa la instalación (y «Antes de empezar»)", async () => {
     const token = await as("kc-onb-oscar");
     const device = await register(token, "oscar-1");
     // Registrado pero sin heartbeat: aún no está instalado.
     expect((await onboarding(token)).steps.install).toBe(false);
-
-    // Un CLI anterior a D168 no manda backfill: instalado, mes sin terminar.
     expect((await heartbeat(token, device)).status).toBe(200);
-    expect(await onboarding(token)).toMatchObject({
-      steps: { intro: true, install: true, month: false },
-      pending: 1,
+    expect(await onboarding(token)).toEqual({
+      steps: { intro: true, install: true, redmine: true },
+      pending: 0,
+      dismissed: false,
     });
-
-    expect((await heartbeat(token, device, { since: "2026-12-01", doneAt: null })).status).toBe(
-      200,
-    );
-    expect((await onboarding(token)).steps.month).toBe(false);
-    const devices = await json<{ items: { status: { backfill: unknown } }[] }>(
-      await call(token, "GET", "/v1/me/devices"),
-    );
-    expect(devices.items[0]?.status.backfill).toEqual({ since: "2026-12-01", doneAt: null });
-
-    await heartbeat(token, device, { since: "2026-12-01", doneAt: "2026-12-15T09:30:00Z" });
-    expect(await onboarding(token)).toMatchObject({ steps: { month: true }, pending: 0 });
-  });
-
-  it("un backfill mal formado → 400", async () => {
-    const token = await as("kc-onb-pilar");
-    const device = await register(token, "pilar-1");
-    expect((await heartbeat(token, device, { since: "diciembre", doneAt: null })).status).toBe(400);
   });
 
   it("PATCH /v1/me/onboarding marca «Antes de empezar» y «Terminar más tarde» sin deshacerlos", async () => {
@@ -419,7 +398,7 @@ describe("Primeros pasos (D168, D169)", () => {
     expect(again.rows[0]?.at).toEqual(rows[0]?.at);
     expect(await onboarding(token)).toMatchObject({
       steps: { intro: true, install: false },
-      pending: 2,
+      pending: 1,
       dismissed: true,
     });
 

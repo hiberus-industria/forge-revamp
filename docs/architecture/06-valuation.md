@@ -14,7 +14,7 @@ Forge mide el **gasto en uso de modelos**. Licencias, asientos, cuotas incluidas
 
 ## Suscripciones (D81)
 
-Una **suscripción** es la vía por la que se paga el uso de modelos; casi siempre la paga Hiberus (`paid_by_company`). Solo importa su **unidad**:
+Una **suscripción** es la vía por la que se paga el uso de modelos; casi siempre la paga Hiberus (`paid_by_company`). Importan si la paga Hiberus (si no, su uso cuesta 0 €, D213) y su **unidad**:
 
 - `credits`: el uso se mide en créditos y cada crédito tiene un **precio fechado** (`subscription_unit_prices`). Copilot: 1 crédito = 0,01 $.
 - `usd`: el uso se mide directamente en USD (tokens × tarifa API, o el coste que reporte el harness). Claude Enterprise, LiteLLM → TensorX y Codex de terminal (a 0 €, D213).
@@ -57,7 +57,7 @@ Reglas de precio: `cacheWrite1h` usa su componente si existe, si no `2 × input`
 | Kiro (`credits`, fase posterior) | `reported.credits` | unidades × `unit_price_usd` |
 | Claude Enterprise (`usd`) | `reported.costUsd` si existe y > 0; si no `tokensCost(model, api_price_provider)` | = unidades |
 | LiteLLM (`usd`) | `reported.costUsd` si > 0 (con la configuración global de opencode, tokens × su precio, D101); si no `tokensCost(model, fallback_price_provider)` (D29); si ese proveedor no publica precio, con `api_price_provider` (D144) | = unidades |
-| Codex (`usd`, cuenta de cada persona) | `tokensCost(model, api_price_provider)` | **0**, siempre: su suscripción lleva `paid_by_company = false`. Su tarifa API se muestra; no suma al coste de Hiberus ni al informe del cliente (D213) |
+| Codex (`usd`, cuenta de cada persona) | `tokensCost(model, api_price_provider)` | **0**, siempre: su suscripción lleva `paid_by_company = false`. Su tarifa API se muestra; no suma al coste de Hiberus ni al informe del cliente (D213): se guarda en el snapshot y el informe, también el Excel, no lee sus filas (ni coste, ni tarifa API, ni usos, ni ajustes) |
 
 Modelo **por decidir** (alias `pending`): el uso queda **sin valorar** aunque traiga créditos o coste, con el motivo `model_pending` (D144); bloquea el cierre. Modelo **sin precio** (`unpriced`, D103): en una suscripción `credits` el coste sale de los créditos reportados y solo falta la tarifa API («n/d»); en una suscripción `usd` sin coste reportado, el uso vale **0 €**, sus unidades se marcan `unpriced` y se cuenta como «uso sin precio», visible en el Cierre de mes y en el informe de cliente.
 

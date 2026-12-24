@@ -14,6 +14,7 @@ import {
   pickPeriod,
   shortNames,
   subscriptionRows,
+  warningLines,
   warningText,
 } from "./period-close-model.ts";
 
@@ -258,7 +259,7 @@ describe("personRows", () => {
         since: "2026-12-15T09:00:00Z",
       },
       {
-        kind: "paused",
+        kind: "missing_calls",
         personId: "id-Diego Romero",
         personName: "Diego Romero",
         deviceLabel: "WSL",
@@ -276,9 +277,7 @@ describe("personRows", () => {
     expect(rows[1]?.notes).toEqual([
       { text: "Portátil Windows sin conexión desde el 15.", tone: "graphite", health: true },
     ]);
-    expect(rows[2]?.notes[0]?.text).toBe(
-      "opencode en pausa desde el 28 de noviembre: llegará como ajuste.",
-    );
+    expect(rows[2]?.notes[0]?.text).toBe("Faltan llamadas de opencode desde el 28 de noviembre.");
   });
 
   it("los avisos van por persona (no por nombre) y varios del mismo tipo en una línea", () => {
@@ -344,20 +343,30 @@ describe("textos sueltos", () => {
     );
   });
 
-  it("warningText sin herramienta", () => {
+  it("avisos de herramientas: una por su nombre; varias del mismo tipo, en una línea", () => {
+    const warning = (
+      kind: "no_telemetry" | "missing_calls",
+      toolKind: string | null,
+      since: string,
+    ) => ({ kind, personId: "x", personName: "x", deviceLabel: "d", toolKind, since });
+    const silent = warning("no_telemetry", "opencode", "2026-12-03T10:00:00Z");
+    expect(warningText(silent, "2026-12")).toBe("No llega la telemetría de opencode desde el 3.");
+    expect(warningText({ ...silent, toolKind: null }, "2026-12")).toBe(
+      "No llega la telemetría de una herramienta desde el 3.",
+    );
     expect(
-      warningText(
-        {
-          kind: "paused",
-          personId: "x",
-          personName: "x",
-          deviceLabel: "d",
-          toolKind: null,
-          since: "2026-12-03T10:00:00Z",
-        },
+      warningLines(
+        [
+          warning("missing_calls", "claude_code", "2026-11-28T10:00:00Z"),
+          silent,
+          warning("no_telemetry", "copilot_cli", "2026-12-01T10:00:00Z"),
+        ],
         "2026-12",
       ),
-    ).toBe("Una herramienta en pausa desde el 3: llegará como ajuste.");
+    ).toEqual([
+      "No llega la telemetría de 2 herramientas desde el 1.",
+      "Faltan llamadas de Claude Code desde el 28 de noviembre.",
+    ]);
   });
 });
 

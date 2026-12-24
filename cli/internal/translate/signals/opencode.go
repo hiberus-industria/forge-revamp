@@ -2,7 +2,7 @@ package signals
 
 import "github.com/hiberus-industria/forge/cli/internal/journal"
 
-// opencode envía unos mil spans por mensaje: solo interesan estos cuatro.
+// opencode envía unos mil spans por mensaje: solo interesan estos cinco.
 var opencode = Tool{
 	Source: "opencode",
 	Records: []Record{
@@ -29,6 +29,10 @@ var opencode = Tool{
 		{
 			Name: "SessionCompaction.background", Kind: journal.Event, Signal: Span, Match: spanIs("SessionCompaction.background"),
 			Attrs: texts("session.id"),
+		},
+		{
+			// Una sesión se ha movido a otra carpeta. No dice cuál.
+			Name: "SessionMove.move", Kind: journal.Event, Signal: Span, Match: spanIs("SessionMove.move"),
 		},
 	},
 	Ignored: []string{

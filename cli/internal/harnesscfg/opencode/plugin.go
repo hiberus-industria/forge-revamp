@@ -1,6 +1,6 @@
 // Package opencode configura opencode v2: la telemetría, con una variable de su servicio
 // (12-telemetry.md § Activación), y el plugin de Forge (08-cli.md § Configuración de
-// harnesses, D33).
+// harnesses, D33). Además encuentra su binario y pregunta con él a su servicio (Service).
 package opencode
 
 import (

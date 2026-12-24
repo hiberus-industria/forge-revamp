@@ -1,0 +1,5 @@
+{"id":"req_probe00003","what":"tool","code":200,"total":1003,"read":303,"write":53,"out":13,"reasoning":5,"model":"m"}
+{"id":"req_probe00004","what":"tool","code":200,"total":1004,"read":304,"write":54,"out":14,"reasoning":5,"model":"m"}
+{"id":"req_probe00005","what":"answer","code":200,"total":1005,"read":305,"write":55,"out":15,"reasoning":5,"model":"m"}
+{"id":"req_probe00006","what":"answer","code":200,"total":1006,"read":306,"write":56,"out":16,"reasoning":5,"model":"m"}
+{"id":"req_probe00007","what":"answer","code":200,"total":1007,"read":307,"write":57,"out":17,"reasoning":5,"model":"m"}

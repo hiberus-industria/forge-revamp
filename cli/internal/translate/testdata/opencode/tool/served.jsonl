@@ -1,0 +1,2 @@
+{"id":"req_probe00001","what":"tool","code":200,"total":1001,"read":301,"write":51,"out":11,"reasoning":5,"model":"m"}
+{"id":"req_probe00002","what":"answer","code":200,"total":1002,"read":302,"write":52,"out":12,"reasoning":5,"model":"m"}

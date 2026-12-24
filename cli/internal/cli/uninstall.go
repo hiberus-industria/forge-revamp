@@ -41,7 +41,7 @@ func newUninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			opencodeRun := opencode.FromPath()
+			opencodeRun := opencode.Installed()
 			th := theme.Detect(os.Stdout)
 			if !yes {
 				ok, err := confirm(uninstallQuestion(cmd.Context(), opencode.Tool{Run: opencodeRun}, harness, purge))

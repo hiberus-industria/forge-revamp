@@ -11,7 +11,8 @@ Lo que hace lo mandan palabras del último mensaje de la persona:
   TOKENS=95000  la entrada total que declara, para provocar la compactación automática
   ERR500 ERR429 falla siempre; ERR500x2, dos veces, y después contesta
   LARGO         tarda 12 s en empezar a contestar; GOTEO, se queda 12 s a media respuesta
-  RESUMENLENTO  en cualquier mensaje de la sesión: su resumen tarda 8 s
+  RESUMENLENTO  en cualquier mensaje de la sesión: su resumen tarda 8 s; con RESUMENERR500 falla siempre, y
+                con RESUMENROTO contesta sin la plantilla: gasta, pero no vale
   CREDITOS      en cualquier mensaje de la sesión: dice los créditos de cada llamada, como la API de Copilot
 Una petición de resumen (compactación) recibe uno con la plantilla que espera cada herramienta.
 
@@ -146,7 +147,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not summary:
             if "LARGO" in text:
                 time.sleep(12)
-            if m := re.search(r"ERR(\d{3})(?:x(\d))?", text):
+            if m := re.search(r"\bERR(\d{3})(?:x(\d))?", text):
                 with LOCK:
                     n = FAILS[key, text] = FAILS.get((key, text), 0) + 1
                 if not m[2] or n <= int(m[2]):
@@ -155,11 +156,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.reply(int(m[1]), json.dumps(err).encode(), headers={"request-id": f"req_probe{i:05d}", "x-request-id": f"req_probe{i:05d}", "retry-after": "1"})
         if summary and b"RESUMENLENTO" in raw:
             time.sleep(8)
+        if summary and (m := re.search(rb"RESUMENERR(\d{3})", raw)):
+            self.note(key, i, "error", int(m[1]))
+            return self.reply(int(m[1]), b'{"error":{"type":"api_error","message":"TEXTO-CENTINELA-ERROR"}}')
         m = None if summary else re.search(r"TOKENS=(\d+)", text)
         total, out, model, rid = int(m[1]) if m else 1000 + i, 10 + i, req.get("model") or "mock", f"req_probe{i:05d}"
         read, write, think = 300 + i, 50 + i, 5
         call = None if summary else pick_tool(req, key, text, done)
-        answer = SUMMARY if summary else "TEXTO-CENTINELA-RESPUESTA"
+        answer = "TEXTO-CENTINELA-RESPUESTA" if not summary or b"RESUMENROTO" in raw else SUMMARY
         nano = 54_000_000 + i if b"CREDITOS" in raw else None
         self.note(key, i, "summary" if summary else "tool" if call else "answer", 200, {"total": total, "read": read, "write": write, "out": out, "reasoning": think, "model": model, **({"nano": nano} if nano else {})})
         h = {"request-id": rid, "x-request-id": rid}

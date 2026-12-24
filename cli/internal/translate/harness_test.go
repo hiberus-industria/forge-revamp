@@ -40,7 +40,7 @@ type harness struct {
 }
 
 // everything deja pasar todo lo de las herramientas de los tests.
-var everything = channels.NewFilter([]api.Channel{{ToolKind: "claude_code", Provider: "*"}, {ToolKind: "codex", Provider: "*"}, {ToolKind: "copilot_cli", Provider: "*"}, {ToolKind: "copilot_vscode", Provider: "*"}, {ToolKind: "fake", Provider: "paid"}})
+var everything = channels.NewFilter([]api.Channel{{ToolKind: "claude_code", Provider: "*"}, {ToolKind: "codex", Provider: "*"}, {ToolKind: "copilot_cli", Provider: "*"}, {ToolKind: "copilot_vscode", Provider: "*"}, {ToolKind: "opencode", Provider: "*"}, {ToolKind: "fake", Provider: "paid"}})
 
 var noon = time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 

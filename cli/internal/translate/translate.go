@@ -1,7 +1,9 @@
 // Package translate convierte el diario de señales en usos (04-acl.md § ACL de
 // harnesses, 12-telemetry.md): un traductor por herramienta, en su fichero, y un
-// ejecutor (Runner) común a todos. Un traductor no toca la base de datos ni git; de
-// eso, de la espera de la carpeta y de no contar dos veces se ocupa el ejecutor.
+// ejecutor (Runner) común a todos. La tabla de equivalencias de un traductor (Observe,
+// Call y Locate) es pura: de la base de datos, de git, de la espera de la carpeta y de no
+// contar dos veces se ocupa el ejecutor. Lo que ninguna señal trae se pide en Import y se
+// cuadra en Finish, dentro de la transacción del ejecutor; solo lo necesita opencode.
 package translate
 
 import (
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/journal"
 )
 
@@ -20,6 +23,7 @@ func Tools() []Tool {
 		claudeCode,
 		codex,
 		copilot,
+		openCode(opencode.Service{Run: opencode.Exec}, time.Now),
 	}
 }
 

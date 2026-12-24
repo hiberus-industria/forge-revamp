@@ -2,40 +2,16 @@ package opencode
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/jsonc"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
-
-// Run ejecuta opencode con esos argumentos y da su salida. nil = no está instalado.
-type Run func(ctx context.Context, args ...string) ([]byte, error)
-
-// runTimeout es lo que puede tardar cada orden.
-const runTimeout = 20 * time.Second
-
-// FromPath ejecuta el opencode del PATH de quien lanza el comando.
-func FromPath() Run {
-	exe, err := exec.LookPath("opencode")
-	if err != nil {
-		return nil
-	}
-	return func(ctx context.Context, args ...string) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(ctx, runTimeout)
-		defer cancel()
-		// Su texto de error no se cuenta: con una configuración rota, la copia entera, y puede
-		// llevar claves de la persona.
-		return exec.CommandContext(ctx, exe, args...).Output()
-	}
-}
 
 // Tool es opencode.
 type Tool struct{ Run Run }
@@ -156,7 +132,7 @@ func leftBehind(e harnesscfg.Env) error {
 	if !e.OwnURL(d.Text("env", harnesscfg.EndpointVar), "") {
 		return nil
 	}
-	return &harnesscfg.ManualError{Path: p, Undo: undo, Err: errors.New("opencode not found in PATH")}
+	return &harnesscfg.ManualError{Path: p, Undo: undo, Err: ErrNoBinary}
 }
 
 // Interrupts dice si Remove cortaría ahora una respuesta.
@@ -179,28 +155,17 @@ func (t Tool) own(ctx context.Context, e harnesscfg.Env) (bool, error) {
 
 // busy dice si está respondiendo. Con el servicio parado no se le pregunta: arrancaría.
 func (t Tool) busy(ctx context.Context) (bool, error) {
-	status, err := t.Run(ctx, "service", "status")
-	if err != nil {
-		return false, fmt.Errorf("opencode service status: %w", err)
+	s := Service(t)
+	conn, running, err := s.Running(ctx)
+	if err != nil || !running {
+		return false, err
 	}
-	if !strings.HasPrefix(strings.TrimSpace(string(status)), "http") {
-		return false, nil
-	}
-	out, err := t.Run(ctx, "api", "session.active")
-	if err != nil {
-		return false, fmt.Errorf("opencode session.active: %w", err)
-	}
-	var active struct {
-		Data map[string]json.RawMessage `json:"data"`
-	}
-	if err := json.Unmarshal(out, &active); err != nil {
-		return false, fmt.Errorf("decode opencode session.active: %w", err)
-	}
-	return len(active.Data) > 0, nil
+	active, err := s.Active(ctx, conn)
+	return len(active) > 0, err
 }
 
 func (t Tool) endpoint(ctx context.Context) (string, error) {
-	out, err := t.Run(ctx, "service", "get", "env", harnesscfg.EndpointVar)
+	out, err := t.Run(ctx, nil, "service", "get", "env", harnesscfg.EndpointVar)
 	if err != nil {
 		return "", fmt.Errorf("opencode service get env: %w", err)
 	}
@@ -213,14 +178,14 @@ func (t Tool) setEndpoint(ctx context.Context, e harnesscfg.Env, current string)
 			return err
 		}
 	}
-	if _, err := t.Run(ctx, "service", "set", "env", harnesscfg.EndpointVar, e.URL("")); err != nil {
+	if _, err := t.Run(ctx, nil, "service", "set", "env", harnesscfg.EndpointVar, e.URL("")); err != nil {
 		return fmt.Errorf("opencode service set env: %w", err)
 	}
 	return nil
 }
 
 func (t Tool) unsetEndpoint(ctx context.Context, e harnesscfg.Env) error {
-	if _, err := t.Run(ctx, "service", "unset", "env", harnesscfg.EndpointVar); err != nil {
+	if _, err := t.Run(ctx, nil, "service", "unset", "env", harnesscfg.EndpointVar); err != nil {
 		return fmt.Errorf("opencode service unset env: %w", err)
 	}
 	return textfile.Settle(serviceFile(e), jsonc.Format)

@@ -1,0 +1,4 @@
+{"id":"req_probe00012","what":"error","code":500}
+{"id":"req_probe00013","what":"error","code":500}
+{"id":"req_probe00014","what":"answer","code":200,"total":1014,"read":314,"write":64,"out":24,"reasoning":5,"model":"m"}
+{"id":"req_probe00015","what":"error","code":400}

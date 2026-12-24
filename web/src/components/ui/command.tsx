@@ -94,3 +94,13 @@ export function CommandItem({
     </C.Item>
   );
 }
+
+/** Lo que no se pudo leer, dentro de la lista, y cómo reintentarlo (D220). El filtro no lo esconde. */
+export const CommandFailed = (props: { what: string; onRetry: () => void }) => (
+  <>
+    <CommandStatus>{`No se pudieron cargar ${props.what}.`}</CommandStatus>
+    <CommandItem forceMount value="retry" onSelect={props.onRetry}>
+      Reintentar
+    </CommandItem>
+  </>
+);

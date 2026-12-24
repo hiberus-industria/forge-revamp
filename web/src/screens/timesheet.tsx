@@ -111,13 +111,27 @@ export function TimesheetScreen() {
   const today = isoDay(madridDate(new Date()));
   const thisWeek = useDays(mondayOf(today), addIsoDays(mondayOf(today), 6));
   // Sin `?day`: el día pasado sin confirmar más antiguo de esta semana, o hoy.
-  const day = search.day ?? (thisWeek.data ? defaultDay(today, thisWeek.data) : null);
+  const shownWeek = reading(thisWeek);
+  const day = search.day ?? (shownWeek.data ? defaultDay(today, shownWeek.data) : null);
   const month = monthRange(day ?? today);
   const monthDays = useDays(month.from, month.to);
   const shownMonth = reading(monthDays);
   const key = useRedmineKey();
   const go = (next: IsoDay) => void navigate({ to: "/timesheet", search: { day: next } });
-  if (!day) return <PageHeader title={null} />;
+  if (!day) {
+    return (
+      <>
+        <PageHeader title={shownWeek.failed ? "Horas" : null} />
+        <Section title="El día">
+          {shownWeek.failed ? (
+            <LoadFailed what="los días de la semana" onRetry={() => void thisWeek.refetch()} />
+          ) : (
+            <Loading />
+          )}
+        </Section>
+      </>
+    );
+  }
   const waiting = (shownMonth.data ?? []).some(
     (d) => d.status === "confirmed" && d.export === "pending",
   );

@@ -3,10 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import {
   Command,
   CommandEmpty,
+  CommandFailed,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -17,7 +19,7 @@ import {
 import { Dialog, DialogContent } from "../components/ui/dialog.tsx";
 import { Kbd } from "../components/ui/kbd.tsx";
 import { SidebarItem } from "../components/ui/sidebar.tsx";
-import { madridDate } from "../locale.ts";
+import { listOf, madridDate } from "../locale.ts";
 import { issueMeta } from "../screens/home-issues.ts";
 import { periodQuery } from "../screens/projects-model.ts";
 import { teamPeriodQuery } from "../screens/team-model.ts";
@@ -93,6 +95,13 @@ function Results(props: { groups: readonly NavGroup[]; onDone: () => void }) {
     enabled: typing && manager,
     staleTime: 60_000,
   });
+  const searches = [
+    { what: "las issues", query: issues },
+    { what: "los proyectos", query: projects },
+    { what: "las personas", query: team },
+  ];
+  const searching = searches.some((s) => s.query.isLoading);
+  const unread = typing ? searches.filter((s) => reading<unknown>(s.query).failed) : [];
   const item = (
     key: string,
     title: string,
@@ -123,9 +132,11 @@ function Results(props: { groups: readonly NavGroup[]; onDone: () => void }) {
         onValueChange={setQuery}
       />
       <CommandList label="Resultados" className="max-h-[50svh]">
-        <CommandEmpty>
-          <CommandStatus>{issues.isFetching ? "Buscando…" : "Nada con ese nombre."}</CommandStatus>
-        </CommandEmpty>
+        {searching || unread.length === 0 ? (
+          <CommandEmpty>
+            <CommandStatus>{searching ? "Buscando…" : "Nada con ese nombre."}</CommandStatus>
+          </CommandEmpty>
+        ) : null}
         <CommandGroup heading="Ir a">
           {props.groups
             .flatMap((g) => g.items)
@@ -159,6 +170,14 @@ function Results(props: { groups: readonly NavGroup[]; onDone: () => void }) {
               ),
             )}
           </CommandGroup>
+        ) : null}
+        {unread.length > 0 ? (
+          <CommandFailed
+            what={listOf(unread.map((s) => s.what))}
+            onRetry={() => {
+              for (const s of unread) void s.query.refetch();
+            }}
+          />
         ) : null}
       </CommandList>
     </Command>

@@ -24,6 +24,9 @@ import { SubscriptionsSection } from "./catalog-subscriptions.tsx";
 
 type Tab = "decide" | "clients" | "projects" | "subscriptions";
 
+const MODELS_TITLE = "Modelos que Forge no reconoce";
+const CANDIDATES_TITLE = "Proyectos de Redmine sin cliente";
+
 /** Tras «Sincronizar», se relee cada pocos segundos hasta que cambia la hora de la última pasada. */
 const SYNC_POLL_MS = 4_000;
 const SYNC_GIVE_UP_MS = 120_000;
@@ -47,7 +50,8 @@ export function CatalogScreen() {
   });
   const [sync, setSync] = useState<{ since: number; last: string | null } | null>(null);
   const candidates = useCandidates(sync ? SYNC_POLL_MS : false);
-  const clients = useClients();
+  // Los ofrece el diálogo de asignar: se piden al entrar para que abra con ellos.
+  useClients();
 
   // Lo decidido en esta visita se queda en su sitio, subrayado (no desaparece al refrescar).
   const [decidedAliases, setDecidedAliases] = useState<ReadonlyMap<string, ModelAlias>>(new Map());
@@ -70,11 +74,10 @@ export function CatalogScreen() {
   const candidateList = redmine.data?.items ?? [];
   const projectRows = pendingCandidates(candidateList, outcomes, seen);
   const openProjects = projectRows.filter((c) => !outcomes.has(c.redmineProjectId)).length;
-  const headline = catalogHeadline({
-    projects: redmine.data ? openProjects : 0,
-    models: models.data ? openAliases : 0,
-  });
-  const activeClients = (clients.data ?? []).filter((c) => !c.archived);
+  // Con una de las dos sin leer no se sabe cuánto queda: ni titular ni contador (D220).
+  const loaded = models.data !== undefined && redmine.data !== undefined;
+  const loadFailed = models.failed || redmine.failed;
+  const waiting = loaded ? openProjects + openAliases : 0;
 
   const requestSync = useMutation({
     mutationFn: async () => unwrap(await api.POST("/v1/catalog/redmine-sync")),
@@ -93,24 +96,29 @@ export function CatalogScreen() {
     return () => clearTimeout(timer);
   }, [sync, lastSyncAt, queryClient]);
 
-  const waiting = openProjects + openAliases;
   // Lo decidido en esta visita sigue en su pestaña aunque ya no quede nada por decidir.
   const decide = projectRows.length > 0 || aliasRows.length > 0;
-  const loadError = models.failed || redmine.failed;
-  const loaded = models.data !== undefined && redmine.data !== undefined;
   const tab = chosen ?? (loaded && !decide ? "clients" : "decide");
   const inset = (children: ReactNode) => <div className={cn(INSET, "pb-5")}>{children}</div>;
 
   return (
     <>
       <PageHeader
-        title={loaded || loadError ? headline : null}
+        title={
+          loadFailed
+            ? "Catálogo"
+            : loaded
+              ? catalogHeadline({ projects: openProjects, models: openAliases })
+              : null
+        }
         lead={
           sync
             ? "Sincronizando con Redmine…"
             : requestSync.error
               ? "No se pudo pedir la sincronización."
-              : `${syncedAgo(lastSyncAt, new Date())}.`
+              : redmine.data
+                ? `${syncedAgo(lastSyncAt, new Date())}.`
+                : null
         }
         actions={
           <Button disabled={!!sync || requestSync.isPending} onClick={() => requestSync.mutate()}>
@@ -132,40 +140,40 @@ export function CatalogScreen() {
           <TabsTrigger value="subscriptions">Suscripciones</TabsTrigger>
         </TabsList>
         <TabsContent value="decide" className="flex flex-col gap-5">
-          {loadError || !loaded ? (
+          {!loaded && !loadFailed ? (
             <Section flush title="Por decidir">
-              {inset(
-                loadError ? (
-                  <LoadFailed
-                    what="las decisiones pendientes"
-                    onRetry={() => {
-                      void aliases.refetch();
-                      void candidates.refetch();
-                    }}
-                  />
-                ) : (
-                  <Loading />
-                ),
-              )}
+              {inset(<Loading />)}
             </Section>
-          ) : decide ? null : (
+          ) : loaded && !decide ? (
             <Section flush title="Por decidir">
               {inset(<p className="text-graphite">Nada espera una decisión.</p>)}
             </Section>
-          )}
-          {aliasRows.length > 0 ? (
+          ) : null}
+          {models.failed ? (
+            <Section flush title={MODELS_TITLE}>
+              {inset(<LoadFailed what="los modelos" onRetry={() => void aliases.refetch()} />)}
+            </Section>
+          ) : aliasRows.length > 0 ? (
             <ModelList
-              title="Modelos que Forge no reconoce"
+              title={MODELS_TITLE}
               note={<span className="text-red-pencil">Impiden cerrar {month}</span>}
               rows={aliasRows}
               onDecided={(next) => setDecidedAliases((m) => new Map(m).set(next.id, next))}
             />
           ) : null}
-          {projectRows.length > 0 ? (
+          {redmine.failed ? (
+            <Section flush title={CANDIDATES_TITLE}>
+              {inset(
+                <LoadFailed
+                  what="los proyectos de Redmine"
+                  onRetry={() => void candidates.refetch()}
+                />,
+              )}
+            </Section>
+          ) : projectRows.length > 0 ? (
             <CandidateList
-              title="Proyectos de Redmine sin cliente"
+              title={CANDIDATES_TITLE}
               rows={projectRows}
-              clients={activeClients}
               outcomes={outcomes}
               onOutcome={setOutcome}
             />

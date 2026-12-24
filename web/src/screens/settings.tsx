@@ -75,7 +75,8 @@ export function SettingsScreen() {
   });
   const shown = reading(devices);
   const list = shown.data ?? [];
-  const headline = settingsHeadline(key.state, list, now);
+  const keyUnread = key.state === "ok" && reading(key.query).data === undefined;
+  const headline = settingsHeadline(keyUnread ? "unread" : key.state, shown.data, now);
   const tab: Tab = search.tab ?? headline.tab ?? "account";
   // El titular del problema va con su pestaña; las demás dicen lo suyo.
   const title =
@@ -99,7 +100,7 @@ export function SettingsScreen() {
           tab === "privacy"
             ? "Solo guarda cuánto usas la IA, cuándo y en qué rama."
             : title === headline.title
-              ? shown.data
+              ? shown.data || shown.failed
                 ? headline.lead
                 : null
               : tab === "account"

@@ -186,7 +186,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 ## Estados vacíos y avisos
 
 - Dentro de la hoja que estaría llena: qué pasa y el siguiente paso, con el control **en el mismo sitio** (la clave de Redmine se pega en Horas, no en Ajustes). El porqué, solo si no se sobreentiende.
-- Lo que ya se ve se conserva aunque falle una lectura. Si no hay nada que enseñar, la hoja dice qué no se pudo leer y ofrece «Reintentar»: nunca un vacío ni un «no hay» (D220).
+- Lo que ya se ve se conserva aunque falle una lectura. Si no hay nada que enseñar, la hoja dice qué no se pudo leer y ofrece «Reintentar»: nunca un vacío ni un «no hay» (D220). El titular se queda con el nombre de la pantalla («Proyecto» o «Issue» en una ficha) y los contadores que salen de esa lectura no se enseñan. Si solo falla una parte, lo demás se ve y la parte que falta lo dice en su sitio.
 - Errores sin disculpas ni vaguedad: qué falla y qué pasa con los datos («El servidor no responde. Tus dispositivos guardan el uso y lo enviarán cuando vuelva.»).
 
 ## Statusline y comentario de la PR

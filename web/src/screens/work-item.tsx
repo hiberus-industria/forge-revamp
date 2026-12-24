@@ -82,7 +82,7 @@ export function WorkItemScreen() {
   if (failed) {
     return (
       <>
-        <PageHeader title="No se pudo cargar la issue" />
+        <PageHeader title="Issue" />
         <Section title="Sesiones">
           <LoadFailed what="los datos de la issue" onRetry={() => void unit.refetch()} />
         </Section>

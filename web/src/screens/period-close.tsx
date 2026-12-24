@@ -84,13 +84,7 @@ export function PeriodCloseScreen() {
     <>
       <PageHeader
         context={context}
-        title={
-          failed
-            ? "No se pudieron leer los meses"
-            : months
-              ? "Aún no hay ningún mes que cerrar"
-              : null
-        }
+        title={failed ? "Cierre de mes" : months ? "Aún no hay ningún mes que cerrar" : null}
       />
       <Section title="Meses">
         {failed ? (
@@ -154,10 +148,7 @@ function PeriodView(props: {
   if (!c) {
     return (
       <>
-        <PageHeader
-          context={props.context}
-          title={failed ? `No se pudo leer el cierre de ${month}` : null}
-        />
+        <PageHeader context={props.context} title={failed ? "Cierre de mes" : null} />
         <Section title="Cierre">
           {failed ? (
             <LoadFailed what="los datos del cierre" onRetry={() => void checklist.refetch()} />
@@ -557,6 +548,8 @@ function ReportsSection(props: { period: string }) {
   const ready = list
     .map((client, i) => ({ client, report: reports[i]?.data }))
     .filter((x) => x.report && (x.report.projects.length > 0 || x.report.adjustments.length > 0));
+  // Un informe que no se pudo leer no es un cliente sin uso: se dice, junto a los que sí (D220).
+  const unread = reports.filter((r) => reading(r).failed);
   const loading = clients.isPending || reports.some((r) => r.isPending);
   const message = (children: ReactNode) => <div className={cn(INSET, "pb-5")}>{children}</div>;
   return (
@@ -565,9 +558,9 @@ function ReportsSection(props: { period: string }) {
         message(<LoadFailed what="los clientes" onRetry={() => void clients.refetch()} />)
       ) : loading ? (
         message(<Loading />)
-      ) : ready.length === 0 ? (
+      ) : ready.length === 0 && unread.length === 0 ? (
         message(<Empty message={`Ningún cliente tuvo uso de IA en ${month}.`} />)
-      ) : (
+      ) : ready.length > 0 ? (
         <List
           label={`Informes de ${month}`}
           columns="minmax(0, 1fr) max-content"
@@ -586,7 +579,17 @@ function ReportsSection(props: { period: string }) {
             </ListRow>
           ))}
         </List>
-      )}
+      ) : null}
+      {!loading && unread.length > 0 ? (
+        <div className={cn(INSET, "pb-5", ready.length > 0 && "pt-4")}>
+          <LoadFailed
+            what={ready.length > 0 ? "los demás informes" : `los informes de ${month}`}
+            onRetry={() => {
+              for (const report of unread) void report.refetch();
+            }}
+          />
+        </div>
+      ) : null}
     </Section>
   );
 }

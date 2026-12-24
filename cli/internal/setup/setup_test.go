@@ -13,6 +13,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -26,8 +27,8 @@ type harness struct {
 }
 
 func (h *harness) Kind() string { return h.kind }
-func (h *harness) Detect(collect.Env) collect.Detection {
-	return collect.Detection{Installed: h.installed, Version: "1.0.0"}
+func (h *harness) Detect(collect.Env) harnesscfg.Detection {
+	return harnesscfg.Detection{Installed: h.installed, Version: "1.0.0"}
 }
 func (h *harness) Tested() collect.VersionRange         { return collect.VersionRange{} }
 func (h *harness) Activity(collect.Env, time.Time) bool { return false }

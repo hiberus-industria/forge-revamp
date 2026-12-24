@@ -1,22 +1,19 @@
-package opencode_test
+package opencode
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
-	"github.com/hiberus-industria/forge/cli/internal/collect/opencode"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
-func TestDoctorWarnsAboutLiteLLMModelsWithoutPrice(t *testing.T) {
+func TestPriceFindingsWarnAboutLiteLLMModelsWithoutPrice(t *testing.T) {
 	home := t.TempDir()
 	vars := map[string]string{}
-	env := collect.Env{UserHome: home, GOOS: "linux", Getenv: func(k string) string { return vars[k] }}
-	c := opencode.New()
-	diag := func() []collect.Finding { return c.Diagnose(context.Background(), env) }
+	env := harnesscfg.Env{UserHome: home, GOOS: "linux", Getenv: func(k string) string { return vars[k] }}
+	diag := func() []harnesscfg.Finding { return PriceFindings(env) }
 	write := func(p, s string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -46,7 +43,7 @@ func TestDoctorWarnsAboutLiteLLMModelsWithoutPrice(t *testing.T) {
 		},
 	}`)
 	f := diag()
-	if len(f) != 1 || f[0].Status != collect.CheckWarn || f[0].Code != "litellm_without_price" {
+	if len(f) != 1 || f[0].Status != harnesscfg.CheckWarn || f[0].Code != "litellm_without_price" {
 		t.Fatalf("findings = %+v", f)
 	}
 	if !strings.Contains(f[0].Detail, "gpt-mini, half") || strings.Contains(f[0].Detail, "claude-opus") {
@@ -61,8 +58,8 @@ func TestDoctorWarnsAboutLiteLLMModelsWithoutPrice(t *testing.T) {
 	// OPENCODE_CONFIG completa los precios que faltan: opencode combina.
 	extra := filepath.Join(home, "team.json")
 	write(extra, `{"provider": {"litellm": {"models": {"gpt-mini": {"cost": {"input": 0.1, "output": 0.4}}, "half": {"cost": {"input": 1, "output": 2}}}}}}`)
-	vars[opencode.ConfigEnv] = extra
-	if f := diag(); len(f) != 1 || f[0].Status != collect.CheckOK {
+	vars[ConfigEnv] = extra
+	if f := diag(); len(f) != 1 || f[0].Status != harnesscfg.CheckOK {
 		t.Fatalf("with team config = %+v", f)
 	}
 

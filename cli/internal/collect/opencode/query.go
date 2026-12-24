@@ -11,6 +11,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Columnas que tiene que haber (04 § opencode v2, Formato). Si faltan, el
@@ -289,7 +290,7 @@ func (t *translator) translate(r *row) {
 		Tokens:     tokens,
 		Speed:      "standard",
 		Reported:   r.reported(),
-		Context:    collect.ResolveContext(t.ctx, t.env, r.directory.String, "", at),
+		Context:    translate.ResolveContext(t.ctx, t.env.Machine(), r.directory.String, "", at),
 		Initiator:  event.NewInitiator(r.initiator()),
 		Effort:     effort(r.variant.String),
 	}

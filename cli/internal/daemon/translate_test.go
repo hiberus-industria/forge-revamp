@@ -49,7 +49,7 @@ func TestTranslatesTheJournalInsteadOfCollecting(t *testing.T) {
 	d, err := New(Config{
 		DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: log,
 		Collectors:  collect.Registry{fake.NewGenerator("hiberus", 3)},
-		Translators: translate.NewRunner(translate.Config{DB: db, Dir: journalDir, Tools: translate.Tools(), Log: log, Env: collect.Env{UserHome: "/home/ana"}}),
+		Translators: translate.NewRunner(translate.Config{DB: db, Dir: journalDir, Tools: translate.Tools(), Log: log, Env: translate.Machine{UserHome: "/home/ana"}}),
 	})
 	must(t, err)
 

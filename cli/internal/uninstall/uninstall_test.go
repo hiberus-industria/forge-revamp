@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/control"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/tools"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -18,6 +21,7 @@ import (
 
 type setup struct {
 	env      service.Env
+	harness  harnesscfg.Env
 	settings string
 	original string
 	cmds     []string
@@ -48,10 +52,15 @@ func newSetup(t *testing.T) *setup {
 	s.settings = vscode.SettingsPath("linux", uh, s.env.Getenv)
 	s.original = "{\n    \"editor.fontSize\": 14,\n}\n"
 	write(t, s.settings, s.original)
-	if _, err := vscode.ApplySettings(s.settings, vscode.OutFile("linux", forge.Root())); err != nil {
+	s.harness = harnesscfg.Env{UserHome: uh, ForgeHome: forge.Root(), ForgeExe: s.env.Exe, GOOS: "linux", Port: 47318, Getenv: s.env.Getenv, Root: dir}
+	if _, err := (vscode.Tool{}).Apply(context.Background(), s.harness); err != nil {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func (s *setup) options() Options {
+	return Options{Service: s.env, GOOS: "linux", Tools: tools.All(nil), Harness: s.harness, StopTimeout: 5 * time.Second}
 }
 
 // runDaemon simula un daemon en marcha: retiene el lock hasta recibir la
@@ -77,7 +86,7 @@ func TestUninstallKeepsForgeHome(t *testing.T) {
 	s := newSetup(t)
 	stopped := runDaemon(t, s.env.Forge)
 
-	r, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", StopTimeout: 5 * time.Second})
+	r, err := Run(context.Background(), s.options())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +100,7 @@ func TestUninstallKeepsForgeHome(t *testing.T) {
 	if got := read(t, s.settings); got != s.original {
 		t.Errorf("VS Code settings not restored:\n%s", got)
 	}
-	if _, err := os.Stat(s.settings + vscode.BackupSuffix); err != nil {
+	if _, err := os.Stat(s.settings + textfile.BackupSuffix); err != nil {
 		t.Errorf("backup removed: %v", err)
 	}
 	if _, err := os.Stat(s.env.Exe); !errors.Is(err, fs.ErrNotExist) {
@@ -103,7 +112,7 @@ func TestUninstallKeepsForgeHome(t *testing.T) {
 	if held, err := service.Held(s.env.Forge.SupervisorLock()); err != nil || held { // si no, en Windows --purge no podría borrarlo
 		t.Errorf("the lock of the guard is still taken (%v)", err)
 	}
-	if r.Purged || len(r.Changed) != 1 || len(r.Removed) != 1 {
+	if r.Purged || len(r.Changed) != 2 || len(r.Removed) != 1 {
 		t.Errorf("report = %+v", r)
 	}
 }
@@ -119,7 +128,7 @@ func TestNothingComesBackWhileUninstalling(t *testing.T) {
 		var spawned []string
 		s.env.Spawn = func(_ string, args ...string) error { spawned = append(spawned, strings.Join(args, " ")); return nil }
 		command, asked := s.env, 0
-		s.env.Getenv = func(name string) string {
+		s.harness.Getenv = func(name string) string {
 			if name == "CLAUDE_CONFIG_DIR" { // se lee al quitar la configuración
 				asked++
 				if _, err := service.Ensure(context.Background(), command); err != nil {
@@ -132,7 +141,9 @@ func TestNothingComesBackWhileUninstalling(t *testing.T) {
 			// Uninstall toca el registro: basta con lo que hay desde ahí.
 			s.env.Platform = service.Linux
 		}
-		if _, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", Purge: true, StopTimeout: 5 * time.Second}); err != nil {
+		o := s.options()
+		o.Purge = true
+		if _, err := Run(context.Background(), o); err != nil {
 			t.Fatal(err)
 		}
 		<-stopped
@@ -142,9 +153,68 @@ func TestNothingComesBackWhileUninstalling(t *testing.T) {
 	}
 }
 
+// En una distro sin systemd, el arranque de Forge y la variable de Copilot CLI van en el
+// mismo fichero: los dos salen, y todo queda como antes.
+func TestUninstallRestoresEveryFile(t *testing.T) {
+	s := newSetup(t)
+	ctx := context.Background()
+	s.env.Platform, s.harness.WSL = service.WSL, true
+	s.env.SystemdBooted = func() bool { return false }
+	home := func(name string) string { return filepath.Join(s.env.UserHome, filepath.FromSlash(name)) }
+	files := map[string]string{
+		".claude/settings.json": `{"statusLine":{"type":"command","command":"mine"}}`,
+		".codex/config.toml":    "model = \"m\"",
+		".profile":              "export A=1",
+		".bashrc":               "",
+		".local/bin/copilot":    "",
+	}
+	for name, content := range files {
+		write(t, home(name), content)
+	}
+	must(t, service.InstallDaemon(ctx, s.env))
+	for _, tool := range s.options().Tools {
+		_, err := tool.Apply(ctx, s.harness)
+		must(t, err)
+	}
+	for _, m := range []textfile.Markers{textfile.ShellMarkers, textfile.CopilotMarkers} {
+		if !strings.Contains(read(t, home(".profile")), m.Start) {
+			t.Fatalf(".profile without %s", m.Start)
+		}
+	}
+	if _, err := Run(ctx, s.options()); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range files {
+		if got := read(t, home(name)); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Una herramienta que falla no deja las demás a medias, y se dice qué queda por quitar.
+func TestUninstallGoesOnIfAToolFails(t *testing.T) {
+	s := newSetup(t)
+	claude := filepath.Join(s.env.UserHome, ".claude", "settings.json")
+	service := filepath.Join(s.env.UserHome, ".config", "opencode", "service.json")
+	write(t, claude, `{"env": {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47318"`)
+	write(t, service, `{"env": {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:47318"}}`) // sin opencode en el PATH
+	r, err := Run(context.Background(), s.options())
+	if !errors.Is(err, ErrByHand) || err.Error() != ErrByHand.Error() { // los ficheros, en ByHand
+		t.Fatalf("err = %v", err)
+	}
+	if len(r.ByHand) != 2 || r.ByHand[0].Path != claude || r.ByHand[1].Path != service {
+		t.Errorf("by hand = %v", r.ByHand)
+	}
+	if got := read(t, s.settings); got != s.original || len(r.Removed) != 1 {
+		t.Fatalf("report %+v, settings:\n%s", r, got)
+	}
+}
+
 func TestUninstallPurge(t *testing.T) {
 	s := newSetup(t)
-	r, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", Purge: true, StopTimeout: time.Second})
+	o := s.options()
+	o.Purge = true
+	r, err := Run(context.Background(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +233,9 @@ func TestUninstallPurgeWaitsForForgeToStop(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = lock.Unlock() }()
-			r, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", Purge: true, StopTimeout: 300 * time.Millisecond})
+			o := s.options()
+			o.Purge, o.StopTimeout = true, 300*time.Millisecond
+			r, err := Run(context.Background(), o)
 			if err == nil || !r.StillRunning || r.Purged {
 				t.Fatalf("err = %v, report = %+v", err, r)
 			}

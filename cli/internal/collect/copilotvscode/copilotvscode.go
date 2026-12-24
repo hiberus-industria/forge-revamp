@@ -27,6 +27,8 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/semver"
 )
 
 // Kind es el tool.kind de Copilot en VS Code.
@@ -91,12 +93,12 @@ func File(forgeHome string) string {
 // Detect lo da por instalado si existe el fichero (VS Code ya ha escrito en
 // él). La versión es la más alta de Copilot Chat instalada; cada evento lleva
 // la de su span (service.version) si viene.
-func (c *Collector) Detect(env collect.Env) collect.Detection {
+func (c *Collector) Detect(env collect.Env) harnesscfg.Detection {
 	p := File(env.ForgeHome)
 	if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() {
-		return collect.Detection{}
+		return harnesscfg.Detection{}
 	}
-	return collect.Detection{Installed: true, Version: c.installedVersion(env), Paths: []string{p}}
+	return harnesscfg.Detection{Installed: true, Version: c.installedVersion(env), Paths: []string{p}}
 }
 
 // installedVersion lee "version" de los package.json de Copilot Chat
@@ -118,7 +120,7 @@ func (c *Collector) installedVersion(env collect.Env) string {
 		if json.Unmarshal(raw, &pkg) != nil || pkg.Version == "" {
 			continue
 		}
-		if cmp, ok := collect.CompareVersions(pkg.Version, best); best == "" || (ok && cmp > 0) {
+		if cmp, ok := semver.Compare(pkg.Version, best); best == "" || (ok && cmp > 0) {
 			best = pkg.Version
 		}
 	}

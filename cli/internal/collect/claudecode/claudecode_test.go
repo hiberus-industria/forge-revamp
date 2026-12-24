@@ -17,6 +17,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Sesión escrita a mano con la estructura de 2.1.336 (testdata/…/vw-picking).
@@ -223,7 +224,7 @@ func TestEveryEventPassesTheContractAndSanityChecks(t *testing.T) {
 	}
 	for _, e := range b.Events {
 		e.DeviceID = "0193f2a1-0000-7000-8000-000000000000"
-		if reason := collect.Check(&e, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), time.Hour); reason != "" {
+		if reason := translate.Check(&e, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), time.Hour); reason != "" {
 			t.Errorf("%s: %s", e.EventID, reason)
 		}
 	}

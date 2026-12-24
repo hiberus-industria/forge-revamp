@@ -12,6 +12,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // TestRealFile pasa el recolector por un fichero OTEL real de este equipo
@@ -48,7 +49,7 @@ func TestRealFile(t *testing.T) {
 	for _, e := range b.Events {
 		now := time.Now()
 		e.DeviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
-		reason := collect.Check(&e, now, time.Hour)
+		reason := translate.Check(&e, now, time.Hour)
 		j, _ := json.Marshal(e)
 		t.Logf("check=%q %s", reason, j)
 	}

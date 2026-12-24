@@ -11,7 +11,6 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/receiver"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -56,7 +55,7 @@ func TestSignalsBecomeUsage(t *testing.T) {
 	must(t, err)
 	defer func() { _ = db.Close() }()
 	tools := translate.Tools()
-	r := translate.NewRunner(translate.Config{DB: db, Dir: h.Telemetry(), Tools: tools, Env: collect.Env{UserHome: "/home/ana"}, Log: slog.New(slog.DiscardHandler)})
+	r := translate.NewRunner(translate.Config{DB: db, Dir: h.Telemetry(), Tools: tools, Env: translate.Machine{UserHome: "/home/ana"}, Log: slog.New(slog.DiscardHandler)})
 	reports, err := r.Pass(ctx, tools[0], channels.NewFilter([]api.Channel{{ToolKind: "claude_code", Provider: "anthropic"}}), true)
 	must(t, err)
 	if got := reports[0]; got.Queued != 2 || len(got.Malformed)+len(got.Unknown) != 0 || got.LastWork.IsZero() {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Columnas que tiene que haber (04 § Copilot CLI, Formato). Si faltan, el
@@ -251,7 +252,7 @@ func (t *translator) translate(r *row, since time.Time) {
 // context: rama por reflog en el momento de la llamada (D66); si no sale,
 // sessions.branch, que es la rama al empezar la sesión.
 func (t *translator) context(r *row, at time.Time) event.Context {
-	c := collect.ResolveContext(t.ctx, t.env, r.cwd.String, "", at)
+	c := translate.ResolveContext(t.ctx, t.env.Machine(), r.cwd.String, "", at)
 	if c.Branch == nil && r.cwd.String != "" && r.branch.String != "" && r.branch.String != "HEAD" {
 		b := r.branch.String
 		c.Branch = &b
@@ -269,7 +270,7 @@ func (r *row) tokens() (event.Tokens, string) {
 	cr, cw, rs := r.cacheRead.Int64, r.cacheWrite.Int64, r.reasoning.Int64
 	switch {
 	case in < 0 || out < 0 || cr < 0 || cw < 0 || rs < 0:
-		return event.Tokens{}, collect.MalformedNegativeTokens
+		return event.Tokens{}, translate.MalformedNegativeTokens
 	case in < cr+cw:
 		return event.Tokens{}, malformedCache
 	case out < rs:

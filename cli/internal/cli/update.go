@@ -11,9 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/installreg"
+	"github.com/hiberus-industria/forge/cli/internal/semver"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 	"github.com/hiberus-industria/forge/cli/internal/update"
@@ -92,7 +92,7 @@ func waitDaemonVersion(ctx context.Context, l local, env service.Env, version st
 			stoppedSince = time.Time{}
 			info, ok, err := control.ReadDaemonInfo(l.home)
 			if err == nil && ok {
-				if c, cok := collect.CompareVersions(info.Version, version); cok && c == 0 {
+				if c, cok := semver.Compare(info.Version, version); cok && c == 0 {
 					return true, nil
 				}
 			}

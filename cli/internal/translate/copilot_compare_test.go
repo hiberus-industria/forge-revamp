@@ -1,4 +1,4 @@
-package translate
+package translate_test
 
 import (
 	"context"
@@ -13,11 +13,18 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotcli"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // La misma sesión de Copilot CLI da lo mismo por su telemetría y por su base de datos:
 // tokens, créditos, esfuerzo, y si fue un subagente o una compactación.
 func TestCopilotMatchesItsDatabase(t *testing.T) {
+	must := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	type both struct {
 		counted
 		effort  any
@@ -29,25 +36,20 @@ func TestCopilotMatchesItsDatabase(t *testing.T) {
 			b.effort = e.Effort.Value
 		}
 		if e.Reported.Credits != nil {
-			b.credits = int64(math.Round(*e.Reported.Credits * nanoPerCredit))
+			b.credits = int64(math.Round(*e.Reported.Credits * translate.NanoPerCredit))
 		}
 		return b
 	}
 	compared, paid := 0, 0
-	for _, name := range cases(t, copilotSource) {
+	for _, name := range translate.Cases(t, translate.CopilotSource) {
 		t.Run(name, func(t *testing.T) {
-			h := newHarness(t)
-			h.replay(fixture(t, copilotSource, name))
-			h.pass(copilot)
-			h.now = h.now.Add(maxWait)
-			h.pass(copilot)
 			var got []both
-			for _, e := range h.send() {
+			for _, e := range translate.CopilotUses(t, name) {
 				got = append(got, of(e))
 			}
 
 			dir := t.TempDir()
-			script, err := os.ReadFile(filepath.Join(fixtureDir(), copilotSource, name, "session-store.sql"))
+			script, err := os.ReadFile(filepath.Join(translate.FixtureDir(), translate.CopilotSource, name, "session-store.sql"))
 			must(t, err)
 			db, err := sql.Open("sqlite", filepath.Join(dir, "session-store.db"))
 			must(t, err)

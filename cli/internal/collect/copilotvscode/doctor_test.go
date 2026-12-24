@@ -12,6 +12,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // doctorSetup es un equipo Linux temporal: home, ~/forge, configuración de
@@ -49,9 +50,9 @@ func (d *doctorSetup) file(p, content string, mtime time.Time) {
 	must(d.t, os.Chtimes(p, mtime, mtime))
 }
 
-func (d *doctorSetup) findings() map[string]collect.Finding {
+func (d *doctorSetup) findings() map[string]harnesscfg.Finding {
 	d.t.Helper()
-	out := map[string]collect.Finding{}
+	out := map[string]harnesscfg.Finding{}
 	for _, f := range d.c.Diagnose(context.Background(), d.env) {
 		if _, dup := out[f.ID]; dup {
 			d.t.Fatalf("duplicate finding %s", f.ID)
@@ -80,7 +81,7 @@ func TestDoctorDetectsSettingsAndFixReappliesThem(t *testing.T) {
 	d.file(filepath.Join(d.userDir(), "settings.json"), `{"editor.fontSize": 14}`, d.now)
 
 	f := d.findings()["vscode.settings"]
-	if f.Status != collect.CheckFail || f.Code != "settings_missing" || !f.Fixable {
+	if f.Status != harnesscfg.CheckFail || f.Code != "settings_missing" || !f.Fixable {
 		t.Fatalf("before fix = %+v", f)
 	}
 	if len(d.c.Targets(d.env)) != 1 {
@@ -91,11 +92,11 @@ func TestDoctorDetectsSettingsAndFixReappliesThem(t *testing.T) {
 		t.Fatalf("configure changed=%v err=%v", changed, err)
 	}
 	got := d.findings()
-	if got["vscode.settings"].Status != collect.CheckOK {
+	if got["vscode.settings"].Status != harnesscfg.CheckOK {
 		t.Fatalf("after fix = %+v", got["vscode.settings"])
 	}
 	// Sin sesiones de chat todavía, el fichero que falta no es un fallo.
-	if got["vscode.telemetry_file"].Status != collect.CheckOK {
+	if got["vscode.telemetry_file"].Status != harnesscfg.CheckOK {
 		t.Fatalf("telemetry file = %+v", got["vscode.telemetry_file"])
 	}
 	// Idempotente.
@@ -118,7 +119,7 @@ func TestDoctorWarnsAboutAgentHost(t *testing.T) {
 	_, err := d.c.Configure(d.env)
 	must(t, err)
 	f := d.findings()["vscode.agent_host"]
-	if f.Status != collect.CheckWarn || f.Code != "agent_host_enabled" || f.Fixable {
+	if f.Status != harnesscfg.CheckWarn || f.Code != "agent_host_enabled" || f.Fixable {
 		t.Fatalf("agent host = %+v", f)
 	}
 }
@@ -131,21 +132,21 @@ func TestDoctorChecksTheTelemetryFileAgainstChatSessions(t *testing.T) {
 	session := filepath.Join(d.storage, "abc", "chatSessions", "s1.jsonl")
 	d.file(session, "{}", d.now.Add(-time.Hour))
 
-	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckFail || f.Code != "telemetry_missing" {
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != harnesscfg.CheckFail || f.Code != "telemetry_missing" {
 		t.Fatalf("missing file = %+v", f)
 	}
 	out := copilotvscode.File(d.env.ForgeHome)
 	d.file(out, "", d.now.Add(-2*time.Hour))
-	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckWarn || f.Code != "telemetry_stale" {
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != harnesscfg.CheckWarn || f.Code != "telemetry_stale" {
 		t.Fatalf("stale file = %+v", f)
 	}
 	must(t, os.Chtimes(out, d.now, d.now))
-	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckOK {
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != harnesscfg.CheckOK {
 		t.Fatalf("fresh file = %+v", f)
 	}
 	// Más de 200 MB: aviso (fichero disperso, no ocupa disco).
 	must(t, os.Truncate(out, copilotvscode.MaxFileSize+1))
-	if f := d.findings()["vscode.telemetry_size"]; f.Status != collect.CheckWarn || f.Code != "telemetry_too_large" {
+	if f := d.findings()["vscode.telemetry_size"]; f.Status != harnesscfg.CheckWarn || f.Code != "telemetry_too_large" {
 		t.Fatalf("size = %+v", f)
 	}
 }
@@ -164,7 +165,7 @@ func TestDoctorWarnsAboutRecentSSHRemoteWorkspaces(t *testing.T) {
 		t.Fatal("no recent ssh-remote workspace should not warn")
 	}
 	ws("ssh", "vscode-remote://ssh-remote%2Bbox/srv/app", d.now)
-	if f := d.findings()["vscode.ssh_remote"]; f.Status != collect.CheckWarn || f.Code != "ssh_remote_workspaces" {
+	if f := d.findings()["vscode.ssh_remote"]; f.Status != harnesscfg.CheckWarn || f.Code != "ssh_remote_workspaces" {
 		t.Fatalf("ssh remote = %+v", f)
 	}
 }
@@ -172,14 +173,14 @@ func TestDoctorWarnsAboutRecentSSHRemoteWorkspaces(t *testing.T) {
 func TestDoctorInWSLChecksServerEnvSetup(t *testing.T) {
 	d := newDoctorSetup(t, "Ubuntu")
 	must(t, os.MkdirAll(filepath.Join(d.home, ".vscode-server"), 0o755))
-	if f := d.findings()["vscode.server_env"]; f.Status != collect.CheckFail || f.Code != "server_env_missing" || !f.Fixable {
+	if f := d.findings()["vscode.server_env"]; f.Status != harnesscfg.CheckFail || f.Code != "server_env_missing" || !f.Fixable {
 		t.Fatalf("before fix = %+v", f)
 	}
 	changed, err := d.c.Configure(d.env)
 	if err != nil || len(changed) != 1 {
 		t.Fatalf("configure changed=%v err=%v", changed, err)
 	}
-	if f := d.findings()["vscode.server_env"]; f.Status != collect.CheckOK {
+	if f := d.findings()["vscode.server_env"]; f.Status != harnesscfg.CheckOK {
 		t.Fatalf("after fix = %+v", f)
 	}
 	// Otro binario (reinstalado en otra ruta): distinto y reparable.
@@ -218,10 +219,10 @@ func chatWithoutTelemetry(t *testing.T, settings string) *doctorSetup {
 func TestDoctorDoesNotExpectTelemetryWhenAIFeaturesAreDisabled(t *testing.T) {
 	d := chatWithoutTelemetry(t, `{"chat.disableAIFeatures": true}`)
 	got := d.findings()
-	if f := got["vscode.telemetry_file"]; f.Status != collect.CheckOK || f.Code != "" {
+	if f := got["vscode.telemetry_file"]; f.Status != harnesscfg.CheckOK || f.Code != "" {
 		t.Fatalf("telemetry file = %+v", f)
 	}
-	if got["vscode.settings"].Status != collect.CheckOK {
+	if got["vscode.settings"].Status != harnesscfg.CheckOK {
 		t.Fatalf("settings are still checked: %+v", got["vscode.settings"])
 	}
 }
@@ -260,7 +261,7 @@ func TestDoctorReadsCopilotChatStateFromVSCode(t *testing.T) {
 			if f.Code != tc.wantCode {
 				t.Fatalf("telemetry file = %+v, want code %q", f, tc.wantCode)
 			}
-			if tc.wantCode == "" && f.Status != collect.CheckOK {
+			if tc.wantCode == "" && f.Status != harnesscfg.CheckOK {
 				t.Fatalf("telemetry file = %+v", f)
 			}
 		})
@@ -273,12 +274,12 @@ func TestDoctorIgnoresChatSessionsFromBeforeForge(t *testing.T) {
 	must(t, os.MkdirAll(dir, 0o755))
 	// La sesión (hace una hora) es anterior a la carpeta de Forge (ahora).
 	must(t, os.Chtimes(dir, d.now, d.now))
-	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckOK {
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != harnesscfg.CheckOK {
 		t.Fatalf("old session = %+v", f)
 	}
 	// Una sesión posterior sin fichero sí es un fallo.
 	d.file(filepath.Join(d.storage, "abc", "chatSessions", "s2.jsonl"), "{}", d.now.Add(time.Minute))
-	if f := d.findings()["vscode.telemetry_file"]; f.Status != collect.CheckFail || f.Code != "telemetry_missing" {
+	if f := d.findings()["vscode.telemetry_file"]; f.Status != harnesscfg.CheckFail || f.Code != "telemetry_missing" {
 		t.Fatalf("new session = %+v", f)
 	}
 }

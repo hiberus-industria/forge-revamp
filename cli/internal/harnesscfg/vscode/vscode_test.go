@@ -2,6 +2,8 @@ package vscode
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,7 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tailscale/hujson"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/jsonc"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
 
 const outfile = "/home/ana/forge/telemetry/vscode/copilot-chat.jsonl"
@@ -55,24 +59,24 @@ func apply(t *testing.T, p string) bool {
 	return changed
 }
 
-// effective parsea el JSONC resultante a un mapa (la última clave gana).
+// effective son las claves del JSONC resultante (la última gana); un objeto o una lista,
+// «<composite>».
 func effective(t *testing.T, s string) map[string]any {
 	t.Helper()
-	v, err := hujson.Parse([]byte(s))
+	d, err := jsonc.Parse([]byte(s))
 	if err != nil {
 		t.Fatalf("result is not valid JSONC: %v\n%s", err, s)
 	}
-	obj := v.Value.(*hujson.Object)
+	v, _ := d.Get()
 	out := map[string]any{}
-	for i := range obj.Members {
-		lit, _ := obj.Members[i].Value.Value.(hujson.Literal)
-		switch {
-		case lit == nil:
-			out[memberName(&obj.Members[i])] = "<composite>"
-		case lit.Kind() == '"':
-			out[memberName(&obj.Members[i])] = lit.String()
+	for k, v := range v.(map[string]any) {
+		switch v := v.(type) {
+		case string:
+			out[k] = v
+		case map[string]any, []any:
+			out[k] = "<composite>"
 		default:
-			out[memberName(&obj.Members[i])] = string(lit)
+			out[k] = fmt.Sprint(v)
 		}
 	}
 	return out
@@ -142,14 +146,19 @@ func TestApplySettingsBackupKeepsTheOriginalBeforeForge(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "settings.json")
 	write(t, p, userSettings)
 	apply(t, p)
-	if got := read(t, p+BackupSuffix); got != userSettings {
+	if got := read(t, p+textfile.BackupSuffix); got != userSettings {
 		t.Fatalf("backup = %q, want the original", got)
 	}
-	// Un cambio posterior (la persona lo revirtió) no pisa la copia.
+	// Con algo de Forge en el fichero, no cambia.
+	write(t, p, strings.Replace(read(t, p), `"file"`, `"console"`, 1))
+	if !apply(t, p) || read(t, p+textfile.BackupSuffix) != userSettings {
+		t.Fatal("backup overwritten with Forge's settings inside")
+	}
+	// Sin nada de Forge, es la del último fichero así.
 	write(t, p, `{"editor.fontSize": 12}`)
 	apply(t, p)
-	if got := read(t, p+BackupSuffix); got != userSettings {
-		t.Fatal("backup overwritten by a later apply")
+	if got := read(t, p+textfile.BackupSuffix); got != `{"editor.fontSize": 12}` {
+		t.Fatalf("stale backup: %q", got)
 	}
 }
 
@@ -205,7 +214,7 @@ func TestApplySettingsCreatesMissingOrEmptyFile(t *testing.T) {
 			if !strings.HasPrefix(s, "{\n    \""+KeyEnabled) {
 				t.Errorf("unexpected layout:\n%s", s)
 			}
-			_, err := os.Stat(p + BackupSuffix)
+			_, err := os.Stat(p + textfile.BackupSuffix)
 			if content == nil && err == nil {
 				t.Error("backup of a file that did not exist")
 			}
@@ -221,8 +230,9 @@ func TestApplySettingsInvalidJSONCLeavesFileUntouched(t *testing.T) {
 	p := filepath.Join(dir, "settings.json")
 	bad := `{ "editor.fontSize": 14 "x": }`
 	write(t, p, bad)
-	if _, err := ApplySettings(p, outfile); err == nil {
-		t.Fatal("want error for invalid JSONC")
+	_, err := ApplySettings(p, outfile)
+	if manual, ok := errors.AsType[*harnesscfg.ManualError](err); !ok || manual.Help() != "Corrige "+p+" (línea 1), que Forge no entiende, y ejecuta forge doctor --fix" {
+		t.Fatalf("err = %v", err)
 	}
 	if read(t, p) != bad {
 		t.Fatal("invalid file modified")
@@ -374,11 +384,11 @@ func TestServerEnv(t *testing.T) {
 	if got != before+serverEnvBlock(outfile, testExe)+after {
 		t.Fatalf("replaced file:\n%s", got)
 	}
-	if strings.Count(got, blockStart) != 1 {
+	if strings.Count(got, textfile.ShellMarkers.Start) != 1 {
 		t.Fatal("block duplicated")
 	}
-	if read(t, p+BackupSuffix) != before+old+after {
-		t.Fatal("backup is not the original")
+	if got := read(t, p+textfile.BackupSuffix); got != before+after {
+		t.Fatalf("backup = %q", got)
 	}
 	if changed, err = ApplyServerEnv(p, outfile, testExe); err != nil || changed {
 		t.Fatalf("second apply: %v, %v", changed, err)
@@ -405,10 +415,11 @@ func TestServerEnv(t *testing.T) {
 
 func TestServerEnvBrokenMarkersAreAnError(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "server-env-setup")
-	bad := "export FOO=1\n" + blockStart + "\nexport X=1\n"
+	bad := "export FOO=1\n" + textfile.ShellMarkers.Start + "\nexport X=1\n"
 	write(t, p, bad)
-	if _, err := ApplyServerEnv(p, outfile, testExe); err == nil {
-		t.Fatal("want error for a start marker without end")
+	_, err := ApplyServerEnv(p, outfile, testExe)
+	if manual, ok := errors.AsType[*harnesscfg.ManualError](err); !ok || !strings.HasPrefix(manual.Help(), "Quita el bloque «"+textfile.ShellMarkers.Start+"» de "+p) {
+		t.Fatalf("err = %v", err)
 	}
 	if read(t, p) != bad {
 		t.Fatal("file modified")

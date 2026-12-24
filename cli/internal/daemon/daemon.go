@@ -29,6 +29,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/semver"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/telemetry"
 	"github.com/hiberus-industria/forge/cli/internal/translate"
@@ -359,7 +360,7 @@ func (d *Daemon) doctor(ctx context.Context) {
 // needs dice si min es posterior a la versión en uso (una compilación de
 // desarrollo nunca lo necesita).
 func (d *Daemon) needs(minVersion string) bool {
-	c, ok := collect.CompareVersions(d.version, minVersion)
+	c, ok := semver.Compare(d.version, minVersion)
 	return ok && c < 0
 }
 
@@ -486,7 +487,7 @@ func (d *Daemon) startBackfill(ctx context.Context) error {
 	if _, err := statedb.Get(ctx, d.db, BackfillSinceKey); !errors.Is(err, statedb.ErrNotFound) {
 		return err
 	}
-	return statedb.Set(ctx, d.db, BackfillSinceKey, collect.MonthStart(d.now()).Format(time.DateOnly))
+	return statedb.Set(ctx, d.db, BackfillSinceKey, translate.MonthStart(d.now()).Format(time.DateOnly))
 }
 
 // finishBackfill da por terminada la recuperación del mes con la primera
@@ -616,7 +617,7 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
-	done, err := collect.ResyncDone(ctx, d.db)
+	done, err := translate.ResyncDone(ctx, d.db)
 	if err != nil {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
@@ -659,7 +660,7 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 			d.wantUpdate = true
 		}
 		d.acceptResyncs(ctx, reply.ResyncRequests)
-		if err := collect.ForgetResyncDone(ctx, d.db, done); err != nil {
+		if err := translate.ForgetResyncDone(ctx, d.db, done); err != nil {
 			d.log.WarnContext(ctx, "cannot clear confirmed resyncs", "error", err)
 		}
 	case reason != "":
@@ -749,12 +750,12 @@ func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
 			d.wantUpdate = true
 			continue
 		}
-		since, err := collect.ParseSince(r.Since)
+		since, err := translate.ParseSince(r.Since)
 		if err != nil {
 			d.log.WarnContext(ctx, "resync with invalid date ignored", "collector", r.ToolKind, "error", err)
 			continue
 		}
-		if err := collect.RequestResync(ctx, d.db, collect.Resync{ID: r.ID, Kind: r.ToolKind, Since: since}, d.now()); err != nil {
+		if err := translate.RequestResync(ctx, d.db, translate.Resync{ID: r.ID, Kind: r.ToolKind, Since: since}, d.now()); err != nil {
 			d.log.WarnContext(ctx, "cannot record resync", "error", err)
 		}
 	}

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // Kind es el tool.kind de Claude Code.
@@ -65,12 +66,12 @@ func projectsDir(env collect.Env) string { return filepath.Join(configDir(env), 
 // Detect lo da por instalado si existe la carpeta de transcripts. La versión
 // es la del transcript escrito más recientemente (lo que lee el recolector),
 // sin lanzar el binario.
-func (c *Collector) Detect(env collect.Env) collect.Detection {
+func (c *Collector) Detect(env collect.Env) harnesscfg.Detection {
 	dir := projectsDir(env)
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return collect.Detection{}
+		return harnesscfg.Detection{}
 	}
-	det := collect.Detection{Installed: true, Paths: []string{dir}}
+	det := harnesscfg.Detection{Installed: true, Paths: []string{dir}}
 	sessions, err := listSessions(dir)
 	if err != nil {
 		return det

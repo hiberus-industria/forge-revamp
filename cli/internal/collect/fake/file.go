@@ -16,6 +16,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/fixture"
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // FileKind es el tool.kind del harness inventado de ficheros.
@@ -49,12 +50,12 @@ func NewFile(dir string) *File {
 func (f *File) Kind() string { return FileKind }
 
 // Detect lo da por instalado si existe Dir; la versión sale de Dir/version.
-func (f *File) Detect(collect.Env) collect.Detection {
+func (f *File) Detect(collect.Env) harnesscfg.Detection {
 	if _, err := os.Stat(f.Dir); err != nil {
-		return collect.Detection{}
+		return harnesscfg.Detection{}
 	}
 	v, _ := os.ReadFile(filepath.Join(f.Dir, "version"))
-	return collect.Detection{Installed: true, Version: strings.TrimSpace(string(v)), Paths: []string{f.Dir}}
+	return harnesscfg.Detection{Installed: true, Version: strings.TrimSpace(string(v)), Paths: []string{f.Dir}}
 }
 
 // Tested es el rango con fixtures.

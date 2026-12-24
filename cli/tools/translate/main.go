@@ -20,7 +20,6 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -60,7 +59,7 @@ func run(args []string, out io.Writer) (err error) {
 	t := translate.Copilot(idle)
 	r := translate.NewRunner(translate.Config{
 		DB: db, Dir: h.Telemetry(), Tools: []translate.Tool{t}, Log: slog.Default(),
-		Env: collect.Env{UserHome: user, Git: gitctx.NewResolver(user, nil)},
+		Env: translate.Machine{UserHome: user, Git: gitctx.NewResolver(user, nil)},
 	})
 	r.SetClock(func() time.Time { return time.Now().Add(ahead) })
 	var all []api.Channel

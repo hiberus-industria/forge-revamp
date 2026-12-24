@@ -174,7 +174,29 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 - Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3b).
 - WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.5). VS Code con Remote-WSL (P4.2d).
 - La batería con las versiones publicadas después de las de la tabla. Sus señales sí se han mirado, en Linux (*Captura en Linux*).
-- La política de empresa en Claude Code y Codex (P4.3a). En Claude Code está documentado que gana a los ajustes de la persona.
+
+## Política de empresa y otros destinos (2026-12-24)
+
+A quién hace caso cada herramienta si Forge no es el único que le dice adónde enviar. Las cuatro de terminal contra el modelo simulado, en un contenedor Linux desechable: `tools/otlp-viability/policy.py`. Claude Code 2.1.345, Codex 0.169.0, Copilot CLI 1.0.124 y opencode 2.5.0.
+
+| Harness | Comprobación | Resultado |
+|---|---|---|
+| Claude Code | `managed-settings.json`, o un fichero de `managed-settings.d/`, con otro destino: gana a los ajustes de la persona | ✅ Forge no recibe nada |
+| Claude Code | `managed-settings.json` que apaga la telemetría (`CLAUDE_CODE_ENABLE_TELEMETRY=0`) | ✅ no envía nada |
+| Claude Code | `managed-settings.json` que habla de otra cosa | ✅ Forge recibe |
+| Claude Code | Las variables de sus ajustes ganan a las del shell, y `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, a la general | ✅ |
+| Claude Code | `settings.json` con una coma final o un comentario | ❌ lo ignora entero, sin decir nada. Con BOM, lo lee |
+| Codex | `/etc/codex/managed_config.toml` con otro destino, o con los exportadores a `none`: gana a `config.toml` | ✅ Forge no recibe nada |
+| Codex | `managed_config.toml` que habla de otra cosa | ✅ Forge recibe |
+| Codex | `config.toml` con BOM | ✅ lo lee |
+| Codex 0.100.0, 0.120.0, 0.140.0 y 0.160.0 | Con `tool_result = { max_bytes = 0 }` en `[otel]`, arranca y envía | ✅ |
+| Copilot CLI | Con `OTEL_EXPORTER_OTLP_ENDPOINT` ajeno y `COPILOT_OTEL_FILE_EXPORTER_PATH`, solo escribe en el fichero | ❌ el destino de la persona se queda sin nada: Forge no pone la suya |
+| opencode | `OTEL_EXPORTER_OTLP_ENDPOINT` en el shell que arranca el servicio | ✅ el servicio lo hereda y exporta allí |
+| opencode | Con otra en la configuración del servicio (`service set env`) | ⚠️ el servicio, que es quien informa del uso, hace caso a su configuración; quien lo llama, a su shell |
+| opencode | `opencode run` con el servicio parado | ❌ no lo arranca ni lee su configuración: el uso no llega. Con él en marcha (lo arranca una ventana), sí |
+| opencode | Arrancar el servicio escribe una contraseña en `service.json` | ⚠️ `unset env` la deja |
+
+**Con la configuración que escribe Forge** (`TestRealTools` de `cli/internal/harnesscfg/tools`, en el mismo contenedor): llega una llamada de Claude Code, Codex y opencode al receptor, con el aviso de carpeta de Claude Code, y la de Copilot CLI a su fichero, con la variable tomada de `~/.profile`; reaplicar no para el servicio de opencode, y con una respuesta en curso se aplaza y la respuesta acaba; `codex mcp add` y `codex features enable` con lo de Forge puesto, y al quitarlo queda lo de Codex y nada de Forge. El bloque del shell, probado en `sh`, `bash`, `zsh` y `fish`.
 
 ## Comportamientos que el diseño da por hechos (2026-12-23)
 

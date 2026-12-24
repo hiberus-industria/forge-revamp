@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"slices"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
@@ -35,36 +33,28 @@ func fishBlock(e Env) string {
 }
 
 // profile es un fichero de arranque del shell y el bloque que lleva.
-type profile struct{ path, block string }
-
-// allProfiles son todos los que puede tocar Forge. El primero se crea si falta.
-func (e Env) allProfiles() []profile {
-	block := profileBlock(e)
-	var out []profile
-	for _, n := range []string{".profile", ".bash_profile", ".bashrc", ".zshrc"} {
-		out = append(out, profile{filepath.Join(e.UserHome, n), block})
-	}
-	return append(out, profile{filepath.Join(e.userConfig(), "fish", "conf.d", "forge.fish"), fishBlock(e)})
+type profile struct {
+	textfile.ShellFile
+	block string
 }
 
-// profiles son los que tocan aquí: .profile, los demás que existan y, si se usa fish,
-// uno propio en su conf.d. --ensure es idempotente y barato: que corra dos veces no
-// importa.
+// profiles son los ficheros de arranque de esta distro. --ensure es idempotente y barato:
+// que corra dos veces no importa.
 func (e Env) profiles() []profile {
-	return slices.DeleteFunc(e.allProfiles(), func(p profile) bool {
-		switch filepath.Ext(p.path) {
-		case ".profile":
-			return false
-		case ".fish":
-			return !fileExists(filepath.Dir(p.path))
+	var out []profile
+	for _, f := range textfile.ShellFiles(e.UserHome, e.userConfig()) {
+		block := profileBlock
+		if f.Fish {
+			block = fishBlock
 		}
-		return !fileExists(p.path)
-	})
+		out = append(out, profile{f, block(e)})
+	}
+	return out
 }
 
 func installProfiles(e Env) error {
 	for _, p := range e.profiles() {
-		f, err := textfile.Load(p.path, 0o644)
+		f, err := textfile.Load(p.Path, 0o644)
 		if err != nil {
 			return err
 		}
@@ -84,8 +74,8 @@ func installProfiles(e Env) error {
 
 func uninstallProfiles(e Env) error {
 	var errs []error
-	for _, p := range e.allProfiles() {
-		f, err := textfile.Load(p.path, 0o644)
+	for _, p := range e.profiles() {
+		f, err := textfile.Load(p.Path, 0o644)
 		if err != nil || !f.Exists {
 			errs = append(errs, err)
 			continue
@@ -97,8 +87,8 @@ func uninstallProfiles(e Env) error {
 		}
 		switch {
 		case bytes.Equal(next, f.Data):
-		case len(next) == 0 && filepath.Ext(p.path) == ".fish": // es solo de Forge
-			errs = append(errs, os.Remove(p.path))
+		case len(next) == 0 && p.Fish: // es solo de Forge
+			errs = append(errs, os.Remove(p.Path))
 		default:
 			errs = append(errs, textfile.WriteAtomic(f.Path, next, f.Perm))
 		}
@@ -110,7 +100,7 @@ func checkWSL(ctx context.Context, e Env) (Status, error) {
 	st := Status{Mechanism: "WSL bajo demanda"}
 	var missing []string
 	for _, p := range e.profiles() {
-		f, err := textfile.Load(p.path, 0o644)
+		f, err := textfile.Load(p.Path, 0o644)
 		if err != nil {
 			return st, err
 		}

@@ -90,8 +90,9 @@ jobs:
       # De uno en uno: los que llenan el disco comparten ese.
       - run: go test -v -p 1 -run 'EndToEnd|FullDisk' ./internal/service ./internal/receiver ./internal/guard
         env: { FORGE_SERVICE_E2E: "1" }
-      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/... ./internal/hook/... ./internal/guard/... ./internal/supervisor/... ./internal/control/... ./internal/update/...
+      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/... ./internal/hook/... ./internal/guard/... ./internal/supervisor/... ./internal/control/... ./internal/update/... ./internal/harnesscfg/...
         if: runner.os == 'macOS'
+        env: { FORGE_LAUNCHCTL_E2E: "1" }
 
   go-windows:
     name: cli en Windows (credenciales DPAPI, id de máquina, registro del instalador, receptor, guardián, actualización)
@@ -120,6 +121,10 @@ jobs:
           mkdir "$published" && git archive cli-v0.6.0 . | tar x -C "$published"
           echo "FORGE_PUBLISHED_CLI=$(cygpath -w "$published")" >> "$GITHUB_ENV"
       - run: go test -v ./internal/guard/... ./internal/supervisor/... ./internal/control/... ./internal/update/...
+      # La configuración de las herramientas y la variable de Copilot CLI, que también se pone en el
+      # entorno de quien ejecuta la CI para ver si le llega a una consola nueva.
+      - run: go test ./internal/harnesscfg/...
+        env: { FORGE_USERENV_E2E: "1" }
       # install.ps1 se parsea con la PowerShell que trae Windows (5.1), la de `irm | iex`.
       - name: install.ps1 sin errores de sintaxis
         shell: powershell

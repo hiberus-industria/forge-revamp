@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/tools"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 	"github.com/hiberus-industria/forge/cli/internal/uninstall"
@@ -33,9 +37,14 @@ func newUninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			harness, err := l.harnessEnv()
+			if err != nil {
+				return err
+			}
+			opencodeRun := opencode.FromPath()
 			th := theme.Detect(os.Stdout)
 			if !yes {
-				ok, err := confirmUninstall(l.home.Root(), purge)
+				ok, err := confirm(uninstallQuestion(cmd.Context(), opencode.Tool{Run: opencodeRun}, harness, purge))
 				if err != nil {
 					return err
 				}
@@ -58,8 +67,9 @@ func newUninstallCmd() *cobra.Command {
 			}
 			r, err := uninstall.Run(cmd.Context(), uninstall.Options{
 				Service: env, GOOS: runtime.GOOS, Purge: purge, StopTimeout: 40 * time.Second,
+				Tools: tools.All(opencodeRun), Harness: harness,
 			})
-			printUninstall(th, l.home.Root(), purge, r)
+			theme.Print(os.Stdout, uninstallSummary(th, l.home.Root(), purge, r))
 			if err != nil {
 				return fmt.Errorf("la desinstalación no se completó: %w", err)
 			}
@@ -71,16 +81,25 @@ func newUninstallCmd() *cobra.Command {
 	return cmd
 }
 
-// confirmUninstall pide un «s» por el terminal. Sin terminal hace falta --yes.
-func confirmUninstall(root string, purge bool) (bool, error) {
+// uninstallQuestion es lo que se pregunta antes de desinstalar, con lo que se va a perder.
+func uninstallQuestion(ctx context.Context, oc opencode.Tool, e harnesscfg.Env, purge bool) string {
+	q := "¿Quitar Forge de este equipo? Se conserva " + e.ForgeHome + ". [s/N] "
+	if purge {
+		q = "¿Quitar Forge de este equipo y borrar " + e.ForgeHome + "? Lo que aún no se haya enviado se pierde. [s/N] "
+	}
+	// Si a opencode no se le puede preguntar, no hay nada que avisar.
+	if cuts, _ := oc.Interrupts(ctx, e); cuts {
+		q = "opencode está respondiendo: quitar la telemetría de Forge corta la respuesta.\n" + q
+	}
+	return q
+}
+
+// confirm pide un «s» por el terminal. Sin terminal hace falta --yes.
+func confirm(question string) (bool, error) {
 	if !theme.IsTerminal(os.Stdin) || !theme.IsTerminal(os.Stdout) {
 		return false, errors.New("sin terminal no se pide confirmación: usa forge uninstall --yes")
 	}
-	q := "¿Quitar Forge de este equipo? Se conserva " + root + ". [s/N] "
-	if purge {
-		q = "¿Quitar Forge de este equipo y borrar " + root + "? Lo que aún no se haya enviado se pierde. [s/N] "
-	}
-	fmt.Print(q)
+	fmt.Print(question)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" {
 		return false, nil
@@ -89,7 +108,8 @@ func confirmUninstall(root string, purge bool) (bool, error) {
 	return a == "s" || a == "si" || a == "sí" || a == "y" || a == "yes", nil
 }
 
-func printUninstall(th theme.Theme, root string, purge bool, r uninstall.Report) {
+// uninstallSummary es lo que se ha hecho y lo que queda.
+func uninstallSummary(th theme.Theme, root string, purge bool, r uninstall.Report) string {
 	var b strings.Builder
 	line := func(s string) { b.WriteString(th.Text.Render(theme.IconDone+" "+s) + "\n") }
 	if r.StillRunning {
@@ -99,6 +119,9 @@ func printUninstall(th theme.Theme, root string, purge bool, r uninstall.Report)
 	}
 	for _, p := range r.Changed {
 		line("Configuración de Forge quitada de " + p + " (la copia de seguridad se queda).")
+	}
+	for _, m := range r.ByHand {
+		b.WriteString(th.Error.Render(theme.IconFail+" Queda algo de Forge en "+m.Path+": "+m.Undo+".") + "\n")
 	}
 	for _, p := range r.Removed {
 		line("Borrado " + p + ".")
@@ -118,5 +141,5 @@ func printUninstall(th theme.Theme, root string, purge bool, r uninstall.Report)
 	case !purge:
 		b.WriteString(th.Muted.Render("Se conserva "+root+" para reinstalar sin perder nada; forge uninstall --purge lo borraría.") + "\n")
 	}
-	theme.Print(os.Stdout, strings.TrimSuffix(b.String(), "\n"))
+	return strings.TrimSuffix(b.String(), "\n")
 }

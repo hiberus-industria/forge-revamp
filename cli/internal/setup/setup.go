@@ -3,7 +3,7 @@
 // que hace el daemon. El orden y la presentación los pone internal/tui.
 //
 // El backfill no lo hace setup: el daemon lee desde el día 1 del mes en su
-// primera pasada (collect.MonthStart) y solo él escribe cursores. Setup mira
+// primera pasada (translate.MonthStart) y solo él escribe cursores. Setup mira
 // state.db hasta que hay una pasada posterior al arranque y la cola está
 // vacía.
 package setup
@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -35,7 +36,7 @@ func Detect(reg collect.Registry, env collect.Env) []Harness {
 	var out []Harness
 	for _, c := range reg {
 		det := c.Detect(env)
-		h := Harness{Kind: c.Kind(), Name: collect.DisplayName(c.Kind()), Version: det.Version, Installed: det.Installed}
+		h := Harness{Kind: c.Kind(), Name: harnesscfg.DisplayName(c.Kind()), Version: det.Version, Installed: det.Installed}
 		if cf, ok := c.(collect.Configurer); ok {
 			h.Targets = cf.Targets(env)
 		}
@@ -68,7 +69,7 @@ func Configure(reg collect.Registry, env collect.Env) ([]string, error) {
 		ch, err := cf.Configure(env)
 		changed = append(changed, ch...)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("configure %s: %w", collect.DisplayName(c.Kind()), err))
+			errs = append(errs, fmt.Errorf("configure %s: %w", harnesscfg.DisplayName(c.Kind()), err))
 		}
 	}
 	return changed, errors.Join(errs...)

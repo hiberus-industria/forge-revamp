@@ -20,6 +20,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // t0 es el inicio de la sesión escrita a mano (2026-12-01T09:00:00Z).
@@ -225,7 +226,7 @@ func TestProbeSessions(t *testing.T) {
 	for i := range b.Events {
 		e := &b.Events[i]
 		e.DeviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
-		if reason := collect.Check(e, now, time.Hour); reason != "" {
+		if reason := translate.Check(e, now, time.Hour); reason != "" {
 			t.Fatalf("%s fails %s", e.EventID, reason)
 		}
 		count[fmt.Sprint(e.Initiator.Value)]++
@@ -414,7 +415,7 @@ func TestMalformedRows(t *testing.T) {
 		t.Fatalf("malformed = %v, events = %d, read = %d", b.Malformed, len(b.Events), b.Read)
 	}
 	// El coste negativo lo descarta la comprobación común del ejecutor.
-	if collect.Check(&b.Events[0], at.Add(time.Hour), time.Hour) != collect.MalformedNegativeCost {
+	if translate.Check(&b.Events[0], at.Add(time.Hour), time.Hour) != translate.MalformedNegativeCost {
 		t.Error("negative cost passes the sanity checks")
 	}
 }

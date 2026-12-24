@@ -13,6 +13,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -23,16 +24,16 @@ var now = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 // harness es un recolector falso con comprobaciones y configuración propias.
 type harness struct {
 	kind       string
-	det        collect.Detection
+	det        harnesscfg.Detection
 	tested     collect.VersionRange
 	configured bool
 }
 
-func (h *harness) Kind() string                         { return h.kind }
-func (h *harness) Detect(collect.Env) collect.Detection { return h.det }
-func (h *harness) Tested() collect.VersionRange         { return h.tested }
-func (h *harness) Activity(collect.Env, time.Time) bool { return false }
-func (h *harness) Targets(collect.Env) []string         { return []string{"settings"} }
+func (h *harness) Kind() string                            { return h.kind }
+func (h *harness) Detect(collect.Env) harnesscfg.Detection { return h.det }
+func (h *harness) Tested() collect.VersionRange            { return h.tested }
+func (h *harness) Activity(collect.Env, time.Time) bool    { return false }
+func (h *harness) Targets(collect.Env) []string            { return []string{"settings"} }
 func (h *harness) Collect(context.Context, collect.Env, collect.Cursor, time.Time) (collect.Batch, collect.Cursor, error) {
 	return collect.Batch{}, collect.Cursor{}, nil
 }
@@ -45,11 +46,11 @@ func (h *harness) Configure(collect.Env) ([]string, error) {
 	return []string{"/home/anon/settings.json"}, nil
 }
 
-func (h *harness) Diagnose(context.Context, collect.Env) []collect.Finding {
+func (h *harness) Diagnose(context.Context, collect.Env) []harnesscfg.Finding {
 	if h.configured {
-		return []collect.Finding{{ID: h.kind + ".config", Status: collect.CheckOK}}
+		return []harnesscfg.Finding{{ID: h.kind + ".config", Status: harnesscfg.CheckOK}}
 	}
-	return []collect.Finding{{ID: h.kind + ".config", Status: collect.CheckFail, Code: "settings_missing",
+	return []harnesscfg.Finding{{ID: h.kind + ".config", Status: harnesscfg.CheckFail, Code: "settings_missing",
 		Detail: "falta en /home/anon/settings.json", Fixable: true}}
 }
 
@@ -78,8 +79,8 @@ func healthy(_ *testing.T, db *sql.DB, reg collect.Registry) doctor.Deps {
 	}
 }
 
-func byID(r doctor.Report) map[string]collect.Finding {
-	out := map[string]collect.Finding{}
+func byID(r doctor.Report) map[string]harnesscfg.Finding {
+	out := map[string]harnesscfg.Finding{}
 	for _, c := range r.Checks {
 		out[c.ID] = c
 	}
@@ -88,9 +89,9 @@ func byID(r doctor.Report) map[string]collect.Finding {
 
 func TestAllHealthy(t *testing.T) {
 	db := openDB(t)
-	h := &harness{kind: "h", det: collect.Detection{Installed: true, Version: "1.2.0"}, tested: collect.VersionRange{Min: "1.0.0", Max: "1.5.0"}, configured: true}
+	h := &harness{kind: "h", det: harnesscfg.Detection{Installed: true, Version: "1.2.0"}, tested: collect.VersionRange{Min: "1.0.0", Max: "1.5.0"}, configured: true}
 	r := doctor.Run(context.Background(), healthy(t, db, collect.Registry{h}))
-	if r.Worst() != collect.CheckOK {
+	if r.Worst() != harnesscfg.CheckOK {
 		t.Fatalf("worst = %s, checks = %+v", r.Worst(), r.Checks)
 	}
 	for _, id := range []string{"forge.service", "forge.session", "forge.server", "forge.version", "forge.queue", "collector.h", "h.config"} {
@@ -116,7 +117,7 @@ func TestServiceStoppedIsAFixableFailure(t *testing.T) {
 	} {
 		d.Service = func(context.Context) (service.Status, error) { return tc.st, nil }
 		f := byID(doctor.Run(context.Background(), d))["forge.service"]
-		if f.Status != collect.CheckFail || f.Code != tc.code || !f.Fixable {
+		if f.Status != harnesscfg.CheckFail || f.Code != tc.code || !f.Fixable {
 			t.Errorf("%+v → %+v", tc.st, f)
 		}
 	}
@@ -130,7 +131,7 @@ func TestSessionProblems(t *testing.T) {
 	other.Session = func() (credentials.Credentials, error) {
 		return credentials.Credentials{ServerURL: "https://a"}, nil
 	}
-	if f := byID(doctor.Run(ctx, other))["forge.session"]; f.Status != collect.CheckFail || f.Code != "session_other_server" || f.Fix != "forge login" {
+	if f := byID(doctor.Run(ctx, other))["forge.session"]; f.Status != harnesscfg.CheckFail || f.Code != "session_other_server" || f.Fix != "forge login" {
 		t.Fatalf("other server = %+v", f)
 	}
 	d := healthy(t, db, nil)
@@ -165,16 +166,16 @@ func TestServerAndVersion(t *testing.T) {
 	d.Ping = func(context.Context) error { return errors.New("dial tcp: timeout") }
 	d.MinCLIVersion = "0.4.0"
 	got := byID(doctor.Run(context.Background(), d))
-	if f := got["forge.server"]; f.Status != collect.CheckWarn || f.Code != "server_unreachable" {
+	if f := got["forge.server"]; f.Status != harnesscfg.CheckWarn || f.Code != "server_unreachable" {
 		t.Fatalf("server = %+v", f)
 	}
-	if f := got["forge.version"]; f.Status != collect.CheckFail || f.Code != "cli_outdated" || f.Fix != "forge update" {
+	if f := got["forge.version"]; f.Status != harnesscfg.CheckFail || f.Code != "cli_outdated" || f.Fix != "forge update" {
 		t.Fatalf("version = %+v", f)
 	}
 	// Desarrollo: nunca desactualizado. El daemon no hace ping.
 	d.Version, d.Ping = "dev", nil
 	got = byID(doctor.Run(context.Background(), d))
-	if f := got["forge.version"]; f.Status != collect.CheckOK {
+	if f := got["forge.version"]; f.Status != harnesscfg.CheckOK {
 		t.Fatalf("dev version = %+v", f)
 	}
 	if _, ok := got["forge.server"]; ok {
@@ -186,10 +187,10 @@ func TestCollectorStates(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)
 	tested := collect.VersionRange{Min: "1.0.0", Max: "1.5.0"}
-	paused := &harness{kind: "paused", det: collect.Detection{Installed: true, Version: "1.6.0"}, tested: tested, configured: true}
-	newer := &harness{kind: "newer", det: collect.Detection{Installed: true, Version: "1.6.0"}, tested: tested, configured: true}
-	older := &harness{kind: "older", det: collect.Detection{Installed: true, Version: "0.9.0"}, tested: tested, configured: true}
-	bad := &harness{kind: "bad", det: collect.Detection{Installed: true, Version: "1.1.0"}, tested: tested, configured: true}
+	paused := &harness{kind: "paused", det: harnesscfg.Detection{Installed: true, Version: "1.6.0"}, tested: tested, configured: true}
+	newer := &harness{kind: "newer", det: harnesscfg.Detection{Installed: true, Version: "1.6.0"}, tested: tested, configured: true}
+	older := &harness{kind: "older", det: harnesscfg.Detection{Installed: true, Version: "0.9.0"}, tested: tested, configured: true}
+	bad := &harness{kind: "bad", det: harnesscfg.Detection{Installed: true, Version: "1.1.0"}, tested: tested, configured: true}
 	absent := &harness{kind: "absent", tested: tested, configured: true}
 	for _, st := range []collect.State{
 		{Kind: "paused", Detected: true, HarnessVersion: "1.6.0", Status: collect.StatusPaused, Reason: collect.ReasonFormat, StatusSince: now, CreatedAt: now},
@@ -201,11 +202,11 @@ func TestCollectorStates(t *testing.T) {
 	}
 	got := byID(doctor.Run(ctx, healthy(t, db, collect.Registry{paused, newer, older, bad, absent})))
 	want := map[string]struct{ status, code string }{
-		"collector.paused": {collect.CheckFail, "paused_format_unrecognized"},
-		"collector.newer":  {collect.CheckWarn, "untested_version"},
-		"collector.older":  {collect.CheckWarn, "older_version"},
-		"collector.bad":    {collect.CheckWarn, "malformed_records"},
-		"collector.absent": {collect.CheckOK, ""},
+		"collector.paused": {harnesscfg.CheckFail, "paused_format_unrecognized"},
+		"collector.newer":  {harnesscfg.CheckWarn, "untested_version"},
+		"collector.older":  {harnesscfg.CheckWarn, "older_version"},
+		"collector.bad":    {harnesscfg.CheckWarn, "malformed_records"},
+		"collector.absent": {harnesscfg.CheckOK, ""},
 	}
 	for id, w := range want {
 		if f := got[id]; f.Status != w.status || f.Code != w.code {
@@ -223,13 +224,13 @@ func TestCollectorStates(t *testing.T) {
 func TestFixReappliesHarnessConfigAndService(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)
-	h := &harness{kind: "h", det: collect.Detection{Installed: true}}
+	h := &harness{kind: "h", det: harnesscfg.Detection{Installed: true}}
 	d := healthy(t, db, collect.Registry{h})
 	d.Service = func(context.Context) (service.Status, error) {
 		return service.Status{Mechanism: "systemd --user", Installed: true}, nil
 	}
 	r := doctor.Run(ctx, d)
-	if !r.Fixable() || r.Worst() != collect.CheckFail {
+	if !r.Fixable() || r.Worst() != harnesscfg.CheckFail {
 		t.Fatalf("report = %+v", r.Checks)
 	}
 	installed := false
@@ -237,7 +238,7 @@ func TestFixReappliesHarnessConfigAndService(t *testing.T) {
 	if err != nil || !installed || !res.Service || len(res.Changed) != 1 {
 		t.Fatalf("fix = %+v err=%v installed=%v", res, err, installed)
 	}
-	if f := byID(doctor.Run(ctx, d))["h.config"]; f.Status != collect.CheckOK {
+	if f := byID(doctor.Run(ctx, d))["h.config"]; f.Status != harnesscfg.CheckOK {
 		t.Fatalf("after fix = %+v", f)
 	}
 }
@@ -259,7 +260,7 @@ func TestFixSaysInSpanishWhyTheServiceFailed(t *testing.T) {
 func TestHeartbeatCarriesOnlyIDsStatusesAndCodes(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)
-	d := healthy(t, db, collect.Registry{&harness{kind: "h", det: collect.Detection{Installed: true}}})
+	d := healthy(t, db, collect.Registry{&harness{kind: "h", det: harnesscfg.Detection{Installed: true}}})
 	d.Session = func() (credentials.Credentials, error) { return credentials.Credentials{}, credentials.ErrNotLoggedIn }
 	r := doctor.Run(ctx, d)
 	if err := doctor.Save(ctx, db, r); err != nil {

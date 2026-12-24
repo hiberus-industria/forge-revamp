@@ -16,13 +16,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/journal"
 	"github.com/hiberus-industria/forge/cli/internal/translate/signals"
 )
-
-// CopilotFile es el fichero que escribe Copilot CLI, en la carpeta del diario. Con la
-// variable que se lo dice, también escribe ahí la extensión de Copilot de VS Code.
-const CopilotFile = "copilot-cli.jsonl"
 
 const (
 	// copilotFileCursor es su clave en cursors.
@@ -54,7 +51,7 @@ type copilotFile struct {
 
 func newCopilotFile(e Env, idle time.Duration) *copilotFile {
 	return &copilotFile{
-		path: filepath.Join(e.Dir, CopilotFile), db: e.DB, journal: e.Journal, idle: idle, budget: importBudget, batch: importBytes, now: time.Now,
+		path: filepath.Join(e.Dir, harnesscfg.CopilotCLIFile), db: e.DB, journal: e.Journal, idle: idle, budget: importBudget, batch: importBytes, now: time.Now,
 	}
 }
 

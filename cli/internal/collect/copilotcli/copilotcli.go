@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	_ "modernc.org/sqlite" // driver "sqlite"
 )
 
@@ -107,12 +108,12 @@ func open(path string) (*sql.DB, error) {
 
 // Detect lo da por instalado si existe la BD. La BD no guarda la versión
 // (sonda): sale de copilot --version, cacheada una hora.
-func (c *Collector) Detect(env collect.Env) collect.Detection {
+func (c *Collector) Detect(env collect.Env) harnesscfg.Detection {
 	p := database(env)
 	if p == "" {
-		return collect.Detection{}
+		return harnesscfg.Detection{}
 	}
-	return collect.Detection{Installed: true, Version: c.cachedVersion(env), Paths: []string{p}}
+	return harnesscfg.Detection{Installed: true, Version: c.cachedVersion(env), Paths: []string{p}}
 }
 
 func (c *Collector) cachedVersion(env collect.Env) string {

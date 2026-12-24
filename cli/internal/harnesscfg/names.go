@@ -1,4 +1,4 @@
-package collect
+package harnesscfg
 
 // displayNames son los nombres de los harnesses que ve la persona.
 var displayNames = map[string]string{
@@ -6,6 +6,7 @@ var displayNames = map[string]string{
 	"opencode":       "opencode",
 	"copilot_cli":    "Copilot CLI",
 	"copilot_vscode": "Copilot en VS Code",
+	"codex":          "Codex",
 }
 
 // DisplayName es el nombre de un tool.kind para la persona.

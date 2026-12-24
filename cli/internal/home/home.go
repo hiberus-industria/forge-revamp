@@ -165,6 +165,8 @@ const defaultConfig = `# Configuración del CLI de Forge.
 
 # Puerto de este equipo en el que Forge recibe la telemetría de las herramientas.
 # En WSL lo elige Forge al instalarse, para que cada distro tenga el suyo.
+# Si lo cambias, usa uno entre 47318 y 47418, los que Forge reconoce como suyos en la
+# configuración de tus herramientas. Con otro, ejecuta forge uninstall antes de cambiarlo.
 # [telemetry]
 # port = 47318
 

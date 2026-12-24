@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	_ "modernc.org/sqlite" // driver "sqlite"
 )
 
@@ -109,12 +110,12 @@ func open(path string) (*sql.DB, error) {
 
 // Detect lo da por instalado si existe alguna BD. La versión es la de la
 // sesión creada más recientemente (session_v2.version), sin lanzar el binario.
-func (c *Collector) Detect(env collect.Env) collect.Detection {
+func (c *Collector) Detect(env collect.Env) harnesscfg.Detection {
 	dbs := databases(env)
 	if len(dbs) == 0 {
-		return collect.Detection{}
+		return harnesscfg.Detection{}
 	}
-	det := collect.Detection{Installed: true, Paths: dbs}
+	det := harnesscfg.Detection{Installed: true, Paths: dbs}
 	var newestAt int64
 	for _, p := range dbs {
 		at, v := newestSession(p)

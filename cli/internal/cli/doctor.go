@@ -12,10 +12,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/tui"
@@ -60,7 +60,7 @@ func newDoctorCmd(version string) *cobra.Command {
 				return err
 			}
 			theme.Print(os.Stdout, tui.RenderDoctor(th, r))
-			if r.Worst() == collect.CheckFail {
+			if r.Worst() == harnesscfg.CheckFail {
 				return exitCode{code: exitDoctorFailed, err: tui.SilentError{Err: errors.New("doctor found failures")}}
 			}
 			return nil
@@ -78,8 +78,12 @@ func fixLines(th theme.Theme, res doctor.FixResult, err error) string {
 	if res.Service {
 		b.WriteString(th.OK.Render(theme.IconDone+" Servicio instalado y daemon en marcha") + "\n")
 	}
-	if err != nil {
-		b.WriteString(th.Error.Render(theme.IconFail+" "+err.Error()) + "\n")
+	manual, rest := harnesscfg.ByHand(err)
+	for _, m := range manual {
+		b.WriteString(th.Highlight.Render(theme.IconWarn) + " " + th.Text.Render(m.Help()+".") + "\n")
+	}
+	for _, e := range rest {
+		b.WriteString(th.Error.Render(theme.IconFail+" "+e.Error()) + "\n")
 	}
 	if b.Len() == 0 {
 		b.WriteString(th.Muted.Render("Nada que reaplicar.") + "\n")

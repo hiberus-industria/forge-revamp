@@ -10,6 +10,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // line es la lista blanca de una línea de transcript (04 § Claude Code,
@@ -302,7 +303,7 @@ func effort(v string) *event.UsageEventEffort {
 // apunta Claude Code en la línea; si no la trae (o es HEAD), la del reflog en
 // ese momento (D66).
 func (t *translator) context(cwd, branch string, at time.Time) event.Context {
-	return collect.ResolveContext(t.ctx, t.env, cwd, branch, at)
+	return translate.ResolveContext(t.ctx, t.env.Machine(), cwd, branch, at)
 }
 
 // lastVersion lee el campo version de la última línea que lo tenga en los

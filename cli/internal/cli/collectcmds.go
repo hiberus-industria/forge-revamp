@@ -65,7 +65,7 @@ func newResyncCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			from, err := collect.ParseSince(since)
+			from, err := translate.ParseSince(since)
 			if err != nil {
 				return fmt.Errorf("--since %q no es una fecha AAAA-MM-DD válida", since)
 			}
@@ -85,12 +85,12 @@ func newResyncCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := collect.RequestResync(cmd.Context(), db, collect.Resync{Kind: kind, Since: from}, time.Now()); err != nil {
+			if err := translate.RequestResync(cmd.Context(), db, translate.Resync{Kind: kind, Since: from}, time.Now()); err != nil {
 				return err
 			}
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Relectura de %s desde el %s anotada: el daemon la hará en su próxima pasada.\n",
-				kind, from.In(collect.Madrid).Format("02/01/2006"))
+				kind, from.In(translate.Madrid).Format("02/01/2006"))
 			if st.Paused() {
 				_, _ = fmt.Fprintln(out, "El recolector está en pausa: se hará cuando vuelva a entender la fuente.")
 			}

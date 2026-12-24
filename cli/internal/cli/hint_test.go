@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	claudecfg "github.com/hiberus-industria/forge/cli/internal/harnesscfg/claudecode"
 	"github.com/hiberus-industria/forge/cli/internal/home"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // repoAt crea un repo git con origin y rama, sin lanzar git.
@@ -49,11 +50,14 @@ func TestStatuslineChainsPreviousAndAddsForge(t *testing.T) {
 	q := ctxcache.Query{Repo: "github.com/hiberus/picking", Branch: "56-login"}
 
 	// La statusline de la persona, que Forge envuelve.
-	settings := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(settings, []byte(`{"statusLine": {"type": "command", "command": "printf '\\033[1mmine\\033[0m\\n'"}}`), 0o644); err != nil {
+	person := t.TempDir()
+	if err := os.Mkdir(filepath.Join(person, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claudecfg.Apply(settings, claudecfg.PreviousPath(forge)); err != nil {
+	if err := os.WriteFile(filepath.Join(person, ".claude", "settings.json"), []byte(`{"statusLine": {"type": "command", "command": "printf '\\033[1mmine\\033[0m\\n'"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := claudecfg.ApplyStatusline(harnesscfg.Env{UserHome: person, ForgeHome: forge}); err != nil {
 		t.Fatal(err)
 	}
 	// Hora fija: «hoy» de la caché y el de los avisos no pueden caer en días distintos.
@@ -61,7 +65,7 @@ func TestStatuslineChainsPreviousAndAddsForge(t *testing.T) {
 	prev := hintClock
 	hintClock = func() time.Time { return at }
 	t.Cleanup(func() { hintClock = prev })
-	today := at.In(collect.Madrid).Format(time.DateOnly)
+	today := at.In(translate.Madrid).Format(time.DateOnly)
 	n := "4821"
 	cache := ctxcache.New(h.State())
 	if err := cache.Put(ctx, q, api.MeContext{

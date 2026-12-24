@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Keyboard, Minus, Plus } from "lucide-react";
 import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { AssignPicker } from "../components/assign-picker.tsx";
 import { List, ListGroup, ListHead, ListRow } from "../components/list.tsx";
@@ -113,10 +114,11 @@ export function TimesheetScreen() {
   const day = search.day ?? (thisWeek.data ? defaultDay(today, thisWeek.data) : null);
   const month = monthRange(day ?? today);
   const monthDays = useDays(month.from, month.to);
+  const shownMonth = reading(monthDays);
   const key = useRedmineKey();
   const go = (next: IsoDay) => void navigate({ to: "/timesheet", search: { day: next } });
   if (!day) return <PageHeader title={null} />;
-  const waiting = (monthDays.data ?? []).some(
+  const waiting = (shownMonth.data ?? []).some(
     (d) => d.status === "confirmed" && d.export === "pending",
   );
   return (
@@ -130,8 +132,8 @@ export function TimesheetScreen() {
           <MonthSection
             day={day}
             today={today}
-            days={monthDays.data}
-            failed={!!monthDays.error}
+            days={shownMonth.data}
+            failed={shownMonth.failed}
             onRetry={() => void monthDays.refetch()}
             onSelect={go}
           />
@@ -179,7 +181,7 @@ function DayView(props: {
     queryFn: async () =>
       unwrap(await api.GET("/v1/me/timesheets/{date}", { params: { path: { date: props.day } } })),
   });
-  const data = query.data;
+  const { data, failed } = reading(query);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, number>>(new Map());
   /** La fila de los atajos; ninguna hasta que se usa el teclado. */
   const [row, setRow] = useState<number | null>(null);
@@ -388,13 +390,13 @@ function DayView(props: {
       }
     />
   );
-  if (query.error || !data) {
+  if (!data) {
     return (
       <>
         {header}
         <Columns aside={props.aside}>
           <Section title="El día">
-            {query.error ? (
+            {failed ? (
               <LoadFailed what="las horas del día" onRetry={() => void query.refetch()} />
             ) : (
               <Loading />

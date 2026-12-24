@@ -18,7 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect } from "react";
-import { problemType } from "../api/client.ts";
+import { frameState } from "../api/reading.ts";
 import { useApp, useCurrentMe, useMe } from "../app-context.tsx";
 import { Empty, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -250,9 +250,9 @@ export function Frame(props: {
   );
 }
 
-/** Sin `/v1/me` no hay menú: se explica qué pasó y cómo seguir. */
-function MeFailed(props: { error: Error; onRetry: () => void; onSignOut: () => void }) {
-  const forbidden = problemType(props.error) === "urn:forge:no-access";
+/** Sin `/v1/me`, o sin acceso, no hay menú: se explica qué pasó y cómo seguir. */
+function MeFailed(props: { forbidden: boolean; onRetry: () => void; onSignOut: () => void }) {
+  const { forbidden } = props;
   return (
     <Frame>
       <PageHeader
@@ -276,18 +276,25 @@ function MeFailed(props: { error: Error; onRetry: () => void; onSignOut: () => v
 }
 
 /**
- * Raíz: sin `/v1/me` no se pinta ninguna pantalla. Debajo, la app con su menú (`AppShell`) o
+ * Raíz: sin `/v1/me` no se pinta ninguna pantalla; ya cargado, que falle al refrescarse no quita la
+ * que hay (D220). Debajo, la app con su menú (`AppShell`) o
  * Primeros pasos, que tiene ruta propia y lista sus pasos en la columna (D95).
  */
 export function RootShell() {
   const { session } = useApp();
   const me = useMe();
   const signOut = () => void session.signOut();
-  if (me.error)
-    return <MeFailed error={me.error} onRetry={() => void me.refetch()} onSignOut={signOut} />;
+  const state = frameState(me);
   // Mientras llega /v1/me no se pinta nada: nada se anima al cargar (DESIGN.md › Motion).
-  if (!me.data) return null;
-  return <Outlet />;
+  if (state === "loading") return null;
+  if (state === "ready") return <Outlet />;
+  return (
+    <MeFailed
+      forbidden={state === "no_access"}
+      onRetry={() => void me.refetch()}
+      onSignOut={signOut}
+    />
+  );
 }
 
 /**

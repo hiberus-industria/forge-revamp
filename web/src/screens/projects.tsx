@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { reading } from "../api/reading.ts";
 import { AxisLabels } from "../components/issue-trace.tsx";
 import { List, ListGroup, ListHead, ListRow } from "../components/list.tsx";
 import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
@@ -30,18 +31,16 @@ import {
  */
 export function ProjectsScreen() {
   const { search, dashboard } = useProjects();
-  const data = dashboard.data;
+  const { data, failed } = reading(dashboard);
   return (
     <>
       <PageHeader
         context={data ? projectsContext(data) : null}
-        title={
-          data ? projectsTitle(data) : dashboard.error ? "No se pudieron leer los proyectos" : null
-        }
+        title={data ? projectsTitle(data) : failed ? "No se pudieron leer los proyectos" : null}
         lead={data ? projectsLead(data) : null}
       />
       <ProjectsFilters />
-      {dashboard.error ? (
+      {failed ? (
         <Section title="Por cliente">
           <LoadFailed what="los proyectos" onRetry={() => void dashboard.refetch()} />
         </Section>

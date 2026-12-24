@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Printer } from "lucide-react";
 import { Fragment } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
@@ -60,13 +61,15 @@ export function ReportsScreen() {
     queryKey: ["periods"],
     queryFn: async () => unwrap(await api.GET("/v1/periods")).items,
   });
-  const active = (clients.data ?? [])
+  const allClients = reading(clients);
+  const months = reading(periods);
+  const active = (allClients.data ?? [])
     .filter((c) => !c.archived || c.id === search.client)
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
   const clientId = search.client ?? active[0]?.id;
   const period =
     search.period ??
-    (periods.data ? (lastClosed(periods.data) ?? periods.data[0]?.period) : undefined);
+    (months.data ? (lastClosed(months.data) ?? months.data[0]?.period) : undefined);
   const level = search.level ?? "tasks";
   const setSearch = (next: ReportsSearch) =>
     void navigate({
@@ -107,10 +110,10 @@ export function ReportsScreen() {
     },
   });
 
-  const r = report.data;
-  const failed = clients.error || periods.error || report.error;
-  const nobody = clients.data !== undefined && active.length === 0;
-  if (failed || nobody || !r || !periods.data) {
+  const { data: r, failed: reportFailed } = reading(report);
+  const failed = allClients.failed || months.failed || reportFailed;
+  const nobody = allClients.data !== undefined && active.length === 0;
+  if (failed || nobody || !r || !months.data) {
     return (
       <>
         <PageHeader
@@ -182,7 +185,7 @@ export function ReportsScreen() {
             className="basis-32 @xl:basis-auto"
             value={period}
             onChange={(e) => setSearch({ period: e.target.value })}
-            options={periods.data.map((p) => ({
+            options={months.data.map((p) => ({
               value: p.period,
               label: monthOption(p.period, p.status, year),
             }))}

@@ -86,7 +86,7 @@ ambos         red externa `alloy`: telemetría al agente OTLP local (http://allo
 | Receptor y traductores (Go) | `go test` + `testdata/` | Lista blanca (ningún texto ni email llega al diario), 200 solo tras escribir, peticiones con `Origin` y envíos sin JSON rechazados; fixtures por herramienta; `eventId` determinista; repetir la traducción no duplica; registro malformado descartado sin parar a los demás; estados de D104 |
 | Puerto y servicio | `tools/otlp-viability` en CI (macOS, Linux, Windows, WSL con y sin systemd) | No se pierde ninguna llamada al caer, relevar o actualizar el receptor (D215) |
 | CLI | `go test` | Setup, estado y doctor en texto, clave de Redmine, statusline y actualización de extremo a extremo |
-| SPA | Vitest (la lógica de cada pantalla) y Playwright en `web/e2e` | Horas y Tu trabajo, Primeros pasos, Salud, Issues, Proyectos, Equipo y la navegación |
+| SPA | Vitest (la lógica de cada pantalla) y Playwright en `web/e2e` | Horas y Tu trabajo, Primeros pasos, Salud, Issues, Proyectos, Equipo, la navegación y los fallos de carga |
 | Contrato | Validación de fixtures Go contra `usage-event.v1.schema.json` en CI | El CLI nunca emite algo que el servidor rechace |
 
 Regla: **ningún paquete de trabajo se cierra sin tests** que cubran sus criterios de aceptación.

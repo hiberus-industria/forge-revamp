@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
+import { reading } from "../api/reading.ts";
 import { AxisLabels } from "../components/issue-trace.tsx";
 import { List, ListHead, ListRow } from "../components/list.tsx";
 import {
@@ -44,17 +45,17 @@ import {
 export function ProjectScreen() {
   const { id } = useParams({ strict: false }) as { id: string };
   const { dashboard } = useProjects();
-  const data = dashboard.data;
+  const { data, failed } = reading(dashboard);
   const found = data ? findProject(data, id) : null;
-  if (dashboard.error || !data || !found) {
+  if (!data || !found) {
     return (
       <>
         <PageHeader
-          title={data || dashboard.error ? "Este proyecto no tiene uso de IA en el periodo" : null}
+          title={data || failed ? "Este proyecto no tiene uso de IA en el periodo" : null}
         />
         <ProjectsFilters />
         <Section title="Proyecto">
-          {dashboard.error ? (
+          {failed ? (
             <LoadFailed what="los datos del proyecto" onRetry={() => void dashboard.refetch()} />
           ) : !data ? (
             <Loading />

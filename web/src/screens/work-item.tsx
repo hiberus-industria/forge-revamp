@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { ApiError, unwrap } from "../api/client.ts";
+import { unwrap } from "../api/client.ts";
+import { denied, reading } from "../api/reading.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { INKS, REST_INK } from "../components/inks.ts";
 import {
@@ -60,7 +61,8 @@ export function WorkItemScreen() {
       unwrap(await api.GET("/v1/work-items/{id}/unit", { params: { path: { id } } })),
   });
   const [selected, setSelected] = useState<string | null>(null);
-  if (unit.error instanceof ApiError && unit.error.status === 404) {
+  const { data: sheet, failed } = reading(unit);
+  if (denied(unit.error) === 404) {
     return (
       <>
         <PageHeader title="Esta issue no está en Forge" />
@@ -77,7 +79,7 @@ export function WorkItemScreen() {
       </>
     );
   }
-  if (unit.error) {
+  if (failed) {
     return (
       <>
         <PageHeader title="No se pudo cargar la issue" />
@@ -87,7 +89,6 @@ export function WorkItemScreen() {
       </>
     );
   }
-  const sheet = unit.data;
   if (!sheet) {
     return (
       <>

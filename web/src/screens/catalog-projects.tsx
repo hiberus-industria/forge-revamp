@@ -4,6 +4,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { Empty, INSET, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
@@ -38,8 +39,10 @@ export function ProjectsSection(props: {
   const clients = useClients();
   const projects = useProjects();
   const [view, setView] = useState<View>("forge");
-  const groups = projectGroups(clients.data ?? [], projects.data ?? []);
-  const active = (clients.data ?? []).filter((c) => !c.archived);
+  const allClients = reading(clients);
+  const allProjects = reading(projects);
+  const groups = projectGroups(allClients.data ?? [], allProjects.data ?? []);
+  const active = (allClients.data ?? []).filter((c) => !c.archived);
   // Los demás: ni por decidir ni decididos en esta visita desde «Por decidir», donde se quedan.
   const others = props.candidates.filter(
     (c) => !isOpenCandidate(c) && !props.outcomes.has(c.redmineProjectId),
@@ -66,7 +69,7 @@ export function ProjectsSection(props: {
         />
       ) : (
         <Section flush title="Proyectos">
-          {clients.error || projects.error ? (
+          {allClients.failed || allProjects.failed ? (
             <div className={cn(INSET, "pb-5")}>
               <LoadFailed
                 what="los proyectos"

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { CopyField } from "../components/copy-field.tsx";
 import {
@@ -59,14 +60,14 @@ export function HealthScreen() {
     refetchInterval: 60_000,
   });
   const now = new Date();
-  const h = health.data;
+  const { data: h, failed } = reading(health);
   const context = formatDayTitle(isoDay(madridDate(now)));
   if (!h) {
     return (
       <>
-        <PageHeader context={context} title={health.error ? "No se pudo leer Salud" : null} />
+        <PageHeader context={context} title={failed ? "No se pudo leer Salud" : null} />
         <Section title="Salud">
-          {health.error ? (
+          {failed ? (
             <LoadFailed what="los datos de Salud" onRetry={() => void health.refetch()} />
           ) : (
             <Loading />

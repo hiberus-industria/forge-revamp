@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { AxisLabels } from "../components/issue-trace.tsx";
 import { List, ListHead, ListRow } from "../components/list.tsx";
@@ -66,13 +67,14 @@ export function PeriodCloseScreen() {
   });
   // El mes elegido se queda al cerrar o reabrir (la página no salta a otro mes).
   const [chosen, setChosen] = useState<string | null>(null);
-  const period = chosen ?? (periods.data ? pickPeriod(periods.data) : null);
-  if (periods.data && period) {
+  const { data: months, failed } = reading(periods);
+  const period = chosen ?? (months ? pickPeriod(months) : null);
+  if (months && period) {
     return (
       <PeriodView
         key={period}
         period={period}
-        periods={periods.data}
+        periods={months}
         context={context}
         onChoose={setChosen}
       />
@@ -83,17 +85,17 @@ export function PeriodCloseScreen() {
       <PageHeader
         context={context}
         title={
-          periods.error
+          failed
             ? "No se pudieron leer los meses"
-            : periods.data
+            : months
               ? "Aún no hay ningún mes que cerrar"
               : null
         }
       />
       <Section title="Meses">
-        {periods.error ? (
+        {failed ? (
           <LoadFailed what="los meses" onRetry={() => void periods.refetch()} />
-        ) : periods.data ? (
+        ) : months ? (
           <Empty message="Se cierra el mes anterior cuando acaba." />
         ) : (
           <Loading />
@@ -148,15 +150,16 @@ function PeriodView(props: {
     },
   });
 
-  if (!checklist.data) {
+  const { data: c, failed } = reading(checklist);
+  if (!c) {
     return (
       <>
         <PageHeader
           context={props.context}
-          title={checklist.error ? `No se pudo leer el cierre de ${month}` : null}
+          title={failed ? `No se pudo leer el cierre de ${month}` : null}
         />
         <Section title="Cierre">
-          {checklist.error ? (
+          {failed ? (
             <LoadFailed what="los datos del cierre" onRetry={() => void checklist.refetch()} />
           ) : (
             <Loading />
@@ -165,7 +168,6 @@ function PeriodView(props: {
       </>
     );
   }
-  const c = checklist.data;
   const preview = armed && c.status === "open" && closeNeedsPreview(c);
   const headline = periodHeadline(c, preview);
   const closed = c.status === "closed";
@@ -330,17 +332,18 @@ function ModelsSection(props: { checklist: PeriodChecklist }) {
         .items,
     enabled: pending.length > 0,
   });
+  const { data: known, failed } = reading(aliases);
   const ids = new Set([...pending, ...decided.keys()]);
   if (ids.size === 0) return null;
   const rows = [...ids]
-    .map((id) => decided.get(id) ?? aliases.data?.find((a) => a.id === id))
+    .map((id) => decided.get(id) ?? known?.find((a) => a.id === id))
     .filter((a): a is ModelAlias => !!a);
   const open = pending.filter((id) => !decided.has(id)).length;
   const title =
     open === 0
       ? "Modelos decididos"
       : `${open} ${open === 1 ? "modelo sin decidir" : "modelos sin decidir"}`;
-  return aliases.error ? (
+  return failed ? (
     <Section title={title}>
       <LoadFailed what="los modelos" onRetry={() => void aliases.refetch()} />
     </Section>
@@ -542,7 +545,8 @@ function CostSection(props: { checklist: PeriodChecklist }) {
 function ReportsSection(props: { period: string }) {
   const { api } = useApp();
   const clients = useClients();
-  const list = (clients.data ?? []).filter((c) => !c.archived);
+  const { data, failed } = reading(clients);
+  const list = (data ?? []).filter((c) => !c.archived);
   const reports = useQueries({
     queries: list.map((client) => ({
       queryKey: ["reports", client.id, props.period],
@@ -557,7 +561,7 @@ function ReportsSection(props: { period: string }) {
   const message = (children: ReactNode) => <div className={cn(INSET, "pb-5")}>{children}</div>;
   return (
     <Section flush title={`Informes de ${month}`}>
-      {clients.error ? (
+      {failed ? (
         message(<LoadFailed what="los clientes" onRetry={() => void clients.refetch()} />)
       ) : loading ? (
         message(<Loading />)

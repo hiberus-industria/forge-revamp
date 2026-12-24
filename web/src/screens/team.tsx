@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { INKS, REST_INK } from "../components/inks.ts";
@@ -100,7 +101,7 @@ export function TeamScreen() {
       ),
     placeholderData: (previous) => previous,
   });
-  const data = dashboard.data;
+  const { data, failed } = reading(dashboard);
   const filtered = client !== undefined || tool !== undefined || person !== undefined;
   const facets = data?.facets;
   const clear = () => navigate(search.period ? { period: search.period } : {});
@@ -108,13 +109,7 @@ export function TeamScreen() {
     <>
       <PageHeader
         context={data ? teamContext(data) : null}
-        title={
-          data
-            ? teamTitle(data, filtered)
-            : dashboard.error
-              ? "No se pudieron leer las cifras"
-              : null
-        }
+        title={data ? teamTitle(data, filtered) : failed ? "No se pudieron leer las cifras" : null}
         lead={data ? teamLead(data) : null}
       />
       <FilterBar
@@ -157,7 +152,7 @@ export function TeamScreen() {
           onChange={(id) => navigate({ ...search, period: id === "quarter" ? undefined : id })}
         />
       </FilterBar>
-      {dashboard.error ? (
+      {failed ? (
         <Section title="Equipo">
           <LoadFailed what="las cifras del equipo" onRetry={() => void dashboard.refetch()} />
         </Section>

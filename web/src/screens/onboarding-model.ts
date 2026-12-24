@@ -91,6 +91,22 @@ export const monthDoneLead = (summary: ReturnType<typeof monthSummary>): string 
     : `${capital(days(summary.resolved))} ${solved}. ${pending}`;
 };
 
+/** Titular y entradilla de «Tu mes». Con el mes sin leer (`null`) no dice qué hubo en él (D220). */
+export const monthTexts = (
+  state: MonthState,
+  summary: ReturnType<typeof monthSummary> | null,
+): { title: string; lead: string } => {
+  if (state !== "done") {
+    return {
+      title: "Recuperando tu mes",
+      lead: "Leyendo lo que tus herramientas guardaron este mes.",
+    };
+  }
+  return summary
+    ? { title: "Tu mes, listo para revisar", lead: monthDoneLead(summary) }
+    : { title: "Tu mes", lead: "" };
+};
+
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 /** El mes de «Tu mes»: un día por columna con sus horas sugeridas, rayado (aún sin confirmar). */

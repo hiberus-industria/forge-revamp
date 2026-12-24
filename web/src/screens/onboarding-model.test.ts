@@ -6,6 +6,7 @@ import {
   monthState,
   monthStrip,
   monthSummary,
+  monthTexts,
   type OnboardingSteps,
   reachable,
   reminder,
@@ -98,6 +99,12 @@ describe("Primeros pasos", () => {
     );
     expect(monthDoneLead(monthSummary([day("2026-12-01", 1)]))).toBe("1 día se imputó solo.");
     expect(monthDoneLead(monthSummary([]))).toMatch(/^No hay uso de IA este mes/);
+  });
+
+  it("con el mes sin leer no dice que no haya uso (D220)", () => {
+    expect(monthTexts("done", null)).toEqual({ title: "Tu mes", lead: "" });
+    expect(monthTexts("done", monthSummary([])).lead).toMatch(/^No hay uso de IA este mes/);
+    expect(monthTexts("running", null).title).toBe("Recuperando tu mes");
   });
 
   it("la tira tiene un día por columna: activos, vacíos y futuros", () => {

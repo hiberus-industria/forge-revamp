@@ -121,3 +121,40 @@ test("«Terminar más tarde» lleva a Tu trabajo, que recuerda los pasos que fal
   await page.goto("/settings?tab=devices");
   await expectInstallGuide(page.locator("main"));
 });
+
+test("«Tu mes» no dice que no haya uso si no pudo leer los días", async ({ page }) => {
+  // Los pasos hechos y el fallo se contestan desde el navegador: no siembra nada.
+  await page.route("**/v1/me", async (route) => {
+    const response = await route.fetch();
+    const onboarding = {
+      steps: { intro: true, install: true, redmine: true, month: true },
+      pending: 0,
+      dismissed: true,
+    };
+    await route.fulfill({ response, json: { ...(await response.json()), onboarding } });
+  });
+  let broken = true;
+  await page.route(
+    (url) => url.pathname === "/v1/me/timesheets",
+    (route) =>
+      broken
+        ? route.fulfill({
+            status: 500,
+            contentType: "application/problem+json",
+            body: JSON.stringify({ type: "about:blank", title: "Fallo de prueba", status: 500 }),
+          })
+        : route.fulfill({ json: { days: [] } }),
+  );
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Principal" }).waitFor();
+  await page.goto("/onboarding");
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(page.getByText("No se pudieron cargar los días del mes.")).toBeVisible();
+  await expect(title).toHaveText("Tu mes");
+  await expect(page.getByText(/No hay uso|0 días/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ir a Tu trabajo" })).toBeVisible();
+  broken = false;
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(title).toHaveText("Tu mes, listo para revisar");
+  await expect(page.getByText(/^No hay uso de IA este mes/)).toBeVisible();
+});

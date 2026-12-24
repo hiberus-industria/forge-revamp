@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp, useMe } from "../app-context.tsx";
 import { DayBars } from "../components/day-bars.tsx";
 import { InstallGuide } from "../components/install-guide.tsx";
@@ -14,10 +15,10 @@ import {
   connectedText,
   firstPending,
   type MonthState,
-  monthDoneLead,
   monthState,
   monthStrip,
   monthSummary,
+  monthTexts,
   monthTitle,
   reachable,
   STEPS,
@@ -268,15 +269,26 @@ function useMonth(enabled: boolean, done: boolean, devices: readonly Device[]) {
     refetchInterval: state === "done" ? false : POLL_MS,
     enabled,
   });
-  const days = month.data ?? [];
-  const summary = monthSummary(days);
-  return { today, state, days, summary, ...monthTexts(state, summary) };
+  const { data: days, failed } = reading(month);
+  const summary = days ? monthSummary(days) : null;
+  const retry = () => void month.refetch();
+  return { today, state, days, failed, retry, summary, ...monthTexts(state, summary) };
 }
 
-function MonthStep({ today, state, days, summary }: ReturnType<typeof useMonth>) {
+function MonthStep(props: ReturnType<typeof useMonth>) {
+  const { today, state, days, summary } = props;
   return (
-    <Section title={monthTitle(today)} aside={monthAside(state, summary.active)}>
-      <DayBars label="Horas de cada día" bars={monthStrip(today, days)} height={104} />
+    <Section
+      title={monthTitle(today)}
+      aside={summary ? monthAside(state, summary.active) : undefined}
+    >
+      {props.failed ? (
+        <LoadFailed what="los días del mes" onRetry={props.retry} />
+      ) : !days ? (
+        <Loading />
+      ) : (
+        <DayBars label="Horas de cada día" bars={monthStrip(today, days)} height={104} />
+      )}
       <Foot
         note={
           state === "done"
@@ -295,7 +307,7 @@ function MonthStep({ today, state, days, summary }: ReturnType<typeof useMonth>)
                 Ir a Tu trabajo
               </Link>
             </Button>
-            {summary.firstDay ? (
+            {summary?.firstDay ? (
               <Button asChild variant="primary">
                 <Link to="/timesheet" search={{ day: summary.firstDay }}>
                   Revisar el primer día
@@ -308,14 +320,6 @@ function MonthStep({ today, state, days, summary }: ReturnType<typeof useMonth>)
     </Section>
   );
 }
-
-const monthTexts = (
-  state: MonthState,
-  summary: ReturnType<typeof monthSummary>,
-): { title: string; lead: string } =>
-  state === "done"
-    ? { title: "Tu mes, listo para revisar", lead: monthDoneLead(summary) }
-    : { title: "Recuperando tu mes", lead: "Leyendo lo que tus herramientas guardaron este mes." };
 
 const monthAside = (state: MonthState, active: number): string => {
   const days = active === 1 ? "1 día con actividad" : `${active} días con actividad`;

@@ -189,6 +189,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     costs: createEventCosts(db),
     periods,
     calendar,
+    audit,
     clock,
     deviceOwned: async (personId, deviceId) =>
       (await identity.devices.activeIdsOf(personId, [deviceId as never])).has(deviceId as never),

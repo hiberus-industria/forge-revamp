@@ -37,7 +37,7 @@ Copiar `compose/docker-compose.yaml` y `compose/.env` a la carpeta de despliegue
 | `MIN_CLI_VERSION` | Versión mínima del CLI (`X.Y.Z`) que publica el heartbeat; por debajo, el daemon se actualiza solo. Ponerla siempre explícita (vacío = `0.0.0`) |
 | `REDMINE_URL` | URL base de Redmine, sin `/` final. Vacío = sin Redmine: no se guardan claves ni se sincroniza el catálogo |
 | `WEB_URL` | URL pública de la SPA (`https://forge.devhi.com.es`), para el enlace del comentario de la PR (D189). Vacío = sin enlace |
-| `ENCRYPTION_KEYS` | Secreto. Anillo con el que se cifran las claves de Redmine: `1:<clave>` con `<clave>` = `openssl rand -base64 32`. Para rotar, poner la nueva delante (`2:<nueva>,1:<anterior>`). Guardar una copia en el gestor de secretos del equipo: sin él, las claves guardadas no se pueden leer. Vacío = sin Redmine |
+| `ENCRYPTION_KEYS` | Secreto. Anillo con el que se cifran las claves de Redmine: `1:<clave>` con `<clave>` = `openssl rand -base64 32`. Para rotarlo, § Rotar la clave de cifrado. Guardar una copia en el gestor de secretos del equipo: sin él, las claves guardadas no se pueden leer. Vacío = sin Redmine |
 | `GITHUB_APP_ID` | Id numérico de la GitHub App de Forge (en su página de ajustes, «App ID»). Vacío = sin GitHub: no se leen issues ni ramas y nada se imputa solo. No desinstales y reinstales la App: las PRs que Forge no conoce solo entran si se crearon después de instalarla (D75) |
 | `GITHUB_APP_PRIVATE_KEY` | Secreto. Clave privada de la App (`.pem` que da GitHub). En una línea: `base64 -w0 app.pem` (recomendado) o el PEM con los saltos de línea escritos como `\n`. Solo la usa forge-worker |
 | `GITHUB_WEBHOOK_SECRET` | Secreto. El *webhook secret* de la App; forge-api comprueba con él la firma de `POST /webhooks/github`. Vacío = la ruta no existe y solo queda la sincronización cada 15 min |
@@ -65,6 +65,32 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 4. Para obligar a actualizar: subir `MIN_CLI_VERSION` en el `.env` del servidor; los daemons por debajo se actualizan solos.
 
 Endurecimiento recomendado en GitHub: un *ruleset* que proteja los tags `cli-v*` (solo administradores) y releases inmutables, para que nadie pueda sustituir los ficheros de una versión ya publicada.
+
+## Rotar la clave de cifrado (D219)
+
+Con `1` como versión en uso y `2` como la nueva. No hace falta avisar a nadie: las claves de Redmine guardadas siguen valiendo.
+
+1. Generar la clave: `openssl rand -base64 32`. Guardarla en el gestor de secretos del equipo **sin borrar la anterior**.
+2. En el `.env` del servidor, ponerla delante: `ENCRYPTION_KEYS=2:<nueva>,1:<anterior>`. La primera es la que cifra; las demás solo descifran.
+3. Reiniciar primero `forge-api`, para que las claves que se guarden desde ahí usen la nueva, y después `forge-worker`. Con `up -d`, no con `restart`, que no lee el `.env`:
+
+   ```bash
+   docker compose up -d forge-api
+   ```
+
+   ```bash
+   docker compose up -d forge-worker
+   ```
+
+4. Al arrancar, `forge-worker` vuelve a cifrar con la versión `2` las claves guardadas con otra, y lo dice en su log: `redmine keys by encryption version`, con `resealed` (las que ha pasado), `unreadable` (las que no ha podido leer) y `byVersion` (cuántas quedan con cada versión).
+5. Si `byVersion` solo trae la `2`, retirar la antigua: `ENCRYPTION_KEYS=2:<nueva>` y repetir el paso 3.
+
+Si queda alguna con la `1`, no retirarla todavía:
+
+- Con `unreadable` a 0, alguien guardó su clave durante el cambio: reiniciar `forge-worker` (`docker compose restart forge-worker`) y volver a mirar.
+- Con `unreadable` mayor que 0, cada una sale antes en el log (`redmine key cannot be decrypted`, con la persona y el motivo). Forge no puede usarla: esa persona la vuelve a guardar en Ajustes o, si está de baja, se borra su fila (§ Baja de una persona).
+
+La clave retirada se conserva en el gestor de secretos mientras haya copias de la BD anteriores a la rotación: sus filas siguen cifradas con ella.
 
 ## Baja de una persona (D166)
 
@@ -107,7 +133,7 @@ Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/
 4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
 5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde y, al deshacer el corte de F4 con el CLI ya publicado, también lo anterior a que ese equipo se actualizara. Solo llega a los dispositivos que ya constan con esa herramienta en su último heartbeat: al deshacer el corte de F4 la copia no trae ese dato, así que se pide cuando lo hayan enviado. Se repite cuando vuelvan los que faltaban, también los del paso 8 (o `forge resync` en el propio equipo): repetir no duplica.
 6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
-7. Si el anillo de claves de cifrado no es el de la copia, cada persona vuelve a guardar su clave de Redmine.
+7. Si la copia es anterior a una rotación de la clave de cifrado, volver a poner la versión antigua en el anillo, detrás de la activa, antes de arrancar (§ Rotar la clave de cifrado). Si no se conserva, cada persona vuelve a guardar su clave de Redmine.
 8. Avisar al equipo: un dispositivo dado de alta después de la copia recibe 403 hasta que ejecute `forge login`, y los días confirmados después de la copia hay que confirmarlos otra vez.
 
 **Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), ejecutar el paso 3, arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.

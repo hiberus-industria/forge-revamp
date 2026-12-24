@@ -1,5 +1,6 @@
 // API pública del módulo timesheets (03): «Horas» (D62), el calendario laboral en la API (D108) y
 // el contexto activo de la persona (`forge use`).
+import type { AuditRecorder } from "../../shared/audit/index.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { withExclusiveLock } from "../../shared/db/locks.ts";
 import type { Clock, Day, Period, WorkCalendar } from "../../shared/kernel/index.ts";
@@ -82,6 +83,7 @@ export const createTimesheetsModule = (deps: {
   costs: EventCosts;
   periods: { closedPeriods(): Promise<ReadonlySet<Period>> };
   calendar: WorkCalendar;
+  audit: AuditRecorder;
   clock: Clock;
   /** Si el dispositivo es de la persona y sigue activo (identity). */
   deviceOwned: (personId: PersonId, deviceId: string) => Promise<boolean>;
@@ -123,6 +125,7 @@ export const createTimesheetsModule = (deps: {
     keys: deps.keys ?? { keyOf: async () => null, markInvalid: async () => {} },
     view: (personId, day) => service.view(personId, day),
     catalog: deps.catalog,
+    audit: deps.audit,
     clock: deps.clock,
     lock: (key, fn) => withExclusiveLock(deps.db, key, fn),
   });

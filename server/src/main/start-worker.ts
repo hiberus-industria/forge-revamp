@@ -38,7 +38,7 @@ import { registerTimesheetJobs, requestExport } from "./jobs/timesheets.ts";
 import { registerValuationJobs } from "./jobs/valuation.ts";
 import { prCommentLabels } from "./pr-comment.ts";
 import type { StartupError, Stop } from "./run-service.ts";
-import { trackerConfig } from "./tracker.ts";
+import { resealTrackerKeys, trackerConfig } from "./tracker.ts";
 
 export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   const env = loadEnv();
@@ -99,6 +99,8 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
           logger.error({ personId, reason }, "redmine key cannot be decrypted"),
       })
     : null;
+  // Antes de los jobs, que usan las claves.
+  if (keyStore) await resealTrackerKeys(keyStore, logger);
   const recomputeAttribution = requestRecompute(boss, logger);
   const catalog = createCatalogModule({
     db,
@@ -138,6 +140,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     costs: createEventCosts(db),
     periods,
     calendar: calendar.value,
+    audit: postgresAuditRecorder(db, clock),
     clock,
     // El worker no sirve `forge use`: nadie pregunta por dispositivos aquí.
     deviceOwned: async () => false,

@@ -93,6 +93,27 @@ export interface AttributionCommands {
 
 const periodOfDay = (day: Day): Period => day.slice(0, 7) as Period;
 
+/**
+ * Los usos y su destino antes de la orden (D124): `manual_assignments` guarda solo el último. Un uso
+ * que aún no se había imputado sale sin destino.
+ */
+const auditedUses = (
+  ids: readonly UsageEventId[],
+  before: ReadonlyMap<UsageEventId, StoredAttribution>,
+) => ({
+  usageEvents: ids.length,
+  previous: ids.map((id) => {
+    const resolution = before.get(id)?.resolution;
+    return {
+      usageEventId: id,
+      chargeCodeId: resolution?.chargeCodeId ?? null,
+      source: resolution?.source ?? null,
+      workItemId: resolution?.workItemId ?? null,
+      workItemSource: resolution?.workItemSource ?? null,
+    };
+  }),
+});
+
 export const attributionCommands = (
   deps: EngineDeps & { readonly audit: AuditRecorder },
 ): AttributionCommands => {
@@ -103,11 +124,14 @@ export const attributionCommands = (
       ? (await catalog.workItemChargeCodes([target.id])).has(target.id)
       : (await catalog.usableChargeCodes([target.id])).has(target.id);
 
-  /** Los usos son de la persona, de meses abiertos y de días sin confirmar. */
+  /** Los usos son de la persona, de meses abiertos y de días sin confirmar; da su imputación actual. */
   const editable = async (
     personId: PersonId,
     wanted: readonly UsageEventId[],
-  ): AsyncResult<void, Exclude<AssignError, { kind: "unknown_target" }>> => {
+  ): AsyncResult<
+    Map<UsageEventId, StoredAttribution>,
+    Exclude<AssignError, { kind: "unknown_target" }>
+  > => {
     const records = await usage.byIds(wanted);
     if (records.length !== wanted.length || records.some((r) => r.personId !== personId)) {
       return err({ kind: "not_found" });
@@ -116,7 +140,7 @@ export const attributionCommands = (
     if (records.some((r) => closed.has(r.period))) return err({ kind: "period_closed" });
     const current = await repository.current(wanted);
     if (wanted.some((id) => current.get(id)?.frozenAt)) return err({ kind: "day_confirmed" });
-    return ok(undefined);
+    return ok(current);
   };
 
   return {
@@ -138,7 +162,7 @@ export const attributionCommands = (
         action: "attribution.assign",
         entityType: target.kind,
         entityId: target.id,
-        payload: { usageEvents: wanted.length },
+        payload: auditedUses(wanted, allowed.value),
       });
       await recomputeEvents(deps, wanted);
       return ok({ assigned: wanted.length });
@@ -149,17 +173,17 @@ export const attributionCommands = (
       const allowed = await editable(personId, wanted);
       if (!allowed.ok) return allowed;
       const removed = await repository.deleteManual(wanted);
-      if (removed > 0) {
+      if (removed.length > 0) {
         await audit.record({
           actorPersonId: personId,
           action: "attribution.unassign",
           entityType: "usage_events",
           entityId: personId,
-          payload: { usageEvents: removed },
+          payload: auditedUses(removed, allowed.value),
         });
         await recomputeEvents(deps, wanted);
       }
-      return ok({ unassigned: removed });
+      return ok({ unassigned: removed.length });
     },
 
     async confirmDay(personId, day, options = {}) {

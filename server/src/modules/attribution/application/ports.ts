@@ -53,8 +53,8 @@ export interface AttributionRepository {
     by: PersonId,
     at: Date,
   ): Promise<void>;
-  /** Borra las asignaciones manuales de estos usos (deshacer, F072). */
-  deleteManual(ids: readonly UsageEventId[]): Promise<number>;
+  /** Borra las asignaciones manuales de estos usos (deshacer, F072) y dice cuáles la tenían. */
+  deleteManual(ids: readonly UsageEventId[]): Promise<UsageEventId[]>;
   /** Contextos de estas personas que se solapan con `[from, to]`. */
   activeContexts(
     personIds: readonly PersonId[],

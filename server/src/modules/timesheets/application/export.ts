@@ -2,7 +2,9 @@
 // No lleva datos del momento de confirmar: lee las filas y las líneas al ejecutarse, así un envío
 // que termina tras reabrir y reconfirmar lo corrige el siguiente (F036). Uno a la vez por
 // persona-día (cola `stately` con `singletonKey` y bloqueo del envío). Un día abierto no se envía:
-// lo enviado sigue en el gestor hasta reconfirmar.
+// lo enviado sigue en el gestor hasta reconfirmar. Lo que corrige o borra en el gestor queda en la
+// auditoría (D124); crear una entrada, no.
+import type { AuditRecorder } from "../../../shared/audit/index.ts";
 import type { Clock, Day } from "../../../shared/kernel/index.ts";
 import type { CatalogDirectory } from "../../catalog/index.ts";
 import {
@@ -33,6 +35,7 @@ export interface ExportDeps {
   /** El día tal como lo ve «Horas» (estado y procedencias de cada línea). */
   readonly view: (personId: PersonId, day: Day) => Promise<DayView>;
   readonly catalog: Pick<CatalogDirectory, "chargeCodeLabels">;
+  readonly audit: AuditRecorder;
   readonly clock: Clock;
   /** Bloqueo exclusivo del envío de un día (no el de las órdenes de «Horas»). */
   readonly lock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
@@ -63,12 +66,23 @@ const failure = (e: Exclude<SinkError, { kind: "unauthorized" }>): ExportResult 
 const UNAUTHORIZED = { status: "unauthorized" } as const;
 type Unauthorized = typeof UNAUTHORIZED;
 
+/**
+ * Forge ha cambiado una entrada que ya estaba en el gestor. `confirmed` es falso si el gestor no
+ * contestó o falló: pudo aplicarlo, y el reintento la encontraría ya como debe, sin nada que hacer.
+ */
+type EntryChanged = (
+  change: "update" | "delete",
+  externalId: string,
+  confirmed: boolean,
+) => Promise<void>;
+
 /** Ejecuta la acción de una fila; un 401 corta todo el día. */
 const apply = async (
   session: TimeEntrySinkSession,
   action: ExportAction,
   row: ExportRow,
   day: Day,
+  changed: EntryChanged,
 ): Promise<ExportResult | Unauthorized> => {
   const create = async (): Promise<ExportResult | Unauthorized> => {
     const r = await session.create({
@@ -97,6 +111,9 @@ const apply = async (
         hours: row.hours,
         comments: row.comments,
       });
+      if (r.ok ? r.value === "updated" : r.error.kind === "unavailable") {
+        await changed("update", action.externalId, r.ok);
+      }
       if (!r.ok) return r.error.kind === "unauthorized" ? UNAUTHORIZED : failure(r.error);
       // La persona la borró en el gestor: mientras el día siga confirmado, se crea otra (D160).
       if (r.value === "gone") return create();
@@ -109,6 +126,9 @@ const apply = async (
     }
     case "delete": {
       const r = await session.remove(action.externalId);
+      if (r.ok ? r.value === "deleted" : r.error.kind === "unavailable") {
+        await changed("delete", action.externalId, r.ok);
+      }
       if (!r.ok) return r.error.kind === "unauthorized" ? UNAUTHORIZED : failure(r.error);
       return { status: "deleted", externalId: action.externalId, comments: null, called: true };
     }
@@ -188,7 +208,22 @@ export const timeEntryExport = (deps: ExportDeps) => {
         };
         const others = new Set([...claimed].filter((id) => id !== row.externalId));
         const action = planExport(plan, listed, others);
-        const r = await apply(session, action, plan, day);
+        const r = await apply(session, action, plan, day, (change, externalId, confirmed) =>
+          deps.audit.record({
+            // Con su clave y porque confirmó el día, aunque lo haga un job.
+            actorPersonId: personId,
+            action: `timesheets.${change}_entry`,
+            entityType: "time_entry",
+            entityId: externalId,
+            payload: {
+              day,
+              chargeCodeId: row.chargeCodeId,
+              previousHours: listed.find((e) => e.externalId === externalId)?.hours ?? null,
+              hours: plan.hours,
+              confirmed,
+            },
+          }),
+        );
         if (r.status === "unauthorized") {
           await deps.keys.markInvalid(personId);
           return { kind: "unauthorized" };

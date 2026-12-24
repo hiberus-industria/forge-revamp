@@ -208,6 +208,38 @@ func TestNormalizePath(t *testing.T) {
 		{"/mnt/d/work", "/home/ana", "/mnt/d/work", PathWSL},
 		{"/home/ana", "/home/ana", "~", PathPosix},
 		{"/home/anabel/x", "/home/ana", "~/x", PathPosix},
+		// El home, bajo otra raíz.
+		{"/var/home/ana/x", "/home/ana", "~/x", PathPosix},
+		{"/var/home/ana", "", "~", PathPosix},
+		{"/var/homework/ana/x", "/home/ana", "/var/homework/ana/x", PathPosix},
+		// Rutas largas de Windows.
+		{`\\?\C:\Users\Ana\proj`, `C:\Users\Ana`, "~/proj", PathWindows},
+		{`\\?\C:\Users\Ana\proj`, "/home/ana", "~/proj", PathWindows},
+		{`\\?\UNC\servidor\equipo\proj`, `C:\Users\Ana`, "//servidor/equipo/proj", PathWindows},
+		{`\\?\UNC\wsl$\Ubuntu\home\ana\dev`, "", "~/dev", PathWindows},
+		// El home en el nombre de una carpeta, como las de Claude Code.
+		{"/tmp/claude-1000/-home-ana-dev-acme/0f/scratchpad", "/home/ana", "/tmp/claude-1000/~-dev-acme/0f/scratchpad", PathPosix},
+		{"/home/ana/.claude/projects/-home-ana", "/home/ana", "~/.claude/projects/~", PathPosix},
+		{"/tmp/-home-ana-perez-dev", "/home/ana.perez", "/tmp/~-dev", PathPosix},
+		{`D:\tmp\c--users-ana-dev\x`, `C:\Users\Ana`, "D:/tmp/~-dev/x", PathWindows},
+		// Si no es el propio tal cual, no se sabe dónde acaba el usuario: se va el nombre entero.
+		{"/tmp/claude-1000/-mnt-c-Users-ana-dev-acme/0f/scratchpad", "/home/ana", "/tmp/claude-1000/~/0f/scratchpad", PathPosix},
+		{"/tmp/claude-1000/-mnt-c-Users-ana-perez-dev", "/home/ana", "/tmp/claude-1000/~", PathPosix},
+		{"/tmp/claude-1000/-var-home-ana-dev/0f", "/home/ana", "/tmp/claude-1000/~/0f", PathPosix},
+		{"/tmp/claude-1000/-home-ana-dev", "/var/home/ana", "/tmp/claude-1000/~", PathPosix},
+		{"/tmp/claude-1000/-var-home-ana-dev", "/var/home/ana", "/tmp/claude-1000/~-dev", PathPosix},
+		{"/tmp/-home-anabel-dev", "/home/ana", "/tmp/~", PathPosix},
+		{"/tmp/-Users-ana-dev", "", "/tmp/~", PathPosix},
+		{"/mnt/c/Users/Ana/.claude/projects/C--Users-Ana-dev", "/home/ana", "~/.claude/projects/~", PathWSL},
+		{`C:\Users\Ana\AppData\Local\Temp\claude\--wsl--Ubuntu-22-04-home-ana-dev`, `C:\Users\Ana`, "~/AppData/Local/Temp/claude/~", PathWindows},
+		{`D:\tmp\--wsl-localhost-Ubuntu-home-ana-dev\x`, `C:\Users\Ana`, "D:/tmp/~/x", PathWindows},
+		{`D:\tmp\----C--Users-luis-dev\x`, `C:\Users\Ana`, "D:/tmp/~/x", PathWindows},
+		// Nombres que solo se parecen.
+		{"/tmp/-var-homework-ana", "/home/ana", "/tmp/-var-homework-ana", PathPosix},
+		{"/tmp/-srv-home-ana", "/home/ana", "/tmp/-srv-home-ana", PathPosix},
+		{"/tmp/-mnt-d-work", "/home/ana", "/tmp/-mnt-d-work", PathPosix},
+		{"/srv/x-home-ana", "/home/ana", "/srv/x-home-ana", PathPosix},
+		{"/srv/a-b", "/", "/srv/a-b", PathPosix},
 	}
 	for _, c := range cases {
 		p, k := NormalizePath(c.raw, c.home)

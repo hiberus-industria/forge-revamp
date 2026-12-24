@@ -69,4 +69,21 @@ type Line struct {
 	// Unknown son los atributos que la tabla no conoce: su nombre y, si es un
 	// número, su valor.
 	Unknown map[string]*json.Number `json:"unknown,omitempty"`
+	// Use es el uso de un registro Usage.
+	Use *Use `json:"use,omitempty"`
+}
+
+// Use es lo que se apunta de un uso ya traducido: con qué contexto salió, para que
+// volver a traducirlo no lo cambie (D114). Sin carpeta, repo o rama, van a null.
+type Use struct {
+	// Event es su eventId.
+	Event    string  `json:"event"`
+	Rev      int     `json:"rev"`
+	Path     *string `json:"path"`
+	PathKind *string `json:"pathKind"`
+	Repo     *string `json:"repo"`
+	Branch   *string `json:"branch"`
+	// Measures son sus medidas, si la herramienta necesita recordarlas. Quien las
+	// escribe sabe leerlas.
+	Measures json.RawMessage `json:"measures,omitempty"`
 }

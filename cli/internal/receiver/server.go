@@ -10,6 +10,7 @@ package receiver
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,6 +54,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/logs", s.ingest(decodeLogs))
 	mux.HandleFunc("POST /v1/traces", s.ingest(decodeTraces))
 	mux.HandleFunc("POST /v1/metrics", s.discard)
+	mux.HandleFunc("POST /v1/folder", s.folder)
 	mux.HandleFunc("GET /healthz", s.health)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusWriter{ResponseWriter: w, body: r.Body, code: http.StatusOK}
@@ -108,20 +110,50 @@ func (s *server) ingest(decode func([]byte) ([]signals.Raw, error)) http.Handler
 				lines = append(lines, l)
 			}
 		}
-		if len(lines) > 0 {
-			start := time.Now()
-			err := s.journal.Append(lines)
-			s.m.wrote(ctx, time.Since(start))
-			if err != nil {
-				s.log.ErrorContext(ctx, "cannot write the journal", "error", err)
-				s.setWritable(false)
-				http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
-				return
-			}
+		if s.keep(ctx, w, lines) {
+			s.m.signals(ctx, lines, len(raws)-len(lines))
 		}
-		s.m.signals(ctx, lines, len(raws)-len(lines))
-		reply(w, http.StatusOK, struct{}{})
 	}
+}
+
+// folder recibe el aviso de un hook: en qué carpeta trabaja una sesión.
+func (s *server) folder(w http.ResponseWriter, r *http.Request) {
+	ctx, span := tracer().Start(r.Context(), "receiver.folder")
+	defer span.End()
+	body, code := readBody(w, r)
+	if code != http.StatusOK {
+		http.Error(w, http.StatusText(code), code)
+		return
+	}
+	var n signals.Notice
+	err := json.Unmarshal(body, &n)
+	l, ok := signals.Folder(s.tools, n)
+	if err != nil || !ok {
+		s.log.WarnContext(ctx, "discarded a folder notice", "bytes", len(body))
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	l.Origin = journal.Port
+	if s.keep(ctx, w, []journal.Line{l}) {
+		s.m.signals(ctx, []journal.Line{l}, 0)
+	}
+}
+
+// keep escribe lines en el diario y contesta: 200 solo si están en el disco.
+func (s *server) keep(ctx context.Context, w http.ResponseWriter, lines []journal.Line) bool {
+	if len(lines) > 0 {
+		start := time.Now()
+		err := s.journal.Append(lines)
+		s.m.wrote(ctx, time.Since(start))
+		if err != nil {
+			s.log.ErrorContext(ctx, "cannot write the journal", "error", err)
+			s.setWritable(false)
+			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+			return false
+		}
+	}
+	reply(w, http.StatusOK, struct{}{})
+	return true
 }
 
 // discard acepta las métricas sin mirarlas: ninguna herramienta debería enviarlas,

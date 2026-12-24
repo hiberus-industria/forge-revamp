@@ -24,6 +24,9 @@ type Tool struct {
 	// Ignored son los atributos que Forge conoce y no usa: no se guardan ni se
 	// apuntan como desconocidos.
 	Ignored []string
+	// Hooks son los suyos que avisan de la carpeta. Los que reciben texto no pueden
+	// estar (12-telemetry.md § Carpeta, repo y rama).
+	Hooks []string
 }
 
 // Signal es el tipo de una señal de OpenTelemetry.

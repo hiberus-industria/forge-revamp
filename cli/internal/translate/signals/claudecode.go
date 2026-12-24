@@ -6,6 +6,7 @@ import "github.com/hiberus-industria/forge/cli/internal/journal"
 // cuentan uso se guarda su número de orden, para ver si falta alguno.
 var claudeCode = Tool{
 	Source: "claude_code",
+	Hooks:  []string{"SessionStart", "CwdChanged", "SubagentStart"},
 	Records: []Record{
 		{
 			Name: "api_request", Kind: journal.Call, Signal: Log, Match: attrIs("event.name", "api_request"),

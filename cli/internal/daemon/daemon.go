@@ -3,7 +3,8 @@
 //
 // Los recolectores los ejecuta collect.Runner con la política de D104: el
 // daemon le da el sink que filtra por canal y encola en la misma transacción
-// que guarda el cursor.
+// que guarda el cursor. Con Config.Translators, en su lugar traduce el diario de
+// señales (translate.Runner). Nunca las dos cosas: contarían dos veces.
 package daemon
 
 import (
@@ -30,6 +31,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/telemetry"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Ajustes del daemon en settings.
@@ -77,8 +79,10 @@ type Daemon struct {
 	api      API
 	runner   *collect.Runner
 	registry collect.Registry
-	env      collect.Env
-	version  string
+	// translators sustituye a los recolectores (nil = recolectores).
+	translators *translate.Runner
+	env         collect.Env
+	version     string
 	// idleExit > 0: Run termina con ErrIdle tras ese tiempo sin uso en las
 	// fuentes; lastActive es el último uso visto (o el arranque).
 	idleExit   time.Duration
@@ -109,10 +113,13 @@ type Config struct {
 	Ingester queue.Ingester
 	// Collectors son los recolectores de este CLI.
 	Collectors collect.Registry
-	Env        collect.Env
-	Policy     collect.Policy
-	Version    string
-	Log        *slog.Logger
+	// Translators traduce el diario de señales en lugar de ejecutar los
+	// recolectores. nil = recolectores.
+	Translators *translate.Runner
+	Env         collect.Env
+	Policy      collect.Policy
+	Version     string
+	Log         *slog.Logger
 	// IdleExit > 0 para el daemon tras ese tiempo sin uso en las fuentes de
 	// los harnesses (WSL: 30 min, para no mantener encendida su máquina
 	// virtual). 0 = nunca.
@@ -147,24 +154,25 @@ func New(c Config) (*Daemon, error) {
 		return nil, err
 	}
 	return &Daemon{
-		db:         c.DB,
-		queue:      q,
-		sender:     queue.NewSender(c.DB, q, c.Ingester),
-		channels:   channels.NewStore(c.DB),
-		api:        c.API,
-		runner:     collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
-		registry:   c.Collectors,
-		env:        c.Env,
-		version:    c.Version,
-		idleExit:   c.IdleExit,
-		update:     c.Update,
-		diagnose:   c.Doctor,
-		contexts:   c.Contexts,
-		contextAPI: c.ContextAPI,
-		log:        c.Log,
-		tracer:     otel.Tracer(telemetry.Scope),
-		m:          m,
-		now:        time.Now,
+		db:          c.DB,
+		queue:       q,
+		sender:      queue.NewSender(c.DB, q, c.Ingester),
+		channels:    channels.NewStore(c.DB),
+		api:         c.API,
+		runner:      collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
+		registry:    c.Collectors,
+		translators: c.Translators,
+		env:         c.Env,
+		version:     c.Version,
+		idleExit:    c.IdleExit,
+		update:      c.Update,
+		diagnose:    c.Doctor,
+		contexts:    c.Contexts,
+		contextAPI:  c.ContextAPI,
+		log:         c.Log,
+		tracer:      otel.Tracer(telemetry.Scope),
+		m:           m,
+		now:         time.Now,
 		// El arranque cuenta como actividad: lo arrancó un terminal, VS
 		// Code o un comando forge.
 		lastActive: time.Now(),
@@ -385,6 +393,9 @@ func (d *Daemon) mark(ctx context.Context, key string) error {
 func (d *Daemon) SetClock(now func() time.Time) {
 	d.now = now
 	d.runner.SetClock(now)
+	if d.translators != nil {
+		d.translators.SetClock(now)
+	}
 	d.lastActive = now()
 }
 
@@ -394,13 +405,27 @@ func (d *Daemon) SetClock(now func() time.Time) {
 // sin lista de canales o con algún recolector fallido, la pasada no cuenta
 // para dar por terminada la recuperación del mes.
 func (d *Daemon) collect(ctx context.Context) (complete bool, err error) {
-	filter, err := d.channels.Refresh(ctx, d.api, channelsMaxAge)
+	rereads, err := d.rereads(ctx)
+	if err != nil {
+		return false, err
+	}
+	maxAge := channelsMaxAge
+	if rereads {
+		maxAge = 0
+	}
+	filter, fresh, err := d.channels.Refresh(ctx, d.api, maxAge)
 	if errors.Is(err, channels.ErrNoList) {
 		d.log.InfoContext(ctx, "no channel list yet: collection deferred", "error", err)
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	if d.translators != nil {
+		if rereads && !fresh {
+			d.log.InfoContext(ctx, "cannot update the channel list: rereads wait for the next pass")
+		}
+		return d.translate(ctx, filter, rereads && fresh), nil
 	}
 	complete = true
 	for _, c := range d.registry {
@@ -412,6 +437,47 @@ func (d *Daemon) collect(ctx context.Context) (complete bool, err error) {
 		}
 	}
 	return complete, nil
+}
+
+// rereads dice si hay relecturas del diario pendientes. Una puede pedirse por un canal
+// recién mapeado (D58): necesita la lista de canales recién traída y, si no se puede
+// traer, espera a otra pasada.
+func (d *Daemon) rereads(ctx context.Context) (bool, error) {
+	if d.translators == nil {
+		return false, nil
+	}
+	return d.translators.Rereads(ctx)
+}
+
+// translate pasa por todas las herramientas del diario de señales. complete dice si
+// ninguna ha fallado.
+func (d *Daemon) translate(ctx context.Context, filter channels.Filter, rereads bool) (complete bool) {
+	complete = true
+	for _, t := range d.translators.Tools() {
+		if err := d.translateOne(ctx, t, filter, rereads); err != nil {
+			// El fallo de una no para a las demás: lo suyo sigue en el diario.
+			d.log.WarnContext(ctx, "translation failed", "source", t.Source, "error", err)
+			complete = false
+		}
+	}
+	return complete
+}
+
+func (d *Daemon) translateOne(ctx context.Context, t translate.Tool, filter channels.Filter, rereads bool) (err error) {
+	ctx, span := d.tracer.Start(ctx, "forge.signals.translate", trace.WithAttributes(attribute.String("forge.source", t.Source)))
+	defer func() { endSpan(span, err) }()
+	reports, err := d.translators.Pass(ctx, t, filter, rereads)
+	for _, r := range reports {
+		if !r.LastSignal.IsZero() {
+			d.lastActive = d.now()
+		}
+		d.m.translated(ctx, r)
+		if len(r.Malformed)+len(r.Unknown)+r.Missing > 0 {
+			d.log.WarnContext(ctx, "signals that Forge does not understand or did not get", "tool", r.Kind,
+				"malformed", r.Malformed, "unknown_attributes", len(r.Unknown), "missing", r.Missing)
+		}
+	}
+	return err
 }
 
 // startBackfill anota, en la primera pasada, desde qué día se recupera el mes
@@ -674,7 +740,7 @@ func CollectorStatus(st collect.State, tested collect.VersionRange) api.Collecto
 // daemon se actualice (el servidor las repite hasta que se confirman).
 func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
 	for _, r := range reqs {
-		if _, ok := d.registry.Find(r.ToolKind); !ok {
+		if !d.knows(r.ToolKind) {
 			d.log.WarnContext(ctx, "resync for unknown collector ignored", "collector", r.ToolKind)
 			continue
 		}
@@ -694,6 +760,15 @@ func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
 	}
 }
 
+// knows dice si alguien puede releer esa herramienta.
+func (d *Daemon) knows(kind string) bool {
+	if d.translators != nil {
+		return d.translators.Knows(kind)
+	}
+	_, ok := d.registry.Find(kind)
+	return ok
+}
+
 func endSpan(span trace.Span, err error) {
 	if err != nil {
 		span.RecordError(err)
@@ -706,27 +781,54 @@ func endSpan(span trace.Span, err error) {
 // atributos de persona.
 type metrics struct {
 	read, malformed, enqueued, discarded, sent, rejected metric.Int64Counter
-	queueSize                                            metric.Int64Gauge
+	missing, unknown                                     metric.Int64Counter
+	queueSize, waiting                                   metric.Int64Gauge
+}
+
+// translated suma lo que ha visto una pasada de los traductores.
+func (m metrics) translated(ctx context.Context, r translate.Report) {
+	tool := attribute.String("forge.tool", r.Kind)
+	attrs := metric.WithAttributes(tool)
+	m.read.Add(ctx, int64(r.Calls), attrs)
+	m.enqueued.Add(ctx, int64(r.Queued), attrs)
+	m.missing.Add(ctx, int64(r.Missing), attrs)
+	m.waiting.Record(ctx, int64(r.Waiting), attrs)
+	for reason, n := range r.Malformed {
+		m.malformed.Add(ctx, int64(n), metric.WithAttributes(tool, attribute.String("forge.reason", reason)))
+	}
+	for _, n := range r.Discarded {
+		m.discarded.Add(ctx, n, attrs)
+	}
+	for _, n := range r.Unknown { // sin su nombre: lo pone el fabricante
+		m.unknown.Add(ctx, int64(n), attrs)
+	}
 }
 
 func newMetrics() (metrics, error) {
 	m := otel.Meter(telemetry.Scope)
 	var out metrics
 	var errs []error
-	counter := func(name, desc string) metric.Int64Counter {
-		c, err := m.Int64Counter(name, metric.WithDescription(desc), metric.WithUnit("{event}"))
+	count := func(name, desc, unit string) metric.Int64Counter {
+		c, err := m.Int64Counter(name, metric.WithDescription(desc), metric.WithUnit(unit))
 		errs = append(errs, err)
 		return c
 	}
+	counter := func(name, desc string) metric.Int64Counter { return count(name, desc, "{event}") }
 	out.read = counter("forge.cli.events.read", "Consumos leídos de las fuentes")
 	out.malformed = counter("forge.cli.events.malformed", "Registros descartados por malformados (D104)")
 	out.enqueued = counter("forge.cli.events.enqueued", "Consumos encolados para enviar")
 	out.discarded = counter("forge.cli.events.discarded", "Consumos descartados por canal (D58)")
 	out.sent = counter("forge.cli.events.sent", "Consumos que el servidor ya tiene")
 	out.rejected = counter("forge.cli.events.rejected", "Consumos rechazados por el servidor")
-	g, err := m.Int64Gauge("forge.cli.queue.size", metric.WithDescription("Consumos pendientes de enviar"), metric.WithUnit("{event}"))
-	errs = append(errs, err)
-	out.queueSize = g
+	out.missing = count("forge.cli.signals.missing", "Señales que la herramienta numeró y no han llegado (D104)", "{signal}")
+	out.unknown = count("forge.cli.signals.unknown_attributes", "Atributos de una llamada que la lista blanca no conoce (D104)", "{attribute}")
+	gauge := func(name, desc string) metric.Int64Gauge {
+		g, err := m.Int64Gauge(name, metric.WithDescription(desc), metric.WithUnit("{event}"))
+		errs = append(errs, err)
+		return g
+	}
+	out.queueSize = gauge("forge.cli.queue.size", "Consumos pendientes de enviar")
+	out.waiting = gauge("forge.cli.events.waiting", "Llamadas que esperan su carpeta")
 	if err := errors.Join(errs...); err != nil {
 		return metrics{}, fmt.Errorf("create metrics: %w", err)
 	}

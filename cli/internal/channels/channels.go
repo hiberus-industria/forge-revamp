@@ -84,31 +84,44 @@ type Store struct {
 func NewStore(db *sql.DB) *Store { return &Store{db: db, now: time.Now} }
 
 // Refresh pide la lista al servidor si la cacheada es más vieja que maxAge y
-// la guarda. Si el servidor no responde, sigue valiendo la cacheada; sin
-// ninguna, devuelve ErrNoList (envuelto junto al error de red).
-func (s *Store) Refresh(ctx context.Context, l Lister, maxAge time.Duration) (Filter, error) {
+// la guarda. Si el servidor no responde, sigue valiendo la cacheada, y fresh es
+// false; sin ninguna, devuelve ErrNoList (envuelto junto al error de red).
+func (s *Store) Refresh(ctx context.Context, l Lister, maxAge time.Duration) (f Filter, fresh bool, err error) {
 	c, err := s.load(ctx)
 	if err != nil {
-		return Filter{}, err
+		return Filter{}, false, err
 	}
 	if c != nil && s.now().Sub(c.FetchedAt) < maxAge {
-		return NewFilter(c.Items), nil
+		return NewFilter(c.Items), true, nil
 	}
 	items, fetchErr := l.Channels(ctx)
 	if fetchErr != nil {
 		if c != nil {
-			return NewFilter(c.Items), nil
+			return NewFilter(c.Items), false, nil
 		}
-		return Filter{}, errors.Join(ErrNoList, fetchErr)
+		return Filter{}, false, errors.Join(ErrNoList, fetchErr)
 	}
 	raw, err := json.Marshal(cached{FetchedAt: s.now().UTC(), Items: items})
 	if err != nil {
-		return Filter{}, fmt.Errorf("encode channel list: %w", err)
+		return Filter{}, false, fmt.Errorf("encode channel list: %w", err)
 	}
 	if err := statedb.Set(ctx, s.db, cacheKey, string(raw)); err != nil {
-		return Filter{}, err
+		return Filter{}, false, err
 	}
-	return NewFilter(items), nil
+	return NewFilter(items), true, s.forgetMapped(ctx, items)
+}
+
+// forgetMapped borra los contadores de los canales que ya se envían: decían que
+// faltaba mapearlos.
+func (s *Store) forgetMapped(ctx context.Context, items []api.Channel) error {
+	for _, c := range items {
+		_, err := s.db.ExecContext(ctx, "DELETE FROM discarded_channels WHERE tool_kind = ? AND ? IN (provider_raw, ?)",
+			c.ToolKind, c.Provider, AnyProvider)
+		if err != nil {
+			return fmt.Errorf("forget mapped channel %s/%s: %w", c.ToolKind, c.Provider, err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) load(ctx context.Context) (*cached, error) {

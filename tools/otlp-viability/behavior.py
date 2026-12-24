@@ -96,7 +96,8 @@ def opencode_totals(rx):
         comp = [x for x in al if x["name"] == "SessionCompaction.compact"]
         real = [x for x in comp if any(k["parent"] == x["id"] and k["name"] == "LLM.compile" for k in al)]
         got = sum(int(x["a"]["gen_ai.usage.input_tokens"]) for x in al if x["name"] == "SessionStep.attempt" and "gen_ai.usage.input_tokens" in x["a"])
-        return len(comp), len(real), data(o.oc("api", "session.get", "--param", f"sessionID={sid}"))["tokens"]["input"] - got
+        t = data(o.oc("api", "session.get", "--param", f"sessionID={sid}"))["tokens"]  # su entrada va sin la caché
+        return len(comp), len(real), t["input"] + t["cache"]["read"] + t["cache"]["write"] - got
 
     n, real, rest = state()
     created = data(o.oc("api", "session.get", "--param", f"sessionID={sid}"))["time"]["created"]

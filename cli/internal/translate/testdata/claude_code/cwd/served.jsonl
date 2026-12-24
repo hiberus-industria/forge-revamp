@@ -1,0 +1,3 @@
+{"id":"req_probe00013","what":"tool","code":200,"total":1013,"read":313,"write":63,"out":23,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00014","what":"answer","code":200,"total":1014,"read":314,"write":64,"out":24,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00015","what":"answer","code":200,"total":1015,"read":315,"write":65,"out":25,"reasoning":5,"model":"claude-haiku-5-5"}

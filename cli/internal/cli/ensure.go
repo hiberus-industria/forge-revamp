@@ -33,6 +33,13 @@ func autoEnsure(cmd *cobra.Command) {
 			return
 		}
 	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
+	defer cancel()
+	quietEnsure(ctx)
+}
+
+// quietEnsure arranca lo que falte, sin salida ni error.
+func quietEnsure(ctx context.Context) {
 	if os.Getenv(home.DevEnv) != "" || os.Getenv(NoEnsureEnv) != "" {
 		return
 	}
@@ -47,8 +54,6 @@ func autoEnsure(cmd *cobra.Command) {
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
-	defer cancel()
 	_, _ = service.Ensure(ctx, env)
 }
 

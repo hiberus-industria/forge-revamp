@@ -152,7 +152,7 @@ func SaveState(ctx context.Context, db Execer, s State) error {
 // el que se creó. found es false si el recolector nunca ha guardado cursor.
 func LoadCursor(ctx context.Context, db Querier, kind string) (cur Cursor, since time.Time, found bool, err error) {
 	var raw, s string
-	err = db.QueryRowContext(ctx, "SELECT cursor, since FROM cursors WHERE tool_kind = ?", kind).Scan(&raw, &s)
+	err = db.QueryRowContext(ctx, "SELECT cursor, since FROM collector_cursors WHERE tool_kind = ?", kind).Scan(&raw, &s)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Cursor{}, time.Time{}, false, nil
 	}
@@ -172,7 +172,7 @@ func SaveCursor(ctx context.Context, db Execer, kind string, cur Cursor, since, 
 		return fmt.Errorf("encode cursor %s: %w", kind, err)
 	}
 	_, err = db.ExecContext(ctx, `
-		INSERT INTO cursors (tool_kind, cursor, since, updated_at) VALUES (?, ?, ?, ?)
+		INSERT INTO collector_cursors (tool_kind, cursor, since, updated_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT (tool_kind) DO UPDATE SET cursor = excluded.cursor, since = excluded.since, updated_at = excluded.updated_at`,
 		kind, string(raw), formatTime(since), formatTime(now))
 	if err != nil {
@@ -212,8 +212,8 @@ func RequestResync(ctx context.Context, db *sql.DB, r Resync, now time.Time) err
 	return nil
 }
 
-// pendingResyncs devuelve las relecturas pendientes de un recolector.
-func pendingResyncs(ctx context.Context, db Querier, kind string) ([]Resync, error) {
+// PendingResyncs devuelve las relecturas pendientes de un recolector.
+func PendingResyncs(ctx context.Context, db Querier, kind string) ([]Resync, error) {
 	rows, err := db.QueryContext(ctx, "SELECT id, since, local FROM resync_requests WHERE tool_kind = ? ORDER BY id", kind)
 	if err != nil {
 		return nil, fmt.Errorf("read resync requests: %w", err)
@@ -235,9 +235,9 @@ func pendingResyncs(ctx context.Context, db Querier, kind string) ([]Resync, err
 	return out, nil
 }
 
-// completeResyncs cierra las relecturas aplicadas; las del servidor quedan
+// CompleteResyncs cierra las relecturas aplicadas; las del servidor quedan
 // para confirmarlas en el heartbeat.
-func completeResyncs(ctx context.Context, tx *sql.Tx, done []Resync, now time.Time) error {
+func CompleteResyncs(ctx context.Context, tx *sql.Tx, done []Resync, now time.Time) error {
 	for _, r := range done {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM resync_requests WHERE id = ?", r.ID); err != nil {
 			return fmt.Errorf("close resync %s: %w", r.ID, err)

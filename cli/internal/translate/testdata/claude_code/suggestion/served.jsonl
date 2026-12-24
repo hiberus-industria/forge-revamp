@@ -1,0 +1,7 @@
+{"id":"req_probe00035","what":"answer","code":200,"total":1035,"read":335,"write":85,"out":45,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00036","what":"answer","code":200,"total":1036,"read":336,"write":86,"out":46,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00037","what":"answer","code":200,"total":1037,"read":337,"write":87,"out":47,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00038","what":"tool","code":200,"total":1038,"read":338,"write":88,"out":48,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00039","what":"answer","code":200,"total":1039,"read":339,"write":89,"out":49,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00040","what":"answer","code":200,"total":1040,"read":340,"write":90,"out":50,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00041","what":"answer","code":200,"total":1041,"read":341,"write":91,"out":51,"reasoning":5,"model":"claude-haiku-5-5"}

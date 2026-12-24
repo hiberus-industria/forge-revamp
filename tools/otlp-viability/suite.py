@@ -260,7 +260,8 @@ class Claude:
 
     @staticmethod
     def usage(name, a):
-        return (a["input_tokens"], a["output_tokens"]) if "api_request" in (name, a.get("event.name")) else None
+        parts = ("input_tokens", "cache_read_tokens", "cache_creation_5m_tokens", "cache_creation_1h_tokens")
+        return (sum(int(a[k]) for k in parts), a["output_tokens"]) if "api_request" in (name, a.get("event.name")) else None
 
 
 class Opencode:
@@ -324,7 +325,7 @@ def clean_env():
 
 def served(name):
     calls = [json.loads(l) for l in open(CALLS, encoding="utf-8")] if os.path.exists(CALLS) else []
-    return [(c["in"], c["out"]) for c in calls if c["key"] == name]
+    return [(c["total"], c["out"]) for c in calls if c["key"] == name and "total" in c]
 
 
 def report(name, got, extra, expect_loss=False):

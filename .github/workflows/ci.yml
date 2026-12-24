@@ -90,7 +90,7 @@ jobs:
       # De uno en uno: los que llenan el disco comparten ese.
       - run: go test -v -p 1 -run 'EndToEnd|FullDisk' ./internal/service ./internal/receiver ./internal/guard
         env: { FORGE_SERVICE_E2E: "1" }
-      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/... ./internal/guard/... ./internal/supervisor/... ./internal/control/... ./internal/update/...
+      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/... ./internal/hook/... ./internal/guard/... ./internal/supervisor/... ./internal/control/... ./internal/update/...
         if: runner.os == 'macOS'
 
   go-windows:
@@ -109,7 +109,7 @@ jobs:
       # de install.ps1 (PATH y «Aplicaciones instaladas»), con claves de prueba.
       - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/... ./internal/installreg/...
       # El receptor, su diario y las definiciones del servicio.
-      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/...
+      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/... ./internal/hook/...
       # El guardián y las actualizaciones, con binarios de verdad: también desde el CLI publicado,
       # que dejaba los .old sin versión.
       - name: Código del CLI publicado

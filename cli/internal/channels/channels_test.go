@@ -58,23 +58,48 @@ func TestRefreshCachesAndSurvivesOutage(t *testing.T) {
 	s.now = func() time.Time { return now }
 
 	l := &lister{err: errors.New("down")}
-	if _, err := s.Refresh(ctx, l, 15*time.Minute); !errors.Is(err, ErrNoList) {
+	if _, _, err := s.Refresh(ctx, l, 15*time.Minute); !errors.Is(err, ErrNoList) {
 		t.Fatalf("first refresh offline: %v", err)
 	}
 	l.items, l.err = []api.Channel{{ToolKind: "opencode", Provider: "*"}}, nil
-	if _, err := s.Refresh(ctx, l, 15*time.Minute); err != nil {
+	if _, fresh, err := s.Refresh(ctx, l, 15*time.Minute); err != nil || !fresh {
 		t.Fatal(err)
 	}
 	// Dentro de maxAge no se pide.
 	now = now.Add(time.Minute)
-	if _, err := s.Refresh(ctx, l, 15*time.Minute); err != nil || l.calls != 2 {
+	if _, fresh, err := s.Refresh(ctx, l, 15*time.Minute); err != nil || !fresh || l.calls != 2 {
 		t.Fatalf("calls = %d, err = %v", l.calls, err)
 	}
-	// Caducada y servidor caído: vale la cacheada.
+	// Caducada y servidor caído: vale la cacheada, y lo dice.
 	now = now.Add(time.Hour)
 	l.items, l.err = nil, errors.New("down")
-	f, err := s.Refresh(ctx, l, 15*time.Minute)
-	if err != nil || !f.Allows("opencode", "x") || l.calls != 3 {
+	f, fresh, err := s.Refresh(ctx, l, 15*time.Minute)
+	if err != nil || fresh || !f.Allows("opencode", "x") || l.calls != 3 {
 		t.Fatalf("cached filter: err=%v calls=%d", err, l.calls)
+	}
+}
+
+// Un canal que entra en la lista deja de contar como descartado.
+func TestMappedChannelsAreForgotten(t *testing.T) {
+	ctx := context.Background()
+	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	s := NewStore(db)
+	ch := func(tool, provider string) api.DiscardedChannel {
+		return api.DiscardedChannel{ToolKind: tool, ProviderRaw: provider}
+	}
+	if err := s.AddDiscarded(ctx, map[api.DiscardedChannel]int64{ch("a", "x"): 1, ch("a", "y"): 2, ch("b", "x"): 3, ch("c", "x"): 4}); err != nil {
+		t.Fatal(err)
+	}
+	l := &lister{items: []api.Channel{{ToolKind: "a", Provider: "x"}, {ToolKind: "b", Provider: AnyProvider}}}
+	if _, _, err := s.Refresh(ctx, l, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Discarded(ctx)
+	if err != nil || len(got) != 2 || got[0].ToolKind != "c" || got[1].ProviderRaw != "y" {
+		t.Fatalf("discarded = %+v, %v", got, err)
 	}
 }

@@ -1,4 +1,4 @@
-// Aceptación de P3.4a con Postgres real: `mv_call_stats`, `mv_session_stats` y `mv_work_units`
+// Aceptación de P3.4a y P5.6a con Postgres real: `mv_call_stats`, `mv_session_stats` y `mv_work_units`
 // (turnos, subagentes y compactaciones; contexto alto con 2 y 3 llamadas; límite efectivo aprendido
 // de VS Code, D184), la ficha (coste, rondas, CI y etapas de su PR, horas, D181), lo normal con 9 y
 // 10 issues, issues entregadas (D99, D179) y los nombres solo para managers (D92). P3.4b: el trazo
@@ -517,6 +517,70 @@ describe("mv_session_stats (11 § 1)", () => {
       { turn_seq: "1", calls: 6, effort: "high" },
       { turn_seq: "7", calls: 1, effort: null },
     ]);
+  });
+
+  it("tres niveles son una sesión con todo su coste, llegue antes el padre o el hijo (D109)", async () => {
+    for (const [prefix, order] of [
+      ["down", ["root", "child", "grandchild"]],
+      ["up", ["grandchild", "child", "root"]],
+    ] as const) {
+      const parent = { root: null, child: `${prefix}-root`, grandchild: `${prefix}-child` };
+      for (const [i, level] of order.entries()) {
+        await session(`${prefix}-${level}`, "opencode", parent[level]);
+        await call({
+          session: `${prefix}-${level}`,
+          tool: "opencode",
+          at: `2026-11-03T10:0${i}:00Z`,
+          initiator: level === "root" ? "user" : "agent",
+          input: level === "root" ? 20_000 : 190_000,
+          cost: { root: "1", child: "2", grandchild: "4" }[level],
+        });
+        // Con la cadena a medias también se rehace: después tiene que quedar bien igual.
+        await refresh();
+      }
+      expect(await sessionStats(`${prefix}-root`)).toEqual({
+        calls: 3,
+        user_turns: 1,
+        compactions: 0,
+        high_context: false,
+        peak: 10, // los dos niveles de subagentes no cuentan para el pico (D185)
+        cost: 7,
+        subagent: 6,
+      });
+      expect(await sessionStats(`${prefix}-child`)).toBeUndefined();
+      expect(await sessionStats(`${prefix}-grandchild`)).toBeUndefined();
+    }
+  });
+
+  it("si falta el padre, o es de otra herramienta, la última conocida es la raíz", async () => {
+    await session("elsewhere", "claude_code");
+    await session("orphan", "opencode", "elsewhere");
+    await session("orphan-child", "opencode", "orphan");
+    await call({ session: "orphan", tool: "opencode", at: "2026-11-04T10:00:00Z", cost: "1" });
+    await call({
+      session: "orphan-child",
+      tool: "opencode",
+      at: "2026-11-04T10:01:00Z",
+      cost: "2",
+    });
+    await refresh();
+    expect(await sessionStats("orphan")).toMatchObject({ calls: 2, cost: 3, subagent: 2 });
+    expect(await sessionStats("orphan-child")).toBeUndefined();
+  });
+
+  it("un ciclo no cuelga el refresco y no pierde coste: cada sesión es su propia raíz", async () => {
+    await session("loop-a", "opencode", "loop-b");
+    await session("loop-b", "opencode", "loop-a");
+    await session("loop-tail", "opencode", "loop-b");
+    await session("loop-self", "opencode", "loop-self");
+    const keys = ["loop-a", "loop-b", "loop-tail", "loop-self"];
+    for (const key of keys) {
+      await call({ session: key, tool: "opencode", at: "2026-11-05T10:00:00Z", cost: "2" });
+    }
+    expect(await refresh()).toEqual({ refreshed: true });
+    for (const key of keys) {
+      expect(await sessionStats(key)).toMatchObject({ calls: 1, cost: 2, subagent: 0 });
+    }
   });
 
   it("2 llamadas al 70 % no hacen una sesión con contexto alto; 3 sí", async () => {

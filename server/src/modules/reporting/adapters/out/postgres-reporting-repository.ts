@@ -116,10 +116,8 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
              coalesce(bool_or(st.high_context), false) AS high_context
       FROM reporting.v_event_costs c
       JOIN usage.usage_events e ON e.id = c.usage_event_id
-      JOIN usage.sessions s ON s.id = e.session_id
-      LEFT JOIN usage.sessions root ON root.device_id = s.device_id AND root.tool_kind = s.tool_kind
-                                    AND root.external_id = s.parent_external_id
-      LEFT JOIN reporting.mv_session_stats st ON st.root_session_id = coalesce(root.id, s.id)
+      JOIN reporting.v_session_roots sr ON sr.session_id = e.session_id
+      LEFT JOIN reporting.mv_session_stats st ON st.root_session_id = sr.root_session_id
       WHERE c.person_id = ${personId}
         AND c.work_item_id IN (${sql.join(
           workItemIds.map((id) => sql`${id}::uuid`),
@@ -127,7 +125,7 @@ export const postgresReportingRepository = (db: Database): ReportingRepository =
         )})
         AND c.occurred_at >= ${window.startsAt.toISOString()}::timestamptz
         AND c.occurred_at < ${window.endsAt.toISOString()}::timestamptz
-      GROUP BY c.work_item_id, coalesce(root.id, s.id)
+      GROUP BY c.work_item_id, sr.root_session_id
       ORDER BY 1, 2`);
     const byItem = new Map<string, IssueSession[]>();
     for (const r of rows) {

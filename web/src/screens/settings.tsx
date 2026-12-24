@@ -38,6 +38,7 @@ import {
   deviceMeta,
   deviceState,
   deviceStateText,
+  deviceTone,
   discardedNote,
   holidays,
   isProblem,
@@ -412,9 +413,7 @@ function DeviceSection(props: { device: Device; devices: readonly Device[]; now:
       }
     >
       <div className="-mt-2 flex flex-wrap items-baseline justify-between gap-x-6">
-        <Status tone={isProblem(state) ? "bad" : offline ? "quiet" : "good"}>
-          {deviceStateText(state)}
-        </Status>
+        <Status tone={deviceTone(state)}>{deviceStateText(state)}</Status>
         <span className="type-caption text-graphite">
           {deviceMeta(device)}
           {device.status ? `, última señal ${ago(device.status.at, now)}` : ""}

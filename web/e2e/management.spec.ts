@@ -1,0 +1,195 @@
+// Aceptación de P5.4e (docs/phases/phase-5.md): Cierre de mes, el Informe, Catálogo, Salud y Ajustes
+// no dicen nada falso. Contra `make dev`; ver e2e/README.md. No siembra nada: las respuestas salen
+// del navegador.
+import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../src/api/schema.gen.ts";
+import { USER } from "./seed.ts";
+
+type Schemas = components["schemas"];
+
+const signIn = async (page: Page) => {
+  await page.goto("/");
+  await page.locator("#username").fill(USER.username);
+  await page.locator("#password").fill(USER.password);
+  await page.locator("#kc-login").click();
+  await page.locator("h1").first().waitFor();
+};
+const answer = (page: Page, path: string, json: unknown) =>
+  page.route(
+    (url) => url.pathname === path,
+    (route) => route.fulfill({ json }),
+  );
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
+const period = (
+  month: string,
+  over: Partial<Schemas["PeriodSummary"]> = {},
+): Schemas["PeriodSummary"] => ({
+  period: month,
+  status: "open",
+  snapshotVersion: 0,
+  closedAt: null,
+  closedBy: null,
+  reopenedAt: null,
+  reopenedBy: null,
+  reopenReason: null,
+  target: null,
+  closeBlockedBy: null,
+  ...over,
+});
+const checklist = (
+  summary: Schemas["PeriodSummary"],
+  undecidedModels: Schemas["PeriodChecklist"]["undecidedModels"] = [],
+): Schemas["PeriodChecklist"] => ({
+  ...summary,
+  undecidedModels,
+  unvalued: { total: 0, byReason: {} },
+  people: [],
+  warnings: [],
+  subscriptions: [],
+  adjustments: [],
+});
+
+const client = (n: number, name: string, archived: boolean): Schemas["Client"] => ({
+  id: `0193e2e0-0000-7000-8000-00000000072${n}`,
+  name,
+  internal: false,
+  archived,
+  projects: archived ? 0 : 1,
+});
+const ACTIVE = client(1, "Talleres Ebro", false);
+const USED = client(2, "Aceros Moncayo", true);
+const HOURS_ONLY = client(3, "Bodegas Jalón", true);
+
+const report = (
+  c: Schemas["Client"],
+  month: string,
+  costEur: string,
+  events: number,
+): Schemas["ClientReport"] => {
+  const totals = {
+    costEur,
+    apiCostEur: costEur,
+    events,
+    unpricedEvents: 0,
+    hours: "10.00",
+    eurPerHour: null,
+  };
+  return {
+    client: { id: c.id, name: c.name },
+    period: month,
+    status: "closed",
+    snapshotVersion: 1,
+    closedAt: "2026-12-02T09:00:00Z",
+    totals,
+    projects: [
+      { ...totals, projectId: "0193e2e0-0000-7000-8000-000000000731", name: "Portal", tasks: [] },
+    ],
+    adjustments: [],
+  };
+};
+
+test("un cliente archivado con uso sale en los informes del mes, al final (D86)", async ({
+  page,
+}) => {
+  await signIn(page);
+  const november = period("2026-11", {
+    status: "closed",
+    snapshotVersion: 1,
+    closedAt: "2026-12-02T09:00:00Z",
+    closedBy: "Marta",
+  });
+  await answer(page, "/v1/periods", { items: [november] });
+  await answer(page, "/v1/periods/2026-11/checklist", checklist(november));
+  await answer(page, "/v1/clients", { items: [USED, HOURS_ONLY, ACTIVE] });
+  for (const [c, cost, events] of [
+    [ACTIVE, "20.000000", 4],
+    [USED, "12.500000", 3],
+    [HOURS_ONLY, "0.000000", 0],
+  ] as const) {
+    await answer(page, `/v1/reports/clients/${c.id}`, report(c, "2026-11", cost, events));
+  }
+  await page.goto("/period-close");
+  const list = page.getByRole("list", { name: "Informes de noviembre" });
+  await expect(list.getByRole("link")).toHaveText(["Talleres Ebro", "Aceros Moncayo (archivado)"]);
+
+  await list.getByRole("link", { name: "Aceros Moncayo (archivado)" }).click();
+  await expect(title(page)).toHaveText("Informe de noviembre");
+  const select = page.getByRole("combobox", { name: "Cliente" });
+  await expect(select).toHaveValue(USED.id);
+  await expect(select.locator("option")).toHaveText([
+    "Talleres Ebro",
+    "Aceros Moncayo (archivado)",
+  ]);
+  // También sin venir de él: el filtro lo ofrece.
+  await page.goto("/reports");
+  await expect(select).toHaveValue(ACTIVE.id);
+  await expect(select.locator("option")).toHaveCount(2);
+});
+
+test("Catálogo nombra el mes que bloquean los modelos y qué pasa sin precio (D103)", async ({
+  page,
+}) => {
+  await signIn(page);
+  const alias: Schemas["ModelAlias"] = {
+    id: "0193e2e0-0000-7000-8000-000000000741",
+    raw: "copilot-nes-prueba",
+    toolKind: null,
+    status: "pending",
+    model: null,
+    suggestion: null,
+    unvaluedUses: 12,
+  };
+  const november = period("2026-11", { closeBlockedBy: "blocked" });
+  await answer(page, "/v1/periods", {
+    items: [period("2026-12", { closeBlockedBy: "not_finished" }), november],
+  });
+  await answer(
+    page,
+    "/v1/periods/2026-11/checklist",
+    checklist(november, [{ aliasId: alias.id, raw: alias.raw, toolKind: null, uses: 12 }]),
+  );
+  await answer(page, "/v1/model-aliases", { items: [alias] });
+  await answer(page, "/v1/redmine/candidates", { items: [], lastSyncAt: null });
+  await page.goto("/catalog");
+  await expect(page.getByText("Impiden cerrar noviembre")).toBeVisible();
+  await page.getByRole("checkbox", { name: `Marcar ${alias.raw}` }).click();
+  await page.getByRole("button", { name: /^Asignar .* a un modelo$/ }).click();
+  await expect(page.getByRole("option", { name: /^Sin precio/ })).toContainText(
+    "Sin tarifa API; sin coste si la herramienta no lo reporta.",
+  );
+});
+
+test("un dispositivo que nunca se ha conectado cuenta también en Ajustes (D172)", async ({
+  page,
+}) => {
+  await signIn(page);
+  const device: Schemas["Device"] = {
+    id: "0193e2e0-0000-7000-8000-000000000751",
+    label: "HIB-LT-04512",
+    os: "linux",
+    arch: "amd64",
+    createdAt: "2026-12-11T08:00:00Z",
+    connection: "offline",
+    status: null,
+  };
+  await answer(page, "/v1/me/credentials/redmine", {
+    login: "marta",
+    last4: "9f3c",
+    invalid: false,
+    lastExportAt: null,
+  });
+  await answer(page, "/v1/me/devices", { items: [device] });
+  await page.goto("/settings");
+  await expect(title(page)).toHaveText(/^Tu HIB-LT-04512 no se conecta desde el viernes\s11$/);
+  await expect(page.getByRole("tab", { name: "Dispositivos" })).toHaveText("Dispositivos1");
+  await expect(page.getByText(/^Sin conexión desde el viernes\s11$/)).toBeVisible();
+  // Recién añadido, se le espera.
+  await answer(page, "/v1/me/devices", { items: [{ ...device, connection: "online" }] });
+  await page.goto("/settings?tab=devices");
+  await expect(title(page)).toHaveText("Todo al día");
+  await expect(page.locator("header p")).toHaveText(
+    "Tu HIB-LT-04512 aún no ha enviado su primera señal.",
+  );
+  await expect(page.getByText("Esperando su primera señal")).toBeVisible();
+});

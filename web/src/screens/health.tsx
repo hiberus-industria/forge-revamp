@@ -176,7 +176,7 @@ function Explanation(props: { row: Row }) {
 /** El servidor, trabajo a trabajo: primero lo que falla. */
 function ServerSection(props: { report: HealthReport; now: Date }) {
   const rows = serverRows(props.report.server, props.now).sort(
-    (a, b) => Number(b.problem) - Number(a.problem),
+    (a, b) => Number(b.tone === "bad") - Number(a.tone === "bad"),
   );
   const upToDate = upToDateLine(props.report.versions);
   return (
@@ -184,15 +184,15 @@ function ServerSection(props: { report: HealthReport; now: Date }) {
       <ul aria-label="Servidor" className="flex flex-col gap-2.5">
         {rows.map((r) => (
           <li key={r.key}>
-            <Status tone={r.problem ? "bad" : r.note ? "quiet" : "good"}>
+            <Status tone={r.tone}>
               <span className="text-ink">{r.name}</span>
               <span
                 className={cn(
                   "type-caption block text-pretty",
-                  r.problem ? "text-red-pencil" : "text-graphite",
+                  r.tone === "bad" ? "text-red-pencil" : "text-graphite",
                 )}
               >
-                {r.problem || r.note ? r.state : r.meta}
+                {r.tone === "bad" || r.note ? r.state : r.meta}
                 {r.link?.to === "/catalog" ? (
                   <>
                     {". "}

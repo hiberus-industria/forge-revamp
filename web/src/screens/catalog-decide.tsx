@@ -37,9 +37,11 @@ import {
   type Client,
   candidateMeta,
   type ModelAlias,
+  UNPRICED_NOTE,
 } from "./catalog-model.ts";
 import { problemText, refreshCatalog, statusOf, useClients } from "./catalog-queries.ts";
 import { ClientDialog } from "./client-dialog.tsx";
+import { PERIODS } from "./period-queries.ts";
 import { toolName } from "./timesheet-model.ts";
 
 /** Qué es, con su dato debajo. */
@@ -94,7 +96,9 @@ export function ModelList(props: {
           : "No se pudo guardar. Prueba otra vez.",
         true,
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
+    // El menú y los meses que bloqueaban (Cierre de mes y «Impiden cerrar…»).
+    onSettled: () =>
+      Promise.all([["me"], PERIODS].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
   return (
     <Section
@@ -215,7 +219,7 @@ function Models(props: {
           <CommandGroup heading={alike.length > 0 ? "Si no es ninguno" : "Si no está publicado"}>
             <CommandItem value="unpriced" onSelect={() => props.onPick(null)}>
               Sin precio
-              <span className="type-caption block text-graphite">Sus usos quedan sin coste.</span>
+              <span className="type-caption block text-graphite">{UNPRICED_NOTE}</span>
             </CommandItem>
           </CommandGroup>
         )}

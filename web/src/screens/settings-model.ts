@@ -45,6 +45,7 @@ const dayOf = (iso: string): IsoDay => isoDay(madridDate(new Date(iso)));
 const shortDay = (iso: string): string => formatWeekdayDay(dayOf(iso));
 
 export type DeviceState =
+  /** Recién añadido: sin heartbeat y aún sin dos días laborables desde su alta. */
   | { readonly kind: "waiting" }
   | { readonly kind: "offline"; readonly since: string }
   /** Sin conexión, pero otro dispositivo de la persona sí envía (D172): no es un problema. */
@@ -62,12 +63,14 @@ const lastUse = (d: Device): string | null =>
 
 /**
  * El estado de un dispositivo sale de su último heartbeat y su último uso (11 § 7). La conexión la
- * calcula el servidor con el calendario laboral (D172).
+ * calcula el servidor con el calendario laboral (D172), también la de uno que nunca se ha conectado:
+ * cuenta desde su alta.
  */
 export const deviceState = (d: Device, now: Date): DeviceState => {
+  const since = d.status?.at ?? d.createdAt;
+  if (d.connection === "offline") return { kind: "offline", since };
+  if (d.connection === "covered") return { kind: "covered", since };
   if (!d.status) return { kind: "waiting" };
-  if (d.connection === "offline") return { kind: "offline", since: d.status.at };
-  if (d.connection === "covered") return { kind: "covered", since: d.status.at };
   const paused = d.status.collectors.filter((c) => c.state === "paused");
   if (paused.length > 0) return { kind: "paused", collectors: paused };
   const used = lastUse(d);
@@ -78,6 +81,10 @@ export const deviceState = (d: Device, now: Date): DeviceState => {
 
 /** Cuenta como problema (contador de Ajustes, D104): sin conexión o con una herramienta en pausa. */
 export const isProblem = (s: DeviceState): boolean => s.kind === "offline" || s.kind === "paused";
+
+/** El cuadro de su estado: hueco si no se conecta pero no es un problema, o si aún se le espera. */
+export const deviceTone = (s: DeviceState): "bad" | "good" | "quiet" =>
+  isProblem(s) ? "bad" : s.kind === "covered" || s.kind === "waiting" ? "quiet" : "good";
 
 /** Lo que dice la fila del dispositivo, a la derecha. */
 export const deviceStateText = (s: DeviceState): string => {
@@ -191,10 +198,12 @@ export const settingsHeadline = (
       tab: "devices",
     };
   }
+  const waiting = states.find((x) => x.s.kind === "waiting");
   return {
     title: "Todo al día.",
-    lead:
-      key === "ok"
+    lead: waiting
+      ? `Tu ${waiting.d.label} aún no ha enviado su primera señal.`
+      : key === "ok"
         ? "Tus dispositivos envían y Redmine recibe tus horas."
         : "Tus dispositivos envían.",
     tab: null,

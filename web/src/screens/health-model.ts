@@ -260,12 +260,19 @@ export const REASONS: Record<string, [string, string]> = {
   no_fx: ["sin tipo de cambio", "sin tipo de cambio"],
 };
 
-export const serverRows = (s: ServerHealth, now: Date): Row[] => {
-  const rows: Row[] = s.sweeps.map((w) => {
+/** Una fila del servidor. Su cuadro: rojo si falla o se retrasa, tinta si va bien, hueco si no se sabe. */
+export interface ServerRow extends Omit<Row, "problem"> {
+  readonly tone: "bad" | "good" | "quiet";
+}
+
+export const serverRows = (s: ServerHealth, now: Date): ServerRow[] => {
+  const rows: ServerRow[] = s.sweeps.map((w) => {
     const meta = w.lastSucceededAt
       ? capital(ago(w.lastSucceededAt, now))
       : "Aún no ha terminado bien";
     const base = { key: w.job, name: jobName(w.job), meta };
+    // Sin retraso: va bien si ya ha terminado alguna vez; si no, aún no se sabe.
+    const onTime = w.lastSucceededAt ? "good" : "quiet";
     if (w.job === "valuation.value") {
       const pending = Object.values(s.valuation.byReason).reduce((a, b) => a + b, 0);
       const others = Object.entries(s.valuation.byReason)
@@ -278,7 +285,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
             s.valuation.unknown > 0
               ? plural(s.valuation.unknown, "uso sin valorar", "usos sin valorar")
               : (w.error ?? "Atrasada"),
-          problem: true,
+          tone: "bad",
           note:
             s.valuation.unknown > 0
               ? "Llevan más de 1 h sin valorar y sin motivo."
@@ -289,7 +296,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
         return {
           ...base,
           state: plural(pending, "uso pendiente", "usos pendientes"),
-          problem: false,
+          tone: "quiet",
           note: `Falta${s.valuation.undecidedModels === 1 ? "" : "n"} ${plural(s.valuation.undecidedModels, "modelo", "modelos")} en Catálogo.`,
           link: { to: "/catalog" },
         };
@@ -297,7 +304,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       return {
         ...base,
         state: pending > 0 ? plural(pending, "uso pendiente", "usos pendientes") : "Al día",
-        problem: false,
+        tone: others.length ? "quiet" : onTime,
         note: others.length ? `${capital(namesOf(others))}.` : "",
       };
     }
@@ -305,7 +312,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       return {
         ...base,
         state: plural(s.attribution.unknown, "uso sin imputar", "usos sin imputar"),
-        problem: true,
+        tone: "bad",
         note: "Llevan más de 1 h sin imputar.",
       };
     }
@@ -313,10 +320,10 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       ? {
           ...base,
           state: w.error ?? "Atrasada",
-          problem: true,
+          tone: "bad",
           note: `No termina bien desde hace más de ${w.lateAfterMinutes >= 120 ? `${Math.round(w.lateAfterMinutes / 60)} h` : `${w.lateAfterMinutes} min`}.`,
         }
-      : { ...base, state: "Al día", problem: false, note: "" };
+      : { ...base, state: "Al día", tone: onTime, note: "" };
   });
   for (const j of s.failedJobs) {
     rows.push({
@@ -324,7 +331,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       name: jobName(j.queue),
       meta: `Falló ${ago(j.failedAt, now)}`,
       state: j.error ?? "Falló",
-      problem: true,
+      tone: "bad",
       note: "Se reintentará en su próxima pasada.",
     });
   }
@@ -334,7 +341,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       name: "Precios de respaldo",
       meta: "models.dev",
       state: `Ya no publica ${namesOf(s.missingPriceProviders)}`,
-      problem: false,
+      tone: "quiet",
       note: "Se valora con su último precio conocido.",
     });
   }
@@ -343,7 +350,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
     name: "Webhooks de GitHub",
     meta: s.lastWebhookAt ? `Último ${ago(s.lastWebhookAt, now)}` : "Ninguno recibido",
     state: s.lastWebhookAt ? "Recibiendo" : "Sin recibir",
-    problem: false,
+    tone: s.lastWebhookAt ? "good" : "quiet",
     note: "",
   });
   if (s.missingCalendarYear !== null) {
@@ -352,7 +359,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       name: "Calendario laboral",
       meta: String(s.missingCalendarYear),
       state: `Falta el calendario laboral de ${s.missingCalendarYear}.`,
-      problem: true,
+      tone: "bad",
       note: "Sin él, enero cuenta los festivos como laborables.",
     });
   }

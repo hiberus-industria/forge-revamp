@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { unwrap } from "../api/client.ts";
@@ -23,7 +23,7 @@ import { Field, Input } from "../components/ui/input.tsx";
 import { cn } from "../lib/utils.ts";
 import { formatDayTitle, formatEuros, formatNumber } from "../locale.ts";
 import { ModelList } from "./catalog-decide.tsx";
-import type { ModelAlias } from "./catalog-model.ts";
+import { clientLabel, type ModelAlias, sortClients } from "./catalog-model.ts";
 import { problemText, useClients } from "./catalog-queries.ts";
 import { REASONS } from "./health-model.ts";
 import {
@@ -47,9 +47,8 @@ import {
   subscriptionsTotal,
   todayIso,
 } from "./period-close-model.ts";
-import { fetchReport } from "./report-model.ts";
-
-const PERIODS = ["periods"] as const;
+import { PERIODS, useChecklist, useClientReports, usePeriods } from "./period-queries.ts";
+import { hasReport } from "./report-model.ts";
 
 const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -59,12 +58,8 @@ const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text
  * los meses ya cerrados.
  */
 export function PeriodCloseScreen() {
-  const { api } = useApp();
   const context = formatDayTitle(todayIso());
-  const periods = useQuery({
-    queryKey: PERIODS,
-    queryFn: async () => unwrap(await api.GET("/v1/periods")).items,
-  });
+  const periods = usePeriods();
   // El mes elegido se queda al cerrar o reabrir (la página no salta a otro mes).
   const [chosen, setChosen] = useState<string | null>(null);
   const { data: months, failed } = reading(periods);
@@ -113,11 +108,7 @@ function PeriodView(props: {
   const month = periodMonthName(period);
   const year = Number(period.slice(0, 4));
 
-  const checklist = useQuery({
-    queryKey: [...PERIODS, period, "checklist"],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/periods/{period}/checklist", { params: { path: { period } } })),
-  });
+  const checklist = useChecklist(period);
   const calendar = useQuery({
     queryKey: ["work-calendar", year],
     queryFn: async () =>
@@ -312,7 +303,6 @@ function ReopenSection(props: { period: string; onDone: () => Promise<void> }) {
  */
 function ModelsSection(props: { checklist: PeriodChecklist }) {
   const { api } = useApp();
-  const queryClient = useQueryClient();
   const c = props.checklist;
   const [decided, setDecided] = useState<ReadonlyMap<string, ModelAlias>>(new Map());
   const pending = c.undecidedModels.map((m) => m.aliasId);
@@ -342,10 +332,7 @@ function ModelsSection(props: { checklist: PeriodChecklist }) {
     <ModelList
       title={title}
       rows={rows}
-      onDecided={(next) => {
-        setDecided((m) => new Map(m).set(next.id, next));
-        void queryClient.invalidateQueries({ queryKey: PERIODS });
-      }}
+      onDecided={(next) => setDecided((m) => new Map(m).set(next.id, next))}
     />
   );
 }
@@ -532,22 +519,19 @@ function CostSection(props: { checklist: PeriodChecklist }) {
   );
 }
 
-/** «Informes de <mes>»: uno por cliente con uso en el mes, listo para preparar (D49). */
+/**
+ * «Informes de <mes>»: uno por cliente con uso en el mes, listo para preparar (D49); los archivados,
+ * al final (D86).
+ */
 function ReportsSection(props: { period: string }) {
-  const { api } = useApp();
   const clients = useClients();
   const { data, failed } = reading(clients);
-  const list = (data ?? []).filter((c) => !c.archived);
-  const reports = useQueries({
-    queries: list.map((client) => ({
-      queryKey: ["reports", client.id, props.period],
-      queryFn: () => fetchReport(api, client.id, props.period),
-    })),
-  });
+  const list = sortClients(data ?? []);
+  const reports = useClientReports(list, props.period);
   const month = periodMonthName(props.period);
   const ready = list
     .map((client, i) => ({ client, report: reports[i]?.data }))
-    .filter((x) => x.report && (x.report.projects.length > 0 || x.report.adjustments.length > 0));
+    .filter(({ client, report }) => report && hasReport(client, report));
   // Un informe que no se pudo leer no es un cliente sin uso: se dice, junto a los que sí (D220).
   const unread = reports.filter((r) => reading(r).failed);
   const loading = clients.isPending || reports.some((r) => r.isPending);
@@ -573,7 +557,7 @@ function ReportsSection(props: { period: string }) {
                 search={{ client: client.id, period: props.period }}
                 className="link after:absolute after:inset-0"
               >
-                {client.name}
+                {clientLabel(client)}
               </Link>
               <span className="num">{report ? formatEuros(report.totals.costEur) : ""}</span>
             </ListRow>

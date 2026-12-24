@@ -41,6 +41,18 @@ const KEY = {
   lastExportAt: "2026-12-16T16:05:00Z",
 };
 
+/** Uno que nunca se ha conectado y otro recién añadido (D172). */
+const NEW_DEVICES = [
+  { label: "HIB-LT-04512", createdAt: "2026-12-01T08:00:00Z", connection: "offline" },
+  { label: "HIB-LT-04513", createdAt: new Date().toISOString(), connection: "online" },
+].map((d, i) => ({
+  ...d,
+  id: `0193e2e0-0000-7000-8000-00000000076${i}`,
+  os: "linux",
+  arch: "amd64",
+  status: null,
+}));
+
 const states = async (): Promise<State[]> => {
   const t = await token(USER);
   const get = async <T>(path: string) => (await api(path, { token: t })) as T;
@@ -135,6 +147,15 @@ const states = async (): Promise<State[]> => {
       },
     },
     {
+      name: "catalog-model-picker",
+      path: "/catalog",
+      act: async (page) => {
+        await page.getByRole("checkbox", { name: "Marcar todo" }).first().click();
+        await page.getByRole("button", { name: /^Asignar .* a un modelo$/ }).click();
+        await page.getByRole("option", { name: /^Sin precio/ }).waitFor();
+      },
+    },
+    {
       name: "catalog-new-client",
       path: "/catalog",
       act: async (page) => {
@@ -176,6 +197,11 @@ const states = async (): Promise<State[]> => {
       },
     },
     { name: "settings-devices", path: "/settings?tab=devices" },
+    {
+      name: "settings-devices-new",
+      path: "/settings?tab=devices",
+      answers: { "/v1/me/devices": { items: NEW_DEVICES } },
+    },
     {
       name: "settings-add-device-dialog",
       path: "/settings?tab=devices",

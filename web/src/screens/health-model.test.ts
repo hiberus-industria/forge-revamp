@@ -186,7 +186,7 @@ describe("Salud: hojas", () => {
       name: "Valoración",
       meta: "Hace 3 min",
       state: "50 usos pendientes",
-      problem: false,
+      tone: "quiet",
       note: "Faltan 2 modelos en Catálogo.",
       link: { to: "/catalog" },
     });
@@ -199,11 +199,33 @@ describe("Salud: hojas", () => {
       },
     ];
     const rows = serverRows(h.server, NOW);
-    expect(rows[0]).toMatchObject({ state: "Atrasada", problem: true });
+    expect(rows[0]).toMatchObject({ state: "Atrasada", tone: "bad" });
     expect(rows[1]).toMatchObject({
       name: "Envío de horas a Redmine",
       state: "Redmine no responde (503)",
-      problem: true,
+      tone: "bad",
     });
+  });
+
+  it("servidor: lo que aún no ha llegado o terminado nunca no va como correcto", () => {
+    const tones = (h: HealthReport) => serverRows(h.server, NOW).map((r) => [r.meta, r.tone]);
+    const h = report();
+    expect(tones(h)).toEqual([
+      ["Hace 3 min", "good"],
+      ["Ninguno recibido", "quiet"],
+    ]);
+    const sweep = h.server.sweeps[0] as (typeof h.server.sweeps)[number];
+    h.server.lastWebhookAt = "2026-12-18T09:00:00Z";
+    for (const job of ["valuation.value", "pricing.snapshot"]) {
+      const never = { ...sweep, job, lastSucceededAt: null };
+      h.server.sweeps = [never];
+      expect(tones(h)).toEqual([
+        ["Aún no ha terminado bien", "quiet"],
+        ["Último hace 1 h", "good"],
+      ]);
+      // Con retraso, sí es un problema.
+      h.server.sweeps = [{ ...never, late: true }];
+      expect(tones(h)[0]).toEqual(["Aún no ha terminado bien", "bad"]);
+    }
   });
 });

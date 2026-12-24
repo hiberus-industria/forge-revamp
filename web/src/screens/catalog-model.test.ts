@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { IsoDay } from "../locale.ts";
 import {
   aliasAnswer,
   aliasNote,
+  blockedPeriod,
   type Candidate,
   type Client,
   candidateMeta,
@@ -11,6 +13,7 @@ import {
   isOpenCandidate,
   type ModelAlias,
   matchesCandidate,
+  monthBlockedByModels,
   type Project,
   parseUnitPrice,
   projectGroups,
@@ -19,7 +22,9 @@ import {
   subscriptionOrigin,
   subscriptionPrice,
   syncedAgo,
+  UNPRICED_NOTE,
 } from "./catalog-model.ts";
+import type { PeriodSummary } from "./period-close-model.ts";
 
 const candidate: Candidate = {
   redmineProjectId: 412,
@@ -177,6 +182,44 @@ describe("Catálogo", () => {
     expect(subscriptionPrice({ ...claude, fallbackPriceProvider: "tensorx" })).toBe(
       "Lo que reporta la herramienta o la tarifa de tensorx",
     );
+  });
+
+  it("«Sin precio» no dice que quede sin coste si la herramienta lo reporta (D103)", () => {
+    expect(UNPRICED_NOTE).toBe("Sin tarifa API; sin coste si la herramienta no lo reporta.");
+    expect(aliasNote({ ...pending, status: "unpriced" })).toBe(UNPRICED_NOTE);
+  });
+
+  it("los modelos impiden cerrar el mes bloqueado por ellos o, si no hay, el mes en curso", () => {
+    const month = (
+      period: string,
+      closeBlockedBy: PeriodSummary["closeBlockedBy"],
+    ): PeriodSummary => ({
+      period,
+      status: "open",
+      snapshotVersion: 0,
+      closedAt: null,
+      closedBy: null,
+      reopenedAt: null,
+      reopenedBy: null,
+      reopenReason: null,
+      target: null,
+      closeBlockedBy,
+    });
+    const today = "2027-02-03" as IsoDay;
+    const periods = [
+      month("2027-02", "not_finished"),
+      month("2027-01", "previous_open"),
+      month("2026-12", "blocked"),
+    ];
+    const model = { aliasId: "a1", raw: "gpt-x", toolKind: null, uses: 3 };
+    expect(blockedPeriod(periods)).toBe("2026-12");
+    expect(monthBlockedByModels(periods, { undecidedModels: [model] }, today)).toBe("diciembre");
+    // Bloqueado por otros usos sin valorar: los modelos son de este mes.
+    expect(monthBlockedByModels(periods, { undecidedModels: [] }, today)).toBe("febrero");
+    expect(monthBlockedByModels(periods.slice(0, 1), undefined, today)).toBe("febrero");
+    // Sin haberlo leído no se nombra ninguno (D220).
+    expect(monthBlockedByModels(undefined, undefined, today)).toBeNull();
+    expect(monthBlockedByModels(periods, undefined, today)).toBeNull();
   });
 
   it("la respuesta en tinta cuando está decidido", () => {

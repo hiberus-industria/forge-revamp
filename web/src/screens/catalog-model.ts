@@ -1,6 +1,7 @@
 // Textos y formatos de Catálogo (P2.1b): sin React, para probarlos solos.
 import type { components } from "../api/schema.gen.ts";
-import { madridDate, monthName } from "../locale.ts";
+import { type IsoDay, madridDate, monthName } from "../locale.ts";
+import { type PeriodChecklist, type PeriodSummary, periodMonthName } from "./period-close-model.ts";
 
 export type ModelAlias = components["schemas"]["ModelAlias"];
 export type Subscription = components["schemas"]["Subscription"];
@@ -57,6 +58,9 @@ export const sortClients = (clients: readonly Client[]): Client[] =>
       Number(a.archived) - Number(b.archived) ||
       a.name.localeCompare(b.name, "es", { numeric: true }),
   );
+
+/** El cliente en Cierre de mes y en el Informe: un archivado lo dice (D86). */
+export const clientLabel = (c: Client): string => (c.archived ? `${c.name} (archivado)` : c.name);
 
 export interface ProjectGroup {
   readonly client: Client;
@@ -149,6 +153,9 @@ export const unitLabel = (s: Subscription): string =>
 
 const count = new Intl.NumberFormat("es-ES", { useGrouping: "always" });
 
+/** Lo que pasa con los usos de un modelo «Sin precio» (D103): al elegirlo y ya decidido. */
+export const UNPRICED_NOTE = "Sin tarifa API; sin coste si la herramienta no lo reporta.";
+
 /** El efecto al margen de un modelo por decidir («41 usos sin valorar.») o recién decidido. */
 export const aliasNote = (alias: ModelAlias): string => {
   switch (alias.status) {
@@ -156,7 +163,7 @@ export const aliasNote = (alias: ModelAlias): string => {
       if (alias.unvaluedUses === 0) return "Sus usos esperan para valorarse.";
       return `${count.format(alias.unvaluedUses)} ${alias.unvaluedUses === 1 ? "uso" : "usos"} sin valorar.`;
     case "unpriced":
-      return "Sin tarifa API; sin coste si la herramienta no lo reporta.";
+      return UNPRICED_NOTE;
     default:
       return "Se valora a su precio.";
   }
@@ -165,3 +172,28 @@ export const aliasNote = (alias: ModelAlias): string => {
 /** La respuesta en tinta, en el sitio del `select`. */
 export const aliasAnswer = (alias: ModelAlias): string =>
   alias.status === "unpriced" ? "Sin precio" : (alias.model?.displayName ?? "");
+
+/** El mes abierto más antiguo que la API da por bloqueado: por modelos, por otros usos o por ambos. */
+export const blockedPeriod = (periods: readonly PeriodSummary[]): string | null =>
+  periods
+    .filter((p) => p.closeBlockedBy === "blocked")
+    .map((p) => p.period)
+    .sort()[0] ?? null;
+
+/**
+ * El mes que los modelos sin decidir impiden cerrar (11 § 12): el bloqueado, si lo está por ellos, o
+ * el mes en curso. Nulo mientras no se ha leído: no se nombra un mes que podría no ser (D220).
+ */
+export const monthBlockedByModels = (
+  periods: readonly PeriodSummary[] | undefined,
+  /** Lo que bloquea `blockedPeriod(periods)`. */
+  checklist: Pick<PeriodChecklist, "undecidedModels"> | undefined,
+  today: IsoDay,
+): string | null => {
+  if (!periods) return null;
+  const blocked = blockedPeriod(periods);
+  if (blocked !== null && !checklist) return null;
+  return periodMonthName(
+    blocked !== null && checklist && checklist.undecidedModels.length > 0 ? blocked : today,
+  );
+};

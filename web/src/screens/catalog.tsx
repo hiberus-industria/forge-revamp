@@ -8,19 +8,22 @@ import { INSET, LoadFailed, Loading, PageHeader, Section } from "../components/p
 import { Button } from "../components/ui/button.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs.tsx";
 import { cn } from "../lib/utils.ts";
-import { madridDate, monthName } from "../locale.ts";
 import { ClientsSection } from "./catalog-clients.tsx";
 import { CandidateList, type CandidateOutcome, ModelList } from "./catalog-decide.tsx";
 import {
+  blockedPeriod,
   type Candidate,
   catalogHeadline,
   isOpenCandidate,
   type ModelAlias,
+  monthBlockedByModels,
   syncedAgo,
 } from "./catalog-model.ts";
 import { ProjectsSection } from "./catalog-projects.tsx";
 import { refreshCatalog, useCandidates, useClients } from "./catalog-queries.ts";
 import { SubscriptionsSection } from "./catalog-subscriptions.tsx";
+import { todayIso } from "./period-close-model.ts";
+import { useChecklist, usePeriods } from "./period-queries.ts";
 
 type Tab = "decide" | "clients" | "projects" | "subscriptions";
 
@@ -39,7 +42,9 @@ const SYNC_GIVE_UP_MS = 120_000;
 export function CatalogScreen() {
   const { api } = useApp();
   const queryClient = useQueryClient();
-  const month = monthName(madridDate(new Date()).month);
+  const periods = reading(usePeriods());
+  const checklist = reading(useChecklist(periods.data ? blockedPeriod(periods.data) : null));
+  const blockedMonth = monthBlockedByModels(periods.data, checklist.data, todayIso());
   const [chosen, setTab] = useState<Tab | null>(null);
 
   const aliases = useQuery({
@@ -156,7 +161,11 @@ export function CatalogScreen() {
           ) : aliasRows.length > 0 ? (
             <ModelList
               title={MODELS_TITLE}
-              note={<span className="text-red-pencil">Impiden cerrar {month}</span>}
+              note={
+                blockedMonth ? (
+                  <span className="text-red-pencil">Impiden cerrar {blockedMonth}</span>
+                ) : null
+              }
               rows={aliasRows}
               onDecided={(next) => setDecidedAliases((m) => new Map(m).set(next.id, next))}
             />

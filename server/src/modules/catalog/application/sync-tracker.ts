@@ -83,7 +83,7 @@ export const timeEntriesFrom = (today: Day): Day => {
  * Job `catalog.syncRedmine` (D52, D68, D119, D146): con las claves personales, lee los proyectos
  * visibles (candidatos) y, de cada proyecto del catálogo no archivado, sus miembros, sus tareas
  * abiertas y cerradas y las horas del mes actual y el anterior. Repetirla no duplica nada; una
- * lectura a medias no borra nada.
+ * lectura a medias no borra nada, y una pasada cortada recalcula lo que ya guardó.
  */
 export const syncTracker =
   (deps: Deps): SyncTracker =>
@@ -172,18 +172,28 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
     totals,
   };
 
+  const synced = await syncProjects(deps, pass, linked);
+  // 3. Reparación: las que se dieron por borradas y existen.
+  if (synced.ok) await restoreDeleted(deps, pass, linked, startedAt);
+
+  // También si se cortó: la siguiente pasada no verá como un cambio lo que ya está guardado.
+  if (pass.changed.size > 0) await deps.chargeCodesChanged([...pass.changed]);
+  if (!synced.ok) return synced;
+  return ok({ ...totals, keys: readers.count, invalidKeys: readers.invalidCount });
+};
+
+const syncProjects = async (
+  deps: Deps,
+  pass: Pass,
+  linked: readonly Project[],
+): AsyncResult<void, SyncError> => {
   for (const project of linked) {
     if (project.archivedAt !== null || project.externalId === null) continue;
     const synced = await syncProject(deps, pass, project as Project & { externalId: string });
     if (!synced.ok) return synced;
-    totals.projects += 1;
+    pass.totals.projects += 1;
   }
-
-  // 3. Reparación: las que se dieron por borradas y existen.
-  await restoreDeleted(deps, pass, linked, startedAt);
-
-  if (pass.changed.size > 0) await deps.chargeCodesChanged([...pass.changed]);
-  return ok({ ...totals, keys: readers.count, invalidKeys: readers.invalidCount });
+  return ok(undefined);
 };
 
 const syncProject = async (

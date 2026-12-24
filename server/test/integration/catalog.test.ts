@@ -558,8 +558,8 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
     expect(changedCodes.length).toBe(before);
   });
 
-  it("una tarea borrada por error vuelve en la siguiente pasada y sus usos, a su tarea", async () => {
-    await withSyncedIssues();
+  /** Un uso en la rama de la issue 21, que lleva la tarea 4521, ya imputado a ella. */
+  const withUse = async () => {
     const attribution = createAttributionModule({
       db: app.db,
       usage: settledUsageHistory(app.db),
@@ -596,6 +596,12 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
       )[0];
     await attribution.sweep();
     expect(await use()).toEqual({ status: "resolved", task: "4521" });
+    return { use, recomputeLast };
+  };
+
+  it("una tarea borrada por error vuelve en la siguiente pasada y sus usos, a su tarea", async () => {
+    await withSyncedIssues();
+    const { use, recomputeLast } = await withUse();
 
     // La única clave que hay no ve la tarea; en la siguiente pasada ya hay otra que sí.
     hide(ANA_KEY, 4521);
@@ -618,6 +624,34 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
     expect(await code("4521")).toMatchObject({ project: 412, status: "open", deleted: false });
     expect(await workItemErrors()).toEqual([{ number: 21, error: null }]);
     expect(await use()).toEqual({ status: "resolved", task: "4521" });
+  });
+
+  it("si la pasada se corta en otro proyecto, los usos de una tarea ya borrada quedan «Sin tarea»", async () => {
+    // Los proyectos se leen por nombre: 412, antes que 433.
+    const first = state.projects.get(ANA_KEY)?.find((p) => p.id === 412);
+    if (first) first.name = "Almacén";
+    await withSyncedIssues();
+    const { use, recomputeLast } = await withUse();
+    const before = changedCodes.length;
+    state.issues.delete(4521);
+    state.failures.set("/projects/433/memberships.json", { status: 500, times: 1 });
+    expect(await sync()).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+    expect(await code("4521")).toMatchObject({ deleted: true });
+    expect(changedCodes.length).toBe(before + 1);
+    await recomputeLast();
+    expect(await use()).toEqual({ status: "unresolved", task: null });
+    const [run] = await one<{ error: string }>(
+      "SELECT error FROM shared.sweep_runs WHERE job = 'catalog.syncRedmine'",
+    );
+    expect(run?.error).toContain("HTTP 500");
+  });
+
+  it("una pasada cortada sin nada guardado no recalcula", async () => {
+    await withSyncedIssues();
+    const before = changedCodes.length;
+    state.failures.set("/projects/433/memberships.json", { status: 500, times: 1 });
+    expect((await sync()).ok).toBe(false);
+    expect(changedCodes.length).toBe(before);
   });
 
   it("de una tarea borrada se deja de preguntar a los 60 días", async () => {

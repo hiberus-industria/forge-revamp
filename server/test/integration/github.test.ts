@@ -83,6 +83,8 @@ const gh = {
   moved: new Map<string, string>(),
   /** Repos de la instalación cuyo contenido la App no ve. */
   hidden: new Set<string>(),
+  /** Repos cuya lectura de PRs falla. */
+  failing: new Set<string>(),
 };
 const resetGitHub = () => {
   gh.repos = [PICKING, OSIRIS];
@@ -90,6 +92,7 @@ const resetGitHub = () => {
   gh.nodes.clear();
   gh.moved.clear();
   gh.hidden.clear();
+  gh.failing.clear();
 };
 
 const issue = (
@@ -132,7 +135,8 @@ const fakeHost: CodeHost = {
   issueByNodeId: async (nodeId) => ok(gh.issues.get(gh.nodes.get(nodeId) ?? "") ?? null),
   // Las PRs se prueban en change-requests.test.ts.
   installedAt: async () => ok(new Date("2026-12-01T00:00:00Z")),
-  changeRequests: async () => ok([]),
+  changeRequests: async (canonical) =>
+    gh.failing.has(canonical) ? err({ kind: "unavailable", reason: "HTTP 502" }) : ok([]),
   changeRequest: async () => ok(null),
   checks: async () => ok([]),
 };
@@ -502,6 +506,40 @@ describe("catalog.syncGithub", () => {
       status: "resolved",
       charge_code_id: T["7000"],
     });
+  });
+});
+
+describe("pasada cortada (D119, D151)", () => {
+  it("si falla el repo siguiente, los usos de una issue que cambió de tarea van a la nueva", async () => {
+    await baseline();
+    const other = await addChargeCode("4530");
+    put(issue(PICKING, 56, { linkedBranches: ["pantalla-login"], chargeCodeRefs: ["4530"] }));
+    gh.failing.add(OSIRIS.canonical);
+    expect(await catalog.code.sync?.()).toEqual({
+      ok: false,
+      error: { kind: "unavailable", reason: "HTTP 502" },
+    });
+    expect(await attributionOf(E.linked as string)).toMatchObject({
+      status: "resolved",
+      charge_code_id: other,
+    });
+    const run = await pool.query(
+      "SELECT error FROM shared.sweep_runs WHERE job = 'catalog.syncGithub'",
+    );
+    expect(run.rows).toEqual([{ error: "HTTP 502" }]);
+    // La repetición ya no lo ve como un cambio.
+    changes.length = 0;
+    gh.failing.clear();
+    await sync();
+    expect(changes).toEqual([]);
+  });
+
+  it("sin nada guardado, no recalcula", async () => {
+    await baseline();
+    changes.length = 0;
+    gh.failing.add(OSIRIS.canonical);
+    expect((await catalog.code.sync?.())?.ok).toBe(false);
+    expect(changes).toEqual([]);
   });
 });
 

@@ -80,7 +80,8 @@ jobs:
           ln -s "$(find /opt/oc -type f -name opencode | head -1)" /usr/local/bin/opencode
       - run: python3 tools/otlp-viability/policy.py
         env: { FORGE_POLICY: "1" }
-      - run: go build -o /tmp/forge ./cmd/forge && FORGE_HARNESS_E2E="$GITHUB_WORKSPACE/tools/otlp-viability" go test -count=1 -v -run TestRealTools ./internal/harnesscfg/tools
+      # -buildvcs: en un contenedor, git no se fía de una carpeta que es de otro usuario.
+      - run: go build -buildvcs=false -o /tmp/forge ./cmd/forge && FORGE_HARNESS_E2E="$GITHUB_WORKSPACE/tools/otlp-viability" go test -count=1 -v -run TestRealTools ./internal/harnesscfg/tools
         working-directory: cli
         env: { CGO_ENABLED: "0", FORGE_BIN: /tmp/forge }
 

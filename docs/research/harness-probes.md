@@ -186,6 +186,8 @@ Herramientas reales contra el modelo simulado, en macOS: `python3 tools/otlp-via
 | opencode | a mano | Una sesión bifurcada (`session.fork`, `run --fork`) empieza con total 0 y su propia hora de creación | ✅ |
 | opencode | a mano | El span `LLM.compile` llega antes de que el modelo conteste (a los 3 s, con una respuesta de 12 s) | ✅ |
 | systemd 252 (Debian 12, contenedor) | a mano | Un servicio que falla al instante deja el `.socket` en `failed` (`trigger-limit-hit`) tras 20 intentos y el puerto cerrado. Con `TriggerLimitIntervalSec=0` y 1 s de espera antes de salir, sigue abierto | ✅ |
+| launchd, macOS 15 Intel (CI, 2026-12-24) | a mano | Con `inetdCompatibility` no frena los relanzamientos, con `ThrottleInterval` de 1, 2, 3, 5 o sin él: un programa que sale al instante arranca de 240 a 340 veces en 8 s, y uno muerto con `kill -9` vuelve en 0,02 a 0,3 s | ✅ |
+| launchd, macOS 15 Intel y 26 Apple Silicon (CI, 2026-12-24) | a mano | En la cola del puerto caben 128 conexiones sin atender; la siguiente no se rechaza, espera. Recién desinstalado, el puerto no se puede abrir durante un rato aunque nadie escuche | ✅ |
 | opencode | opencode-restart | `session.active` está vacío si opencode está libre y trae la sesión que responde | ✅ |
 | opencode | a mano | Una ventana abierta y libre vuelve a arrancar el servicio sola en menos de 5 s y sigue funcionando | ✅ |
 | opencode | opencode-totals | `SessionCompaction.compact` sale en cada mensaje, compacte o no; solo si compacta lleva dentro un span `LLM.compile` (también en la automática, comprobada a mano). En segundo plano lo lleva `SessionCompaction.background` | ✅ |

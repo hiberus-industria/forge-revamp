@@ -142,8 +142,9 @@ func checkLaunchd(e Env) (Status, error) {
 
 // receiverPlist es el LaunchAgent del receptor: launchd abre el puerto, lo conserva
 // aunque el receptor caiga y se lo pasa como descriptor 0 (inetdCompatibility).
-// Lo relanza como mucho cada segundo; por defecto serían 10, y una herramienta que
-// se cierra no espera tanto. Sin ProcessType Background, que frena el disco.
+// ThrottleInterval va a 1 s porque una herramienta que se cierra no espera los 10 de
+// por defecto; medido en macOS 15, así launchd lo relanza al instante y sin freno. Sin
+// ProcessType Background, que frena el disco.
 func receiverPlist(e Env, label string, port int) string {
 	env := ""
 	if e.ReceiverName != "" {

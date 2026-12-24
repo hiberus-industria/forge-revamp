@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-22.04, macos-latest]
+        os: [ubuntu-latest, ubuntu-22.04, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:

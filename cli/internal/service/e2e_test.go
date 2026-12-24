@@ -117,7 +117,9 @@ func TestReceiverServiceEndToEnd(t *testing.T) {
 	check(t, os.Rename(exe, good))
 	check(t, os.WriteFile(exe, []byte("#!/bin/sh\necho >> '"+starts+"'\nexit 1\n"), 0o755))
 	check(t, syscall.Kill(receiverInfo(t, h).PID, syscall.SIGKILL))
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+	// Nadie las atiende y se quedan en la cola del puerto: en macOS caben 128, y con ella
+	// llena la siguiente no se rechaza, espera.
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
 		c, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", port), time.Second)
 		if err != nil {
 			t.Fatalf("the port closed: %v", err)
@@ -126,13 +128,10 @@ func TestReceiverServiceEndToEnd(t *testing.T) {
 	}
 	b, _ := os.ReadFile(starts)
 	// Más de 20 seguidos es lo que cerraría el puerto con los límites por defecto de
-	// systemd; launchd lo lanza una vez por segundo. Cientos por segundo sería un bucle.
-	n, least := bytes.Count(b, []byte("\n")), 20
-	if runtime.GOOS == "darwin" {
-		least = 5
-	}
+	// systemd. Cientos por segundo sería un bucle; launchd no lo frena.
+	n := bytes.Count(b, []byte("\n"))
 	t.Logf("%d failed starts in 30 s", n)
-	if n < least || n > 300 {
+	if n < 20 || (n > 300 && runtime.GOOS != "darwin") {
 		t.Errorf("%d failed starts", n)
 	}
 	// Y al arreglarlo vuelve solo.

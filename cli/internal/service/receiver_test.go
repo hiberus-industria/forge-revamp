@@ -262,6 +262,18 @@ func TestInstallSaysWhyItCannotReceive(t *testing.T) {
 	}
 }
 
+// Recién desinstalado, macOS no deja abrir el puerto durante un rato, aunque nadie
+// escuche: no es de otro programa.
+func TestReinstallRightAfterUninstalling(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeSys{}
+	e := f.env(t, MacOS)
+	e.PortFree = func(int) bool { return false }
+	if err := InstallReceiver(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLinuxWithoutSystemd(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeSys{}

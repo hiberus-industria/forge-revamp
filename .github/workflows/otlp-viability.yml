@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       # Windows y WSL sin systemd necesitan el guardián, que Forge aún no tiene (P4.1b).
       matrix:
-        os: ${{ fromJSON(inputs.receiver == 'forge' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        os: ${{ fromJSON(inputs.receiver == 'forge' && '["ubuntu-latest", "macos-latest", "macos-15-intel"]' || '["ubuntu-latest", "macos-latest", "macos-15-intel", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -47,7 +47,7 @@ jobs:
       - name: Instalar los harnesses
         run: |
           npm i -g --silent "@anthropic-ai/claude-code@$CLAUDE" "@openai/codex@$CODEX" "@github/copilot@$COPILOT"
-          case "$RUNNER_OS" in Linux) asset=opencode-linux-x64.tar.gz ;; macOS) asset=opencode-darwin-arm64.zip ;; *) asset=opencode-windows-x64.zip ;; esac
+          case "$RUNNER_OS" in Linux) asset=opencode-linux-x64.tar.gz ;; macOS) asset=opencode-darwin-$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64).zip ;; *) asset=opencode-windows-x64.zip ;; esac
           mkdir -p "$HOME/oc" && cd "$HOME/oc" && curl -fsSLO "https://opencode.ai/files/bin/$OPENCODE/$asset"
           case "$asset" in *windows*) python -m zipfile -e ./*.zip . ;; *.zip) unzip -q ./*.zip ;; *) tar xzf ./*.tar.gz ;; esac
           bin=$(dirname "$(find "$HOME/oc" -type f \( -name opencode -o -name opencode.exe \) | head -1)")

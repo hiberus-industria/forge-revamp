@@ -119,6 +119,9 @@ func InstallReceiver(ctx context.Context, e Env) error {
 	err = e.Probe(ctx, port, id)
 	ours := err == nil || errors.Is(err, receiver.ErrNotWritable)
 	silent := errors.Is(err, receiver.ErrSilent)
+	// Nadie escucha. No se prueba a abrirlo: macOS no deja mientras se cierran las últimas
+	// conexiones de un receptor recién desinstalado.
+	free := errors.Is(err, receiver.ErrClosed)
 	if h.upToDate(current) && (ours || silent) {
 		// Con el disco lleno, o un receptor atascado o que no arranca, cerrar el puerto
 		// no arregla nada y corta lo que espera en su cola: el sistema ya lo relanza.
@@ -133,7 +136,7 @@ func InstallReceiver(ctx context.Context, e Env) error {
 		return explain(err, port)
 	}
 	// Si el puerto no era ya de este Forge, no se toca nada hasta saber que está libre.
-	if !ours && !slices.ContainsFunc(current, h.usesPort) && !e.PortFree(port) {
+	if !ours && !free && !slices.ContainsFunc(current, h.usesPort) {
 		return fmt.Errorf("%w (%d)", ErrPortBusy, port)
 	}
 	// También si no hay definiciones: alguien pudo borrarlas con el servicio en marcha.

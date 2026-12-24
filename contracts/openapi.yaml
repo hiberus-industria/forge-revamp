@@ -4525,6 +4525,22 @@ components:
         count:
           type: integer
           minimum: 0
+    RejectedUsage:
+      type: object
+      description: Usos que el servidor rechazó, por herramienta y motivo (D218). Solo el recuento.
+      required: [toolKind, reason, count]
+      properties:
+        toolKind:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+        reason:
+          description: Un `RejectReason` o, si el servidor no admitió el lote entero, `http_<código>`.
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          maxLength: 50
+        count:
+          type: integer
+          minimum: 1
     Heartbeat:
       type: object
       required: [deviceId, cliVersion, collectors, discardedChannels, doctor]
@@ -4544,6 +4560,14 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/DiscardedChannel"
+        rejected:
+          description: >-
+            Usos rechazados por el servidor en los últimos 30 días (D218).
+            Opcional: los CLI anteriores no lo mandan.
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/RejectedUsage"
         doctor:
           description: >-
             Último resultado de `forge doctor` o de la comprobación horaria del
@@ -4911,6 +4935,16 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/DiscardedChannel"
+        - type: object
+          required: [kind, usages]
+          properties:
+            kind:
+              const: rejected
+            usages:
+              description: Rechazados en los últimos 30 días (D218). No suman al contador.
+              type: array
+              items:
+                $ref: "#/components/schemas/RejectedUsage"
     ServerHealth:
       type: object
       required:

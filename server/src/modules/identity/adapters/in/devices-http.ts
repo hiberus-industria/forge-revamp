@@ -48,6 +48,21 @@ const heartbeat = z.object({
       }),
     )
     .max(200),
+  // Opcional: los CLI anteriores a D218 no lo mandan.
+  rejected: z
+    .array(
+      z.object({
+        toolKind: z.string().regex(/^[a-z][a-z0-9_]*$/),
+        reason: z
+          .string()
+          .max(50)
+          .regex(/^[a-z][a-z0-9_]*$/),
+        count: z.number().int().positive(),
+      }),
+    )
+    .max(200)
+    .nullish()
+    .transform((v) => v ?? null),
   doctor: z.record(z.string(), z.unknown()).nullable(),
   resyncDone: z.array(z.uuid()).max(100).default([]),
   // Opcional: los CLI anteriores a D168 no lo mandan.

@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."device_status" ADD COLUMN "rejected" jsonb;

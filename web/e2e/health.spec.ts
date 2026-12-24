@@ -1,6 +1,7 @@
 // Aceptación de P2.4d (docs/phases/phase-2.md): un manager pide una relectura desde Salud y ve su
 // avance; sin rol de manager, Salud no está en el menú. Contra `make dev`; ver e2e/README.md.
 import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../src/api/schema.gen.ts";
 import {
   heartbeat,
   madridDay,
@@ -43,6 +44,56 @@ test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", a
   const row = page.getByRole("button").filter({ hasText: "Prueba e2e de relectura" }).first();
   await expect(row).toContainText("Claude Code 2.1.341, desde el 1");
   await expect(row).toContainText(/0 de [1-9]\d*/);
+});
+
+// Aceptación de P5.5b (D218). La respuesta sale del navegador: no siembra nada.
+test("los usos rechazados son el titular si no hay nada más urgente, sin sumar al menú", async ({
+  page,
+}) => {
+  const report: components["schemas"]["HealthReport"] = {
+    generatedAt: new Date().toISOString(),
+    counter: 0,
+    versions: [],
+    resyncs: [],
+    rereadableTools: ["claude_code"],
+    minCliVersion: "0.5.1",
+    devices: [
+      {
+        id: "0193e2e0-0000-7000-8000-000000000771",
+        label: "Portátil",
+        os: "windows",
+        personName: "Pablo",
+        lastSeenAt: new Date().toISOString(),
+        problems: [
+          { kind: "rejected", usages: [{ toolKind: "claude_code", reason: "clock", count: 2 }] },
+        ],
+      },
+    ],
+    chargeCodeIssues: [],
+    server: {
+      sweeps: [],
+      failedJobs: [],
+      valuation: { byReason: {}, undecidedModels: 0, unknown: 0 },
+      attribution: { unknown: 0 },
+      missingPriceProviders: [],
+      lastWebhookAt: null,
+      missingCalendarYear: null,
+    },
+  };
+  await page.route(
+    (url) => url.pathname === "/v1/admin/health",
+    (route) => route.fulfill({ json: report }),
+  );
+  await signIn(page, USER);
+  await page.locator("h1").first().waitFor();
+  await page.goto("/health");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Forge no admitió 2 usos del Portátil de Pablo" }),
+  ).toBeVisible();
+  const why = "2 de Claude Code: la hora del equipo va adelantada.";
+  await expect(page.getByText(why)).toHaveCount(1);
+  await page.getByRole("button", { name: /2 usos rechazados/ }).click();
+  await expect(page.getByText(why)).toHaveCount(2);
 });
 
 test("sin rol de manager, Salud no está en el menú y la ruta lo explica", async ({ page }) => {

@@ -480,6 +480,7 @@ interface Device {
   cli?: string;
   collectors?: ReturnType<typeof collector>[];
   discarded?: { toolKind: string; providerRaw: string; count: number }[];
+  rejected?: { toolKind: string; reason: string; count: number }[];
   checks?: { id: string; status: "warn" | "fail"; code: string }[];
 }
 const DEVICES: Device[] = [
@@ -556,6 +557,10 @@ const DEVICES: Device[] = [
     tools: ["copilot_cli", "copilot_vscode"],
     seenHoursAgo: 0.2,
     checks: [{ id: "vscode.settings", status: "fail", code: "settings_missing" }],
+    rejected: [
+      { toolKind: "copilot_cli", reason: "clock", count: 2 },
+      { toolKind: "copilot_vscode", reason: "invalid", count: 1 },
+    ],
   },
   {
     key: "inigo-linux",
@@ -1199,6 +1204,7 @@ await insert(
     collectors:
       d.collectors ?? d.tools.map((t) => collector(t, { lastEventAt: ago(d.seenHoursAgo + 1) })),
     discarded_channels: d.discarded ?? [],
+    rejected: d.rejected ?? [],
     doctor: {
       checkedAt: ago(d.seenHoursAgo),
       source: "daemon",

@@ -10,6 +10,7 @@ import type {
   DeviceOs,
   DeviceStatus,
   DiscardedChannel,
+  RejectedUsage,
 } from "../../domain/device.ts";
 import type { PersonId } from "../../domain/person.ts";
 import { deviceStatus, devices, persons, resyncRequestDevices, resyncRequests } from "./schema.ts";
@@ -35,6 +36,7 @@ const toStatus = (row: StatusRow): DeviceStatus => ({
   cliVersion: row.cliVersion,
   collectors: row.collectors as CollectorStatus[],
   discardedChannels: row.discardedChannels as DiscardedChannel[],
+  rejected: row.rejected as RejectedUsage[] | null,
   doctor: row.doctor as Record<string, unknown> | null,
   backfill: row.backfill as Backfill | null,
 });
@@ -133,6 +135,7 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
       cliVersion: status.cliVersion,
       collectors: status.collectors,
       discardedChannels: status.discardedChannels,
+      rejected: status.rejected,
       doctor: status.doctor,
       backfill: status.backfill,
     };

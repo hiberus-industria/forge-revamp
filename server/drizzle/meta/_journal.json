@@ -120,6 +120,13 @@
       "when": 1797920538741,
       "tag": "0016_daily_person_project",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798106676963,
+      "tag": "0017_rejected_usage",
+      "breakpoints": true
     }
   ]
 }

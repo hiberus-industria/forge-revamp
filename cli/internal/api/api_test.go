@@ -176,6 +176,9 @@ func TestHeartbeatSendsEmptyArraysNotNull(t *testing.T) {
 		if _, ok := body["discardedChannels"].([]any); !ok {
 			t.Errorf("discardedChannels = %v", body["discardedChannels"])
 		}
+		if _, ok := body["rejected"].([]any); !ok {
+			t.Errorf("rejected = %v", body["rejected"])
+		}
 		if v, ok := body["doctor"]; !ok || v != nil {
 			t.Errorf("doctor = %v (present=%v), want null", v, ok)
 		}

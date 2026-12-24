@@ -72,7 +72,7 @@ const heartbeat = (
   token: string,
   deviceId: string,
   collectors: Collector[],
-  extra: { cliVersion?: string; resyncDone?: string[] } = {},
+  extra: { cliVersion?: string; resyncDone?: string[]; rejected?: unknown } = {},
 ) =>
   call(token, "POST", "/v1/devices/heartbeat", {
     deviceId,
@@ -89,6 +89,8 @@ const heartbeat = (
       lastEventAt: null,
     })),
     discardedChannels: [],
+    // Sin `rejected`, como un CLI anterior a D218.
+    ...(extra.rejected ? { rejected: extra.rejected } : {}),
     doctor: null,
     resyncDone: extra.resyncDone ?? [],
   });
@@ -278,6 +280,62 @@ describe("Salud (D105)", () => {
     await heartbeat(javier, wsl, [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" }]);
     // Ahora javier tiene un dispositivo conectado: el portátil queda cubierto.
     expect((await health(marta)).devices.map((d) => d.label)).not.toContain("javier-portatil");
+  });
+});
+
+describe("Usos rechazados (D218)", () => {
+  const oc: Collector[] = [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" }];
+  const problems = async (token: string) =>
+    (await health(token)).devices.map((d) => ({ label: d.label, problems: d.problems }));
+
+  it("salen con su herramienta y su motivo sin sumar al contador, y caducan a los 30 días", async () => {
+    const marta = await as("kc-marta", true);
+    const pablo = await as("kc-pablo");
+    const device = await register(pablo, "pablo-pc");
+    const rejected = [{ toolKind: "opencode", reason: "clock", count: 2 }];
+    await heartbeat(pablo, device, oc);
+    const before = (await health(marta)).counter;
+    expect((await heartbeat(pablo, device, oc, { rejected })).status).toBe(200);
+    expect(await problems(marta)).toEqual([
+      { label: "pablo-pc", problems: [{ kind: "rejected", usages: rejected }] },
+    ]);
+    expect((await health(marta)).counter).toBe(before);
+    expect(await menuHealth(marta)).toBe(before);
+
+    // El dispositivo deja de conectarse: lo que contaba su último heartbeat caduca igual.
+    const lastSeen = (at: Date) =>
+      env.pool.query("UPDATE identity.device_status SET at = $1 WHERE device_id = $2", [
+        at,
+        device,
+      ]);
+    const kinds = async () => (await problems(marta)).flatMap((d) => d.problems.map((p) => p.kind));
+    await lastSeen(minutesAgo(30 * 24 * 60 - 1));
+    expect(await kinds()).toEqual(["offline", "rejected"]);
+    await lastSeen(minutesAgo(30 * 24 * 60));
+    expect(await kinds()).toEqual(["offline"]);
+  });
+
+  it("un heartbeat sin rechazados, o de un CLI que no los manda, se acepta y no es un problema", async () => {
+    const marta = await as("kc-marta", true);
+    const pablo = await as("kc-pablo");
+    const device = await register(pablo, "pablo-pc");
+    const rejected = [{ toolKind: "opencode", reason: "http_413", count: 1 }];
+    await heartbeat(pablo, device, oc, { rejected });
+    expect(await problems(marta)).toHaveLength(1);
+    expect((await heartbeat(pablo, device, oc, { rejected: [] })).status).toBe(200);
+    expect(await problems(marta)).toEqual([]);
+    await heartbeat(pablo, device, oc, { rejected });
+    expect((await heartbeat(pablo, device, oc)).status).toBe(200);
+    expect(await problems(marta)).toEqual([]);
+  });
+
+  it("un motivo que no es un código → 400", async () => {
+    const pablo = await as("kc-pablo");
+    const device = await register(pablo, "pablo-pc");
+    const res = await heartbeat(pablo, device, oc, {
+      rejected: [{ toolKind: "opencode", reason: "No se pudo leer el uso", count: 1 }],
+    });
+    expect(res.status).toBe(400);
   });
 });
 

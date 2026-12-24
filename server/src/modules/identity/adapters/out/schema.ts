@@ -63,6 +63,8 @@ export const deviceStatus = identitySchema.table("device_status", {
   cliVersion: text("cli_version").notNull(),
   collectors: jsonb("collectors").notNull().default([]),
   discardedChannels: jsonb("discarded_channels").notNull().default([]),
+  /** Usos rechazados en 30 días `[{toolKind, reason, count}]` (D218); nulo con un CLI anterior. */
+  rejected: jsonb("rejected"),
   doctor: jsonb("doctor"),
   /** Recuperación del mes `{since, doneAt}` (D168); nulo con un CLI anterior. */
   backfill: jsonb("backfill"),

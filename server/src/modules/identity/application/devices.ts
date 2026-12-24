@@ -18,6 +18,7 @@ import {
   type DeviceOs,
   type DiscardedChannel,
   deviceToReuse,
+  type RejectedUsage,
   type ResyncRequest,
 } from "../domain/device.ts";
 import type { PersonId } from "../domain/person.ts";
@@ -37,6 +38,8 @@ export interface Heartbeat {
   readonly cliVersion: string;
   readonly collectors: readonly CollectorStatus[];
   readonly discardedChannels: readonly DiscardedChannel[];
+  /** Nulo con un CLI anterior a D218. */
+  readonly rejected: readonly RejectedUsage[] | null;
   readonly doctor: Readonly<Record<string, unknown>> | null;
   /** Relecturas que el dispositivo ya ha hecho (D104). */
   readonly resyncDone: readonly string[];
@@ -107,6 +110,7 @@ export const devices = (deps: {
         cliVersion: h.cliVersion,
         collectors: h.collectors,
         discardedChannels: h.discardedChannels,
+        rejected: h.rejected,
         doctor: h.doctor,
         backfill: h.backfill,
       });

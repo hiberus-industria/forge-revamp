@@ -2420,12 +2420,21 @@ export interface components {
       providerRaw: string;
       count: number;
     };
+    /** @description Usos que el servidor rechazó, por herramienta y motivo (D218). Solo el recuento. */
+    RejectedUsage: {
+      toolKind: string;
+      /** @description Un `RejectReason` o, si el servidor no admitió el lote entero, `http_<código>`. */
+      reason: string;
+      count: number;
+    };
     Heartbeat: {
       /** Format: uuid */
       deviceId: string;
       cliVersion: string;
       collectors: components["schemas"]["CollectorStatus"][];
       discardedChannels: components["schemas"]["DiscardedChannel"][];
+      /** @description Usos rechazados por el servidor en los últimos 30 días (D218). Opcional: los CLI anteriores no lo mandan. */
+      rejected?: components["schemas"]["RejectedUsage"][];
       /** @description Último resultado de `forge doctor` o de la comprobación horaria del daemon (P1.7a); null si aún no hay ninguno. */
       doctor: components["schemas"]["DoctorReport"] | null;
       /** @description Relecturas ya hechas por el dispositivo. */
@@ -2615,6 +2624,12 @@ export interface components {
           /** @constant */
           kind: "discarded";
           channels: components["schemas"]["DiscardedChannel"][];
+        }
+      | {
+          /** @constant */
+          kind: "rejected";
+          /** @description Rechazados en los últimos 30 días (D218). No suman al contador. */
+          usages: components["schemas"]["RejectedUsage"][];
         };
     ServerHealth: {
       /**

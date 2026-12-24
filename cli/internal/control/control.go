@@ -1,4 +1,4 @@
-// Package control avisa al daemon, al receptor y al supervisor de Windows de que deben
+// Package control avisa al daemon, al receptor y al guardián de que deben
 // reiniciarse (forge update, 08 § Actualización; forge login y forge setup, si
 // cambia el servidor) o pararse (forge uninstall).
 //
@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
@@ -29,7 +30,7 @@ type Kind string
 const (
 	// Restart: terminar limpio y volver, con el binario y el servidor vigentes.
 	Restart Kind = "restart"
-	// Stop: terminar limpio y no volver (el supervisor tampoco relanza).
+	// Stop: terminar limpio y no volver (el guardián tampoco relanza).
 	Stop Kind = "stop"
 )
 
@@ -47,16 +48,23 @@ func Send(h home.Home, k Kind) error {
 		return fmt.Errorf("signal %s: %w", k, err)
 	}
 	v := time.Now().UTC().Format(time.RFC3339Nano) + " " + hex.EncodeToString(b) + "\n"
-	// En Windows el renombrado falla si otro proceso está leyendo la señal en
-	// ese instante: se reintenta un momento.
+	if err := write(path(h, k), []byte(v)); err != nil {
+		return fmt.Errorf("signal %s: %w", k, err)
+	}
+	return nil
+}
+
+// write sustituye un fichero de estado. En Windows el renombrado falla si otro proceso
+// lo está leyendo en ese instante: se reintenta un momento.
+func write(path string, b []byte) error {
 	var err error
 	for range 10 {
-		if err = textfile.WriteAtomic(path(h, k), []byte(v), 0o600); err == nil {
-			return nil
+		if err = textfile.WriteAtomic(path, b, 0o600); err == nil || runtime.GOOS != "windows" {
+			return err
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return fmt.Errorf("signal %s: %w", k, err)
+	return err
 }
 
 // Watcher detecta las señales emitidas después de crearlo. Check no cambia
@@ -140,7 +148,7 @@ func writeInfo(path string, info any) error {
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", path, err)
 	}
-	return textfile.WriteAtomic(path, b, 0o600)
+	return write(path, b)
 }
 
 // ReadDaemonInfo lee la del último daemon que arrancó (ok = false si no hay).

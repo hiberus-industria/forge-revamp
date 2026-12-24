@@ -1,6 +1,6 @@
 package service
 
-// runValue es el comando de la clave Run: el supervisor, entrecomillado.
+// runValue es el comando de la clave Run: el guardián, entrecomillado.
 func runValue(e Env) string { return `"` + e.Supervisor() + `"` }
 
 func checkRunKey(e Env) (Status, error) {

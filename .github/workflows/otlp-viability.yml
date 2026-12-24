@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       receiver:
-        description: "Receptor: el de Forge (macOS, Linux y WSL con systemd) o el de prueba (los cinco entornos)"
+        description: "Receptor: el de Forge o el de prueba"
         type: choice
         options: [forge, test]
         default: forge
@@ -26,9 +26,8 @@ jobs:
   suite:
     strategy:
       fail-fast: false
-      # Windows y WSL sin systemd necesitan el guardián, que Forge aún no tiene (P4.1b).
       matrix:
-        os: ${{ fromJSON(inputs.receiver == 'forge' && '["ubuntu-latest", "macos-latest", "macos-15-intel"]' || '["ubuntu-latest", "macos-latest", "macos-15-intel", "windows-latest"]') }}
+        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -84,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        systemd: ${{ fromJSON(inputs.receiver == 'forge' && '["true"]' || '["true", "false"]') }}
+        systemd: ["true", "false"]
     name: wsl (systemd=${{ matrix.systemd }})
     runs-on: windows-2025
     timeout-minutes: 25
@@ -113,3 +112,24 @@ jobs:
           wsl --list --verbose
       - name: Batería dentro de WSL
         run: wsl -d Ubuntu-24.04 -u root -- bash tools/otlp-viability/wsl.sh
+
+  # Windows y dos distros sin systemd a la vez: comparten 127.0.0.1 y cada Forge recibe lo suyo.
+  two-distros:
+    name: Windows y dos distros
+    needs: forge-linux
+    if: inputs.receiver == 'forge'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: cli/go.mod, cache: false }
+      - uses: actions/download-artifact@v5
+        with: { name: forge-linux }
+      - run: go build -o ../forge-windows/ ./cmd/forge ./cmd/forge-daemon
+        working-directory: cli
+      - run: tools/otlp-viability/two-distros.ps1 -Windows "$PWD\forge-windows" -Linux "$PWD\forge-linux"

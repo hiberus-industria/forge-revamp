@@ -71,7 +71,8 @@ function Install-Forge {
             if ($LASTEXITCODE -ne 0) { throw 'forge: no se pudo actualizar; prueba "forge doctor"' }
         } else {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            foreach ($name in 'forge.exe', 'forge-daemon.exe') {
+            # forge.exe, el último: si se corta antes, la próxima vez se vuelve a copiar todo.
+            foreach ($name in 'forge-daemon.exe', 'forge.exe') {
                 Copy-Item -Force (Join-Path $tmp "bin\$name") (Join-Path $dir $name)
             }
             Write-Host "OK Forge $version instalado en $dir"

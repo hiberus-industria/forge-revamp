@@ -69,7 +69,7 @@ func newDaemonCmd(version string) *cobra.Command {
 			}
 			err = runDaemon(ctx, version, reg, daemonOpts{interval: interval, once: once, idleExit: idleExit, exe: exe})
 			if errors.Is(err, errRestart) {
-				return reexec(exe)
+				return restartDaemon(exe)
 			}
 			return err
 		},
@@ -92,12 +92,12 @@ func newDaemonCmd(version string) *cobra.Command {
 }
 
 // wslIdleExit: en WSL el daemon se para tras 30 min sin uso para no mantener
-// encendida la máquina virtual (08 § Servicio sin administrador).
+// encendida la máquina virtual. El guardián lo lanza con --idle-exit=0.
 const wslIdleExit = 30 * time.Minute
 
 // exitAlreadyRunning es el código de salida si otro daemon tiene el lock. No
 // es 0 a propósito: systemd (Restart=on-failure) lo reintenta y toma el
-// relevo cuando el otro termine; launchd y el supervisor relanzan igual.
+// relevo cuando el otro termine; launchd relanza igual.
 const exitAlreadyRunning = 3
 
 type daemonOpts struct {
@@ -110,6 +110,23 @@ type daemonOpts struct {
 // errRestart: forge update instaló un binario nuevo, o forge login cambió de
 // servidor, y pidió el reinicio (internal/control). runDaemon ya cerró todo; falta volver a arrancar.
 var errRestart = errors.New("restart requested")
+
+// restartDaemon vuelve con el binario nuevo. Con un guardián en marcha basta con salir:
+// lo relanza él. Se mira ahora y no al arrancar: pudo lanzarlo otro, o morir el suyo.
+func restartDaemon(exe string) error {
+	h, err := home.Default()
+	if err != nil {
+		return err
+	}
+	env, err := service.DefaultEnv(h)
+	if err != nil {
+		return err
+	}
+	if guarded, err := service.GuardRunning(env); err == nil && guarded {
+		return nil
+	}
+	return reexec(exe)
+}
 
 // signalPoll es cada cuánto mira el daemon las señales de update y uninstall.
 const signalPoll = 2 * time.Second

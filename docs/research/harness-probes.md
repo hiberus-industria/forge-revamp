@@ -129,8 +129,12 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 | Sistema | Comprobación | Resultado |
 |---|---|---|
 | Linux, systemd 249 (contenedor) | La batería entera, leyendo el diario | ✅ 20 de 20 casos como se esperaba |
-| macOS y WSL con systemd | La batería entera: `gh workflow run otlp-viability.yml -f receiver=forge` | sin probar |
-| Windows y WSL sin systemd | — | sin probar: necesitan el guardián (P4.1b) |
+| macOS, Linux y WSL con systemd | La batería entera, en la CI: `gh workflow run otlp-viability.yml -f receiver=forge` | ✅ 20 de 20 en cada uno |
+| Windows y WSL sin systemd, con el guardián de Forge | La misma, con un caso más: nada en marcha, y lo arranca un hook `SessionStart` de Claude Code | ✅ 21 de 21 en cada uno |
+| Windows Server 2025 con dos distros sin systemd, red NAT | `two-distros.ps1`: Forge en los tres, WSL apagado y un terminal abierto en cada distro; después, un envío marcado a cada uno | ✅ puertos 47318, 47319 y 47320, cada uno con su id; cada diario tiene solo lo suyo |
+| Lo mismo, red *mirrored* | `networkingMode=mirrored` en `.wslconfig` y `wslinfo --networking-mode` (WSL 3.0.5, Windows 10.0.26100) | ❌ el runner no entra: error 0x803b0015 y `none`. Queda para el Windows 11 de P4.5 |
+| Windows y Linux | `TestUpdateTwiceUnderTraffic`: dos actualizaciones seguidas con un envío cada 20 ms y el mismo guardián, desde esta versión y desde el CLI 0.6.0 | ✅ nada perdido; solo queda apartado el binario desde el que corre el guardián |
+| Los mismos y macOS | `internal/guard`: receptor muerto cinco veces, receptor que no arranca y renovación del guardián | ✅ nada perdido |
 | Linux, systemd 249, 252 y 255 (contenedores) | `TestReceiverServiceEndToEnd`, con envíos cada 50 ms: `kill -9` cinco veces, relevo a otra versión con la señal de `forge update` y reinstalar sin cambios, también con el receptor parado 4 s | ✅ nada perdido; la espera más larga, 0,5 s tras `kill -9` y menos de 40 ms en el relevo |
 | Los mismos | Binario que falla siempre al arrancar, 30 s con conexiones | ✅ el puerto no se cierra (unos 120 arranques) y, al reponer el binario, atiende solo. Sin `RestartSec` eran unos 500 arranques por segundo |
 | Linux (ext4 en WSL2) | Sincronizar el diario en cada petición (`BenchmarkAppend`) | 1,4 ms cada una; 26 ms con 20 a la vez. No hace falta agruparlas |
@@ -155,6 +159,7 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 | Copilot CLI | Hook `sessionStart` | ❌ lleva `initialPrompt`, texto de la persona (D4). `agentStop` y `sessionEnd` dan sesión y carpeta sin texto |
 | Copilot CLI | **Telemetría fijada por la empresa** (`/etc/github-copilot/managed-settings.json`, en un contenedor) con destino propio, o apagada | ❌ **Forge no recibe nada** (0 de 1 en cada caso; tampoco con `COPILOT_OTEL_EXPORTER_TYPE=file`) |
 | Copilot CLI | Política de empresa que no fija destino | ✅ 1 de 1 |
+| opencode 2.5.0, Windows (CI, 2026-12-24) | `opencode service stop` a los 4 s de acabar un mensaje | ⚠️ sale sin enviar los spans pendientes, que manda cada 5 s: según la máquina, pierde casi todas las llamadas o ninguna, también con el receptor de prueba. Esperando 10 s, 48 de 48 casos bien |
 | VS Code 1.151.1, agente Copilot | Solo con sus ajustes, receptor muerto antes de cada mensaje; contenedor Linux y modelo simulado | ✅ 3 de 3, con repo, rama y carpeta |
 | VS Code, agente Local | Igual | ✅ 2 de 2 |
 | VS Code, agente Local | Rama en su telemetría | ✅ `github.copilot.git.branch` en el span `invoke_agent` |
@@ -167,7 +172,7 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 **Sin probar**
 - VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2d).
 - Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3b).
-- WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b o, si la CI no puede, P4.5). VS Code con Remote-WSL (P4.2d).
+- WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.5). VS Code con Remote-WSL (P4.2d).
 - La batería con las versiones publicadas después de las de la tabla. Sus señales sí se han mirado, en Linux (*Captura en Linux*).
 - La política de empresa en Claude Code y Codex (P4.3a). En Claude Code está documentado que gana a los ajustes de la persona.
 

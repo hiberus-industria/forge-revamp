@@ -13,6 +13,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
+	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/receiver"
 )
 
@@ -53,7 +54,7 @@ func explain(probeErr error, port int) error {
 	case errors.Is(probeErr, receiver.ErrNotWritable):
 		return &portError{"no se puede escribir en ~/forge/telemetry; libera espacio en el disco o revisa los permisos de la carpeta, y seguirá solo", probeErr}
 	case errors.Is(probeErr, receiver.ErrClosed):
-		return &portError{"el sistema no ha abierto el puerto de telemetría; ejecuta forge setup otra vez", probeErr}
+		return &portError{"no se ha abierto el puerto de telemetría; ejecuta forge setup otra vez", probeErr}
 	}
 	return probeErr
 }
@@ -78,7 +79,7 @@ type portHolder struct {
 }
 
 // canHoldPort dice si el sistema puede guardar el puerto (nil). ErrUnsupported en
-// Windows y en WSL sin systemd, donde no hay quien lo haga.
+// Windows y en WSL sin systemd, donde lo guarda el guardián.
 func (e Env) canHoldPort(ctx context.Context) error {
 	switch {
 	case e.Platform == MacOS, e.Platform == Linux && e.systemdUser(ctx), e.Platform == WSL && e.systemdUser(ctx):
@@ -106,7 +107,7 @@ func InstallReceiver(ctx context.Context, e Env) error {
 	if err := e.canHoldPort(ctx); err != nil {
 		return err
 	}
-	port, err := e.choosePort()
+	port, err := e.choosePort(ctx)
 	if err != nil {
 		return err
 	}
@@ -210,24 +211,29 @@ type ReceiverStatus struct {
 	Err error
 }
 
-// CheckReceiver describe el receptor. ErrUnsupported o ErrNoSystemd donde el
-// sistema no guarda el puerto.
+// CheckReceiver describe el receptor. ErrNoSystemd donde nadie guarda el puerto.
 func CheckReceiver(ctx context.Context, e Env) (ReceiverStatus, error) {
-	if err := e.canHoldPort(ctx); err != nil {
-		return ReceiverStatus{}, err
+	herr := e.canHoldPort(ctx)
+	if herr != nil && !e.hasGuard() {
+		return ReceiverStatus{}, herr
 	}
 	port, err := e.telemetryPort()
 	if err != nil {
 		return ReceiverStatus{}, err
 	}
-	h := e.holder(port)
 	id, err := e.Forge.EnsureID()
 	if err != nil {
 		return ReceiverStatus{}, err
 	}
-	return ReceiverStatus{
-		Mechanism: h.mechanism, Port: port, Installed: h.upToDate(h.onDisk()) && h.enabled(ctx), Err: e.Probe(ctx, port, id),
-	}, nil
+	st := ReceiverStatus{Port: port, Err: e.Probe(ctx, port, id)}
+	if herr != nil { // lo lanza el guardián, que se instala con el servicio
+		service, err := Check(ctx, e)
+		st.Mechanism, st.Installed = "guardián", service.Installed
+		return st, err
+	}
+	h := e.holder(port)
+	st.Mechanism, st.Installed = h.mechanism, h.upToDate(h.onDisk()) && h.enabled(ctx)
+	return st, nil
 }
 
 // onDisk es el contenido de las definiciones que hay en el disco.
@@ -266,13 +272,18 @@ func (e Env) telemetryPort() (int, error) {
 	return cfg.TelemetryPort(e.Platform == WSL), nil
 }
 
+// TelemetryPort es el puerto de telemetría de un centro de este equipo.
+func TelemetryPort(h home.Home) (int, error) {
+	return Env{Platform: DetectPlatform(), Forge: h}.telemetryPort()
+}
+
 // wslPorts son los puertos que se prueban en WSL.
 const wslPorts = 100
 
 // choosePort es el puerto con que se instala. En WSL se elige la primera vez, el
 // primero libre, y se guarda en config.toml. Si ese fichero se pierde vale el ya
 // instalado, que no está libre porque lo tiene Forge: las herramientas apuntan a él.
-func (e Env) choosePort() (int, error) {
+func (e Env) choosePort(ctx context.Context) (int, error) {
 	cfg, err := config.Load(e.Forge.Config())
 	if err != nil {
 		return 0, err
@@ -282,7 +293,10 @@ func (e Env) choosePort() (int, error) {
 		return port, nil
 	}
 	current := e.holder(port).onDisk()
-	installed := func(p int) bool { return slices.ContainsFunc(current, e.holder(p).usesPort) }
+	installed := func(p int) bool {
+		// Con el guardián no hay definiciones: se le pregunta al que lo tiene.
+		return slices.ContainsFunc(current, e.holder(p).usesPort) || !e.PortFree(p) && e.ours(ctx, p)
+	}
 	for _, usable := range []func(int) bool{installed, e.PortFree} {
 		for p := port; p < port+wslPorts; p++ {
 			if usable(p) {

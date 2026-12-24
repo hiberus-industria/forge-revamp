@@ -55,7 +55,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/metrics", s.discard)
 	mux.HandleFunc("GET /healthz", s.health)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rec := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+		rec := &statusWriter{ResponseWriter: w, body: r.Body, code: http.StatusOK}
 		defer func() {
 			// Una señal que rompe el receptor no se repite: con un 5xx, la
 			// herramienta la enviaría otra vez.
@@ -213,33 +213,20 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, int) {
 	return body, http.StatusOK
 }
 
-// statusWriter recuerda el código de la respuesta, para la métrica.
+// statusWriter recuerda el código de la respuesta, para la métrica. Antes de rechazar
+// una petición lee lo que quede de su cuerpo: quien la envía lo escribe entero antes de
+// mirar la respuesta, y si se corta a medias no la ve. El guardián la tomaría por un
+// receptor caído, y guardaría y repetiría un envío que no se quiere.
 type statusWriter struct {
 	http.ResponseWriter
+	body io.Reader
 	code int
 }
 
 func (w *statusWriter) WriteHeader(code int) {
 	w.code = code
-	w.ResponseWriter.WriteHeader(code)
-}
-
-// httpServer atiende con los límites del receptor y apunta en open las conexiones
-// abiertas. Sin conexiones persistentes: una reutilizada con un receptor que acaba de
-// morir falla en el envío siguiente.
-func httpServer(h http.Handler, log *slog.Logger, open *sync.WaitGroup) *http.Server {
-	srv := &http.Server{
-		Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
-		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
-		ConnState: func(_ net.Conn, st http.ConnState) {
-			switch st {
-			case http.StateNew:
-				open.Add(1)
-			case http.StateClosed:
-				open.Done()
-			}
-		},
+	if code >= http.StatusBadRequest {
+		_, _ = io.Copy(io.Discard, io.LimitReader(w.body, maxBody))
 	}
-	srv.SetKeepAlivesEnabled(false)
-	return srv
+	w.ResponseWriter.WriteHeader(code)
 }

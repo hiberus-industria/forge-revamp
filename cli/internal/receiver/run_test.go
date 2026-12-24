@@ -117,7 +117,7 @@ func TestDoesNotReuseConnections(t *testing.T) {
 	l, err := listen(Own, 0)
 	must(t, err)
 	var open sync.WaitGroup
-	srv := httpServer(http.NotFoundHandler(), slog.New(slog.DiscardHandler), &open)
+	srv := HTTPServer(http.NotFoundHandler(), slog.New(slog.DiscardHandler), &open)
 	go func() { _ = srv.Serve(l) }()
 	defer func() { _ = srv.Close() }()
 	res, err := http.Get("http://" + l.Addr().String())

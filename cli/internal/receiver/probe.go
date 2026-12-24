@@ -18,8 +18,8 @@ var (
 	ErrClosed = errors.New("nobody listens on the telemetry port")
 	// ErrTaken: lo tiene otro programa, o el Forge de otra carpeta.
 	ErrTaken = errors.New("another program owns the telemetry port")
-	// ErrSilent: alguien acepta la conexión y no contesta. Es lo que se ve si el
-	// sistema tiene el puerto y el receptor no arranca.
+	// ErrSilent: alguien acepta la conexión y no contesta, o contesta el guardián que
+	// no tiene receptor. Es lo que se ve si el receptor no arranca.
 	ErrSilent = errors.New("the telemetry port does not answer")
 	// ErrNotWritable: es este Forge, y no puede escribir en el diario.
 	ErrNotWritable = errors.New("the receiver cannot write its journal")
@@ -56,7 +56,11 @@ func Probe(ctx context.Context, port int, id string) error {
 	}
 	defer func() { _ = res.Body.Close() }()
 	var h Health
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<10)).Decode(&h); err != nil || h.Forge != id {
+	err = json.NewDecoder(io.LimitReader(res.Body, 1<<10)).Decode(&h)
+	if err == nil && h == (Health{}) && res.StatusCode == http.StatusServiceUnavailable {
+		return ErrSilent
+	}
+	if err != nil || h.Forge != id {
 		return ErrTaken
 	}
 	if !h.Writable {

@@ -23,11 +23,15 @@ const (
 func (e Env) unitPath() string { return e.userUnit(unitName) }
 
 func (e Env) userUnit(name string) string {
-	cfg := e.Getenv("XDG_CONFIG_HOME")
-	if cfg == "" {
-		cfg = filepath.Join(e.UserHome, ".config")
+	return filepath.Join(e.userConfig(), "systemd", "user", name)
+}
+
+// userConfig es la carpeta de configuración de la persona.
+func (e Env) userConfig() string {
+	if cfg := e.Getenv("XDG_CONFIG_HOME"); cfg != "" {
+		return cfg
 	}
-	return filepath.Join(cfg, "systemd", "user", name)
+	return filepath.Join(e.UserHome, ".config")
 }
 
 // unit es el servicio de usuario: arranca con la sesión y systemd lo relanza

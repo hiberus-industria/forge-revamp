@@ -32,8 +32,8 @@ type Options struct {
 	GOOS string
 	// Purge borra además ~/forge.
 	Purge bool
-	// StopTimeout es lo que se espera a que el daemon pare (el supervisor de
-	// Windows da 30 s al daemon antes de matarlo).
+	// StopTimeout es lo que se espera a que el daemon pare (el guardián da
+	// 30 s al daemon antes de matarlo).
 	StopTimeout time.Duration
 }
 
@@ -63,12 +63,15 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	e := o.Service
 
 	// 1. Servicio fuera (launchd y systemd además paran el receptor y el daemon) y
-	// señal de parada para el resto (WSL bajo demanda, supervisor de Windows).
+	// señal de parada para el resto (el guardián de Windows y de WSL).
 	errs = append(errs, service.Uninstall(ctx, e))
 	if stopped, _ := service.Stopped(e); !stopped {
 		errs = append(errs, control.Send(e.Forge, control.Stop))
-		r.StillRunning = !waitStopped(ctx, e, o.StopTimeout)
+		r.StillRunning = !service.WaitStopped(ctx, e, o.StopTimeout)
 	}
+	// Con el bloqueo del guardián tomado, ningún comando forge (la statusline de una sesión
+	// abierta) vuelve a lanzar nada antes de borrar los binarios.
+	guard, lerr := service.TryLock(e.Forge.SupervisorLock())
 
 	// 2. Configuración de los harnesses.
 	changed, err := removeHarnessConfig(e, o.GOOS)
@@ -78,6 +81,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	// 3. Binarios.
 	r.Removed, r.Leftover, err = removeBinaries(e.Exe, o.GOOS == "windows")
 	errs = append(errs, err)
+	if lerr == nil {
+		_ = guard.Unlock()
+	}
 
 	// 4. Lo que registró install.ps1: carpeta en el PATH del usuario y entrada
 	// de «Aplicaciones instaladas» (no-op fuera de Windows).
@@ -96,23 +102,6 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		}
 	}
 	return r, errors.Join(errs...)
-}
-
-func waitStopped(ctx context.Context, e service.Env, timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for {
-		if stopped, err := service.Stopped(e); err == nil && stopped {
-			return true
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(200 * time.Millisecond):
-		}
-	}
 }
 
 // removeHarnessConfig quita lo que Forge puso en los harnesses: VS Code
@@ -157,15 +146,15 @@ func removeHarnessConfig(e service.Env, goos string) ([]string, error) {
 	return changed, errors.Join(errs...)
 }
 
-// removeBinaries borra forge, el supervisor de Windows y los .old de una
-// actualización. En Windows (windows = true) el forge.exe en uso no se puede
+// removeBinaries borra forge, el guardián de Windows y los .old de las
+// actualizaciones. En Windows (windows = true) el forge.exe en uso no se puede
 // borrar, pero sí renombrar: queda como forge.exe.old (leftover).
 func removeBinaries(exe string, windows bool) (removed, leftover []string, err error) {
 	dir := filepath.Dir(exe)
 	var errs []error
 	rm := func(p string) bool {
 		err := os.Remove(p)
-		// En Windows el supervisor suelta su lock justo antes de salir: su
+		// En Windows el guardián suelta su lock justo antes de salir: su
 		// .exe puede seguir en uso un instante.
 		for i := 0; windows && err != nil && !errors.Is(err, fs.ErrNotExist) && i < 20; i++ {
 			time.Sleep(100 * time.Millisecond)
@@ -183,7 +172,9 @@ func removeBinaries(exe string, windows bool) (removed, leftover []string, err e
 	}
 	if windows {
 		rm(filepath.Join(dir, service.SupervisorName))
-		rm(filepath.Join(dir, service.SupervisorName+update.OldSuffix))
+		for _, p := range update.OldBinaries(exe) {
+			rm(p)
+		}
 		old := exe + update.OldSuffix
 		if !rm(old) { // si sigue en uso, el forge.exe actual no tiene adónde ir
 			return removed, leftover, errors.Join(errs...)
@@ -196,6 +187,5 @@ func removeBinaries(exe string, windows bool) (removed, leftover []string, err e
 		return removed, leftover, errors.Join(errs...)
 	}
 	rm(exe) // un binario en uso se puede borrar en macOS y Linux
-	rm(exe + update.OldSuffix)
 	return removed, leftover, errors.Join(errs...)
 }

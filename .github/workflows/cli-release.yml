@@ -50,7 +50,7 @@ jobs:
         with:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
-      - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/... ./internal/installreg/...
+      - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/... ./internal/installreg/... ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/guard/... ./internal/supervisor/... ./internal/control/... ./internal/update/...
 
   release:
     name: build, sign, publish

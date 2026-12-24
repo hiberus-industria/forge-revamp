@@ -20,6 +20,9 @@ const (
 	Launchd Socket = "launchd"
 	// Systemd: descriptor 3 (LISTEN_FDS).
 	Systemd Socket = "systemd"
+	// Guard: el puerto lo tiene el guardián, que le pasa las peticiones a uno
+	// cualquiera de este equipo. Options.Ready le dice cuál.
+	Guard Socket = "guard"
 )
 
 // inherited es el descriptor que dejó el sistema. Se conserva mientras viva el
@@ -31,6 +34,8 @@ var errNoSocket = errors.New("systemd did not pass exactly one socket")
 
 func listen(kind Socket, port int) (net.Listener, error) {
 	switch kind {
+	case Guard:
+		return listen(Own, 0)
 	case Own:
 		l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 		if err != nil {

@@ -36,6 +36,8 @@ type Options struct {
 	Socket Socket
 	Port   int
 	Tools  []signals.Tool
+	// Ready, si no es nil, recibe la dirección en la que ya atiende.
+	Ready func(addr string) error
 }
 
 const (
@@ -119,7 +121,7 @@ func (r *running) open(ctx context.Context) (err error) {
 		return err
 	}
 	s := &server{journal: journal.NewWriter(o.Home.Telemetry(), "receiver"), tools: o.Tools, id: id, log: r.log, m: m}
-	r.srv = httpServer(s.handler(), r.log, &r.conns)
+	r.srv = HTTPServer(s.handler(), r.log, &r.conns)
 	return nil
 }
 
@@ -155,6 +157,11 @@ func (r *running) serve(ctx context.Context) error {
 
 	served := make(chan error, 1)
 	go func() { served <- r.srv.Serve(r.sock) }()
+	if r.o.Ready != nil {
+		if err := r.o.Ready(r.sock.Addr().String()); err != nil {
+			return fmt.Errorf("announce the receiver: %w", err)
+		}
+	}
 	watch, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
 	signalled := make(chan control.Kind, 1)

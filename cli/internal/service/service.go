@@ -3,13 +3,13 @@
 //
 //   - macOS: un LaunchAgent para cada uno; launchd guarda el puerto del receptor.
 //   - Linux: systemd --user; el puerto del receptor lo guarda su .socket.
-//   - WSL2: arranque bajo demanda (forge daemon --ensure desde los ficheros de
-//     arranque del shell y desde server-env-setup de VS Code) y salida por
-//     inactividad; si la distro tiene systemd, además el servicio de usuario.
-//   - Windows: valor Forge en HKCU\…\Run → supervisor forge-daemon.exe.
+//   - WSL2: como en Linux y, si la distro no tiene systemd, el guardián (forge guard),
+//     que guarda el puerto y lanza los dos; lo arranca forge daemon --ensure desde los
+//     ficheros de arranque del shell y desde server-env-setup de VS Code.
+//   - Windows: valor Forge en HKCU\…\Run → forge-daemon.exe, el guardián.
 //
-// Ensure es la segunda red: cualquier comando forge lo llama y arranca el
-// daemon si no corre.
+// Ensure es la segunda red: cualquier comando forge lo llama y arranca lo que
+// falte.
 package service
 
 import (
@@ -136,10 +136,14 @@ func run(ctx context.Context, name string, args ...string) error {
 	return nil
 }
 
-// SupervisorName es el binario del supervisor de Windows, junto a forge.exe.
-const SupervisorName = "forge-daemon.exe"
+const (
+	// SupervisorName es el binario del guardián de Windows, junto a forge.exe.
+	SupervisorName = "forge-daemon.exe"
+	// GuardCommand es el comando de forge que hace de guardián en WSL sin systemd.
+	GuardCommand = "guard"
+)
 
-// Supervisor es la ruta del supervisor de Windows junto al binario forge.
+// Supervisor es la ruta del guardián de Windows junto al binario forge.
 func (e Env) Supervisor() string { return filepath.Join(filepath.Dir(e.Exe), SupervisorName) }
 
 // Status es el estado de la instalación del servicio.
@@ -148,7 +152,7 @@ type Status struct {
 	Mechanism string
 	// Installed: el servicio está registrado (sin él solo queda --ensure).
 	Installed bool
-	// Running: hay un daemon corriendo en este centro.
+	// Running: hay un daemon, o el guardián que lo lanza, en este centro.
 	Running bool
 	// Problems son los fallos de la instalación (forge doctor, P1.7).
 	Problems []string
@@ -160,11 +164,27 @@ var ErrUnsupported = errors.New("service not supported on this platform")
 // Install registra el receptor y el daemon y arranca los dos. Es idempotente. Que
 // el receptor no se pueda instalar no impide instalar el daemon (ReceiverError).
 func Install(ctx context.Context, e Env) error {
-	rerr := InstallReceiver(ctx, e)
+	guarded := e.canHoldPort(ctx) != nil && e.hasGuard()
+	install := InstallReceiver
+	if guarded {
+		install = prepareGuard
+	} else if e.hasGuard() {
+		// De cuando no había systemd, o de antes de instalar el servicio. Los comandos
+		// forge lo relanzan hasta que está forge.service, que es lo último.
+		lock, err := stopGuard(ctx, e)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Unlock() }()
+	}
+	rerr := install(ctx, e)
 	if err := InstallDaemon(ctx, e); err != nil {
 		return err
 	}
-	if rerr != nil && !errors.Is(rerr, ErrUnsupported) {
+	if guarded && rerr == nil {
+		rerr = checkGuard(ctx, e)
+	}
+	if rerr != nil {
 		return &ReceiverError{Err: rerr}
 	}
 	return nil
@@ -198,7 +218,7 @@ func InstallDaemon(ctx context.Context, e Env) error {
 }
 
 // Uninstall quita el receptor y el daemon. Con launchd y systemd además los para;
-// en Windows y WSL sin systemd el daemon sigue hasta que termine la sesión.
+// con el guardián siguen hasta la señal de parada (internal/control).
 func Uninstall(ctx context.Context, e Env) error {
 	return errors.Join(UninstallReceiver(ctx, e), uninstallDaemon(ctx, e))
 }
@@ -236,23 +256,28 @@ func Check(ctx context.Context, e Env) (Status, error) {
 	if err != nil {
 		return st, err
 	}
-	st.Running, err = Running(e)
-	return st, err
-}
-
-// Running dice si hay un daemon (o, en Windows, su supervisor) en este centro.
-func Running(e Env) (bool, error) {
-	locks := []string{e.Forge.DaemonLock()}
-	if e.Platform == Windows {
-		locks = append(locks, e.Forge.SupervisorLock())
+	if st.Running, err = Running(e); err != nil {
+		return st, err
 	}
-	for _, l := range locks {
-		held, err := Held(l)
-		if err != nil || held {
-			return held, err
+	if st.Installed && st.Running && e.usesGuard() {
+		guarded, err := GuardRunning(e)
+		if err != nil {
+			return st, err
+		}
+		if !guarded {
+			st.Problems = append(st.Problems, "el guardián del puerto de telemetría está parado")
 		}
 	}
-	return false, nil
+	return st, nil
+}
+
+// Running dice si hay un daemon, o el guardián que lo lanza, en este centro.
+func Running(e Env) (bool, error) {
+	held, err := Held(e.Forge.DaemonLock())
+	if err != nil || held {
+		return held, err
+	}
+	return GuardRunning(e)
 }
 
 // Stopped dice si no queda ningún proceso de Forge en este centro, tampoco el
@@ -281,10 +306,22 @@ func WaitRunning(e Env, timeout time.Duration) bool {
 	}
 }
 
-// Ensure arranca el daemon si no corre (08 § Daemon, segunda red): por el
-// gestor de servicios si el servicio está instalado (así sigue vigilándolo)
-// y, si no, como proceso desacoplado. started = lo ha arrancado.
+// Ensure arranca lo que falte (08 § Comandos, segunda red). Donde hay guardián, a
+// este, aunque el daemon siga vivo: sin él, el puerto está cerrado. Donde no, el
+// daemon: por el gestor de servicios si el servicio está instalado (así sigue
+// vigilándolo) y, si no, como proceso desacoplado. started = lo ha arrancado.
 func Ensure(ctx context.Context, e Env) (started bool, err error) {
+	if e.usesGuard() {
+		if running, err := GuardRunning(e); err != nil || running {
+			return false, err
+		}
+		if e.Platform == WSL {
+			return true, e.Spawn(e.Exe, GuardCommand)
+		}
+		if fileExists(e.Supervisor()) {
+			return true, e.Spawn(e.Supervisor())
+		}
+	}
 	running, err := Running(e)
 	if err != nil || running {
 		return false, err
@@ -298,21 +335,21 @@ func Ensure(ctx context.Context, e Env) (started bool, err error) {
 		if fileExists(e.unitPath()) && e.Run(ctx, "systemctl", "--user", "start", unitName) == nil {
 			return true, nil
 		}
-	case Windows:
-		if fileExists(e.Supervisor()) {
-			return true, e.Spawn(e.Supervisor())
-		}
 	}
 	return true, e.Spawn(e.Exe, "daemon")
 }
 
-// daemonEnv quita de env el servidor: un proceso de fondo usa siempre el de
-// config.toml (D217). Si heredara el del comando que lo arranca, le seguiría
-// ganando a config.toml después de un forge login en otro servidor.
+// daemonEnv quita de env lo que un proceso de fondo no debe heredar del comando que lo
+// arranca. El servidor: usa siempre el de config.toml (D217); si no, el heredado le
+// seguiría ganando después de un forge login en otro. Y, fuera de desarrollo, la
+// configuración de OpenTelemetry: la herramienta que lanza el comando puede llevar la
+// que le puso Forge, y Forge se enviaría su telemetría a sí mismo.
 func daemonEnv(env []string) []string {
+	dev := slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, home.DevEnv+"=") })
 	return slices.DeleteFunc(env, func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return strings.EqualFold(name, config.ServerURLEnv)
+		name = strings.ToUpper(name) // en Windows no distinguen mayúsculas
+		return name == config.ServerURLEnv || !dev && strings.HasPrefix(name, "OTEL_")
 	})
 }
 

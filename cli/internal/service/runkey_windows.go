@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// Clave Run del usuario: arranca el supervisor al iniciar sesión.
+// Clave Run del usuario: arranca el guardián al iniciar sesión.
 const (
 	runKeyPath  = `Software\Microsoft\Windows\CurrentVersion\Run`
 	runKeyValue = "Forge"

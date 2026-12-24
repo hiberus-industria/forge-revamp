@@ -53,7 +53,7 @@ func (h Home) Root() string { return h.root }
 // escriben para Forge.
 func (h Home) Telemetry() string { return filepath.Join(h.root, "telemetry") }
 
-// Logs contiene los logs del daemon y del receptor.
+// Logs contiene los logs del daemon, del receptor y del guardián.
 func (h Home) Logs() string { return filepath.Join(h.root, "logs") }
 
 // Diagnostics contiene las salidas de forge debug.
@@ -74,14 +74,14 @@ func (h Home) ReceiverLock() string { return filepath.Join(h.State(), "receiver.
 // ReceiverInfo lo escribe el receptor al arrancar: pid y versión.
 func (h Home) ReceiverInfo() string { return filepath.Join(h.State(), "receiver.json") }
 
-// SupervisorLock lo retiene el supervisor de Windows (forge-daemon.exe).
+// SupervisorLock lo retiene el guardián mientras corre: uno solo por centro.
 func (h Home) SupervisorLock() string { return filepath.Join(h.State(), "supervisor.lock") }
 
 // UpdateLock lo retiene forge update (o el daemon al actualizarse solo):
 // una sola actualización a la vez.
 func (h Home) UpdateLock() string { return filepath.Join(h.State(), "update.lock") }
 
-// RestartSignal y StopSignal son las señales al daemon, al receptor y al supervisor
+// RestartSignal y StopSignal son las señales al daemon, al receptor y al guardián
 // (internal/control): reiniciarse con el binario nuevo tras forge update, o
 // pararse en forge uninstall.
 func (h Home) RestartSignal() string { return filepath.Join(h.State(), "restart") }
@@ -149,7 +149,7 @@ repositorio y rama). Nunca lee ni envía prompts, respuestas ni código.
 | Carpeta / fichero | Qué contiene |
 |---|---|
 | ` + "`telemetry/`" + ` | Diario de lo que envían las herramientas de IA, ya sin textos (30 días), y los ficheros que escriben para Forge (p. ej. ` + "`vscode/copilot-chat.jsonl`" + `). |
-| ` + "`logs/`" + ` | Logs del daemon y del receptor (rotación diaria, 7 días). |
+| ` + "`logs/`" + ` | Logs del daemon, del receptor y del guardián del puerto (rotación diaria, 7 días). |
 | ` + "`diagnostics/`" + ` | Salidas de ` + "`forge debug schema`" + ` y ` + "`forge debug fixtures`" + `. Revísalas antes de compartirlas. |
 | ` + "`state/`" + ` | Estado interno: cola de envío, cursores, credenciales. **No lo toques.** |
 | ` + "`config.toml`" + ` | Configuración del CLI. |

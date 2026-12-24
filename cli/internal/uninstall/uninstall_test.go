@@ -100,8 +100,45 @@ func TestUninstallKeepsForgeHome(t *testing.T) {
 	if _, err := os.Stat(s.env.Forge.Config()); err != nil {
 		t.Errorf("~/forge removed without --purge: %v", err)
 	}
+	if held, err := service.Held(s.env.Forge.SupervisorLock()); err != nil || held { // si no, en Windows --purge no podría borrarlo
+		t.Errorf("the lock of the guard is still taken (%v)", err)
+	}
 	if r.Purged || len(r.Changed) != 1 || len(r.Removed) != 1 {
 		t.Errorf("report = %+v", r)
+	}
+}
+
+// La statusline de una sesión abierta llama a forge también mientras se desinstala: no
+// trae nada de vuelta.
+func TestNothingComesBackWhileUninstalling(t *testing.T) {
+	for _, p := range []service.Platform{service.Linux, service.WSL, service.Windows} {
+		s := newSetup(t)
+		stopped := runDaemon(t, s.env.Forge)
+		s.env.Platform = p
+		s.env.SystemdBooted = func() bool { return false }
+		var spawned []string
+		s.env.Spawn = func(_ string, args ...string) error { spawned = append(spawned, strings.Join(args, " ")); return nil }
+		command, asked := s.env, 0
+		s.env.Getenv = func(name string) string {
+			if name == "CLAUDE_CONFIG_DIR" { // se lee al quitar la configuración
+				asked++
+				if _, err := service.Ensure(context.Background(), command); err != nil {
+					t.Error(err)
+				}
+			}
+			return ""
+		}
+		if p == service.Windows {
+			// Uninstall toca el registro: basta con lo que hay desde ahí.
+			s.env.Platform = service.Linux
+		}
+		if _, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", Purge: true, StopTimeout: 5 * time.Second}); err != nil {
+			t.Fatal(err)
+		}
+		<-stopped
+		if asked == 0 || len(spawned) != 0 {
+			t.Errorf("%s: spawned %q after asking %d times", p, spawned, asked)
+		}
 	}
 }
 
@@ -137,19 +174,19 @@ func TestUninstallPurgeWaitsForForgeToStop(t *testing.T) {
 	}
 }
 
-// En Windows el forge.exe en uso se renombra a .old; el supervisor y los
-// .old de una actualización se borran.
+// En Windows el forge.exe en uso se renombra a .old; el guardián y los .old de las
+// actualizaciones, con versión o sin ella, se borran.
 func TestRemoveBinariesWindows(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "forge.exe")
-	for _, n := range []string{"forge.exe", "forge-daemon.exe", "forge.exe.old", "forge-daemon.exe.old"} {
+	for _, n := range []string{"forge.exe", "forge-daemon.exe", "forge.exe.old", "forge-daemon.exe.old", "forge.exe.0.6.0.old", "forge-daemon.exe.0.6.0.old"} {
 		write(t, filepath.Join(dir, n), n)
 	}
 	removed, leftover, err := removeBinaries(exe, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(removed) != 3 || len(leftover) != 1 || leftover[0] != exe+".old" {
+	if len(removed) != 5 || len(leftover) != 1 || leftover[0] != exe+".old" {
 		t.Fatalf("removed %v, leftover %v", removed, leftover)
 	}
 	entries, _ := os.ReadDir(dir)

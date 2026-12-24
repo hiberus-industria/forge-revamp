@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -94,12 +95,26 @@ func newSetupCmd() *cobra.Command {
 			if res.Failed {
 				return tui.SilentError{Err: errors.New("setup did not finish")}
 			}
+			e, err := serviceEnv(l.home)
+			if err != nil {
+				return err
+			}
+			conf, _ := os.ReadFile("/etc/wsl.conf") // si falta, la orden lo crea
+			printSystemdHint(os.Stdout, e, string(conf))
 			return nil
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "configurar los harnesses sin preguntar")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador en el login")
 	return cmd
+}
+
+// printSystemdHint enseña cómo activar systemd en una distro de WSL que no lo tiene.
+// wslConf es su /etc/wsl.conf de ahora.
+func printSystemdHint(out io.Writer, e service.Env, wslConf string) {
+	if e.LacksSystemd() {
+		theme.Print(out, "\n"+theme.Detect(out).Text.Render(setup.SystemdHint(wslConf))+"\n")
+	}
 }
 
 // needsLogin: sin credenciales válidas, sin dispositivo registrado, con la
@@ -151,7 +166,7 @@ func setupService(l local) func(ctx context.Context) (string, error) {
 		if ierr != nil && !errors.As(ierr, new(*service.ReceiverError)) {
 			return "", ierr
 		}
-		e, err := service.DefaultEnv(l.home)
+		e, err := serviceEnv(l.home)
 		if err != nil {
 			return "", err
 		}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/hiberus-industria/forge/cli/internal/control"
@@ -71,7 +72,7 @@ func TestUpdateReplacesTheBinaryAndSignalsRestart(t *testing.T) {
 	if got := readFile(t, e.u.Exe); got != "new forge" {
 		t.Fatalf("binary = %q", got)
 	}
-	if info, _ := os.Stat(e.u.Exe); info.Mode().Perm()&0o100 == 0 {
+	if info, _ := os.Stat(e.u.Exe); runtime.GOOS != "windows" && info.Mode().Perm()&0o100 == 0 {
 		t.Fatalf("binary not executable: %v", info.Mode())
 	}
 	if k, ok := w.Check(); !ok || k != control.Restart {
@@ -83,22 +84,94 @@ func TestUpdateReplacesTheBinaryAndSignalsRestart(t *testing.T) {
 func TestUpdateOnWindowsRenamesTheBinariesInUse(t *testing.T) {
 	e := newEnv(t, "windows")
 	e.serve(t, e.release(t, "0.4.0"))
-	writeFile(t, e.u.Exe+OldSuffix, "older") // de una actualización anterior
+	sup := filepath.Join(e.bin, service.SupervisorName)
+	// De actualizaciones anteriores: el CLI publicado no ponía la versión.
+	for _, p := range []string{e.u.Exe + OldSuffix, sup + OldSuffix, sup + ".0.2.0" + OldSuffix} {
+		writeFile(t, p, "older")
+	}
+	writeFile(t, filepath.Join(e.bin, "notes.old"), "") // esto no es de Forge
+	writeFile(t, e.u.Exe+".bak", "")
 
 	if _, err := e.u.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	sup := filepath.Join(e.bin, service.SupervisorName)
 	if readFile(t, e.u.Exe) != "new forge" || readFile(t, sup) != "new supervisor" {
 		t.Fatal("binaries not replaced")
 	}
-	// CleanOld borra el .old anterior al empezar; los nuevos .old son los
-	// binarios en uso, que se borran en el siguiente arranque.
-	if readFile(t, e.u.Exe+OldSuffix) != "old forge" || readFile(t, sup+OldSuffix) != "old supervisor" {
+	// Los anteriores se borran al empezar; los de ahora son los que están en uso.
+	assertOnly(t, e.bin, "forge.exe", service.SupervisorName, "forge.exe.0.3.0.old", service.SupervisorName+".0.3.0.old", "notes.old", "forge.exe.bak")
+	if readFile(t, e.u.Exe+".0.3.0.old") != "old forge" || readFile(t, sup+".0.3.0.old") != "old supervisor" {
 		t.Fatal(".old files are not the previous binaries")
 	}
 	CleanOld(e.u.Exe)
+	assertOnly(t, e.bin, "forge.exe", service.SupervisorName, "notes.old", "forge.exe.bak")
+}
+
+// Un apartado de la misma versión que sigue en uso no impide actualizar. No se puede
+// borrar, como una carpeta con algo dentro.
+func TestUpdateKeepsAnOldBinaryInUse(t *testing.T) {
+	e := newEnv(t, "windows")
+	e.serve(t, e.release(t, "0.4.0"))
+	sup := filepath.Join(e.bin, service.SupervisorName)
+	inUse := sup + ".0.3.0" + OldSuffix
+	writeFile(t, filepath.Join(inUse, "x"), "")
+	writeFile(t, filepath.Join(sup+".0.3.0-2"+OldSuffix, "x"), "")
+	if _, err := e.u.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, sup) != "new supervisor" || readFile(t, sup+".0.3.0-3"+OldSuffix) != "old supervisor" {
+		t.Fatal("the supervisor was not replaced")
+	}
+	CleanOld(e.u.Exe)
+	assertOnly(t, e.bin, "forge.exe", service.SupervisorName, filepath.Base(inUse), service.SupervisorName+".0.3.0-2"+OldSuffix)
+}
+
+// Una actualización cortada entre los dos binarios (apagado, proceso matado) la termina
+// la siguiente: forge.exe es el último que cambia, así que aún dice la versión anterior.
+func TestUpdateFinishesAnInterruptedOne(t *testing.T) {
+	sup := func(e *env) string { return filepath.Join(e.bin, service.SupervisorName) }
+	for name, cut := range map[string]func(e *env){
+		"the guard aside":    func(e *env) { must(t, os.Rename(sup(e), sup(e)+".0.3.0"+OldSuffix)) },
+		"the guard replaced": func(e *env) { writeFile(t, sup(e), "new supervisor") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, "windows")
+			e.serve(t, e.release(t, "0.4.0"))
+			cut(e)
+			res, err := e.u.Run(context.Background())
+			if err != nil || !res.Updated || readFile(t, e.u.Exe) != "new forge" || readFile(t, sup(e)) != "new supervisor" {
+				t.Fatalf("%+v, %v", res, err)
+			}
+		})
+	}
+	// Y el corte siempre deja un forge.exe anterior si falta algo por cambiar.
+	bins := newEnv(t, "windows").u.binaries()
+	if last := bins[len(bins)-1]; last.name != "forge.exe" {
+		t.Errorf("the last one is %s", last.name)
+	}
+}
+
+// Si el segundo binario no se puede poner, vuelve el primero.
+func TestInstallRollsBack(t *testing.T) {
+	e := newEnv(t, "windows")
+	staged := map[string]string{service.SupervisorName: filepath.Join(e.bin, "a"), "forge.exe": filepath.Join(e.bin, "missing")}
+	writeFile(t, staged[service.SupervisorName], "new supervisor")
+	if err := install(e.u.binaries(), staged, true, "0.3.0"); err == nil {
+		t.Fatal("must fail")
+	}
+	if readFile(t, e.u.Exe) != "old forge" || readFile(t, filepath.Join(e.bin, service.SupervisorName)) != "old supervisor" {
+		t.Fatal("the previous binaries are not back")
+	}
 	assertOnly(t, e.bin, "forge.exe", service.SupervisorName)
+}
+
+// Fuera de Windows Forge no deja ninguno: lo que haya es de la persona.
+func TestOldBinariesOnlyOnWindows(t *testing.T) {
+	e := newEnv(t, "linux")
+	writeFile(t, e.u.Exe+".1.old", "")
+	if got := OldBinaries(e.u.Exe); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
 }
 
 func TestUpdateUpToDateDoesNothing(t *testing.T) {

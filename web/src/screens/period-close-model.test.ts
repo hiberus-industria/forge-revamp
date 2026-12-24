@@ -367,6 +367,16 @@ describe("textos sueltos", () => {
       "No llega la telemetría de 2 herramientas desde el 1.",
       "Faltan llamadas de Claude Code desde el 28 de noviembre.",
     ]);
+    // La misma en dos equipos es una: se dice cuál y desde el más antiguo.
+    expect(
+      warningLines(
+        [
+          { ...silent, since: "2026-12-10T10:00:00Z", deviceLabel: "PC" },
+          { ...silent, deviceLabel: "PC (WSL)" },
+        ],
+        "2026-12",
+      ),
+    ).toEqual(["No llega la telemetría de opencode desde el 3."]);
   });
 });
 

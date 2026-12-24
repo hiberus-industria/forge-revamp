@@ -30,27 +30,35 @@ const OS: Record<Device["os"], string> = {
 
 export const osName = (os: Device["os"]): string => OS[os];
 
-const SOURCES: Record<string, string> = {
-  claude_code: "Ficheros de sesión",
-  copilot_cli: "Ficheros de sesión",
-  copilot_vscode: "Telemetría a fichero",
-  opencode: "Base de datos local",
-};
-
-export const toolSource = (kind: string): string => SOURCES[kind] ?? "Datos locales";
-
 const dayOf = (iso: string): IsoDay => isoDay(madridDate(new Date(iso)));
 
+/** «15 de octubre» si no es del mes en curso: el día solo parecería de este. */
+const otherMonth = (iso: string, now: Date): string | null => {
+  const at = madridDate(new Date(iso));
+  const today = madridDate(now);
+  return at.year === today.year && at.month === today.month
+    ? null
+    : `${at.day} de ${monthName(at.month)}`;
+};
+
 /** «martes 15». */
-const shortDay = (iso: string): string => formatWeekdayDay(dayOf(iso));
+export const shortDay = (iso: string, now: Date): string =>
+  otherMonth(iso, now) ?? formatWeekdayDay(dayOf(iso));
+
+/** «15», donde no cabe más. */
+export const dayNumber = (iso: string, now: Date): string =>
+  otherMonth(iso, now) ?? String(madridDate(new Date(iso)).day);
 
 export type DeviceState =
   /** Recién añadido: sin heartbeat y aún sin dos días laborables desde su alta. */
   | { readonly kind: "waiting" }
   | { readonly kind: "offline"; readonly since: string }
-  /** Sin conexión, pero otro dispositivo de la persona sí envía (D172): no es un problema. */
+  /**
+   * Sin conexión, pero otro dispositivo de la persona sí se conecta (D172): no es un problema, salvo que
+   * su último heartbeat trajera una herramienta que no llega.
+   */
   | { readonly kind: "covered"; readonly since: string }
-  /** Alguna herramienta sin telemetría o con llamadas que faltan (D104); la primera se dice. */
+  /** Alguna herramienta sin telemetría o con llamadas que faltan (D104); la más urgente se dice. */
   | { readonly kind: "tool"; readonly tool: DeviceTool }
   | { readonly kind: "idle"; readonly since: string }
   | { readonly kind: "ok" };
@@ -77,10 +85,13 @@ export const isToolProblem = (t: Pick<DeviceTool, "state" | "reason">): boolean 
 export const deviceState = (d: Device, now: Date): DeviceState => {
   const since = d.status?.at ?? d.createdAt;
   if (d.connection === "offline") return { kind: "offline", since };
+  // Como en Salud, la que no envía nada va antes que la que envía a medias.
+  const problems = (d.status?.tools ?? []).filter((t) => t.detected && isToolProblem(t));
+  const tool = problems.find((t) => t.state === "no_telemetry") ?? problems[0];
+  // Antes que `covered`: el servidor la cuenta en el menú y en Salud, y aquí tiene que decirse cuál es.
+  if (tool) return { kind: "tool", tool };
   if (d.connection === "covered") return { kind: "covered", since };
   if (!d.status) return { kind: "waiting" };
-  const tool = d.status.tools.find((t) => t.detected && isToolProblem(t));
-  if (tool) return { kind: "tool", tool };
   const used = lastUse(d);
   if (used && now.getTime() - new Date(used).getTime() > IDLE_MS)
     return { kind: "idle", since: used };
@@ -93,10 +104,11 @@ export const isProblem = (s: DeviceState): boolean => s.kind === "offline" || s.
 /** «No llega la telemetría de Claude Code en tu portátil desde el martes 15», sin punto (11 § 7). */
 export const toolProblemText = (
   t: Pick<DeviceTool, "toolKind" | "state"> & { readonly since: string | null },
+  now: Date,
   where = "",
 ): string => {
   const what = t.state === "missing_calls" ? "Faltan llamadas de" : "No llega la telemetría de";
-  return `${what} ${toolName(t.toolKind)}${where}${t.since ? ` desde el ${shortDay(t.since)}` : ""}`;
+  return `${what} ${toolName(t.toolKind)}${where}${t.since ? ` desde el ${shortDay(t.since, now)}` : ""}`;
 };
 
 /** El cuadro de su estado: hueco si no se conecta pero no es un problema, o si aún se le espera. */
@@ -104,17 +116,17 @@ export const deviceTone = (s: DeviceState): "bad" | "good" | "quiet" =>
   isProblem(s) ? "bad" : s.kind === "covered" || s.kind === "waiting" ? "quiet" : "good";
 
 /** Lo que dice la fila del dispositivo, a la derecha. */
-export const deviceStateText = (s: DeviceState): string => {
+export const deviceStateText = (s: DeviceState, now: Date): string => {
   switch (s.kind) {
     case "waiting":
       return "Esperando su primera señal";
     case "offline":
     case "covered":
-      return `Sin conexión desde el ${shortDay(s.since)}`;
+      return `Sin conexión desde el ${shortDay(s.since, now)}`;
     case "tool":
-      return toolProblemText(s.tool);
+      return toolProblemText(s.tool, now);
     case "idle":
-      return `Sin uso desde el ${shortDay(s.since)}`;
+      return `Sin uso desde el ${shortDay(s.since, now)}`;
     case "ok":
       return "Al día";
   }
@@ -130,17 +142,139 @@ export const ago = (iso: string, now: Date): string => {
   if (minutes < 60) return `hace ${minutes} min`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `hace ${hours} h`;
-  return `el ${shortDay(iso)}`;
+  return `el ${shortDay(iso, now)}`;
 };
 
-/** Estado de una herramienta: «Leyendo», «No llega telemetría desde el 14» o «Faltan llamadas…». */
-export const toolState = (
-  t: Pick<DeviceTool, "state" | "reason" | "since">,
-): { text: string; problem: boolean } => {
-  if (t.state === "ok") return { text: "Leyendo", problem: false };
+/** «No llega telemetría desde el 14» o «Faltan llamadas desde el 14»: su fila, en Ajustes y en Salud. */
+export const missingText = (
+  t: { readonly state: DeviceTool["state"]; readonly since: string | null },
+  now: Date,
+): string => {
   const what = t.state === "missing_calls" ? "Faltan llamadas" : "No llega telemetría";
-  const since = t.since ? ` desde el ${parseIsoDay(dayOf(t.since)).day}` : "";
-  return { text: `${what}${since}`, problem: isToolProblem(t) };
+  return `${what}${t.since ? ` desde el ${dayNumber(t.since, now)}` : ""}`;
+};
+
+/** El estado de una herramienta en su fila de Ajustes; en grafito, lo que no dice nada o va a otro sitio. */
+export const toolState = (
+  t: Pick<DeviceTool, "state" | "reason" | "since" | "lastUseAt">,
+  now: Date,
+): { text: string; tone: "bad" | "good" | "quiet" } => {
+  if (t.state !== "ok")
+    return { text: missingText(t, now), tone: isToolProblem(t) ? "bad" : "quiet" };
+  return t.lastUseAt
+    ? { text: `Último uso ${ago(t.lastUseAt, now)}`, tone: "good" }
+    : { text: "Sin usos todavía", tone: "quiet" };
+};
+
+/** Qué pasa y qué hacer, y un comando que copiar si el texto acaba en él. */
+export interface Advice {
+  readonly text: string;
+  readonly command?: string;
+}
+
+/** Lo que queda de diario. Sin el dato (el servidor no exige que case con el motivo), no se dice nada. */
+const diaryText = (daysLeft: number | null): string => {
+  if (daysLeft === null) return "";
+  if (daysLeft === 0) return "Lo más antiguo guardado ya se ha borrado. ";
+  return `Forge guarda ${daysLeft} ${daysLeft === 1 ? "día" : "días"} más lo que reconoció de las señales: al corregirlo se recupera lo que se pueda. `;
+};
+
+/** Qué hay que cerrar para que una herramienta vuelva a leer su configuración. */
+const restartOf = (toolKind: string): { what: string; reopen: string } => {
+  switch (toolKind) {
+    // Un aviso de Copilot no dice de cuál es: puede fallar el de la terminal o el de VS Code (12).
+    case "copilot_cli":
+      return { what: "la aplicación del terminal y VS Code", reopen: "abrirlos" };
+    // Va dentro de VS Code: por separado no se puede cerrar.
+    case "copilot_vscode":
+      return { what: "VS Code", reopen: "abrirlo" };
+    default:
+      return { what: toolName(toolKind), reopen: "abrirla" };
+  }
+};
+
+/**
+ * Qué hacer con una herramienta que no está al día, según su motivo (11 § 7): en Ajustes, a la persona;
+ * en Salud, al manager. Manda el motivo, case o no con el estado.
+ */
+export const toolAdvice = (
+  t: Pick<DeviceTool, "toolKind" | "reason" | "diaryDaysLeft">,
+  place: "settings" | "health",
+): Advice => {
+  const own = place === "settings";
+  const name = toolName(t.toolKind);
+  switch (t.reason) {
+    case "managed":
+      return {
+        text: own
+          ? `La telemetría de ${name} la configura tu empresa: ese uso no se cuenta.`
+          : `La telemetría de ${name} la configura la empresa: ese uso no se cuenta.`,
+      };
+    case "other_destination":
+      return {
+        text: own
+          ? `Envías la telemetría de ${name} a otro sitio: ese uso no se cuenta.`
+          : `La persona envía la telemetría de ${name} a otro sitio: ese uso no se cuenta.`,
+      };
+    case "port_closed":
+    case "config_missing":
+      return own
+        ? { text: "Ejecuta forge doctor --fix en él." }
+        : { text: "Se repara en él con:", command: "forge doctor --fix" };
+    case "sessions_without_signals": {
+      const { what, reopen } = restartOf(t.toolKind);
+      return own
+        ? {
+            text: `Cierra ${what} y vuelve a ${reopen}. Si sigue igual, ejecuta forge doctor --fix en él.`,
+          }
+        : {
+            text: `Hay que cerrar ${what} y volver a ${reopen}. Si sigue igual, se repara en él con:`,
+            command: "forge doctor --fix",
+          };
+    }
+    case "no_tokens": {
+      const text = `${diaryText(t.diaryDaysLeft)}Se corrige con una versión nueva de Forge.`;
+      return { text: own ? text : `${text} Después, pide una relectura.` };
+    }
+    case "sequence_gaps":
+      return {
+        text: `Algunas señales no llegaron y no se pueden recuperar. ${own ? "Compruébalo" : "Que lo compruebe"} en él con:`,
+        command: "forge doctor",
+      };
+    case null:
+      return {
+        text: own ? "Compruébalo en él con:" : "Que lo compruebe en él con:",
+        command: "forge doctor",
+      };
+  }
+};
+
+/** Lo que va bajo el estado de una herramienta en Ajustes; nulo si su estado ya lo dice todo. */
+export const settingsAdvice = (t: DeviceTool): Advice | null => {
+  if (t.state !== "ok") return toolAdvice(t, "settings");
+  // opencode lo reinicia Forge al activarlo (12 § Activación).
+  if (t.lastUseAt || t.toolKind === "opencode") return null;
+  switch (t.toolKind) {
+    case "copilot_cli":
+      return {
+        text: "Si ya tenías un terminal abierto al activar Forge, cierra su aplicación y vuelve a abrirla.",
+      };
+    case "copilot_vscode":
+      return {
+        text: "Si VS Code ya estaba abierto al activar Forge, ciérralo y vuelve a abrirlo.",
+      };
+    default:
+      return { text: "Si ya estaba abierta al activar Forge, ciérrala y vuelve a abrirla." };
+  }
+};
+
+/** Un dispositivo sin herramientas que enseñar: por qué. */
+export const noToolsText = (d: Device): string => {
+  if (!d.status) return "Aún no ha enviado su primera señal.";
+  // Un Forge anterior no manda ninguna, ni las que no encuentra.
+  return d.status.tools.length > 0
+    ? "No ha encontrado ninguna herramienta de IA."
+    : "Sin herramientas que enseñar todavía.";
 };
 
 export const toolLabel = (t: { toolKind: string; version: string | null }): string =>
@@ -181,15 +315,15 @@ export const settingsHeadline = (
   const offline = states.find((x) => x.s.kind === "offline");
   if (offline && offline.s.kind === "offline") {
     return {
-      title: `Tu ${offline.d.label} no se conecta desde el ${shortDay(offline.s.since)}.`,
-      lead: "Lo que uses en él llegará cuando vuelva.",
+      title: `Tu ${offline.d.label} no se conecta desde el ${shortDay(offline.s.since, now)}.`,
+      lead: "Lo que Forge haya guardado en él llegará cuando vuelva.",
       tab: "devices",
     };
   }
   const silent = states.find((x) => x.s.kind === "tool");
   if (silent && silent.s.kind === "tool") {
     return {
-      title: `${toolProblemText(silent.s.tool, ` en tu ${silent.d.label}`)}.`,
+      title: `${toolProblemText(silent.s.tool, now, ` en tu ${silent.d.label}`)}.`,
       lead: null,
       tab: "devices",
     };
@@ -207,14 +341,14 @@ export const settingsHeadline = (
     lead: waiting
       ? `Tu ${waiting.d.label} aún no ha enviado su primera señal.`
       : key === "ok"
-        ? "Tus dispositivos envían y Redmine recibe tus horas."
-        : "Tus dispositivos envían.",
+        ? "Tus dispositivos se conectan y Redmine recibe tus horas."
+        : "Tus dispositivos se conectan.",
     tab: null,
   };
 };
 
-/** Otro dispositivo que sí envía, para decirlo como un hecho (11 § 7). */
-export const otherSending = (devices: readonly Device[], except: string): Device | null =>
+/** Otro dispositivo que sí se conecta, para decirlo como un hecho (11 § 7). */
+export const otherConnected = (devices: readonly Device[], except: string): Device | null =>
   devices.find((d) => d.id !== except && d.status !== null && d.connection === "online") ?? null;
 
 // ---- Tu ficha: jornada y calendario (D84, D108)

@@ -587,7 +587,7 @@ export const mixTable = (d: TeamDashboard): MixTable => {
           .join("; "),
       };
     }),
-    note: "El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato (versiones antiguas, parte de Copilot en VS Code) van aparte.",
+    note: "El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato van aparte.",
   };
 };
 

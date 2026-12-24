@@ -2,15 +2,7 @@
 // avance; sin rol de manager, Salud no está en el menú. Contra `make dev`; ver e2e/README.md.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/api/schema.gen.ts";
-import {
-  heartbeat,
-  madridDay,
-  monthStart,
-  NON_MANAGER,
-  prepare,
-  registerDevice,
-  USER,
-} from "./seed.ts";
+import { heartbeat, NON_MANAGER, prepare, registerDevice, toolStatus, USER } from "./seed.ts";
 
 const signIn = async (page: Page, user: { username: string; password: string }) => {
   await page.goto("/");
@@ -21,10 +13,9 @@ const signIn = async (page: Page, user: { username: string; password: string }) 
 
 test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", async ({ page }) => {
   const token = await prepare();
-  // Un dispositivo de la manager con Claude Code, instalado y con su mes recuperado.
+  // Un dispositivo de la manager con Claude Code, instalado.
   const device = await registerDevice(token, "Portátil de Marta");
-  const today = madridDay(new Date());
-  await heartbeat(token, device, { since: monthStart(today), doneAt: new Date().toISOString() });
+  await heartbeat(token, device);
 
   await signIn(page, USER);
   const nav = page.getByRole("navigation", { name: "Principal" });
@@ -35,6 +26,8 @@ test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", a
 
   await page.getByRole("button", { name: "Pedir relectura" }).click();
   const form = page.getByRole("form", { name: "Pedir relectura" });
+  // Se puede releer cualquiera, también Copilot en VS Code: todas van al diario (D104).
+  await form.getByLabel("Herramienta").selectOption({ label: "Copilot en VS Code" });
   await form.getByLabel("Herramienta").selectOption("claude_code");
   await form.getByLabel("Versión").fill("2.1.341");
   await form.getByLabel("Qué se arregla").fill("Prueba e2e de relectura");
@@ -44,6 +37,50 @@ test("un manager pide una relectura desde Salud y ve «0 de N dispositivos»", a
   const row = page.getByRole("button").filter({ hasText: "Prueba e2e de relectura" }).first();
   await expect(row).toContainText("Claude Code 2.1.341, desde el 1");
   await expect(row).toContainText(/0 de [1-9]\d*/);
+});
+
+// Aceptación de P4.4b (D104): lo que manda el heartbeat, en Salud y en Ajustes, con qué hacer.
+test("una herramienta que no envía telemetría es el titular de Salud y de Ajustes", async ({
+  page,
+}) => {
+  const token = await prepare();
+  const device = await registerDevice(token, "Portátil de Marta");
+  const since = new Date(Date.now() - 26 * 3_600_000).toISOString();
+  await heartbeat(token, device, [
+    toolStatus("claude_code", "2.1.341", {
+      state: "missing_calls",
+      reason: "no_tokens",
+      since,
+    }),
+    toolStatus("copilot_cli", "1.0.71", { state: "no_telemetry", reason: "managed", since }),
+    toolStatus("codex", "0.151.0", { lastUseAt: new Date().toISOString() }),
+    toolStatus("opencode", "2.4.6", { state: "no_telemetry", reason: "config_missing", since }),
+  ]);
+
+  await signIn(page, USER);
+  await page.locator("h1").first().waitFor();
+  await page.goto("/health");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /^No llega la telemetría de opencode en el Portátil de Marta de .+ desde el /,
+  );
+  await page.getByRole("button", { name: /^opencode 2\.4\.6/ }).click();
+  await expect(page.getByText("Se repara en él con:")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copiar forge doctor --fix" })).toBeVisible();
+  await page.getByRole("button", { name: /^Claude Code 2\.1\.341.*Faltan llamadas/ }).click();
+  await expect(page.getByText(/^Forge guarda 29 días más .* pide una relectura\.$/)).toBeVisible();
+
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /^No llega la telemetría de opencode en tu Portátil de Marta desde el /,
+  );
+  const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect(row("opencode 2.4.6")).toContainText("Ejecuta forge doctor --fix en él.");
+  await expect(row("Claude Code")).toContainText("Se corrige con una versión nueva de Forge.");
+  await expect(row("Copilot CLI")).toContainText("la configura tu empresa");
+  await expect(row("Codex 0.151.0")).toContainText("Último uso hace un momento");
+  await expect(row("Codex 0.151.0")).toContainText(
+    /En la terminal va con tu cuenta: 0\s€ para Hiberus\. Su tarifa API se ve en Proyectos\./,
+  );
 });
 
 // Aceptación de P5.5b (D218). La respuesta sale del navegador: no siembra nada.

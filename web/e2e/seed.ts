@@ -4,6 +4,7 @@
 // valoración corran de verdad en el worker. Antes, borra todo lo de la persona de prueba.
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
+import type { components } from "../src/api/schema.gen.ts";
 
 export const API = process.env.FORGE_E2E_API ?? "http://localhost:3000";
 export const USER = { username: "marta", password: "forge", email: "marta@forge.test" } as const;
@@ -179,7 +180,7 @@ export const event = (deviceId: string, at: Date, branch: string) => ({
     pathKind: "posix",
   },
   durationMs: 4210,
-  initiator: "user",
+  initiator: "agent",
   effort: "high",
   contextLimit: null,
   estimated: false,
@@ -250,50 +251,50 @@ export const registerDevice = async (
   return device.id;
 };
 
-/** Un heartbeat del daemon (08 § Daemon) con Claude Code detectado y la recuperación del mes. */
+export type ToolStatus = components["schemas"]["ToolStatus"];
+
+/** Una herramienta detectada y al día, sin usos todavía. */
+export const toolStatus = (
+  toolKind: string,
+  version: string,
+  over: Partial<ToolStatus> = {},
+): ToolStatus => ({
+  toolKind,
+  detected: true,
+  version,
+  state: "ok",
+  reason: null,
+  since: null,
+  malformed: {},
+  lastUseAt: null,
+  ...over,
+});
+
+/** Un heartbeat del daemon (08 § Daemon); si no se dice otra cosa, con Claude Code detectado. */
 export const heartbeat = async (
   accessToken: string,
   deviceId: string,
-  backfill: { since: string; doneAt: string | null },
-  cliVersion = "0.9.0",
+  tools: readonly ToolStatus[] = [toolStatus("claude_code", "2.1.341")],
 ): Promise<void> => {
   await api("/v1/devices/heartbeat", {
     token: accessToken,
     method: "POST",
     body: JSON.stringify({
       deviceId,
-      cliVersion,
-      collectors: [
-        {
-          toolKind: "claude_code",
-          detected: true,
-          harnessVersion: "2.1.341",
-          testedRange: null,
-          state: "ok",
-          reason: null,
-          since: null,
-          malformed: {},
-          lastEventAt: null,
-        },
-      ],
+      cliVersion: "0.9.0",
+      tools,
       discardedChannels: [],
       doctor: null,
-      backfill,
     }),
   });
 };
-
-export const monthStart = (day: string): string => `${day.slice(0, 8)}01`;
 
 export const seed = async (): Promise<Seeded> => {
   const accessToken = await prepare();
   const device = { id: await registerDevice(accessToken) };
   const now = new Date();
-  // El dispositivo ya está instalado y con su mes recuperado: Tu trabajo no abre Primeros pasos.
-  await heartbeat(accessToken, device.id, {
-    since: monthStart(madridDay(now)),
-    doneAt: now.toISOString(),
-  });
+  // El dispositivo ya está instalado: Tu trabajo no abre Primeros pasos.
+  await heartbeat(accessToken, device.id);
   const today = madridDay(now);
   const yesterday = madridDay(new Date(now.getTime() - 86_400_000));
   const events = [

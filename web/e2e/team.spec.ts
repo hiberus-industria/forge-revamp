@@ -9,8 +9,6 @@ import {
   CATALOG,
   event,
   heartbeat,
-  madridDay,
-  monthStart,
   NON_MANAGER,
   prepare,
   registerDevice,
@@ -56,10 +54,7 @@ const work = async (
   const me = (await api("/v1/me", { token: accessToken })) as { id: string };
   const device = await registerDevice(accessToken, `Equipo de ${user.username}`);
   const now = new Date();
-  await heartbeat(accessToken, device, {
-    since: monthStart(madridDay(now)),
-    doneAt: now.toISOString(),
-  });
+  await heartbeat(accessToken, device);
   const events = own.flatMap((issue) =>
     [3, 2, 1].map((minutes) => {
       const e = event(device, new Date(now.getTime() - minutes * 60_000), `${issue.number}-e2e`);

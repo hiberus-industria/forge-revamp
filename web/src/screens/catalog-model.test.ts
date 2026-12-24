@@ -183,6 +183,10 @@ describe("Catálogo", () => {
     expect(subscriptionPrice({ ...claude, fallbackPriceProvider: "tensorx" })).toBe(
       "Lo que reporta la herramienta o la tarifa de tensorx",
     );
+    // Codex de terminal: 0 € para Hiberus, no la tarifa API (D213).
+    const codex: Subscription = { ...claude, name: "Codex", paidByCompany: false };
+    expect(subscriptionPrice(codex)).toBe("0\u00a0€: la paga cada persona");
+    expect(subscriptionOrigin(codex)).toBe("—");
   });
 
   it("«Sin precio» no dice que quede sin coste si la herramienta lo reporta (D103)", () => {

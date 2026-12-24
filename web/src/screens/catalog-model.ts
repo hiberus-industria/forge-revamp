@@ -131,6 +131,7 @@ export const formatIsoDay = (iso: string): string => {
 
 /** El precio de la suscripción, en una línea (visual-direction § Catálogo › Suscripciones). */
 export const subscriptionPrice = (s: Subscription): string => {
+  if (!s.paidByCompany) return "0\u00a0€: la paga cada persona";
   if (s.unit === "credits") {
     return s.currentUnitPriceUsd === null
       ? "Sin precio por crédito"
@@ -141,8 +142,9 @@ export const subscriptionPrice = (s: Subscription): string => {
     : `Lo que reporta la herramienta o la tarifa de ${s.fallbackPriceProvider}`;
 };
 
-/** De dónde sale el precio. */
+/** De dónde sale el precio; si no la paga Hiberus, de ningún sitio. */
 export const subscriptionOrigin = (s: Subscription): string => {
+  if (!s.paidByCompany) return "—";
   if (s.unit !== "credits") return "models.dev, cada día";
   const since = s.unitPrices.find((p) => p.unitPriceUsd === s.currentUnitPriceUsd)?.validFrom;
   return since ? `manual, desde el ${formatIsoDay(since)}` : "manual";

@@ -328,14 +328,15 @@ const sinceDay = (instant: string, period: string): string => {
 export const warningLines = (warnings: readonly Warning[], period: string): string[] =>
   (["offline", "no_telemetry", "missing_calls"] as const).flatMap((kind) => {
     const list = warnings.filter((w) => w.kind === kind);
-    const first = list[0];
+    const [first] = [...list].sort((a, b) => a.since.localeCompare(b.since));
     if (!first) return [];
-    if (list.length === 1) return [warningText(first, period)];
-    const earliest = list.map((w) => w.since).sort()[0] ?? first.since;
-    const when = sinceDay(earliest, period);
+    // Hay un aviso por herramienta y dispositivo: la misma en dos equipos es una sola.
+    const n = kind === "offline" ? list.length : new Set(list.map((w) => w.toolKind)).size;
+    if (n === 1) return [warningText(first, period)];
+    const when = sinceDay(first.since, period);
     return kind === "offline"
-      ? [`${list.length} dispositivos sin conexión desde ${when}.`]
-      : [toolWarning(kind, `${list.length} herramientas`, when)];
+      ? [`${n} dispositivos sin conexión desde ${when}.`]
+      : [toolWarning(kind, `${n} herramientas`, when)];
   });
 
 /**

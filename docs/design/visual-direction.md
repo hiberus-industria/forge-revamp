@@ -148,7 +148,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - El título dice qué falta: «Noviembre se puede cerrar en cuanto decidas un modelo». Al lado, **Cerrar noviembre**, desactivado con su motivo mientras haya bloqueos.
 - **Modelos sin decidir**: la misma lista que en Catálogo.
-- **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». Debajo del nombre, solo si hay algo: qué días faltan o qué dispositivo no envía (D104, D105). El manager no confirma por nadie.
+- **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». En una línea a todo el ancho, solo si hay algo: qué días faltan, qué dispositivo está sin conexión o de qué herramienta no llega telemetría o faltan llamadas (D104, D105). El manager no confirma por nadie.
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: «Cerrar» primero enseña cómo quedará el mes, con las filas afectadas marcadas y sus días en cuadro hueco. Entonces, «Cerrar así» o «Esperar». La consecuencia se ve en los datos, no en un texto legal.
 - Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes; los de clientes archivados, al final y con «(archivado)» (D86). Un ajuste que suma 0 € no sale (D194). **Reabrir** pide un motivo y solo vale para el último; no se ofrece en un mes anterior al lanzamiento (D214).
 
@@ -173,7 +173,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
 - **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura. Quitar la clave se confirma en un diálogo: «Las horas que confirmes esperarán a que pongas otra.»
-- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € y con dónde ver su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172). Quitar uno se confirma en un diálogo que dice que lo pendiente se envía si se vuelve a entrar en él con `forge login`.
+- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € y con dónde ver su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172); si además le falla una herramienta, manda la herramienta. Quitar uno se confirma en un diálogo que dice que lo pendiente se envía si se vuelve a entrar en él con `forge login`.
 - **Instalar Forge**: la misma guía que en Primeros pasos (`InstallGuide`), en «Añadir dispositivo» y, sin ninguno, en la propia pestaña.
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 

@@ -449,27 +449,8 @@ function PersonLine(props: { row: PersonRow; index: number; animate: boolean }) 
   const { row } = props;
   return (
     <ListRow selected={row.selected} className="items-center py-2.5">
-      <span className="min-w-0">
-        <span className="block truncate" title={row.name}>
-          {row.name}
-        </span>
-        {row.notes.length > 0 ? (
-          <span
-            title={row.notes.map((n) => n.text).join(" ")}
-            className="type-caption block truncate text-graphite"
-          >
-            {row.notes.map((n) => (
-              <span
-                key={n.text}
-                className={
-                  n.tone === "red" ? "text-red-pencil" : n.tone === "ink" ? "text-ink" : undefined
-                }
-              >
-                {n.text}{" "}
-              </span>
-            ))}
-          </span>
-        ) : null}
+      <span className="min-w-0 truncate" title={row.name}>
+        {row.name}
       </span>
       <span
         role="img"
@@ -489,6 +470,21 @@ function PersonLine(props: { row: PersonRow; index: number; animate: boolean }) 
         ))}
       </span>
       <span className="num text-graphite">{row.count.replace(/ días?$/, "")}</span>
+      {/* A todo el ancho: junto al calendario no cabrían ni la herramienta ni el día. */}
+      {row.notes.length > 0 ? (
+        <span className="type-caption col-span-full text-pretty text-graphite">
+          {row.notes.map((n) => (
+            <span
+              key={n.text}
+              className={
+                n.tone === "red" ? "text-red-pencil" : n.tone === "ink" ? "text-ink" : undefined
+              }
+            >
+              {n.text}{" "}
+            </span>
+          ))}
+        </span>
+      ) : null}
     </ListRow>
   );
 }

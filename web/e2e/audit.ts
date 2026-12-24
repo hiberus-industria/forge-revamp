@@ -7,7 +7,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
-import { api, madridDay, NON_MANAGER, token, USER } from "./seed.ts";
+import { api, madridDay, NON_MANAGER, token, toolStatus, USER } from "./seed.ts";
 
 const WEB = process.env.FORGE_E2E_WEB ?? "http://localhost:5173";
 const OUT = process.env.FORGE_AUDIT_DIR ?? join(import.meta.dirname, ".audit");
@@ -67,6 +67,73 @@ const NEW_DEVICES = [
   status: null,
 }));
 
+/** Un dispositivo con una herramienta en cada estado y motivo (11 § 7), y otro con un Forge anterior. */
+const TOOL_DEVICES = (() => {
+  const since = new Date(Date.now() - 50 * 3_600_000).toISOString();
+  const used = new Date(Date.now() - 52 * 3_600_000).toISOString();
+  const silent = { state: "no_telemetry", since } as const;
+  const missing = { state: "missing_calls", since } as const;
+  // De otro mes: se dice cuál.
+  const old = new Date(Date.now() - 70 * 86_400_000).toISOString();
+  const tools = [
+    toolStatus("copilot_cli", "1.0.71", { ...silent, reason: "sessions_without_signals" }),
+    toolStatus("opencode", "2.5.0", { ...silent, reason: "config_missing" }),
+    toolStatus("claude_code", "2.2.0", { ...missing, reason: "no_tokens" }),
+    toolStatus("copilot_vscode", "1.128.0", { ...missing, reason: "sequence_gaps" }),
+    toolStatus("codex", "0.151.0", { lastUseAt: used }),
+  ];
+  const rest = [
+    toolStatus("claude_code", "2.1.341", { ...silent, reason: "managed" }),
+    toolStatus("copilot_vscode", "1.128.0", { ...silent, reason: "other_destination" }),
+    toolStatus("copilot_cli", "1.0.71"),
+    toolStatus("codex", "0.151.0"),
+    toolStatus("opencode", "2.4.6", { lastUseAt: old }),
+  ];
+  return [
+    // Sin conexión y sin contar por eso (D172), pero con herramientas que no llegan.
+    { label: "HIB-LT-04512 (Ubuntu en WSL)", os: "wsl", cliVersion: "0.7.0", tools, covered: true },
+    { label: "Portátil de casa", os: "darwin", cliVersion: "0.7.0", tools: rest },
+    { label: "HIB-LT-04377", os: "windows", cliVersion: "0.3.2", tools: [] },
+  ].map(({ label, os, cliVersion, tools, covered }, i) => ({
+    id: `0193e2e0-0000-7000-8000-00000000078${i}`,
+    label,
+    os,
+    arch: "amd64",
+    createdAt: "2026-10-01T08:00:00Z",
+    connection: covered ? "covered" : "online",
+    status: {
+      at: covered ? since : new Date().toISOString(),
+      cliVersion,
+      tools: tools.map((t) => ({ ...t, diaryDaysLeft: t.reason === "no_tokens" ? 28 : null })),
+      discardedChannels: [],
+    },
+  }));
+})();
+
+/** Lo que Cierre de mes avisa bajo una persona: una herramienta en dos dispositivos, varias y uno sin conexión (11 § 8). */
+const closeWarnings = (people: readonly { personId: string; name: string }[], month = "") =>
+  (
+    [
+      [0, "no_telemetry", "claude_code"],
+      [0, "no_telemetry", "claude_code"],
+      [1, "missing_calls", "codex"],
+      [1, "missing_calls", "opencode"],
+      [2, "offline", null],
+      [2, "no_telemetry", "copilot_vscode"],
+    ] as const
+  ).flatMap(([who, kind, toolKind], i) => {
+    const person = people[who];
+    if (!person) return [];
+    return {
+      personId: person.personId,
+      personName: person.name,
+      deviceLabel: "HIB-LT-04512 (Ubuntu en WSL)",
+      kind,
+      toolKind,
+      since: `${month}-${17 + i}T08:00:00Z`,
+    };
+  });
+
 /** Salud sin nada más urgente que unos usos rechazados (D218), con varios motivos. */
 const onlyRejected = (health: { server: { sweeps: object[] } }) => ({
   ...health,
@@ -112,6 +179,17 @@ const states = async (): Promise<State[]> => {
     "/v1/dashboards/projects",
   );
   const health = await get<{ server: { sweeps: object[] } }>("/v1/admin/health");
+  const me = await get<{ onboarding: { steps: object } }>("/v1/me");
+  /** El mes que abre Cierre de mes: el abierto más antiguo. */
+  const { items: periods } = await get<{ items: { period: string; status: string }[] }>(
+    "/v1/periods",
+  );
+  const month = periods
+    .filter((p) => p.status === "open")
+    .map((p) => p.period)
+    .sort()[0];
+  const checklist = `/v1/periods/${month}/checklist`;
+  const closing = await get<{ people: { personId: string; name: string }[] }>(checklist);
   const project = projects.clients[0]?.projects[0]?.id ?? "none";
   const day = (n: number) => madridDay(new Date(Date.now() + n * 86_400_000));
   const { days } = await get<{ days: { day: string; export: string }[] }>(
@@ -180,6 +258,11 @@ const states = async (): Promise<State[]> => {
     { name: "project", path: `/projects/${project}` },
     { name: "projects-quarter", path: "/projects?period=quarter&mode=api" },
     { name: "close", path: "/period-close" },
+    {
+      name: "close-warnings",
+      path: "/period-close",
+      answers: { [checklist]: { ...closing, warnings: closeWarnings(closing.people, month) } },
+    },
     { name: "report", path: "/reports" },
     { name: "report-tasks", path: "/reports?level=prs" },
     { name: "catalog", path: "/catalog" },
@@ -241,10 +324,27 @@ const states = async (): Promise<State[]> => {
     },
     { name: "health", path: "/health" },
     {
-      name: "health-open",
+      name: "health-tool",
       path: "/health",
       act: async (page) => {
-        await page.locator("main [data-slot=accordion-trigger]").nth(3).click();
+        await page.getByRole("button", { name: /^Claude Code 2\.2\.0/ }).click();
+      },
+    },
+    {
+      name: "health-device",
+      path: "/health",
+      act: async (page) => {
+        await page.getByRole("button", { name: /forge doctor falla/ }).click();
+      },
+    },
+    {
+      name: "health-resync-dialog",
+      path: "/health",
+      act: async (page) => {
+        await page.getByRole("button", { name: "Pedir relectura" }).click();
+        await page.getByRole("dialog", { name: "Pedir una relectura" }).waitFor();
+        // Desplazada, lo que pasa bajo la barra fija parecería un solape.
+        await page.evaluate(() => window.scrollTo(0, 0));
       },
     },
     {
@@ -266,6 +366,11 @@ const states = async (): Promise<State[]> => {
       },
     },
     { name: "settings-devices", path: "/settings?tab=devices" },
+    {
+      name: "settings-devices-tools",
+      path: "/settings?tab=devices",
+      answers: { "/v1/me/devices": { items: TOOL_DEVICES } },
+    },
     {
       name: "settings-devices-new",
       path: "/settings?tab=devices",
@@ -296,6 +401,17 @@ const states = async (): Promise<State[]> => {
     { name: "onboarding-intro", path: "/onboarding", act: step("Antes de empezar") },
     { name: "onboarding-install", path: "/onboarding", act: step("Instala Forge") },
     { name: "onboarding-redmine", path: "/onboarding", act: step("Conecta Redmine") },
+    {
+      name: "onboarding-redmine-key",
+      path: "/onboarding",
+      answers: {
+        "/v1/me/credentials/redmine": null,
+        "/v1/me": {
+          ...me,
+          onboarding: { ...me.onboarding, steps: { ...me.onboarding.steps, redmine: false } },
+        },
+      },
+    },
     { name: "not-found", path: "/no-existe" },
     { name: "ana-home", path: "/", user: NON_MANAGER },
     { name: "ana-team", path: "/team", user: NON_MANAGER },

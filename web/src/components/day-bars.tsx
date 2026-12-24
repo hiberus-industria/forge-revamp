@@ -11,7 +11,7 @@ export interface DayBar {
   readonly label: string;
 }
 
-/** Una columna por día del mes: Tu gasto y Primeros pasos. Se leen los días 1, 10, 20, 30 y hoy. */
+/** Una columna por día del mes, en Tu gasto. Se leen los días 1, 10, 20, 30 y hoy. */
 export function DayBars(props: { label: string; bars: readonly DayBar[]; height: number }) {
   const n = props.bars.length;
   const today = props.bars.find((b) => b.today)?.n ?? 0;

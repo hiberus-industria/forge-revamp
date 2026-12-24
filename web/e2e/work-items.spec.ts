@@ -7,8 +7,6 @@ import {
   CATALOG,
   event,
   heartbeat,
-  madridDay,
-  monthStart,
   NON_MANAGER,
   prepare,
   registerDevice,
@@ -22,16 +20,13 @@ const BRANCH = `${CATALOG.issueWithTask.number}-pantalla-login`;
 let marta: { id: string };
 let ana: { id: string };
 
-/** Una persona lista: dispositivo instalado, mes recuperado y dos usos de hoy en la rama de la issue. */
+/** Una persona lista: dispositivo instalado y dos usos de hoy en la rama de la issue. */
 const work = async (user: { username: string; password: string }): Promise<{ id: string }> => {
   const accessToken = await prepare(user);
   const me = (await api("/v1/me", { token: accessToken })) as { id: string };
   const device = await registerDevice(accessToken, `Equipo de ${user.username}`);
   const now = new Date();
-  await heartbeat(accessToken, device, {
-    since: monthStart(madridDay(now)),
-    doneAt: now.toISOString(),
-  });
+  await heartbeat(accessToken, device);
   const events = [
     event(device, new Date(now.getTime() - 120_000), BRANCH),
     event(device, new Date(now.getTime() - 60_000), BRANCH),

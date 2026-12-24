@@ -215,7 +215,18 @@ const world = async () => {
       )
     ).rows;
 
+  /** Entradas de Redmine que la auditoría dice que Forge corrigió o borró. */
+  const audited = async () =>
+    (
+      await pool.query(
+        `SELECT action, entity_id, payload FROM shared.audit_log
+         WHERE actor_person_id = $1 AND entity_type = 'time_entry' ORDER BY id`,
+        [person],
+      )
+    ).rows;
+
   return {
+    audited,
     person,
     project,
     N,
@@ -248,10 +259,8 @@ const sentMain = async (w: World) => {
   if (r.kind !== "done") throw new Error(`no envía: ${r.kind}`);
 };
 
-/** Tras enviarlo: reabrir, 2 h a «Login», 0 h a «Informes», reconfirmar y reenviar. */
-const changedHoursMain = async (w: World) => {
-  await sentMain(w);
-  await w.call("POST", `/v1/me/timesheets/${D.main}/reopen`);
+/** Con el día abierto: 2 h a «Login» y 0 h a «Informes». */
+const editMain = async (w: World) => {
   const d = await w.getDay(D.main);
   let r = await w.call("PATCH", `/v1/me/timesheets/${D.main}/lines/${lineOf(d, w.T.login).id}`, {
     version: d.version,
@@ -261,6 +270,14 @@ const changedHoursMain = async (w: World) => {
     version: r.body.version,
     minutes: 0,
   });
+  if (r.status !== 200) throw new Error("no edita");
+};
+
+/** Tras enviarlo: reabrir, cambiar las horas, reconfirmar y reenviar. */
+const changedHoursMain = async (w: World) => {
+  await sentMain(w);
+  await w.call("POST", `/v1/me/timesheets/${D.main}/reopen`);
+  await editMain(w);
   if ((await w.confirm(D.main)).status !== 200) throw new Error("no confirma");
   await w.timesheets.exportDay(w.person, D.main);
 };
@@ -448,6 +465,93 @@ describe("reabrir y reconfirmar", () => {
       [N.login, 2],
     ]);
     expect(now[1]?.id).not.toBe(forge?.id);
+  });
+});
+
+describe("auditoría de lo que cambia en Redmine (D124)", () => {
+  it("corregir y borrar quedan con su id y sus horas; crear y no hacer nada, no", async () => {
+    const w = await world();
+    const { person, N, T, timesheets, call, confirm, entriesOn, audited } = w;
+    await sentMain(w);
+    expect(await audited()).toEqual([]);
+    const sent = entriesOn(D.main);
+    const login = sent.find((e) => e.issue === N.login && e.id !== 70001);
+    const reports = sent.find((e) => e.issue === N.reports);
+
+    // Reconfirmar sin cambios no toca Redmine.
+    await call("POST", `/v1/me/timesheets/${D.main}/reopen`);
+    expect((await confirm(D.main)).status).toBe(200);
+    expect(await timesheets.exportDay(person, D.main)).toMatchObject({ unchanged: 2, sent: 0 });
+    expect(await audited()).toEqual([]);
+
+    await call("POST", `/v1/me/timesheets/${D.main}/reopen`);
+    await editMain(w);
+    expect((await confirm(D.main)).status).toBe(200);
+    await timesheets.exportDay(person, D.main);
+    const rows = await audited();
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          action: "timesheets.update_entry",
+          entity_id: String(login?.id),
+          payload: {
+            day: D.main,
+            chargeCodeId: T.login,
+            previousHours: 0.5,
+            hours: 2,
+            confirmed: true,
+          },
+        },
+        {
+          action: "timesheets.delete_entry",
+          entity_id: String(reports?.id),
+          payload: {
+            day: D.main,
+            chargeCodeId: T.reports,
+            previousHours: 0.25,
+            hours: 0,
+            confirmed: true,
+          },
+        },
+      ]),
+    );
+    expect(JSON.stringify(rows)).not.toContain(ANA_KEY);
+  });
+
+  it("si Redmine lo aplica pero no contesta, queda sin confirmar y el reintento no lo repite", async () => {
+    const w = await world();
+    const { person, N, redmine, timesheets, call, confirm, entriesOn, audited } = w;
+    await sentMain(w);
+    const sent = entriesOn(D.main).filter((e) => e.id !== 70001);
+    const login = sent.find((e) => e.issue === N.login)?.id;
+    const reports = sent.find((e) => e.issue === N.reports)?.id;
+    await call("POST", `/v1/me/timesheets/${D.main}/reopen`);
+    await editMain(w);
+    redmine.lostResponses.set(`PUT /time_entries/${login}.json`, 1);
+    redmine.lostResponses.set(`DELETE /time_entries/${reports}.json`, 1);
+    expect((await confirm(D.main)).status).toBe(200);
+    expect(await timesheets.exportDay(person, D.main)).toMatchObject({ failed: 2 });
+    expect(await timesheets.exportDay(person, D.main)).toMatchObject({ failed: 0 });
+    const rows = await audited();
+    expect(
+      rows.map((r) => [r.action, r.entity_id, r.payload.previousHours, r.payload.confirmed]).sort(),
+    ).toEqual([
+      ["timesheets.delete_entry", String(reports), 0.25, false],
+      ["timesheets.update_entry", String(login), 0.5, false],
+    ]);
+  });
+
+  it("si la persona ya la había borrado en Redmine, no se registra nada", async () => {
+    const w = await world();
+    const { person, redmine, timesheets, call, confirm, audited } = w;
+    await sentMain(w);
+    redmine.entries = [];
+    await call("POST", `/v1/me/timesheets/${D.main}/reopen`);
+    await editMain(w);
+    expect((await confirm(D.main)).status).toBe(200);
+    expect(await timesheets.exportDay(person, D.main)).toMatchObject({ kind: "done", failed: 0 });
+    expect(await audited()).toEqual([]);
   });
 });
 

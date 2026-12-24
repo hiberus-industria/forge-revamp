@@ -43,6 +43,7 @@ export const testTimesheetsModule = (deps: {
     costs: createEventCosts(deps.db),
     periods,
     calendar: calendar.value,
+    audit: deps.audit,
     clock,
     deviceOwned: deps.deviceOwned ?? (async () => true),
     exportRequested: deps.exportRequested ?? (() => {}),

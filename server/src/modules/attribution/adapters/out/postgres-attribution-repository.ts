@@ -199,12 +199,12 @@ export const postgresAttributionRepository = (
   },
 
   async deleteManual(ids) {
-    if (ids.length === 0) return 0;
+    if (ids.length === 0) return [];
     const rows = await db
       .delete(manualAssignments)
       .where(inArray(manualAssignments.usageEventId, [...ids]))
       .returning({ id: manualAssignments.usageEventId });
-    return rows.length;
+    return rows.map((r) => r.id as UsageEventId);
   },
 
   async activeContexts(personIds, from, to) {

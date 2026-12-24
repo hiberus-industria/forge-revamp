@@ -357,6 +357,55 @@ describe("asignación manual y forge use (D98)", () => {
     });
   });
 
+  it("reasignar dos veces y deshacer dejan en audit_log los usos y su destino anterior (D124)", async () => {
+    const { person, T, W, addEvent } = await world();
+    const id = await addEvent({ at: "2026-12-14T08:00:00Z", branch: "56-x" });
+    const other = await addEvent({ at: "2026-12-14T08:05:00Z", repo: null });
+    await drain();
+    await attribution.assign(person, [ev(id), ev(other)], chargeCode(T.t70));
+    await attribution.assign(person, [ev(id)], chargeCode(T.t9));
+    await attribution.unassign(person, [ev(id)]);
+    // Ya sin asignación manual: no hay nada que deshacer ni que registrar.
+    await attribution.unassign(person, [ev(id)]);
+
+    const { rows } = await pool.query(
+      `SELECT action, entity_id, payload FROM shared.audit_log
+       WHERE actor_person_id = $1 ORDER BY id`,
+      [person],
+    );
+    const branch = { workItemId: W.i56, workItemSource: "branch" };
+    const nowhere = { chargeCodeId: null, source: null, workItemId: null, workItemSource: null };
+    expect(rows).toEqual([
+      {
+        action: "attribution.assign",
+        entity_id: T.t70,
+        payload: {
+          usageEvents: 2,
+          previous: [
+            { usageEventId: id, chargeCodeId: T.t56, source: "work_item", ...branch },
+            { usageEventId: other, ...nowhere },
+          ],
+        },
+      },
+      {
+        action: "attribution.assign",
+        entity_id: T.t9,
+        payload: {
+          usageEvents: 1,
+          previous: [{ usageEventId: id, chargeCodeId: T.t70, source: "manual", ...branch }],
+        },
+      },
+      {
+        action: "attribution.unassign",
+        entity_id: person,
+        payload: {
+          usageEvents: 1,
+          previous: [{ usageEventId: id, chargeCodeId: T.t9, source: "manual", ...branch }],
+        },
+      },
+    ]);
+  });
+
   it("una asignación de hoy no afecta a usos de otros días del mismo repo", async () => {
     const { person, T, addEvent } = await world();
     const today = await addEvent({ at: "2026-12-14T08:30:00Z", branch: "spike/mqtt-pruebas" });

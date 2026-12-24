@@ -18,6 +18,7 @@ import { type OnboardingProgress, onboardingProgress } from "./application/onboa
 import type {
   HasSentEntries,
   IdentityProvider,
+  ResealedKeys,
   TrackerAccounts,
   UsableTrackerKey,
 } from "./application/ports.ts";
@@ -48,6 +49,7 @@ export type {
 } from "./application/menu.ts";
 export type {
   IdentityProvider,
+  ResealedKeys,
   TokenError,
   TrackerAccounts,
   TrackerVerifyError,
@@ -76,6 +78,8 @@ export interface TrackerKeyStore {
   personsByTrackerUser(): Promise<Map<number, PersonId>>;
   /** La clave válida de una persona (para enviar sus horas, P2.4a2); nula si no tiene. */
   keyOf(personId: PersonId): Promise<string | null>;
+  /** Pasa a la versión activa del anillo las claves guardadas con otra (D219). */
+  reseal(): Promise<ResealedKeys>;
 }
 
 export const createTrackerKeyStore = (deps: {
@@ -92,6 +96,7 @@ export const createTrackerKeyStore = (deps: {
     personsByTrackerUser: () => repository.personsByTrackerUser(),
     keyOf: async (personId) =>
       (await repository.usable()).find((k) => k.personId === personId)?.secret ?? null,
+    reseal: () => repository.reseal(),
   };
 };
 

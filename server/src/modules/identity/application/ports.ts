@@ -124,6 +124,18 @@ export interface TrackerKeyRepository {
   personsByTrackerUser(): Promise<Map<number, PersonId>>;
   trackerUserOf(personId: PersonId): Promise<number | null>;
   personWithTrackerUser(userId: number): Promise<PersonId | null>;
+  /**
+   * Vuelve a cifrar con la versión activa del anillo las claves guardadas con otra, también las
+   * inválidas y las de personas de baja (D219). Las que no se descifran se quedan como están.
+   */
+  reseal(): Promise<ResealedKeys>;
+}
+
+export interface ResealedKeys {
+  readonly resealed: number;
+  readonly unreadable: number;
+  /** Cuántas claves quedan guardadas con cada versión del anillo, al terminar. */
+  readonly byVersion: Readonly<Record<string, number>>;
 }
 
 export type TrackerVerifyError =

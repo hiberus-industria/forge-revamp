@@ -16,6 +16,8 @@ export interface Sealed {
 export type OpenError = { readonly kind: "unknown_key_version" } | { readonly kind: "corrupt" };
 
 export interface KeyRing {
+  /** Versión con la que se cifra lo nuevo: la primera del anillo. */
+  readonly active: string;
   seal(plaintext: string): Sealed;
   open(sealed: Sealed): Result<string, OpenError>;
 }
@@ -40,6 +42,7 @@ export const parseKeyRing = (raw: string): Result<KeyRing, string> => {
 };
 
 const keyRing = (keys: ReadonlyMap<string, Buffer>, active: string): KeyRing => ({
+  active,
   seal(plaintext) {
     const key = keys.get(active);
     if (!key) throw new Error("Anillo sin la clave activa");

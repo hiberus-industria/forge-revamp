@@ -86,3 +86,21 @@ export const planExport = (
     row.sentComments === row.comments;
   return same ? { kind: "none", externalId: own } : { kind: "update", externalId: own };
 };
+
+/** Qué hay entre los envíos de un día, sin contar lo ya borrado del gestor. */
+export interface DayExportFacts {
+  /** Alguno, rechazado por el gestor: espera a la persona. */
+  readonly rejected: boolean;
+  /** Alguno, con un fallo pasajero: Forge lo repite solo. */
+  readonly transient: boolean;
+  readonly pending: boolean;
+}
+
+/** Estado del envío de un día: manda lo que necesita a la persona (D160). */
+export type DayExportStatus = "pending" | "sent" | "retrying" | "failed";
+
+export const dayExportStatus = (d: DayExportFacts): DayExportStatus => {
+  if (d.rejected) return "failed";
+  if (d.transient) return "retrying";
+  return d.pending ? "pending" : "sent";
+};

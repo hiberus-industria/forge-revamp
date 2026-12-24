@@ -2,7 +2,6 @@ import { and, desc, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-
 import type { Database, Transaction } from "../../../../shared/db/client.ts";
 import { type Day, type Id, newId } from "../../../../shared/kernel/index.ts";
 import type {
-  DayExport,
   ExportErrorKind,
   ExportRepository,
   ExportStatus,
@@ -10,7 +9,7 @@ import type {
   PersonId,
   StoredExport,
 } from "../../application/ports.ts";
-import { hoursOf } from "../../domain/time-entry-export.ts";
+import { dayExportStatus, hoursOf } from "../../domain/time-entry-export.ts";
 import { dailyTimesheets, timeEntryExports, timesheetLines } from "./schema.ts";
 
 /**
@@ -170,28 +169,20 @@ export const postgresExportRepository = (db: Database): ExportRepository => ({
   async dayExports(personId, from, to) {
     const { rows } = await db.execute<{
       day: string;
-      failed: boolean;
-      pending: boolean;
       rejected: boolean;
+      transient: boolean;
+      pending: boolean;
     }>(sql`
       SELECT e.day::text AS day,
-             bool_or(e.status = 'failed') AS failed,
-             bool_or(e.status = 'pending') AS pending,
-             bool_or(e.status = 'failed' AND e.error_kind = 'rejected') AS rejected
+             bool_or(e.status = 'failed' AND e.error_kind = 'rejected') AS rejected,
+             bool_or(e.status = 'failed' AND e.error_kind = 'transient') AS transient,
+             bool_or(e.status = 'pending') AS pending
       FROM ${timeEntryExports} e
       JOIN ${dailyTimesheets} d ON d.person_id = e.person_id AND d.day = e.day
       WHERE e.person_id = ${personId} AND d.status = 'confirmed' AND e.status <> 'deleted'
         AND e.day BETWEEN ${from}::date AND ${to}::date
       GROUP BY e.day`);
-    return new Map(
-      rows.map((r): [Day, DayExport] => [
-        r.day as Day,
-        {
-          status: r.failed ? "failed" : r.pending ? "pending" : "sent",
-          rejected: r.rejected,
-        },
-      ]),
-    );
+    return new Map(rows.map((r) => [r.day as Day, dayExportStatus(r)]));
   },
 
   async rejectedDays(personId) {

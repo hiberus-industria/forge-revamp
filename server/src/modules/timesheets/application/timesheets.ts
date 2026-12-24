@@ -36,6 +36,7 @@ import {
   splitDay,
 } from "../domain/day-sheet.ts";
 import { GAP_MS, suggestDay, type TimedUse } from "../domain/suggested-hours.ts";
+import { type DayExportStatus, dayExportStatus } from "../domain/time-entry-export.ts";
 import type {
   DaySnapshot,
   ExportErrorKind,
@@ -140,10 +141,11 @@ export interface DayView {
   readonly lines: readonly LineView[];
   readonly unassigned: { readonly uses: number; readonly groups: readonly GroupView[] };
   /**
-   * Envío del día al gestor: `failed` si alguna línea falló, `pending` si queda alguna, `sent` si
-   * todo está enviado y `none` si nunca se confirmó (D160).
+   * Envío del día al gestor: `failed` si el gestor rechazó algo, `retrying` si solo hay fallos
+   * pasajeros, `pending` si queda algo por enviar, `sent` si todo está enviado y `none` si nunca se
+   * confirmó (D160).
    */
-  readonly export: "none" | "pending" | "sent" | "failed";
+  readonly export: "none" | DayExportStatus;
   /** Usos que llegaron después de confirmar: no cambian las horas confirmadas (05). */
   readonly newSinceConfirm: { readonly uses: number; readonly unresolved: number };
   /** Aviso de jornada (05 § Horas sugeridas, D84, D108). */
@@ -167,7 +169,7 @@ export interface DaySummary {
   readonly minutes: number;
   readonly workHours: number;
   /** Envío del día confirmado a Redmine (D160); `none` si nunca se confirmó. */
-  readonly export: "none" | "pending" | "sent" | "failed";
+  readonly export: "none" | DayExportStatus;
 }
 
 /** Lo pendiente de «Horas» de una persona (menú y Tu trabajo, D167). */
@@ -406,13 +408,14 @@ export const timesheets = (deps: TimesheetDeps) => {
       uses: loaded.uses.length,
       lines,
       unassigned: { uses: groups.reduce((sum, g) => sum + g.uses, 0), groups },
-      export: live.some((e) => e.status === "failed")
-        ? "failed"
-        : live.some((e) => e.status === "pending")
-          ? "pending"
-          : live.length > 0
-            ? "sent"
-            : "none",
+      export:
+        live.length === 0
+          ? "none"
+          : dayExportStatus({
+              rejected: live.some((e) => e.errorKind === "rejected"),
+              transient: live.some((e) => e.errorKind === "transient"),
+              pending: live.some((e) => e.status === "pending"),
+            }),
       newSinceConfirm: {
         uses: late.length,
         unresolved: late.filter((u) => !isResolved(u)).length,
@@ -530,7 +533,7 @@ export const timesheets = (deps: TimesheetDeps) => {
         const s = stored.get(day);
         const uses = active.get(day) ?? 0;
         return {
-          export: s?.status === "confirmed" ? (exports.get(day)?.status ?? "none") : "none",
+          export: s?.status === "confirmed" ? (exports.get(day) ?? "none") : "none",
           day,
           status: s?.status === "confirmed" ? "confirmed" : uses > 0 ? "open" : "empty",
           uses,

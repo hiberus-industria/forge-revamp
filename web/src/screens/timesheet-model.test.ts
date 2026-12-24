@@ -199,9 +199,39 @@ describe("jornada, confirmar y envío", () => {
     expect(
       confirmedNote(day({ status: "confirmed", export: "failed", lines: [rejected] }), "ok"),
     ).toBe("Redmine no acepta 1 tarea. Reabre el día para corregirla.");
-    expect(lineExportNote(rejected.export)).toBe(
-      "Redmine no la acepta: Tarea cerrada. Reabre el día para corregirla.",
+    expect(lineExportNote(rejected.export, "ok")).toEqual({
+      rejected: true,
+      text: "Redmine no la acepta: Tarea cerrada. Reabre el día para corregirla.",
+    });
+  });
+
+  it("solo con fallos pasajeros, el envío se repite: nadie ha rechazado nada (D160)", () => {
+    const failed = line({
+      export: { status: "failed", errorKind: "transient", error: "503", sentAt: null },
+    });
+    const retrying = day({ status: "confirmed", export: "retrying", lines: [line(), failed] });
+    expect(dayStatus(retrying, "ok")).toBe("Confirmado, reintentando el envío a Redmine");
+    expect(confirmedNote(retrying, "ok")).toBe(
+      "8\u00a0h\u00a000 en 2 tareas. Parte no se pudo enviar: Forge lo reintenta cada hora.",
     );
+    expect(lineExportNote(failed.export, "ok")).toEqual({
+      rejected: false,
+      text: "No se pudo enviar. Forge lo reintenta cada hora.",
+    });
+  });
+
+  it("sin una clave que valga no se repite nada: el día espera a la clave", () => {
+    const failed = line({
+      export: { status: "failed", errorKind: "transient", error: "503", sentAt: null },
+    });
+    const retrying = day({ status: "confirmed", export: "retrying", lines: [failed] });
+    for (const key of ["missing", "invalid"] as const) {
+      expect(dayStatus(retrying, key)).toBe("Confirmado, a la espera de tu clave de Redmine");
+      expect(confirmedNote(retrying, key)).toBe(
+        "4\u00a0h\u00a000 en 1 tarea, sin enviar a Redmine.",
+      );
+      expect(lineExportNote(failed.export, key)).toBeNull();
+    }
   });
 
   it("estado de la clave: sin clave (404), inválida o sin Redmine en el servidor", () => {
@@ -223,6 +253,17 @@ describe("jornada, confirmar y envío", () => {
 });
 
 describe("tira del mes", () => {
+  it("un envío que se repite es un día confirmado más; solo lo rechazado se marca", () => {
+    const days = (["pending", "retrying", "failed"] as const).map((e, i) =>
+      summary(`2026-12-1${4 + i}`, { status: "confirmed", export: e }),
+    );
+    expect(monthCells(days, "2026-12-20").map((c) => [c.kind, c.label])).toEqual([
+      ["confirmed", "lunes 14, confirmado"],
+      ["confirmed", "martes 15, confirmado"],
+      ["failed", "miércoles 16, confirmado, Redmine no aceptó parte de las horas"],
+    ]);
+  });
+
   it("confirmado, pendiente, sin uso, sin jornada y futuro", () => {
     const days = [
       summary("2026-12-14", { status: "confirmed", export: "sent" }),

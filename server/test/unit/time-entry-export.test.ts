@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COMMENTS_MAX,
+  dayExportStatus,
   type ExportRow,
   entryComments,
   hoursOf,
@@ -24,6 +25,17 @@ const entry = (e: Partial<TrackerEntry> & { externalId: string }): TrackerEntry 
   hours: 2,
   forge: true,
   ...e,
+});
+
+describe("dayExportStatus", () => {
+  const facts = { rejected: false, transient: false, pending: false };
+
+  it("lo rechazado manda sobre lo que Forge repite solo, y eso sobre lo que queda en cola", () => {
+    expect(dayExportStatus({ rejected: true, transient: true, pending: true })).toBe("failed");
+    expect(dayExportStatus({ ...facts, transient: true, pending: true })).toBe("retrying");
+    expect(dayExportStatus({ ...facts, pending: true })).toBe("pending");
+    expect(dayExportStatus(facts)).toBe("sent");
+  });
 });
 
 describe("planExport", () => {

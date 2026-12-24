@@ -1364,6 +1364,15 @@ await db.query(
   WHERE id = (SELECT id FROM timesheets.time_entry_exports WHERE person_id = $1 ORDER BY day DESC LIMIT 1)`,
   [marta.id],
 );
+// Y otro día con Redmine caído: Forge lo repite solo, así que ni va en rojo ni cuenta.
+await db.query(
+  `UPDATE timesheets.time_entry_exports SET status = 'failed', error_kind = 'transient', sent_at = NULL,
+    external_id = NULL, error = 'Redmine responde 503'
+  WHERE id = (SELECT id FROM timesheets.time_entry_exports WHERE person_id = $1
+    AND day < (SELECT max(day) FROM timesheets.time_entry_exports WHERE person_id = $1)
+    ORDER BY day DESC LIMIT 1)`,
+  [marta.id],
+);
 await db.query("COMMIT");
 console.log(`${days.length} días confirmados.`);
 

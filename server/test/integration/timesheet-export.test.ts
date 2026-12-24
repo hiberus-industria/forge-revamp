@@ -332,7 +332,7 @@ describe("reconciliación (D70)", () => {
     redmine.lostResponses.set("POST /time_entries.json", 1);
     const first = await timesheets.exportDay(person, D.lost);
     expect(first).toMatchObject({ kind: "done", sent: 1, failed: 1 });
-    expect((await getDay(D.lost)).export).toBe("failed");
+    expect((await getDay(D.lost)).export).toBe("retrying");
     expect(entriesOn(D.lost)).toHaveLength(2);
 
     // El cron recoge los fallidos transitorios.
@@ -342,6 +342,33 @@ describe("reconciliación (D70)", () => {
     expect(retry).toMatchObject({ kind: "done", sent: 1, failed: 0 });
     expect(entriesOn(D.lost).map((e) => e.issue)).toEqual([N.login, N.reports]);
     expect((await getDay(D.lost)).export).toBe("sent");
+  });
+});
+
+describe("estado del envío del día (D160)", () => {
+  it("con solo fallos pasajeros, `retrying`, sin contar en Horas; con algo rechazado, `failed`", async () => {
+    const { person, N, T, redmine, timesheets, call, getDay, confirm, entriesOn } = await world();
+    const listed = async () =>
+      (await call("GET", `/v1/me/timesheets?from=${D.lost}&to=${D.lost}`)).body.days[0].export;
+    redmine.rejectIssues.add(N.reports);
+    redmine.lostResponses.set("POST /time_entries.json", 2);
+    expect((await confirm(D.lost)).status).toBe(200);
+    const unconfirmed = await timesheets.unconfirmedDays(person);
+    expect(await timesheets.exportDay(person, D.lost)).toMatchObject({ kind: "done", failed: 2 });
+    expect((await getDay(D.lost)).export).toBe("retrying");
+    expect(await listed()).toBe("retrying");
+    expect((await timesheets.pendingDays(person)).rejected).toEqual([]);
+    expect(await timesheets.unconfirmedDays(person)).toBe(unconfirmed);
+
+    // Al repetir, una sigue sin respuesta y la otra la rechaza Redmine.
+    redmine.lostResponses.set(`PUT /time_entries/${entriesOn(D.lost)[0]?.id}.json`, 1);
+    expect(await timesheets.exportDay(person, D.lost)).toMatchObject({ failed: 1, rejected: 1 });
+    const d = await getDay(D.lost);
+    expect(lineOf(d, T.login).export).toMatchObject({ status: "failed", errorKind: "transient" });
+    expect(lineOf(d, T.reports).export).toMatchObject({ status: "failed", errorKind: "rejected" });
+    expect(d.export).toBe("failed");
+    expect(await listed()).toBe("failed");
+    expect(await timesheets.unconfirmedDays(person)).toBe(unconfirmed + 1);
   });
 });
 

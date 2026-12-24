@@ -203,4 +203,12 @@ export interface TeamRepository {
   /** PRs de cada issue: CI en rojo antes del merge y cerradas sin merge (D90). */
   changeRequests(workItemIds: readonly string[]): Promise<TeamChangeRequest[]>;
   clientNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /**
+   * Personas con algún uso en la ventana, esté o no valorado o imputado; con filtros, solo los usos
+   * imputados a ese cliente y los de esa herramienta.
+   */
+  personsWithUse(
+    window: TimeWindow,
+    filters: { readonly clientId: string | null; readonly toolKind: string | null },
+  ): Promise<Id<"Person">[]>;
 }

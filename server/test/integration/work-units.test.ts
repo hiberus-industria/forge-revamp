@@ -175,6 +175,7 @@ interface Row {
   type: string | null;
   costEur: string;
   myCostEur: string | null;
+  lastUseAt: string;
   persons: Person[];
   normal: { costEur: Normal };
   note: unknown;
@@ -639,6 +640,21 @@ describe("GET /v1/dashboards/work-items (Issues)", () => {
     expect(body.items).toEqual([
       expect.objectContaining({ id: feature, costEur: "7.000000", myCostEur: "1.000000" }),
     ]);
+  });
+
+  it("el último uso de cada fila; en «Mías», el de quien mira", async () => {
+    const path = "/dashboards/work-items?from=2026-12&type=Feature&scope=";
+    const mine = await get<List>(as(ana), `${path}mine`);
+    expect(mine.body.items[0]).toMatchObject({
+      id: feature,
+      lastUseAt: "2026-12-16T09:02:00.000Z",
+    });
+    // El de Bea, un día después.
+    const team = await get<List>(as(ana), `${path}team`);
+    expect(team.body.items[0]).toMatchObject({
+      id: feature,
+      lastUseAt: "2026-12-17T09:00:00.000Z",
+    });
   });
 
   it("en «Todo el equipo», quien no es manager ve «Otra persona»", async () => {

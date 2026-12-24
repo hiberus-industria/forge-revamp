@@ -495,9 +495,16 @@ const findingsOf = (
 
 // ── Por persona (11 § 5.4, solo managers) ─────────────────────────────────────────────────────
 
-const personRows = (r: Reader, units: readonly TeamUnit[]): TeamPerson[] => {
+/** Las de alguna entregada y, con 0, las demás que han usado IA en el periodo (D191). */
+const personRows = (
+  r: Reader,
+  units: readonly TeamUnit[],
+  activePersonIds: readonly string[],
+): TeamPerson[] => {
   const team = r.cost(units).median;
-  return [...groupBy(units, (u) => u.personId ?? "")]
+  const byPerson = groupBy(units, (u) => u.personId ?? "");
+  for (const id of activePersonIds) if (!byPerson.has(id)) byPerson.set(id, []);
+  return [...byPerson]
     .filter(([personId]) => personId !== "")
     .map(([personId, own]): TeamPerson => {
       const delivered = own.length;
@@ -551,6 +558,7 @@ export const teamFacets = (input: TeamInput, range: PeriodRange): TeamFacets => 
 /**
  * Arma Equipo. `previous` nulo: no hay periodo con el que comparar (anterior al lanzamiento, D201) y
  * ni las variaciones ni H3 se evalúan. `personType`: el tipo de la tabla por persona; nulo, sin ella.
+ * `activePersonIds`: quien ha usado IA en el periodo con los filtros puestos.
  */
 export const teamSummary = (
   input: TeamInput & {
@@ -558,6 +566,7 @@ export const teamSummary = (
     readonly previous: PeriodRange | null;
     readonly filters: TeamFilters;
     readonly personType: string | null;
+    readonly activePersonIds: readonly string[];
   },
 ): TeamSummary => {
   const r = reader(input);
@@ -607,6 +616,7 @@ export const teamSummary = (
                 u.unit.type === input.personType &&
                 matches({ ...input.filters, personId: null })(u),
             ),
+            input.activePersonIds,
           ),
   };
 };

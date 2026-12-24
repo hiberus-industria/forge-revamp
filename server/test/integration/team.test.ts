@@ -22,13 +22,17 @@ let app: TestApp;
 
 const ana = newId<"Person">();
 const bea = newId<"Person">();
+const carla = newId<"Person">();
+const dani = newId<"Person">();
 const device = randomUUID();
 const repo = randomUUID();
 const acme = randomUUID();
 const ferroluz = randomUUID();
+const nexo = randomUUID();
 const taskOf = new Map<string, string>([
   [acme, randomUUID()],
   [ferroluz, randomUUID()],
+  [nexo, randomUUID()],
 ]);
 
 interface Normal {
@@ -98,6 +102,55 @@ interface Part {
   full?: boolean;
 }
 
+const startSession = async (tool: string): Promise<string> => {
+  const id = randomUUID();
+  await pool.query(
+    `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
+     VALUES ($1, $2, $3, $4, now(), now())`,
+    [id, device, tool, id],
+  );
+  return id;
+};
+
+/** Un uso; sin `cost`, aún sin valorar, y sin `issue`, sin imputar. */
+const use = async (o: {
+  person: Id<"Person">;
+  session: string;
+  tool: string;
+  at: Date;
+  input: number;
+  initiator: string;
+  cost?: number;
+  issue?: { id: string; chargeCode: string | undefined };
+}): Promise<void> => {
+  const event = randomUUID();
+  await pool.query(
+    `INSERT INTO usage.usage_events (id, event_id, person_id, device_id, session_id, tool_kind,
+       provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
+       tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, speed, parser_rev, estimated,
+       ingested_at, initiator, effort)
+     VALUES ($1::uuid, $1::uuid::text, $2, $3, $4, $5, 'anthropic', 'raw', $6, $7, $8, 1, 0, 0, 0, 0, 'standard', 1,
+       false, now(), $9, 'medium')`,
+    [event, o.person, device, o.session, o.tool, o.at, periodOf(o.at), o.input, o.initiator],
+  );
+  if (o.cost !== undefined) {
+    await pool.query(
+      `INSERT INTO valuation.valuations (usage_event_id, subscription_id, model_id, units, unit,
+         cost_usd, api_cost_usd, units_method, fx_rate_date, valued_at)
+       VALUES ($1, $2, $3, 1, 'usd', $4::numeric, $4::numeric, 'reported', '2026-12-01', now())`,
+      [event, CLAUDE, SONNET, o.cost],
+    );
+  }
+  if (o.issue) {
+    await pool.query(
+      `INSERT INTO attribution.attributions (usage_event_id, status, source, charge_code_id,
+         work_item_id, work_item_source, resolved_at)
+       VALUES ($1, 'resolved', 'work_item', $2, $3, 'branch', now())`,
+      [event, o.issue.chargeCode, o.issue.id],
+    );
+  }
+};
+
 let number = 0;
 /** Una issue entregada con su PR (rama 2 días antes del merge) y una sesión por parte del coste. */
 const deliver = async (o: {
@@ -144,48 +197,19 @@ const deliver = async (o: {
     );
   }
   for (const [i, p] of o.parts.entries()) {
-    const session = randomUUID();
     const tool = p.tool ?? "claude_code";
-    await pool.query(
-      `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
-       VALUES ($1, $2, $3, $4, now(), now())`,
-      [session, device, tool, session],
-    );
+    const session = await startSession(tool);
     for (let call = 0; call < 3; call++) {
-      const event = randomUUID();
-      const at = new Date(before(24 - i).getTime() + call * 60_000);
-      await pool.query(
-        `INSERT INTO usage.usage_events (id, event_id, person_id, device_id, session_id, tool_kind,
-           provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
-           tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, speed, parser_rev, estimated,
-           ingested_at, initiator, effort)
-         VALUES ($1, $2, $3, $4, $5, $6, 'anthropic', 'raw', $7, $8, $9, 1, 0, 0, 0, 0, 'standard', 1,
-           false, now(), $10, 'medium')`,
-        [
-          event,
-          event,
-          p.person,
-          device,
-          session,
-          tool,
-          at,
-          periodOf(at),
-          p.full ? 150_000 : 20_000,
-          call === 0 ? "user" : "agent",
-        ],
-      );
-      await pool.query(
-        `INSERT INTO valuation.valuations (usage_event_id, subscription_id, model_id, units, unit,
-           cost_usd, api_cost_usd, units_method, fx_rate_date, valued_at)
-         VALUES ($1, $2, $3, 1, 'usd', $4::numeric, $4::numeric, 'reported', '2026-12-01', now())`,
-        [event, CLAUDE, SONNET, call === 0 ? p.cost : 0],
-      );
-      await pool.query(
-        `INSERT INTO attribution.attributions (usage_event_id, status, source, charge_code_id,
-           work_item_id, work_item_source, resolved_at)
-         VALUES ($1, 'resolved', 'work_item', $2, $3, 'branch', now())`,
-        [event, chargeCode, id],
-      );
+      await use({
+        person: p.person,
+        session,
+        tool,
+        at: new Date(before(24 - i).getTime() + call * 60_000),
+        input: p.full ? 150_000 : 20_000,
+        initiator: call === 0 ? "user" : "agent",
+        cost: call === 0 ? p.cost : 0,
+        issue: { id, chargeCode },
+      });
     }
   }
   return id;
@@ -216,8 +240,10 @@ beforeAll(async () => {
   await pool.query(
     `INSERT INTO identity.persons (id, keycloak_sub, email, name, created_at)
      VALUES ($1, 'kc-ana', 'ana@hiberus.com', 'Ana Usuaria', now()),
-            ($2, 'kc-bea', 'bea@hiberus.com', 'Bea Manager', now())`,
-    [ana, bea],
+            ($2, 'kc-bea', 'bea@hiberus.com', 'Bea Manager', now()),
+            ($3, 'kc-carla', 'carla@hiberus.com', 'Carla Usuaria', now()),
+            ($4, 'kc-dani', 'dani@hiberus.com', 'Dani Usuario', now())`,
+    [ana, bea, carla, dani],
   );
   await pool.query(
     "INSERT INTO catalog.repositories (id, canonical) VALUES ($1, 'github.com/hiberus/x')",
@@ -226,6 +252,7 @@ beforeAll(async () => {
   for (const [client, name] of [
     [acme, "Acme"],
     [ferroluz, "Ferroluz"],
+    [nexo, "Nexo"],
   ] as const) {
     const project = randomUUID();
     await pool.query("INSERT INTO catalog.clients (id, name) VALUES ($1, $2)", [client, name]);
@@ -273,6 +300,33 @@ beforeAll(async () => {
       parts: [{ person: bea, cost: 5 }],
     });
   }
+  // Carla solo tiene una issue en curso, de Nexo; Dani, un uso de diciembre sin valorar ni imputar.
+  const ongoing = randomUUID();
+  const nexoTask = taskOf.get(nexo);
+  await pool.query(
+    `INSERT INTO catalog.work_items (id, repository_id, number, title, state, type, charge_code_id,
+       labels, updated_at)
+     VALUES ($1, $2, 900, 'En curso', 'open', 'Feature', $3, '{}', now())`,
+    [ongoing, repo, nexoTask],
+  );
+  await use({
+    person: carla,
+    session: await startSession("opencode"),
+    tool: "opencode",
+    at: new Date("2027-01-19T09:00:00Z"),
+    input: 1_000,
+    initiator: "user",
+    cost: 1,
+    issue: { id: ongoing, chargeCode: nexoTask },
+  });
+  await use({
+    person: dani,
+    session: await startSession("claude_code"),
+    tool: "claude_code",
+    at: new Date("2026-12-31T22:59:00Z"),
+    input: 1_000,
+    initiator: "user",
+  });
   await createReadModelRefresh({
     db: app.db,
     sweeps: postgresSweepRecorder(app.db, fixedClock(NOW)),
@@ -376,7 +430,8 @@ describe("Equipo (P3.2b)", () => {
     expect(seen.persons).toBeNull();
     expect(seen.facets.persons).toBeNull();
     const body = JSON.stringify(seen);
-    for (const secret of [ana, bea, "Ana", "Bea"]) expect(body).not.toContain(secret);
+    for (const secret of [ana, bea, carla, "Ana", "Bea", "Carla"])
+      expect(body).not.toContain(secret);
     // Tampoco filtrando, ni siquiera por ella misma.
     for (const id of [ana, bea]) {
       expect((await app.call(token, "GET", `${PATH}?personId=${id}`)).status).toBe(403);
@@ -400,11 +455,31 @@ describe("Equipo (P3.2b)", () => {
           highCost: true,
         },
         { id: bea, delivered: 10, medianCostEur: 10, highContextSessions: 0, highCost: false },
+        { id: carla, delivered: 0, medianCostEur: null, highContextSessions: null },
       ],
     });
     const mine = await get(token, `?personId=${ana}`);
     expect(mine.delivered).toBe(10);
-    expect(mine.persons?.rows).toHaveLength(2);
+    expect(mine.persons?.rows).toHaveLength(3);
+  });
+
+  it("un manager ve a quien ha usado IA sin entregar nada, con los filtros puestos (D191)", async () => {
+    const token = await manager();
+    const rows = async (query: string) =>
+      (await get(token, query)).persons?.rows.map((p) => [p.name, p.delivered]);
+    // Sin ninguna entregada con el filtro, la lista sigue ahí.
+    expect((await get(token, `?clientId=${nexo}`)).delivered).toBe(0);
+    expect(await rows(`?clientId=${nexo}`)).toEqual([["Carla Usuaria", 0]]);
+    // Ana usó opencode en issues que son de Bea.
+    expect(await rows("?tool=opencode")).toEqual([
+      ["Ana Usuaria", 0],
+      ["Carla Usuaria", 0],
+    ]);
+    // El último minuto de diciembre en Madrid, aunque el uso no tenga ni coste ni tarea.
+    expect(await rows("?period=2026-12")).toContainEqual(["Dani Usuario", 0]);
+    expect(await rows("?period=2027-01")).not.toContainEqual(["Dani Usuario", 0]);
+    // El filtro de personas sigue siendo el de las entregadas.
+    expect((await get(token)).facets.persons).toHaveLength(2);
   });
 
   it("rechaza filtros no válidos", async () => {

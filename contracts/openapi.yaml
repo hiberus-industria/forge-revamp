@@ -3210,7 +3210,7 @@ components:
               - type: object
                 required:
                   [id, repository, number, title, type, projectId, state, delivered, closedAt,
-                   costEur, myCostEur, sessions, highContextSessions, persons,
+                   lastUseAt, costEur, myCostEur, sessions, highContextSessions, persons,
                    trace]
                 properties:
                   id:
@@ -3234,6 +3234,10 @@ components:
                     type: boolean
                   closedAt:
                     type: [string, "null"]
+                    format: date-time
+                  lastUseAt:
+                    description: Último uso de la issue; en `mine`, el de quien mira.
+                    type: string
                     format: date-time
                   costEur:
                     $ref: "#/components/schemas/Euros"
@@ -3419,7 +3423,10 @@ components:
           items:
             $ref: "#/components/schemas/TeamTool"
         persons:
-          description: Tabla por persona (11 § 5.4), solo para managers (D92); nula para el resto.
+          description: |
+            Tabla por persona (11 § 5.4), solo para managers (D92); nula para el resto. Están todas
+            las personas con uso en el periodo que cumple los filtros de cliente y herramienta,
+            también con 0 entregadas (D191).
           type: [object, "null"]
           additionalProperties: false
           required: [type, rows]

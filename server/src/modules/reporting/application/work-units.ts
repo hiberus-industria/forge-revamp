@@ -94,8 +94,6 @@ export const milestonesOf = (u: WorkUnit): Milestones => ({
   mergedAt: u.mergedAt,
 });
 
-const startOfWeek = (at: Date): Date => startOfDay(mondayOf(dayOf(at)));
-
 /** La semana (lunes a lunes) de un instante, en Madrid. */
 export const weekOf = (at: Date): TimeWindow => {
   const monday = mondayOf(dayOf(at));
@@ -126,32 +124,34 @@ const annotateUnits = (
     }),
   );
 
-/**
- * Notas de cada issue (D186): de la semana dada o, sin ella, de la última semana con usos de la
- * issue; de la persona o de todos.
- */
+interface WeekIssues {
+  readonly week: TimeWindow;
+  readonly ids: readonly string[];
+}
+
+/** Las issues por la semana de su último uso: la de su nota (D186). */
+const byLastWeek = (lastUse: ReadonlyMap<string, Date>): WeekIssues[] => {
+  const weeks = new Map<number, { week: TimeWindow; ids: string[] }>();
+  for (const [id, at] of lastUse) {
+    const week = weekOf(at);
+    const entry = weeks.get(week.startsAt.getTime()) ?? { week, ids: [] };
+    entry.ids.push(id);
+    weeks.set(week.startsAt.getTime(), entry);
+  }
+  return [...weeks.values()];
+};
+
+/** Notas de cada issue en su semana (D186); de la persona o de todos. */
 const notesOf = async (
   repository: WorkUnitRepository,
-  ids: readonly string[],
-  scope: { personId: Id<"Person"> | null; week: TimeWindow | null },
+  weeks: readonly WeekIssues[],
+  personId: Id<"Person"> | null,
   t: ReadingThresholds,
 ): Promise<Map<string, Note | null>> => {
-  const byWeek = new Map<number, { week: TimeWindow; ids: string[] }>();
-  if (scope.week) {
-    byWeek.set(scope.week.startsAt.getTime(), { week: scope.week, ids: [...ids] });
-  } else {
-    const last = await repository.lastUseAt(ids, scope.personId);
-    for (const [id, at] of last) {
-      const key = startOfWeek(at).getTime();
-      const entry = byWeek.get(key) ?? { week: weekOf(at), ids: [] };
-      entry.ids.push(id);
-      byWeek.set(key, entry);
-    }
-  }
   const notes = new Map<string, Note | null>();
-  for (const { week, ids: weekIds } of byWeek.values()) {
-    const facts = await repository.weekFacts(weekIds, { ...week, personId: scope.personId });
-    for (const id of weekIds) {
+  for (const { week, ids } of weeks) {
+    const facts = await repository.weekFacts(ids, { ...week, personId });
+    for (const id of ids) {
       const f = facts.get(id);
       notes.set(id, f ? issueNote(f, t) : null);
     }
@@ -191,7 +191,7 @@ export const annotateWeekIssues =
       now,
       deps.config.thresholds,
     );
-    const notes = await notesOf(deps.repository, ids, { personId, week }, deps.config.thresholds);
+    const notes = await notesOf(deps.repository, [{ week, ids }], personId, deps.config.thresholds);
     return new Map([...annotations].map(([id, a]) => [id, { ...a, note: notes.get(id) ?? null }]));
   };
 
@@ -216,6 +216,8 @@ export interface WorkItemRow extends UnitAnnotation {
   readonly state: string;
   readonly delivered: boolean;
   readonly closedAt: Date | null;
+  /** Último uso; en «Mías», el de quien mira. */
+  readonly lastUseAt: Date;
   /** Parte de quien mira, en «Mías» (D180); nula en «Todo el equipo». */
   readonly myCostEur: Decimal | null;
   readonly sessions: number;
@@ -246,7 +248,8 @@ export interface WorkItemsList {
 
 export type GetWorkItems = (viewer: Viewer, query: WorkItemsQuery) => Promise<WorkItemsList>;
 
-const periodStart = (p: Period): Date => startOfDay(`${p}-01` as Day);
+/** El primer instante de un mes, en Madrid. */
+export const periodStart = (p: Period): Date => startOfDay(`${p}-01` as Day);
 
 const personsView = async (
   repository: WorkUnitRepository,
@@ -326,7 +329,8 @@ export const getWorkItems =
         .sort((a, b) => a.name.localeCompare(b.name, "es")),
     };
     const annotations = annotateUnits(listed, normals, now, t);
-    const notes = await notesOf(deps.repository, ids, { personId: scopePerson, week: null }, t);
+    const lastUse = await deps.repository.lastUseAt(ids, scopePerson);
+    const notes = await notesOf(deps.repository, byLastWeek(lastUse), scopePerson, t);
     const persons = await personsView(deps.repository, ids, viewer);
 
     const items = listed
@@ -344,6 +348,7 @@ export const getWorkItems =
           state: u.state,
           delivered: u.state !== "open",
           closedAt: u.closedAt,
+          lastUseAt: lastUse.get(u.workItemId) ?? u.lastUseAt,
           myCostEur: scopePerson ? (myCosts.get(u.workItemId) ?? null) : null,
           sessions: u.sessions,
           highContextSessions: u.highContextSessions,
@@ -419,7 +424,8 @@ export const getWorkUnit =
     const personOf = (id: Id<"Person">): UnitPerson =>
       persons.find((p) => p.id === id) ??
       (id === viewer.personId ? { id, name: null, me: true } : { id: null, name: null, me: false });
-    const notes = await notesOf(deps.repository, [workItemId], { personId: null, week: null }, t);
+    const lastUse = await deps.repository.lastUseAt([workItemId], null);
+    const notes = await notesOf(deps.repository, byLastWeek(lastUse), null, t);
     return ok({
       today: dayOf(now),
       unit,

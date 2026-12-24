@@ -256,6 +256,7 @@ const row = (over: Partial<WorkItemRow> = {}): WorkItemRow => ({
   state: "open",
   delivered: false,
   closedAt: null,
+  lastUseAt: "2026-12-17T10:00:00Z",
   costEur: "38.230000",
   myCostEur: "30.000000",
   sessions: 12,

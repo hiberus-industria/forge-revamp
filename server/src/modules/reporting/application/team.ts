@@ -5,6 +5,7 @@ import {
   type Day,
   type Decimal,
   dayOf,
+  nextPeriod,
   type Period,
 } from "../../../shared/kernel/index.ts";
 import { comparableRange, monthsOf, type PeriodRange } from "../domain/projects.ts";
@@ -22,7 +23,7 @@ import {
 import type { IssueSession } from "../domain/week-issues.ts";
 import { measuresOf } from "../domain/work-units.ts";
 import type { TeamRepository, WorkUnitRepository } from "./ports.ts";
-import { type Milestones, milestonesOf, type Viewer } from "./work-units.ts";
+import { type Milestones, milestonesOf, periodStart, type Viewer } from "./work-units.ts";
 
 /** Una issue típica con su trazo (11 § 5.3), sin personas (D92). */
 export interface TypicalIssue {
@@ -102,10 +103,15 @@ export const getTeamDashboard =
       deps.launch,
     );
     const ids = wanted.map((u) => u.workItemId);
-    const [uses, sessions, changeRequests] = await Promise.all([
+    const window = {
+      startsAt: periodStart(range.from),
+      endsAt: periodStart(nextPeriod(range.to)),
+    };
+    const [uses, sessions, changeRequests, activePersonIds] = await Promise.all([
       deps.team.uses(ids),
       deps.team.sessions(ids),
       deps.team.changeRequests(ids),
+      viewer.manager ? deps.team.personsWithUse(window, filters) : [],
     ]);
     const input = {
       units: wanted,
@@ -123,6 +129,7 @@ export const getTeamDashboard =
       // Quien no es manager no filtra por persona (el adaptador ya responde 403) ni recibe la tabla.
       filters: viewer.manager ? filters : { ...filters, personId: null },
       personType: viewer.manager ? deps.personType : null,
+      activePersonIds,
     });
 
     const facets = teamFacets(input, range);

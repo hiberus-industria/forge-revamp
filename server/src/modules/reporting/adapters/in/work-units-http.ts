@@ -82,6 +82,7 @@ const rowView = (r: WorkItemRow) => ({
   state: r.state,
   delivered: r.delivered,
   closedAt: iso(r.closedAt),
+  lastUseAt: r.lastUseAt.toISOString(),
   costEur: eur(r.totalCostEur),
   myCostEur: r.myCostEur ? eur(r.myCostEur) : null,
   sessions: r.sessions,

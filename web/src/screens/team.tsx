@@ -161,26 +161,29 @@ export function TeamScreen() {
           <Loading />
         </Section>
       ) : data.delivered === 0 ? (
-        <Section title={filtered ? "Nada con estos filtros" : "Mientras tanto"}>
-          <Empty
-            message={
-              filtered
-                ? "Quita alguno para ver las demás issues entregadas."
-                : "Lo que está en curso se sigue en Issues."
-            }
-            action={
-              filtered ? (
-                <Button onClick={clear}>Limpiar los filtros</Button>
-              ) : (
-                <Button asChild>
-                  <Link to="/work-items" search={{ scope: "team" }}>
-                    Ver las del equipo
-                  </Link>
-                </Button>
-              )
-            }
-          />
-        </Section>
+        <>
+          <Section title={filtered ? "Nada con estos filtros" : "Mientras tanto"}>
+            <Empty
+              message={
+                filtered
+                  ? "Quita alguno para ver las demás issues entregadas."
+                  : "Lo que está en curso se sigue en Issues."
+              }
+              action={
+                filtered ? (
+                  <Button onClick={clear}>Limpiar los filtros</Button>
+                ) : (
+                  <Button asChild>
+                    <Link to="/work-items" search={{ scope: "team" }}>
+                      Ver las del equipo
+                    </Link>
+                  </Button>
+                )
+              }
+            />
+          </Section>
+          <PersonsSection data={data} />
+        </>
       ) : (
         <TeamFigures data={data} />
       )}
@@ -218,9 +221,7 @@ function TeamFigures(props: { data: TeamDashboard }) {
           <FiguresTable table={tools} />
         </Section>
       ) : null}
-      {data.persons?.rows.length ? (
-        <PersonsSection persons={data.persons} minSample={data.minSample} />
-      ) : null}
+      <PersonsSection data={data} />
     </>
   );
   return aside ? <Columns aside={aside}>{main}</Columns> : main;
@@ -526,12 +527,14 @@ function FiguresTable(props: {
   );
 }
 
-/** «Feature por persona» (D92): las cifras de quien llega a la muestra y cuánto le falta al resto. */
-function PersonsSection(props: {
-  persons: NonNullable<TeamDashboard["persons"]>;
-  minSample: number;
-}) {
-  const table = personTable(props.persons);
+/**
+ * «Feature por persona» (D92): las cifras de quien llega a la muestra y cuánto le falta al resto,
+ * también a quien no ha entregado ninguna. Desde aquí se abre la semana de cada persona (D191).
+ */
+function PersonsSection(props: { data: TeamDashboard }) {
+  const { persons, minSample } = props.data;
+  if (!persons?.rows.length) return null;
+  const table = personTable(persons);
   const person = (id: string, name: string) => (
     <Link to="/" search={{ person: id }} className="link">
       {name}
@@ -543,7 +546,7 @@ function PersonsSection(props: {
       title={table.title}
       aside={
         <Hint label="Qué cuenta">
-          {table.note} Hacen falta {props.minSample} entregadas para tener cifras.
+          {table.note} Hacen falta {minSample} entregadas para tener cifras.
         </Hint>
       }
     >
@@ -552,7 +555,7 @@ function PersonsSection(props: {
         <div className={table.rows.length > 0 ? "pt-5" : undefined}>
           <Counts
             label="Personas sin cifras todavía"
-            of={props.minSample}
+            of={minSample}
             items={table.short.map((p) => ({ key: p.id, name: person(p.id, p.name), n: p.n }))}
           />
         </div>

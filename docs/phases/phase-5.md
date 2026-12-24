@@ -45,7 +45,7 @@ P5.6a ─► P5.6b
 ### P5.1 · Fecha de lanzamiento
 
 **Objetivo:** que nada se compare ni se cuente con días en los que Forge no estaba (D179, D201).
-**Lee:** `AGENTS.md`, `11-insights.md` (§ 5, § 6), `phase-4.md` (P4.6).
+**Lee:** `AGENTS.md`, `11-insights.md` (§ 5, § 6), `phase-4.md` (P4.6a, P4.6c).
 **Corrige:**
 - (7) La comparación con el periodo anterior acepta el mes del lanzamiento aunque Forge empezara a mitad: compara meses, no días (`reporting/application/projects.ts`, `reporting/application/team.ts`).
 - (2) Tu trabajo cuenta como entregadas issues cerradas antes del lanzamiento (`classifyIssue` en `reporting/domain/week-issues.ts`). Hoy no se ve en pantalla: la SPA solo pide la semana en curso.
@@ -56,7 +56,7 @@ P5.6a ─► P5.6b
 - No se toca el primer mes que se puede cerrar (D192), que sí va por meses.
 
 **Aceptación:** con lanzamiento el 15-12-2026, enero no se compara con diciembre y febrero sí con enero; con lanzamiento el 1-12-2026, enero sí se compara; con «3 meses», solo si los tres anteriores son enteros; una issue cerrada el 14-12-2026 no es entregada en Tu trabajo. `server/test/integration/team.test.ts` espera hoy la comparación con diciembre: se corrige. Publicado antes del 1 de enero de 2027.
-**Fuera de alcance:** la fecha de lanzamiento de F4 (P4.6).
+**Fuera de alcance:** la fecha de lanzamiento de F4 (P4.6c).
 
 ## Bloque 2 · Envío
 

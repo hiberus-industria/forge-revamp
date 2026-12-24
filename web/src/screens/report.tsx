@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Printer } from "lucide-react";
 import { Fragment } from "react";
-import { ApiError, unwrap } from "../api/client.ts";
+import { ApiError } from "../api/client.ts";
 import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
@@ -12,8 +12,10 @@ import { NativeSelect } from "../components/ui/native-select.tsx";
 import { Segmented } from "../components/ui/segmented.tsx";
 import { cn } from "../lib/utils.ts";
 import { formatEuros, parseIsoDay } from "../locale.ts";
+import { clientLabel } from "./catalog-model.ts";
 import { useClients } from "./catalog-queries.ts";
 import { lastClosed, todayIso } from "./period-close-model.ts";
+import { useClientReports, usePeriods } from "./period-queries.ts";
 import {
   type ClientReport,
   excelFileName,
@@ -22,6 +24,7 @@ import {
   fileNameFrom,
   formatPerHour,
   formatReportHours,
+  hasReport,
   issuedLine,
   LEVELS,
   monthOption,
@@ -30,6 +33,7 @@ import {
   pullRequestsLine,
   type ReportLevel,
   type ReportProject,
+  reportClients,
   reportHeadline,
   reportSummary,
   signedEuros,
@@ -57,19 +61,27 @@ export function ReportsScreen() {
   const navigate = useNavigate();
   const today = todayIso();
   const clients = useClients();
-  const periods = useQuery({
-    queryKey: ["periods"],
-    queryFn: async () => unwrap(await api.GET("/v1/periods")).items,
-  });
+  const periods = usePeriods();
   const allClients = reading(clients);
   const months = reading(periods);
-  const active = (allClients.data ?? [])
-    .filter((c) => !c.archived || c.id === search.client)
-    .sort((a, b) => a.name.localeCompare(b.name, "es"));
-  const clientId = search.client ?? active[0]?.id;
   const period =
     search.period ??
     (months.data ? (lastClosed(months.data) ?? months.data[0]?.period) : undefined);
+  const archived = (allClients.data ?? []).filter((c) => c.archived);
+  const archivedReports = useClientReports(archived, period);
+  const archivedInMonth = archived.filter((c, i) => {
+    const query = archivedReports[i];
+    if (!query) return false;
+    // Si no se pudo leer, sale: no se sabe que no tuviera uso (D220).
+    const { data, failed } = reading(query);
+    return failed || (data !== undefined && hasReport(c, data));
+  });
+  const offered = reportClients(
+    allClients.data ?? [],
+    new Set(archivedInMonth.map((c) => c.id)),
+    search.client,
+  );
+  const clientId = search.client ?? offered[0]?.id;
   const level = search.level ?? "tasks";
   const setSearch = (next: ReportsSearch) =>
     void navigate({
@@ -112,7 +124,7 @@ export function ReportsScreen() {
 
   const { data: r, failed: reportFailed } = reading(report);
   const failed = allClients.failed || months.failed || reportFailed;
-  const nobody = allClients.data !== undefined && active.length === 0;
+  const nobody = allClients.data !== undefined && offered.length === 0;
   if (failed || nobody || !r || !months.data) {
     return (
       <>
@@ -178,7 +190,7 @@ export function ReportsScreen() {
             className="basis-44 @xl:max-w-72 @xl:basis-auto"
             value={clientId}
             onChange={(e) => setSearch({ client: e.target.value })}
-            options={active.map((c) => ({ value: c.id, label: c.name }))}
+            options={offered.map((c) => ({ value: c.id, label: clientLabel(c) }))}
           />
           <NativeSelect
             aria-label="Mes"

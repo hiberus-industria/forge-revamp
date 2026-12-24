@@ -242,7 +242,13 @@ test("Ajustes no habla de Redmine si no pudo leer la clave", async ({ page }) =>
     arch: "amd64",
     createdAt: "2026-12-01T08:00:00Z",
     connection: "online",
-    status: null,
+    status: {
+      at: new Date().toISOString(),
+      cliVersion: "0.6.0",
+      collectors: [],
+      discardedChannels: [],
+      backfill: null,
+    },
   };
   await answer(page, "/v1/me/devices", { items: [device] });
   const key = await failing(page, "/v1/me/credentials/redmine", {
@@ -305,7 +311,7 @@ test("Cierre de mes no da por clientes sin uso los informes que no pudo leer", a
   const report = (costEur: string, projects: unknown[]) => ({
     projects,
     adjustments: [],
-    totals: { costEur },
+    totals: { costEur, events: projects.length },
   });
   await answer(page, "/v1/periods", { items: [period] });
   await answer(page, "/v1/periods/2026-11/checklist", checklist);

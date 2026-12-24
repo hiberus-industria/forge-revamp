@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { type Client, clientLabel } from "./catalog-model.ts";
 import {
   type ClientReport,
   excelFileName,
   figuresLine,
   fileNameFrom,
+  hasReport,
   issuedLine,
   monthOption,
   projectModels,
   pullRequestsLine,
   type ReportProject,
+  reportClients,
   reportHeadline,
   reportSummary,
   taskName,
@@ -160,6 +163,44 @@ describe("informe de cliente", () => {
   it("usos sin precio (D103)", () => {
     expect(unpricedLine(0)).toBe("");
     expect(unpricedLine(38)).toBe("38 usos sin precio, a 0\u00a0€");
+  });
+
+  it("un cliente archivado sale en los meses con uso o ajustes, no por sus horas (D86)", () => {
+    const active: Client = {
+      id: "a",
+      name: "Talleres Ebro",
+      internal: false,
+      archived: false,
+      projects: 1,
+    };
+    const archived: Client = { ...active, id: "z", name: "Aceros", archived: true, projects: 0 };
+    const used = report();
+    const totals = { ...used.totals, events: 0 };
+    const hoursOnly = report({ totals, adjustments: [] });
+    const nothing = report({ totals, projects: [], adjustments: [] });
+    const adjusted = report({
+      totals,
+      projects: [],
+      adjustments: [
+        {
+          adjustsPeriod: "2026-10",
+          projectId: "p1",
+          projectName: "x",
+          costEur: "3.120000",
+          apiCostEur: "4.000000",
+        },
+      ],
+    });
+    const all = [used, hoursOnly, nothing, adjusted];
+    expect(all.map((r) => hasReport(archived, r))).toEqual([true, false, false, true]);
+    expect(all.map((r) => hasReport(active, r))).toEqual([true, true, false, true]);
+
+    const labels = (inMonth: string[], chosen?: string) =>
+      reportClients([archived, active], new Set(inMonth), chosen).map(clientLabel);
+    expect(labels([])).toEqual(["Talleres Ebro"]);
+    expect(labels(["z"])).toEqual(["Talleres Ebro", "Aceros (archivado)"]);
+    // El elegido sigue en el filtro aunque ese mes no tuviera nada.
+    expect(labels([], "z")).toEqual(["Talleres Ebro", "Aceros (archivado)"]);
   });
 
   it("nombre del Excel y opciones de mes", () => {

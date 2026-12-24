@@ -11,8 +11,8 @@ import {
   parseIsoDay,
   roundEuros,
 } from "../locale.ts";
+import { type Client, sortClients } from "./catalog-model.ts";
 import { periodMonthName } from "./period-close-model.ts";
-
 import { repoName } from "./timesheet-model.ts";
 
 export type ClientReport = components["schemas"]["ClientReport"];
@@ -177,6 +177,24 @@ export const monthOption = (
   const year = Number(period.slice(0, 4)) === currentYear ? "" : ` de ${period.slice(0, 4)}`;
   return `${capital(periodMonthName(period))}${year}${status === "open" ? " (abierto)" : ""}`;
 };
+
+/**
+ * Si un cliente tiene informe del mes: con ajustes o con uso. De uno archivado no bastan las horas de
+ * Redmine, que también dan un proyecto a 0 € (D86).
+ */
+export const hasReport = (client: Client, r: ClientReport): boolean =>
+  r.adjustments.length > 0 || (client.archived ? r.totals.events > 0 : r.projects.length > 0);
+
+/**
+ * Los clientes del filtro: los activos por nombre y, al final, los archivados con uso o ajustes en
+ * el mes (`archivedInMonth`). El elegido sale siempre, para que el filtro diga de quién es el informe.
+ */
+export const reportClients = (
+  clients: readonly Client[],
+  archivedInMonth: ReadonlySet<string>,
+  chosen: string | undefined,
+): Client[] =>
+  sortClients(clients).filter((c) => !c.archived || c.id === chosen || archivedInMonth.has(c.id));
 
 /** El informe en JSON (la misma ruta da el Excel con `format=xlsx`). */
 export const fetchReport = async (api: Api, id: string, period: string): Promise<ClientReport> => {

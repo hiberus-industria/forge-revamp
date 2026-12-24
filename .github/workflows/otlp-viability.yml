@@ -63,23 +63,21 @@ jobs:
         env: { PYTHONUTF8: "1" }
 
   forge-linux:
-    name: forge para WSL
-    if: inputs.receiver == 'forge'
+    name: binarios para WSL
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - uses: actions/setup-go@v6
         with: { go-version-file: cli/go.mod, cache: false }
-      - run: go build -o ../forge-linux ./cmd/forge
+      - run: go build -o ../forge-linux ./cmd/forge && go build -o ../translate-linux ./tools/translate
         working-directory: cli
         env: { CGO_ENABLED: "0" }
       - uses: actions/upload-artifact@v4
-        with: { name: forge-linux, path: forge-linux, retention-days: 1 }
+        with: { name: forge-linux, path: "*-linux", retention-days: 1 }
 
   wsl:
     needs: forge-linux
-    if: ${{ !cancelled() && needs.forge-linux.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -92,15 +90,15 @@ jobs:
         shell: pwsh
     env:
       WSL_UTF8: "1"
-      WSLENV: CLAUDE:CODEX:COPILOT:OPENCODE:FORGE_HELD:FORGE_RECEIVER:FORGE_BIN
+      WSLENV: CLAUDE:CODEX:COPILOT:OPENCODE:FORGE_HELD:FORGE_RECEIVER:FORGE_BIN:FORGE_TRANSLATE
       FORGE_BIN: forge-linux
+      FORGE_TRANSLATE: translate-linux
       FORGE_HELD: ${{ matrix.systemd == 'false' && 'guard' || '' }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v5
-        if: inputs.receiver == 'forge'
         with: { name: forge-linux }
       - name: Instalar Ubuntu en WSL
         run: |

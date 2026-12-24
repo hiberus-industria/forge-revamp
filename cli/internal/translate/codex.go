@@ -124,10 +124,9 @@ func (*codexTranslator) Call(l journal.Line) (*Call, string) {
 	if read >= 0 && write >= 0 && input >= 0 && read+write > input {
 		return nil, malformedCache
 	}
-	// En la terminal va con la cuenta de cada persona; en VS Code, con Copilot (D213).
-	provider := "openai"
-	if text(l.Res, "service.namespace") == vscodeNamespace {
-		provider = "github-copilot"
+	provider := "openai" // en la terminal, la cuenta de cada persona (D213)
+	if payer, ok := vscodePayer(l); ok {
+		provider = payer
 	}
 	return &Call{Line: l, Event: event.UsageEvent{
 		EventID:    id,

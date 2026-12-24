@@ -1,0 +1,4 @@
+{"id":"req_probe00014","what":"answer","code":200,"total":1014,"read":314,"write":64,"out":24,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00015","what":"summary","code":200,"total":1015,"read":315,"write":65,"out":25,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00016","what":"answer","code":200,"total":1016,"read":316,"write":66,"out":26,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00017","what":"summary","code":200,"total":1017,"read":317,"write":67,"out":27,"reasoning":5,"model":"gpt-5.4"}

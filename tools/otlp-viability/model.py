@@ -7,11 +7,12 @@ Lo que hace lo mandan palabras del último mensaje de la persona:
   HERRAMIENTA   pide el shell una vez y después contesta; HERRAMIENTA=3, tres veces seguidas
                 (con DORMIR, `sleep 20`; con CARPETA, `cd sub`)
   LENTO         pide tres veces un comando que tarda 4 s: una sesión larga con varias llamadas
-  SUBAGENTE     lanza un subagente (con WORKTREE, en el suyo, si la herramienta sabe) y después contesta
+  SUBAGENTE     lanza un subagente (con WORKTREE, en el suyo, si la herramienta sabe; con ANIDADO, que lanza otro) y después contesta
   TOKENS=95000  la entrada total que declara, para provocar la compactación automática
   ERR500 ERR429 falla siempre; ERR500x2, dos veces, y después contesta
   LARGO         tarda 12 s en empezar a contestar; GOTEO, se queda 12 s a media respuesta
   RESUMENLENTO  en cualquier mensaje de la sesión: su resumen tarda 8 s
+  CREDITOS      en cualquier mensaje de la sesión: dice los créditos de cada llamada, como la API de Copilot
 Una petición de resumen (compactación) recibe uno con la plantilla que espera cada herramienta.
 
   model.py <puerto> <fichero de llamadas>
@@ -93,7 +94,7 @@ def pick_tool(req, key, text, done):
     if "SUBAGENTE" in text and not done:
         for n, s, space in tool_defs(req):
             if n in AGENT:
-                sub = "Responde solo: SUBTAREA HERRAMIENTA TEXTO-CENTINELA-SUBPREGUNTA"
+                sub = f"Responde solo: SUBTAREA {'SUBAGENTE' if 'ANIDADO' in text else 'HERRAMIENTA'}{' CREDITOS' if 'CREDITOS' in text else ''} TEXTO-CENTINELA-SUBPREGUNTA"
                 own = {"isolation": "worktree"} if "WORKTREE" in text else {}
                 return n, args_for(s, {**own, "prompt": sub, "message": sub, "task": sub, "description": "TEXTO-CENTINELA-DESCRIPCION", "subagent_type": "general" if n in ("task", "subagent") else "general-purpose",
                                        "agent_type": "general-purpose" if n == "task" else "default", "agent": "general", "name": "centinela", "task_name": "centinela"}), space
@@ -159,7 +160,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         read, write, think = 300 + i, 50 + i, 5
         call = None if summary else pick_tool(req, key, text, done)
         answer = SUMMARY if summary else "TEXTO-CENTINELA-RESPUESTA"
-        self.note(key, i, "summary" if summary else "tool" if call else "answer", 200, {"total": total, "read": read, "write": write, "out": out, "reasoning": think, "model": model})
+        nano = 54_000_000 + i if b"CREDITOS" in raw else None
+        self.note(key, i, "summary" if summary else "tool" if call else "answer", 200, {"total": total, "read": read, "write": write, "out": out, "reasoning": think, "model": model, **({"nano": nano} if nano else {})})
         h = {"request-id": rid, "x-request-id": rid}
         cid = f"call_{rid}"
         drip = 12 if "GOTEO" in text and not summary else 0
@@ -194,13 +196,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             usage = {"prompt_tokens": total, "completion_tokens": out, "total_tokens": total + out, "prompt_tokens_details": {"cached_tokens": read, "cache_write_tokens": write},
                      "completion_tokens_details": {"reasoning_tokens": think}}
+            cost = {"copilot_usage": {"total_nano_aiu": nano, "token_details": []}} if nano else {}
             base = {"id": rid, "object": "chat.completion.chunk", "created": 1, "model": model}
             tc = call and {"index": 0, "id": cid, "type": "function", "function": {"name": call[0], "arguments": json.dumps(call[1])}}
             message = {"role": "assistant", "content": None, "tool_calls": [tc]} if call else {"role": "assistant", "content": answer}
             stop = "tool_calls" if call else "stop"
             if not req.get("stream"):
-                return self.reply(200, json.dumps({**base, "object": "chat.completion", "choices": [{"index": 0, "message": message, "finish_reason": stop}], "usage": usage}).encode(), headers=h)
-            chunks = [{**base, "choices": [{"index": 0, "delta": message, "finish_reason": None}]}, {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": stop}]}, {**base, "choices": [], "usage": usage}]
+                return self.reply(200, json.dumps({**base, "object": "chat.completion", "choices": [{"index": 0, "message": message, "finish_reason": stop}], "usage": usage, **cost}).encode(), headers=h)
+            chunks = [{**base, "choices": [{"index": 0, "delta": message, "finish_reason": None}]}, {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": stop}]}, {**base, "choices": [], "usage": usage, **cost}]
             return self.reply(200, ("".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n").encode(), "text/event-stream", h, drip)
         self.reply(200, "".join(f"event: {t}\ndata: {json.dumps({'type': t, **d})}\n\n" for t, d in ev).encode(), "text/event-stream", h, drip)
 

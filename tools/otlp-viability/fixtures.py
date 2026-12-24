@@ -8,8 +8,9 @@ receptor de Forge, y sus hooks de carpeta ejecutan `forge hook`. Con ellas prueb
   python3 tools/otlp-viability/fixtures.py <destino> claude cwd      # una herramienta y un caso
   cd cli && FORGE_FIXTURES=<destino> go test ./internal/translate    # la tabla, con lo que ha salido
 
-Deja <destino>/<herramienta>/<caso>/: journal.jsonl, served.jsonl y, de Claude Code, transcripts/ (sin textos: los saca
-`forge debug fixtures`), para comparar con lo que contaba el recolector. Las rutas quedan bajo /home/ana.
+Deja <destino>/<herramienta>/<caso>/: journal.jsonl, served.jsonl y lo que lee el recolector, para comparar con él, sin textos (lo
+saca `forge debug fixtures`): transcripts/ de Claude Code y session-store.sql de Copilot CLI. Las rutas quedan bajo /home/ana.
+VS Code no se puede lanzar aquí: `port-like-vscode` es Copilot CLI, que comparte motor con su agente Copilot, enviando por el puerto.
 Los casos van en serie y necesitan un pty: Linux o macOS.
 """
 import json
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 import suite as s
 
@@ -53,7 +55,9 @@ class Case:
 
     def lines(self):
         d = self.rx.home + "/telemetry"
-        return [json.loads(l) for f in sorted(os.listdir(d)) for l in open(os.path.join(d, f), encoding="utf-8")] if os.path.isdir(d) else []
+        days = sorted(f for f in os.listdir(d) if re.fullmatch(r"[\d-]+\.[a-z]+\.jsonl", f)) if os.path.isdir(d) else []  # hay más ficheros
+        rows = [json.loads(l) for f in days for l in open(os.path.join(d, f), encoding="utf-8")]
+        return sorted((r for r in rows if r["kind"] != "usage"), key=lambda r: r["at"][:-1].ljust(29, "0"))  # los usos los apunta el traductor
 
     def anonymous(self, text):
         return text.replace(os.path.realpath(self.dir), "/home/ana").replace(self.dir, "/home/ana")
@@ -70,6 +74,11 @@ class Case:
             subprocess.run([s.FORGE, "debug", "fixtures", "--tool", "claude_code"], env=self.env, check=True, capture_output=True)
             out = self.rx.home + "/diagnostics"
             shutil.copytree(os.path.join(out, os.listdir(out)[0]), dst + "/transcripts")
+        if self.tool == "copilot":
+            subprocess.run([s.FORGE, "debug", "fixtures", "--tool", "copilot_cli"], env=self.env, check=True, capture_output=True)
+            for root, _, files in os.walk(self.rx.home + "/diagnostics"):
+                if "session-store.sql" in files:
+                    shutil.copy(os.path.join(root, "session-store.sql"), dst)
         print(f"  {self.key}: {sum(l['kind'] == 'call' for l in rows['journal.jsonl'])} llamadas en el diario, {sum('total' in c for c in rows['served.jsonl'])} servidas", flush=True)
 
 
@@ -244,13 +253,52 @@ def codex(c):
     x.close()
 
 
-CASES = {"claude": (claude, tuple(CLAUDE)), "codex": (codex, ("tool", "subagent", "two-sessions", "resume", "compact-manual", "compact-auto", "cancel", "title"))}
+# ---------------------------------------------------------------- Copilot CLI
+COPILOT = {
+    "tool": [f"{ASK} HERRAMIENTA=2"],
+    "subagent": [f"{ASK} SUBAGENTE"],
+    "nested-subagent": [f"{ASK} SUBAGENTE ANIDADO"],
+    "compact-manual": [f"{ASK} 1", "/compact", f"{ASK} 2", "/compact"],  # el último, sin aviso posterior
+    "compact-auto": [f"{ASK} 1", f"{ASK} HERRAMIENTA=2 TOKENS=97000", f"{ASK} 2"],
+    "error": [f"{ASK} ERR500x2", f"{ASK} ERR500"],
+    "cancel": [f"{ASK} 1", f"{ASK} LARGO", f"{ASK} GOTEO", f"{ASK} HERRAMIENTA DORMIR"],
+    "credits": [f"{ASK} CREDITOS SUBAGENTE", "/compact", f"{ASK} CREDITOS HERRAMIENTA"],  # como una llamada de GitHub
+    "port-like-vscode": [f"{ASK} CREDITOS SUBAGENTE"],
+}
+
+
+def copilot(c):
+    home = c.dir + "/copilot"
+    os.makedirs(home + "/hooks")
+    hook = lambda name: [{"type": "command", "bash": f"'{s.FORGE}' hook {name}", "timeoutSec": 5}]  # como hook.Copilot
+    with open(home + "/hooks/forge.json", "w") as f:
+        json.dump({"version": 1, "hooks": {e: hook(e) for e in ("agentStop", "sessionEnd")}}, f)
+    c.env.update({"COPILOT_HOME": home, "COPILOT_PROVIDER_BASE_URL": s.MODEL + "/v1", "COPILOT_PROVIDER_API_KEY": c.key, "COPILOT_MODEL": "gpt-5.4", "COPILOT_OFFLINE": "true"})
+    if c.name == "port-like-vscode":
+        c.env.update({"OTEL_EXPORTER_OTLP_ENDPOINT": c.rx.url, "OTEL_RESOURCE_ATTRIBUTES": "service.namespace=vscode.agent-host"})
+    else:
+        c.env["COPILOT_OTEL_FILE_EXPORTER_PATH"] = c.rx.home + "/telemetry/copilot-cli.jsonl"
+    if c.name == "compact-auto":
+        c.env["COPILOT_PROVIDER_MAX_PROMPT_TOKENS"] = "100000"
+    sid = str(uuid.uuid4())
+    for n, text in enumerate(COPILOT[c.name]):
+        p = subprocess.Popen([shutil.which("copilot"), "-p", text, "--allow-all-tools", "--no-auto-update", f"--resume={sid}" if n else f"--session-id={sid}"],
+                             cwd=c.w, env=c.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if any(k in text for k in ("LARGO", "GOTEO", "DORMIR")):
+            time.sleep(6)
+            p.send_signal(signal.SIGINT)
+        p.wait(timeout=90)
+    s.translate(c.rx.home)  # pasa el fichero al diario
+
+
+CASES = {"copilot": (copilot, tuple(COPILOT)), "claude": (claude, tuple(CLAUDE)), "codex": (codex, ("tool", "subagent", "two-sessions", "resume", "compact-manual", "compact-auto", "cancel", "title"))}
 
 
 def main(argv):
     dst = os.path.abspath(argv[0])
     if not os.environ.get("FORGE_BIN"):
         subprocess.run(["go", "build", "-o", s.FORGE, "./cmd/forge"], cwd=os.path.join(s.HERE, "../../cli"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+    s.build_translate()
     model = subprocess.Popen([sys.executable, os.path.join(s.HERE, "model.py"), s.MODEL.rsplit(":", 1)[1], s.CALLS])
     try:
         for tool, (run, cases) in CASES.items():

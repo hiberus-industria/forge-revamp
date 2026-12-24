@@ -65,6 +65,8 @@ Las herramientas reintentan poco o nada: con el puerto cerrado 15 s se pierden l
 - La última llamada de una herramienta matada a la fuerza antes de enviarla, y en el guardián, lo que tenga en memoria si lo matan a él o lo que pase de 256 MiB.
 - Si dos distros eligieron el mismo puerto, porque una estaba parada al instalar la otra, el uso de una entra en el dispositivo de la otra hasta `forge doctor --fix`.
 - Lo que Copilot CLI escriba en los microsegundos entre leer su fichero y vaciarlo (D187).
+- Si a Copilot CLI lo matan a media línea y otra sesión escribe en los 5 min siguientes, la primera línea de esa sesión: queda pegada a la que está a medias, y no se entiende ninguna de las dos.
+- Una llamada del agente Copilot de VS Code que el puerto perdió, aunque su copia esté en el fichero, si de esa conversación llegó otra por el puerto (§ Una llamada, una sola vez).
 - Una herramienta cuya telemetría va a otro sitio, porque lo decidió la persona o la fija su empresa (§ Activación).
 - opencode lanzado sin su servicio, VS Code conectado por Remote-SSH (D76) y Linux sin systemd fuera de WSL, donde Forge no activa ninguna telemetría.
 
@@ -83,7 +85,7 @@ Es la lista blanca entera. De cada registro se guardan además su nombre y sus h
 
 | Herramienta | Registro | `kind` | Atributos |
 |---|---|---|---|
-| Claude Code | log `api_request` | `call` | `session.id`, `event.timestamp`, `event.sequence`, `request_id`, `request_status`, `agent_id`, `query_source` (1), `model`, `effort`, `speed`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_5m_tokens`, `cache_creation_1h_tokens`, `cost_usd`, `duration_ms`, `context_window_size` |
+| Claude Code | log `api_request` | `call` | `session.id`, `event.timestamp`, `event.sequence`, `request_id`, `request_status`, `agent_id`, `query_source` (1), `model`, `effort`, `speed`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_5m_tokens`, `cache_creation_1h_tokens`, `cost_usd`, `duration_ms`, `context_window_size`, `anthropic.custom_base_url` |
 | Claude Code | log `assistant_response` | `work` | `session.id`, `event.timestamp`, `event.sequence` |
 | Claude Code | los demás logs | `event` | los tres de `assistant_response` |
 | Codex | log `codex.sse_event` con `event.kind = response.completed` y algún atributo de tokens | `call` | `conversation.id`, `event.timestamp`, `app.version`, `originator`, `model`, `model_reasoning_effort`, `input_token_count`, `output_token_count`, `cached_token_count`, `cache_write_token_count` |
@@ -99,13 +101,13 @@ Es la lista blanca entera. De cada registro se guardan además su nombre y sus h
 El resto se descarta, también las métricas: un mensaje de opencode son unos mil spans. Del recurso, solo `service.name`, `service.version` y `service.namespace`.
 
 **Valores que se miran antes de guardarlos:**
-1. Pueden llevar el nombre que la persona dio a su agente. De `query_source` solo se guarda `compact`, `prompt_suggestion` o `generate_session_title`, si es uno de ellos. De `gen_ai.agent.name`, solo `XtabProvider`, `summarizeConversationHistory` o `tool/runSubagent`, si es ese o empieza por él, y nunca lo que le siga.
+1. Pueden llevar el nombre que la persona dio a su agente. De `query_source` solo se guarda `compact`, `prompt_suggestion` o `generate_session_title`, si es uno de ellos. De `gen_ai.agent.name`, solo `XtabProvider`, `summarizeConversationHistory`, `tool/runSubagent`, `searchSubagentTool` o `executionSubagentTool`, si es ese o empieza por él, y nunca lo que le siga. Si la extensión repite la petición, le pone delante `retry-`, `retry-error-` o `retry-server-error-`, que no cuenta.
 2. Puede ser un servidor interno o el texto de un error: solo se guarda que estaba, con el valor `true`.
 3. Es un JSON que puede llevar código: solo se guarda el nivel de esfuerzo, con ese mismo nombre de atributo.
 4. Si es una URL, puede llevar credenciales: solo se guarda `host/owner/name`, con el host como llega. Si es `owner/name`, tal cual.
-5. Es una lista: solo se guarda `interrupted`, si está.
+5. Es una lista: solo se guarda `interrupted` o, del agente Local, `cancelled`, si está.
 
-`error.type`, `interrupted` y `effect.fiber.interrupted` dicen que la llamada falló o se cortó: sin ellos, una llamada sin tokens está malformada (`04-acl.md` § ACL de harnesses).
+`error.type`, `interrupted`, `cancelled` y `effect.fiber.interrupted` dicen que la llamada falló o se cortó: sin ellos, una llamada sin tokens está malformada (`04-acl.md` § ACL de harnesses).
 
 **Cómo se reconoce cada registro.** Claude Code, por `event.name`. Codex, por `event.name` y por el nombre de sus spans: su `service.name` cambia (`codex_exec`, `codex-app-server`, `codex_cli_rs`). Todos los `codex.sse_event` se llaman igual, así que el `name` del que cuenta es, en el diario, `response.completed`; se reconoce por cualquier atributo de tokens, y no por uno fijo, para que se note si el fabricante cambia un nombre. `chat` e `invoke_agent`, por `gen_ai.operation.name`: el nombre del span lleva detrás el modelo o el agente. Los enteros llegan unas veces como número y otras como texto, y valen igual. La hora de un log es su `event.timestamp`: Codex manda `timeUnixNano` a cero.
 
@@ -127,7 +129,7 @@ El daemon no ve las variables del shell: si una cambia la carpeta de una herrami
 
 **opencode**: `set env` y `unset env` paran su servicio aunque el valor no cambie, y cortan la respuesta en curso. Por eso Forge mira antes si hace falta y, si está respondiendo, lo deja para otra pasada del daemon. Una ventana abierta lo vuelve a arrancar sola, ya con la telemetría. `forge uninstall` avisa si está respondiendo y pide confirmar; con `--yes`, sigue.
 
-**Copilot CLI va por fichero** porque así no ocupa la variable estándar `OTEL_EXPORTER_OTLP_ENDPOINT`, que afectaría a otros programas. Forge lo pasa al diario por posición y lo vacía cuando lo ha leído entero y lleva 5 min sin escribirse, también con la sesión abierta (D187).
+**Copilot CLI va por fichero** porque así no ocupa la variable estándar `OTEL_EXPORTER_OTLP_ENDPOINT`, que afectaría a otros programas. Forge lo pasa al diario por posición y lo vacía cuando lo ha leído entero y lleva 5 min sin nada nuevo, también con la sesión abierta (D187). Las métricas no cuentan como nuevo: se escriben solas mientras Copilot CLI (cada minuto) o VS Code (cada 10 s) están abiertos, y con ellas el fichero no se vaciaría nunca. Los 5 min van por el reloj de Forge, no por la fecha del fichero. Junto a la posición guarda un resumen (sha256) de lo que tiene justo delante: si no coincide, el fichero es otro o lo han vaciado, y se lee desde el principio, porque repetir no duplica. Una línea a medias se deja para la pasada siguiente y, si en esos 5 min nadie la acaba, se vacía con lo demás. Una que no se entiende se salta. El log dice solo cuántas.
 
 Remote-SSH queda fuera, y `forge setup` lo dice; Remote-WSL se comprueba con cuenta real en P4.2d (D76). Allí el agente Local no lee sus ajustes de los de máquina de la distro: su uso llega por el fichero de Copilot CLI, si hereda la variable.
 
@@ -139,21 +141,21 @@ La imputación necesita la carpeta. El repo y la rama salen de git en local (`04
 |---|---|
 | Claude Code | Hooks `SessionStart` y `CwdChanged`; `SubagentStart` para un subagente en su propio worktree |
 | Copilot CLI y agente Copilot de VS Code | Hook `agentStop` (y `sessionEnd` de reserva) en `~/.copilot/hooks/` |
-| VS Code, agente Local | No da carpeta: repo y rama, de `github.copilot.git.repository` y `github.copilot.git.branch` en su span `invoke_agent` (se comprueba en P4.2d). Si el repo es una URL se convierte como la de `origin` (`04-acl.md` § Carpeta, repo y rama), y el alias SSH del host se resuelve aunque llegue como `https`, porque la extensión convierte así las URL SSH (D66): lo hace el traductor, no el receptor. Si es `owner/name`, se antepone `github.com/` |
+| VS Code, agente Local | El mismo hook, si llega: según su código, VS Code lo lanza también en este agente, con `session_id` y `cwd`, si tiene los hooks activos (`chat.useHooks`). Si no llega, no hay carpeta: repo y rama, de `github.copilot.git.repository` y `github.copilot.git.branch` en su span `invoke_agent` (los dos caminos se comprueban en P4.2d). Vale el que contiene la hora de la llamada y tiene su conversación o su traza: al compactar, la llamada puede llevar otra conversación. Si el repo es una URL se convierte como la de `origin` (`04-acl.md` § Carpeta, repo y rama), y el alias SSH del host se resuelve aunque llegue como `https`, porque la extensión convierte así las URL SSH (D66): lo hace el traductor, no el receptor. Si es `owner/name`, se antepone `github.com/` |
 | opencode | `session.get` de su servicio. La respuesta (carpeta, hora de creación, modelo con su proveedor y su esfuerzo, sesión padre y totales, sin texto) se apunta en el diario |
 | Codex | Atributo `cwd` del span `run_sampling_request`. Ese span no lleva la conversación: la da el span `codex.sampling` o `codex.compaction` cuyo `turn.id` es igual a su `turn_id`. No vale unirlos por la traza: un subagente comparte la de quien lo lanza. La llamada llega en un log sin traza y se une por `conversation.id` y hora: toma la carpeta del `run_sampling_request` que contiene su `event.timestamp`. Si lo que la contiene es un `codex.compaction`, la del `run_sampling_request` anterior más cercano de esa conversación |
 
-**Hooks prohibidos**, porque reciben texto: `UserPromptSubmit` de Claude Code y, de Copilot, `sessionStart` (`initialPrompt`), `subagentStop` (`response`) y `preCompact` (`customInstructions`). De los demás, `forge hook` se queda con la sesión, el subagente y la carpeta, les pone la hora en que saltó y se lo manda al receptor por el puerto. Es un comando y no un hook de tipo `http`, porque `SessionStart` de Claude Code no llega por HTTP. En Claude Code va sin shell, con el binario en `command` y lo demás en `args`: en un Windows sin Git Bash, el shell sería PowerShell, que lee la orden de otra manera. El nombre del hook va en el comando: Copilot no lo dice en lo que envía.
+**Hooks prohibidos**, porque reciben texto: `UserPromptSubmit` de Claude Code y, de Copilot, `sessionStart` (`initialPrompt`), `subagentStop` (`response`) y `preCompact` (`customInstructions`). De los demás, `forge hook` se queda con la sesión, el subagente y la carpeta, les pone la hora en que saltó y se lo manda al receptor por el puerto. Es un comando y no un hook de tipo `http`, porque `SessionStart` de Claude Code no llega por HTTP. En Claude Code va sin shell, con el binario en `command` y lo demás en `args`: en un Windows sin Git Bash, el shell sería PowerShell, que lee la orden de otra manera. Copilot sí lo lanza con un shell: `bash` en macOS y Linux y PowerShell en Windows, y Forge da la orden de cada uno. El nombre del hook va en el comando: Copilot no lo dice en lo que envía.
 
 | Dato | Claude Code | Copilot |
 |---|---|---|
-| Sesión | `session_id` | `sessionId`. Si trae `parentAgentId`, es el aviso de un subagente y la sesión es esa: su `sessionId` no sale en ninguna señal y parecería una sesión sin telemetría (visto con un solo nivel de subagentes; con más, se comprueba en P4.2b) |
+| Sesión | `session_id` | `sessionId` (`session_id` en el agente Local de VS Code). Si trae `parentAgentId`, es el aviso de un subagente y la sesión es esa: su `sessionId` no sale en ninguna señal y parecería una sesión sin telemetría. Si a quien lo lanzó también lo lanzó otro subagente, `parentAgentId` tampoco es una sesión: se nota en que `transcriptPath`, que es la ruta de la sesión, no lo nombra. Ese aviso no se manda, porque el de quien los lanzó llega después |
 | Subagente | `agent_id` | — (ninguna señal lo lleva) |
 | Carpeta | `cwd` | `cwd` |
 
 En Claude Code vale el último aviso anterior a la llamada: el de su subagente si lo hay y, si no, el de la sesión. Si solo hay avisos posteriores, el primero.
 
-**El aviso puede llegar después que la llamada** (`agentStop` salta al acabar la respuesta) y el contexto de un uso no se corrige (D114): el traductor no encola una llamada sin carpeta hasta que llega el aviso de su sesión o pasan 24 h desde que Forge la leyó. En Copilot, el aviso es el primero posterior a la llamada. En Codex, el span que la contiene, que no sale hasta que acaban las herramientas de esa llamada: pueden ser minutos. Pasadas las 24 h vale el aviso anterior de esa sesión (`copilot -p "/compact"` no lanza ninguno) y, si tampoco hay, la llamada sale sin carpeta. Las que esperan están en `waiting_calls` de `state.db`, que se escribe en la misma transacción que el cursor. El agente Local no tiene aviso, pero espera igual a su span `invoke_agent`, que llega al acabar la respuesta y trae el repo y la rama.
+**El aviso puede llegar después que la llamada** (`agentStop` salta al acabar la respuesta) y el contexto de un uso no se corrige (D114): el traductor no encola una llamada sin carpeta hasta que llega el aviso de su sesión o pasan 24 h desde que Forge la leyó. En Copilot, el aviso es el primero posterior a la llamada. En Codex, el span que la contiene, que no sale hasta que acaban las herramientas de esa llamada: pueden ser minutos. Pasadas las 24 h vale el aviso anterior de esa sesión (`copilot -p "/compact"` no lanza ninguno) y, si tampoco hay, la llamada sale sin carpeta. Las que esperan están en `waiting_calls` de `state.db`, que se escribe en la misma transacción que el cursor. Una llamada del agente Local espera a lo primero que llegue: el aviso, con la carpeta, o su span `invoke_agent`, que sale también al acabar la respuesta y trae solo el repo y la rama. Si están los dos, vale el aviso. Ese span no vale para las llamadas de los demás agentes, que siempre avisan.
 
 ## Equivalencias
 
@@ -177,7 +179,7 @@ En Claude Code vale el último aviso anterior a la llamada: el de su subagente s
 | Coste informado | `cost_usd` (no se usa: se valora con D81) | `github.copilot.nano_aiu` (créditos = nano / 1e9) | `copilot_chat.copilot_usage_nano_aiu` (igual) | `opencode.usage.cost_usd` | — |
 | Sesión | `session.id` | `gen_ai.conversation.id` | igual | `session.id` | `conversation.id` |
 | Esfuerzo | `effort` | `gen_ai.request.reasoning.level` | `reasoning.effort`, `output_config.effort` o `reasoning_effort`, según el modelo, dentro de `copilot_chat.request.options` | el de la sesión (`session.get`) | `model_reasoning_effort` |
-| Subagente | `agent_id` | `github.copilot.initiator = sub-agent` | `gen_ai.agent.name` empieza por `tool/runSubagent`; su sesión padre, si la trae, `copilot_chat.parent_chat_session_id` | sesión con `parentID` | — |
+| Subagente | `agent_id` | `github.copilot.initiator = sub-agent` | `gen_ai.agent.name` empieza por `tool/runSubagent`, `searchSubagentTool` o `executionSubagentTool`; su sesión padre, si la trae, `copilot_chat.parent_chat_session_id` | sesión con `parentID` | — |
 | Compactación | `query_source = compact` | `github.copilot.request.type = compaction` | `gen_ai.agent.name` empieza por `summarizeConversationHistory` | span `SessionCompaction.compact` o `SessionCompaction.background` que es padre de un `LLM.compile`; su uso, total de la sesión menos lo ya contado (`04-acl.md` § opencode) | sus llamadas cuentan, sin marcarlas (D212) |
 | Tokens estimados (`estimated`) | con `request_status`: llamada cortada a mitad | — | — | — | — |
 | Límite de contexto | `context_window_size` | models.dev | igual | models.dev | models.dev |
@@ -187,9 +189,9 @@ Donde la entrada incluye la caché, el traductor resta la lectura y la escritura
 ## Una llamada, una sola vez (D60)
 
 - Reenvíos de la misma señal: misma clave, no se duplica. El contador de descartados por canal (D58), que es orientativo, sí suma otra vez si el reenvío se lee en otra pasada.
-- **VS Code con Copilot**: hereda la variable de Copilot CLI, y con ella su extensión (`service.name = copilot-chat`) escribe en el fichero. Es una copia si la llamada es del agente Copilot, que ya la envía por el puerto (`service.name = github-copilot`), y la única señal si es del agente Local. Se cuenta solo si el puerto no cuenta ya esa conversación (`gen_ai.conversation.id`). Se mira al ir a encolarla, ya con su carpeta y nunca antes de una pasada, por si la otra llega después.
+- **VS Code con Copilot**: hereda la variable de Copilot CLI, y con ella su extensión (`service.name = copilot-chat`) escribe en el fichero. Es una copia si la llamada es del agente Copilot, que ya la envía por el puerto (`service.name = github-copilot`), y la única señal si es del agente Local. Se cuenta solo si el puerto no cuenta ya esa conversación (`gen_ai.conversation.id`) como del agente Copilot: el Local envía a un solo sitio, así que lo suyo no es copia de nada. Se mira al ir a encolarla, ya con su carpeta y nunca antes de una pasada, por si la otra llega después. Si es el mismo span por los dos caminos, comparten clave y es una sola llamada.
 - `service.namespace = vscode.agent-host` distingue VS Code de la terminal.
-- **Claude y Codex dentro de VS Code**: envían a un solo destino por sesión, según su código. Sin comprobar con cuenta real; es condición de P4.2d.
+- **Claude y Codex dentro de VS Code**: envían a un solo destino por sesión, según su código. Sin comprobar con cuenta real; es condición de P4.2d. Quién los paga, en `04-acl.md` § Quién paga en VS Code.
 
 ## Cuando no llega algo (D104)
 
@@ -200,6 +202,6 @@ Donde la entrada incluye la caché, el traductor resta la lectura y la escritura
 
 **Motivos** (lista cerrada; el heartbeat y `tool_state` llevan el código, y el texto sale de `11-insights.md` § 7). De «No llega telemetría»: `config_missing` (falta o ha cambiado, sin otro destino), `port_closed` (el puerto no atiende), `other_destination` (la persona la envía a otro sitio), `managed` (la fija su empresa) y `sessions_without_signals`. De «Faltan llamadas»: `no_tokens` y `sequence_gaps`. `other_destination` y `managed` no cuentan como problema: se ven en Ajustes, Salud y `forge doctor`, y no salen como problema en `forge status`, la statusline, el toast, los contadores ni el checklist de cierre. Mientras se espera a que opencode quede libre (`12-telemetry.md` § Activación), su estado es `ok` y `forge doctor` dice que falta activarlo. Fuera de la actualización el daemon no repara nada solo: una herramienta instalada después sale como `config_missing`. Si se cumplen varios, vale el primero de esta lista: `managed`, `other_destination`, `port_closed`, `config_missing`, `sessions_without_signals`, `no_tokens`, `sequence_gaps`.
 
-**Lo que Forge no puede saber.** Codex, opencode y el agente Local de VS Code no avisan de sus sesiones. Si su configuración está bien y no envían nada, no salta ningún estado. Por eso Ajustes enseña cuándo fue el último uso de cada herramienta, y no dice que esté recibiendo.
+**Lo que Forge no puede saber.** Codex y opencode no avisan de sus sesiones. Si su configuración está bien y no envían nada, no salta ningún estado. El agente Local de VS Code sí avisa, según su código, y sus sesiones cuentan como las de Copilot; con los hooks desactivados en VS Code, tampoco. Por eso Ajustes enseña cuándo fue el último uso de cada herramienta, y no dice que esté recibiendo.
 
 **Qué se recupera.** Con la tabla corregida, `forge resync` vuelve a traducir el **diario** (30 días) con un `parserRev` mayor (D56): sirve cuando el dato estaba guardado y se entendió mal. No se recupera lo que no está en el diario: una señal que no llegó, un registro que el fabricante renombró o un texto en un atributo que la tabla no conocía. Un número renombrado sí: su valor está en el diario (§ Seguridad y privacidad).

@@ -19,7 +19,9 @@ Más allá de lo que se exige (el receptor vuelve en menos de 2 s): 45 s sin ate
 (slow) o cerrada mientras tanto (exit). Control: plain, puerto cerrado 15 s; se espera pérdida.
 hook, solo con el guardián de Forge: no hay nada en marcha y lo arranca un hook `SessionStart` de Claude Code.
 El puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un proceso guardián (Windows, y WSL sin
-systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (mensajes sueltos) y rotate (Forge aparta el fichero con la sesión abierta).
+systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero, que lee y traduce Forge: file (mensajes sueltos), truncate (Forge lo vacía con
+dos sesiones trabajando) y quiet (con una abierta en la que nadie escribe, que sigue mandando sus métricas cada minuto). Para eso compila
+cli/tools/translate o usa el de FORGE_TRANSLATE.
 """
 import json
 import os
@@ -45,6 +47,7 @@ ROOT = os.path.realpath(tempfile.mkdtemp(prefix="forge-viability-"))
 CALLS, RX = os.path.join(ROOT, "calls.jsonl"), os.path.join(ROOT, "rx.exe")
 EXE = ".exe" if OS == "Windows" else ""
 FORGE = os.environ.get("FORGE_BIN") or os.path.join(ROOT, "forge" + EXE)
+TRANSLATE = os.environ.get("FORGE_TRANSLATE") or os.path.join(ROOT, "translate" + EXE)
 OC_LOCK = threading.Lock()  # opencode: un solo servicio a la vez
 UNIT_LOCK = threading.Lock()  # systemd: la recarga de un caso hace fallar el arranque de otro
 PORTS = set()  # ya repartidos: entre elegir uno y abrirlo, otro caso puede sacar el mismo
@@ -422,53 +425,105 @@ def hook_case():
     return report(name, got, {"guard": os.path.exists(rx.home + "/state/supervisor.lock")})
 
 
+def build_translate():
+    if not os.environ.get("FORGE_TRANSLATE"):
+        subprocess.run(["go", "build", "-o", TRANSLATE, "./tools/translate"], cwd=os.path.join(HERE, "../../cli"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+
+
+def translate(home, ahead="0s", idle="5m"):
+    """Una pasada de Forge sobre su fichero de Copilot CLI, que vacía tras `idle` sin nada nuevo. Devuelve los usos que lleva traducidos, antes de filtrar por canal: aquí van con una clave propia."""
+    r = run([TRANSLATE, home, ahead, idle])
+    if r.returncode or r.stderr:
+        raise RuntimeError(f"translate: {r.stderr[-300:]}")
+    return [json.loads(l) for l in r.stdout.splitlines()]
+
+
+class CopilotSession:
+    """Una sesión de Copilot CLI abierta (`--acp`), que vale igual en todos los sistemas: la interactiva necesita un terminal."""
+
+    def __init__(self, env, home):
+        self.n = 0
+        self.p = subprocess.Popen([shutil.which("copilot"), "--acp", "--allow-all-tools", "--no-auto-update"], env=env, cwd=home, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+        self.call("initialize", protocolVersion=1, clientCapabilities={})
+        self.id = self.call("session/new", cwd=home, mcpServers=[])["sessionId"]
+
+    def call(self, method, **params):
+        self.n += 1
+        self.p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}) + "\n")
+        self.p.stdin.flush()
+        for l in self.p.stdout:
+            d = json.loads(l)
+            if d.get("id") == self.n and "method" not in d:
+                return d["result"]
+        raise RuntimeError(f"copilot --acp se ha cerrado en {method}")
+
+    def turn(self, n):
+        self.call("session/prompt", sessionId=self.id, prompt=[{"type": "text", "text": f"Responde solo: {n}"}])
+
+    def close(self):
+        self.p.stdin.close()
+        self.p.wait(timeout=30)
+
+
+def copilot_quiet(env, home, out):
+    """Un mensaje, la sesión quieta hasta que Forge vacía el fichero, y otro mensaje. Con 70 s de reposo, entre medias llegan métricas, una vez por minuto. Devuelve cuántas."""
+    session = CopilotSession(env, home)
+    try:
+        session.turn(1)
+        metrics, end = 0, time.time() + 150
+        while not metrics or os.path.getsize(out):
+            if time.time() > end:
+                raise RuntimeError(f"el fichero no se vacía con la sesión abierta y quieta ({metrics} métricas)")
+            time.sleep(1)
+            if not os.path.exists(out):
+                continue
+            with open(out, encoding="utf-8") as f:
+                metrics = max(metrics, sum('"type":"metric"' in l for l in f))
+            translate(home + "/forge", idle="70s")
+        session.turn(2)
+        session.close()
+    finally:
+        session.p.kill()
+    return metrics
+
+
 def copilot_case(case):
     name = f"copilot-{case}"
     home = os.path.join(ROOT, name)
     os.makedirs(home + "/cfg")
-    out = os.path.join(home, "otel.jsonl")
+    os.makedirs(home + "/forge/telemetry")
+    out = os.path.join(home, "forge", "telemetry", "copilot-cli.jsonl")
     env = {**clean_env(), "COPILOT_HOME": home + "/cfg", "COPILOT_OTEL_FILE_EXPORTER_PATH": out, "COPILOT_PROVIDER_BASE_URL": MODEL + "/v1", "COPILOT_PROVIDER_API_KEY": name,
            "COPILOT_MODEL": "gpt-5.4", "COPILOT_OFFLINE": "true"}
     turn = lambda n: run(["copilot", "-p", f"Responde solo: {n}", "--allow-all-tools", "-s", "--no-auto-update"], env, home)
-    parts = []
-
-    def take():  # lo que haría Forge: apartar el fichero y leerlo
-        if os.path.exists(out):
-            os.rename(out, f"{out}.{len(parts)}")
-            parts.append(f"{out}.{len(parts)}")
-
-    errs = []
+    errs, emptied, extra = [], 0, {}
+    if case == "quiet":
+        emptied, extra["metrics"] = 1, copilot_quiet(env, home, out)
     go = lambda text: errs.append((r := turn(text)).returncode and (r.stderr or r.stdout)[-300:])
-    # file: cuatro turnos sueltos. rotate: dos sesiones largas a la vez mientras Forge aparta el fichero cada segundo.
-    ts = [threading.Thread(target=go, args=(n if case == "file" else f"{n} LENTO",)) for n in range(1, 5 if case == "file" else 3)]
+    # file: cuatro mensajes sueltos. truncate: dos sesiones largas a la vez, y Forge lee y vacía el fichero cada segundo, sin esperar. La espera la prueba quiet.
+    ts = [threading.Thread(target=go, args=(n if case == "file" else f"{n} LENTO",)) for n in range(1, {"file": 5, "truncate": 3, "quiet": 1}[case])]
     for t in ts:
         t.start()
         if case == "file":
             t.join()
     while any(t.is_alive() for t in ts):
         time.sleep(1)
-        try:
-            take()
-        except OSError as e:  # Windows: el fichero puede estar en uso
-            errs.append(type(e).__name__)
+        if not os.path.exists(out) or not os.path.getsize(out):
+            continue
+        translate(home + "/forge", idle="0s")
+        emptied += not os.path.getsize(out) and all(t.is_alive() for t in ts)
     [t.join() for t in ts]
-    take()
-    got, broken = [], 0
-    for p in parts:
-        for l in open(p, encoding="utf-8"):
-            try:
-                x = json.loads(l)
-            except ValueError:
-                broken += 1
-                continue
-            a = x.get("attributes") or {}
-            if str(x.get("name", "")).startswith("chat") and "gen_ai.usage.output_tokens" in a:
-                got.append((int(a["gen_ai.usage.input_tokens"]), int(a["gen_ai.usage.output_tokens"])))
-    return report(name, got, {"files": len(parts), "broken_lines": broken, "errors": sorted({str(e) for e in errs if e})[:3]})
+    translate(home + "/forge")
+    uses = translate(home + "/forge", "25h")  # sin hooks, las llamadas esperan su carpeta 24 h
+    got = [(sum(u["tokens"][k] for k in ("input", "cacheRead", "cacheWrite5m")), u["tokens"]["output"]) for u in uses]
+    if case == "truncate" and emptied < 2:
+        raise RuntimeError(f"solo se ha vaciado {emptied} veces con las dos sesiones abiertas")
+    return report(name, got, {"emptied": emptied, **extra, "errors": sorted({str(e) for e in errs if e})[:3]})
 
 
 NET_CASES = ("plain", "kill", "crash", "long", "slow", "exit")
-CASES = {**{t: NET_CASES for t in ("claude", "codex", "opencode")}, "copilot": ("file", "rotate")}
+CASES = {**{t: NET_CASES for t in ("claude", "codex", "opencode")}, "copilot": ("file", "truncate", "quiet")}
 if USE_FORGE and HELD == "guard":
     CASES["claude"] = (*NET_CASES, "hook")
 
@@ -494,6 +549,8 @@ def main(argv):
     elif not os.environ.get("FORGE_BIN"):
         for name in ("forge", *(["forge-daemon"] if OS == "Windows" else [])):
             subprocess.run(["go", "build", "-o", os.path.join(ROOT, name + EXE), "./cmd/" + name], cwd=os.path.join(HERE, "../../cli"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+    if shutil.which("copilot") and (not argv or argv[0] == "copilot"):
+        build_translate()
     model = subprocess.Popen([sys.executable, os.path.join(HERE, "model.py"), MODEL.rsplit(":", 1)[1], CALLS])
     todo = [(t, c) for t, cs in CASES.items() for c in cs if shutil.which(t) and (not argv or argv[0] == t) and (len(argv) < 2 or c in argv[1:])]
     print(OS, "receptor de Forge" if USE_FORGE else "receptor de prueba", {t: (run([t, "--version"]).stdout.strip().splitlines() or ["?"])[0] for t in sorted({t for t, _ in todo})}, flush=True)

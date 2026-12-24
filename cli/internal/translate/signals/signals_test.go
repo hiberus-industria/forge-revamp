@@ -41,7 +41,7 @@ func TestWhitelist(t *testing.T) {
 		attrs        string
 	}{
 		{"claude_code", "api_request", journal.Call, Log, `session.id event.timestamp event.sequence:number request_id request_status agent_id query_source:filtered model effort speed
-			input_tokens:number output_tokens:number cache_read_tokens:number cache_creation_5m_tokens:number cache_creation_1h_tokens:number cost_usd:number duration_ms:number context_window_size:number`},
+			input_tokens:number output_tokens:number cache_read_tokens:number cache_creation_5m_tokens:number cache_creation_1h_tokens:number cost_usd:number duration_ms:number context_window_size:number anthropic.custom_base_url:flag`},
 		{"claude_code", "assistant_response", journal.Work, Log, claudeEvent},
 		{"claude_code", "", journal.Event, Log, claudeEvent}, // los demás, con su nombre
 		{"codex", "response.completed", journal.Call, Log, `conversation.id event.timestamp app.version originator model model_reasoning_effort
@@ -255,6 +255,39 @@ func TestCopilotCall(t *testing.T) {
 	}
 	if l, ok := Filter(Tools(), Raw{Signal: Span, Name: "chat x", Attrs: map[string]any{"gen_ai.operation.name": "embeddings"}}); ok {
 		t.Fatalf("kept %+v", l)
+	}
+}
+
+// El agente Local llama a sus peticiones por su nombre, a veces con algo detrás, y con
+// «retry-» delante si las repite.
+func TestLocalRequestNames(t *testing.T) {
+	for in, want := range map[string]any{
+		"XtabProvider": "XtabProvider", "summarizeConversationHistory": "summarizeConversationHistory", "summarizeConversationHistory-simple": "summarizeConversationHistory",
+		"tool/runSubagent": "tool/runSubagent", "tool/runSubagent-revisor-de-ana": "tool/runSubagent", "searchSubagentTool": "searchSubagentTool", "executionSubagentTool": "executionSubagentTool",
+		"retry-server-error-tool/runSubagent-revisor-de-ana": "tool/runSubagent", "retry-error-retry-summarizeConversationHistory-full": "summarizeConversationHistory",
+		"panel/editAgent": nil, "retry-server-error-panel/editAgent": nil, "revisor-de-ana": nil, "mi tool/runSubagent": nil,
+	} {
+		got := filter(t, Raw{Signal: Span, Attrs: map[string]any{"gen_ai.operation.name": "chat", "gen_ai.agent.name": in}})
+		if got.Attrs["gen_ai.agent.name"] != want || len(got.Unknown) != 0 {
+			t.Errorf("%s: %+v", in, got)
+		}
+	}
+}
+
+// Lo demás que trae una llamada del agente Local, según su código: ni se guarda ni cuenta
+// como desconocido.
+func TestLocalAttributesAreKnown(t *testing.T) {
+	attrs := map[string]any{"gen_ai.operation.name": "chat", "gen_ai.response.finish_reasons": []any{"cancelled"}}
+	for _, name := range strings.Fields(`copilot_chat.canceled copilot_chat.chat_session_id copilot_chat.debug_log_label copilot_chat.reasoning_content
+		copilot_chat.request.max_prompt_tokens copilot_chat.request.shape copilot_chat.server_request_id copilot_chat.session_id copilot_chat.time_to_first_token
+		copilot_chat.user_request gen_ai.input.messages gen_ai.output.messages gen_ai.request.max_tokens gen_ai.request.stream gen_ai.request.temperature
+		gen_ai.request.top_p gen_ai.response.id gen_ai.response.model gen_ai.response.time_to_first_chunk gen_ai.system_instructions gen_ai.tool.definitions
+		gen_ai.usage.reasoning.output_tokens gen_ai.usage.reasoning_tokens`) {
+		attrs[name] = "CENTINELA"
+	}
+	got := filter(t, Raw{Signal: Span, Attrs: attrs})
+	if !reflect.DeepEqual(got.Attrs, map[string]any{"gen_ai.response.finish_reasons": "cancelled"}) || len(got.Unknown) != 0 {
+		t.Fatalf("got %+v", got)
 	}
 }
 

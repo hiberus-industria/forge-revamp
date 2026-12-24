@@ -36,7 +36,7 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 
 - **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, descarta los canales que Forge no registra (D58) y guarda en una sola transacción de `state.db` los usos encolados, los que esperan su carpeta y la posición. Va por lotes, cada uno con su transacción, y una pasada dura como mucho 20 s por herramienta: lo que quede de un diario largo sigue en la siguiente. Repetirlo no duplica (D57). Una relectura va aparte, con su propia posición: no mueve la de lo nuevo ni vuelve a sumar lo descartado o lo malformado.
 - **Comprobaciones de sentido** (D104): tokens, créditos y coste no negativos; donde la entrada incluye la caché (`12-telemetry.md` § Equivalencias), entrada ≥ caché antes de restarla; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024; el evento cumple el schema del contrato. Si falla, el registro se descarta y se cuenta por motivo. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114) y rechaza lo anterior a `FORGE_LAUNCH_DATE` (`before_launch`, D214).
-- **Llamadas sin coste**: las auxiliares a coste 0 de VS Code (títulos, sugerencias de edición) y las que llegan sin tokens, por un fallo o una cancelación, se descartan sin contarlas como malformadas. El fallo y la cancelación se reconocen por `error.type`, `gen_ai.response.finish_reasons` y `effect.fiber.interrupted` (`12-telemetry.md` § Qué se guarda): sin tokens y sin ninguno de ellos, la llamada está malformada. Una cancelada con tokens cuenta.
+- **Llamadas sin coste**: las auxiliares a coste 0 de VS Code (títulos, sugerencias de edición) y las que llegan sin tokens, por un fallo o una cancelación, se descartan sin contarlas como malformadas. El fallo y la cancelación se reconocen por `error.type`, `gen_ai.response.finish_reasons` (`interrupted` o `cancelled`) y `effect.fiber.interrupted` (`12-telemetry.md` § Qué se guarda): sin tokens y sin ninguno de ellos, la llamada está malformada. Una cancelada con tokens cuenta.
 
 ### Carpeta, repo y rama
 
@@ -62,7 +62,7 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
   3. Trae `server.address` → `personal-key`. Así llegan en el agente Local las claves de OpenAI, OpenRouter, xAI o Azure, que dicen `github`. No se guarda qué servidor es.
   4. Si no → `github-copilot`, con las unidades calculadas por tokens.
 
-  Los casos 2 y 3 usan una clave o un modelo de la persona y se descartan por su canal (D58): los de `copilot_cli` y `copilot_vscode` nombran `github-copilot` y no llevan comodín. Se confirma con cuenta real en P4.2d.
+  Los casos 2 y 3 usan una clave o un modelo de la persona y se descartan por su canal (D58): los de `copilot_cli` y `copilot_vscode` nombran `github-copilot` y no llevan comodín. Si además llegan sin conversación, como puede pasar en el agente Local, se descartan sin sumar en ese contador ni contar como malformadas. Se confirma con cuenta real en P4.2d.
 - `reported.credits` = nano AIU / 1e9: el contrato no conoce el nano AIU. 1 AIU = 1 crédito = 0,01 $ ([referencia de OpenTelemetry](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [uso y facturación](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing); comprobado en 1.742 de 1.742 llamadas).
 - **Las tarifas de GitHub difieren de su tabla publicada**: el coste es siempre el nano AIU, **nunca** una tabla de precios fija. `github.copilot.cost` y los multiplicadores de petición no son dinero.
 - `~/.copilot/data.db` es de la app de escritorio de Copilot y guarda un token de GitHub: Forge nunca lo abre.
@@ -73,10 +73,12 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 |---|---|
 | Copilot y Local | Copilot; con una clave de la persona, ninguno: se descarta |
 | Codex | Copilot (D213) |
-| Claude, con un modelo del grupo **Copilot** (o sin elegir proveedor, con sesión de GitHub) | Copilot, por el proxy de VS Code. Sin nano AIU: unidades `calculated` a partir de los tokens |
-| Claude, con un modelo del grupo **Anthropic** | La cuenta de Claude Code de la persona; en Hiberus, Claude Enterprise |
+| Claude, con un modelo del grupo **Copilot** (o sin elegir proveedor, con sesión de GitHub) | Copilot, por el proxy de VS Code (`anthropic.custom_base_url = true`). Sin nano AIU: unidades `calculated` a partir de los tokens |
+| Claude, con un modelo del grupo **Anthropic** | La cuenta de Claude Code de la persona; en Hiberus, Claude Enterprise (`anthropic.custom_base_url = false`) |
 
-Qué atributo distingue los dos casos de Claude se fija con una cuenta real en P4.2d.
+Sale del código de VS Code 1.151.1: a Codex le pone siempre su proxy, y a Claude, `ANTHROPIC_BASE_URL` solo con un modelo del grupo Copilot. Ese atributo dice si la variable está puesta. Si no viene, Copilot: es lo que usa VS Code sin elegir proveedor. En la terminal no se mira, porque ahí es el intermediario de la persona o de su empresa.
+
+Con un modelo del grupo Anthropic, Claude hereda el entorno de VS Code. Si la persona o su empresa tienen ahí su propio `ANTHROPIC_BASE_URL`, el atributo también es `true` y Forge carga a Copilot una llamada que no pagó. Nada en la señal lo distingue. Quién paga en cada caso se confirma con una cuenta real en P4.2d.
 
 ### opencode v2
 

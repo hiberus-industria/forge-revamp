@@ -7,8 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
@@ -17,7 +17,7 @@ import (
 func RenderDoctor(th theme.Theme, r doctor.Report) string {
 	var b strings.Builder
 	b.WriteString(header(th, "doctor"))
-	var forge, harness []collect.Finding
+	var forge, harness []harnesscfg.Finding
 	for _, c := range r.Checks {
 		if strings.HasPrefix(c.ID, "forge.") {
 			forge = append(forge, c)
@@ -33,7 +33,7 @@ func RenderDoctor(th theme.Theme, r doctor.Report) string {
 	return b.String()
 }
 
-func section(th theme.Theme, title string, checks []collect.Finding) string {
+func section(th theme.Theme, title string, checks []harnesscfg.Finding) string {
 	var b strings.Builder
 	b.WriteString(th.Title.Render(title) + "\n")
 	for _, c := range checks {
@@ -41,7 +41,7 @@ func section(th theme.Theme, title string, checks []collect.Finding) string {
 		if c.Detail != "" {
 			b.WriteString(indented(th.Muted, c.Detail) + "\n")
 		}
-		if c.Status != collect.CheckOK && c.Fix != "" {
+		if c.Status != harnesscfg.CheckOK && c.Fix != "" {
 			b.WriteString(indented(th.Text, "→ "+c.Fix) + "\n")
 		}
 	}
@@ -60,9 +60,9 @@ func indented(st lipgloss.Style, s string) string {
 
 func checkIcon(th theme.Theme, status string) string {
 	switch status {
-	case collect.CheckFail:
+	case harnesscfg.CheckFail:
 		return th.Error.Render(theme.IconFail)
-	case collect.CheckWarn:
+	case harnesscfg.CheckWarn:
 		return th.Highlight.Render(theme.IconWarn)
 	}
 	return th.OK.Render(theme.IconDone)
@@ -72,9 +72,9 @@ func doctorSummary(th theme.Theme, r doctor.Report) string {
 	var fails, warns int
 	for _, c := range r.Checks {
 		switch c.Status {
-		case collect.CheckFail:
+		case harnesscfg.CheckFail:
 			fails++
-		case collect.CheckWarn:
+		case harnesscfg.CheckWarn:
 			warns++
 		}
 	}

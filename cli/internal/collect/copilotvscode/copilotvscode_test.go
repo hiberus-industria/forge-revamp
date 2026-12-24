@@ -15,6 +15,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Fecha de los fixtures reales (2026-12-10) y una hora después.
@@ -135,7 +136,7 @@ func TestWSLFixture(t *testing.T) {
 			t.Errorf("event %d: context %s %s", i, str(e.Context.Path), str(e.Context.Branch))
 		}
 		e.DeviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
-		if r := collect.Check(&e, afterAll, time.Hour); r != "" {
+		if r := translate.Check(&e, afterAll, time.Hour); r != "" {
 			t.Errorf("event %d: sanity %s", i, r)
 		}
 	}

@@ -5,18 +5,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
 type acceptAll struct{}
@@ -115,6 +119,34 @@ func TestPlainSetupWithoutServiceSkipsTheBackfill(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("falta %q en:\n%s", want, out.String())
 		}
+	}
+}
+
+// Unos settings que Forge no puede cambiar los arregla la persona: se le dice cómo, en
+// español, y setup sigue.
+func TestConfigStepSaysWhatToFixByHand(t *testing.T) {
+	home := t.TempDir()
+	settings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte("{\n  // mío\n}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg := collect.Registry{&claudecode.Collector{}}
+	_, err := setup.Configure(reg, collect.Env{UserHome: home, ForgeHome: filepath.Join(home, "forge"), GOOS: "linux", Getenv: func(string) string { return "" }})
+	const changed = "Cambiado (con copia .forge-backup): /x"
+	help := "Quita los comentarios y las comas finales de " + settings + " (con ellos, Claude Code lo ignora entero) y ejecuta forge doctor --fix."
+	if s := configStep(setupStep{}, []string{"/x"}, err); s.state != stepWarn || s.detail != changed+"\n"+help {
+		t.Errorf("by hand: %+v", s)
+	}
+	if s := configStep(setupStep{}, nil, errors.Join(err, errors.New("disk full"))); s.state != stepFailed || s.detail != help+"\ndisk full" {
+		t.Errorf("by hand and something else: %+v", s)
+	}
+	steps := newSetupModel(context.Background(), theme.Theme{}, SetupDeps{}).steps
+	steps[stepHarnesses].state, steps[stepConfig].state = stepDone, stepWarn
+	if s := setupSummary(theme.Theme{}, setup.Progress{}, steps); strings.Contains(s, "forge doctor --fix lo arregla") {
+		t.Errorf("doctor --fix does not edit that file:\n%s", s)
 	}
 }
 

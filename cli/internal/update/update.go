@@ -27,9 +27,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/home"
+	"github.com/hiberus-industria/forge/cli/internal/semver"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 )
 
@@ -92,9 +92,9 @@ func (u Updater) Versions(ctx context.Context) (Versions, error) {
 // Newer dice si v es posterior a la versión en uso. Una compilación de
 // desarrollo no se compara (ErrDevBuild).
 func (u Updater) Newer(v string) (bool, error) {
-	c, ok := collect.CompareVersions(u.Current, v)
+	c, ok := semver.Compare(u.Current, v)
 	if !ok {
-		if _, okv := collect.CompareVersions(v, v); okv {
+		if _, okv := semver.Compare(v, v); okv {
 			return false, ErrDevBuild
 		}
 		return false, fmt.Errorf("invalid version %q", v)

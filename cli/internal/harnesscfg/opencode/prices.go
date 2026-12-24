@@ -1,7 +1,6 @@
 package opencode
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,7 +10,7 @@ import (
 
 	"github.com/tailscale/hujson"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // ConfigEnv es la configuración de opencode que fija la persona.
@@ -22,16 +21,12 @@ const ConfigEnv = "OPENCODE_CONFIG"
 const litellmProvider = "litellm"
 
 // configFiles son las configuraciones globales de opencode que existen.
-func configFiles(env collect.Env) []string {
-	base := env.Env("XDG_CONFIG_HOME")
-	if base == "" {
-		base = filepath.Join(env.UserHome, ".config")
-	}
+func configFiles(env harnesscfg.Env) []string {
 	candidates := []string{
-		filepath.Join(base, "opencode", "opencode.json"),
-		filepath.Join(base, "opencode", "opencode.jsonc"),
+		filepath.Join(configDir(env), "opencode.json"),
+		filepath.Join(configDir(env), "opencode.jsonc"),
 	}
-	if p := env.Env(ConfigEnv); p != "" {
+	if p := env.Var(ConfigEnv); p != "" {
 		candidates = append(candidates, p)
 	}
 	var out []string
@@ -83,28 +78,18 @@ func litellmModels(path string) (map[string]bool, error) {
 	return out, nil
 }
 
-// Diagnose avisa de modelos de LiteLLM sin precio en la configuración
-// global de opencode: su coste llega a 0 y el servidor lo valora con el
-// respaldo (D29, D101) (collect.Diagnoser).
-func (c *Collector) Diagnose(_ context.Context, env collect.Env) []collect.Finding {
-	out := c.priceFindings(env)
-	if c.Detect(env).Installed {
-		out = append(out, pluginFinding(env))
-	}
-	return out
-}
-
-// priceFindings avisa de modelos de LiteLLM sin precio.
-func (c *Collector) priceFindings(env collect.Env) []collect.Finding {
+// PriceFindings avisa de modelos de LiteLLM sin precio en la configuración global de
+// opencode: su coste llega a 0 y el servidor lo valora con el respaldo (D29, D101).
+func PriceFindings(env harnesscfg.Env) []harnesscfg.Finding {
 	files := configFiles(env)
 	priced := map[string]bool{}
-	f := collect.Finding{ID: "opencode.litellm_prices", Title: "opencode: precios de LiteLLM"}
+	f := harnesscfg.Finding{ID: "opencode.litellm_prices", Title: "opencode: precios de LiteLLM"}
 	for _, p := range files {
 		models, err := litellmModels(p)
 		if err != nil {
-			f.Status, f.Code = collect.CheckWarn, "config_unreadable"
+			f.Status, f.Code = harnesscfg.CheckWarn, "config_unreadable"
 			f.Detail, f.Fix = err.Error(), "Revisa la configuración global de opencode"
-			return []collect.Finding{f}
+			return []harnesscfg.Finding{f}
 		}
 		for name, ok := range models {
 			priced[name] = priced[name] || ok // opencode combina los ficheros
@@ -120,13 +105,13 @@ func (c *Collector) priceFindings(env collect.Env) []collect.Finding {
 		}
 	}
 	if len(missing) == 0 {
-		f.Status, f.Detail = collect.CheckOK, fmt.Sprintf("Los %d modelos de LiteLLM tienen precio.", len(priced))
-		return []collect.Finding{f}
+		f.Status, f.Detail = harnesscfg.CheckOK, fmt.Sprintf("Los %d modelos de LiteLLM tienen precio.", len(priced))
+		return []harnesscfg.Finding{f}
 	}
 	slices.Sort(missing)
-	f.Status, f.Code = collect.CheckWarn, "litellm_without_price"
+	f.Status, f.Code = harnesscfg.CheckWarn, "litellm_without_price"
 	f.Detail = "Sin precio (cost) en la configuración de opencode: " + strings.Join(missing, ", ") +
 		". Su uso llega con coste 0 y Forge lo estima con la tarifa de respaldo."
 	f.Fix = "Instala la configuración global de opencode del equipo (con los precios de LiteLLM)"
-	return []collect.Finding{f}
+	return []harnesscfg.Finding{f}
 }

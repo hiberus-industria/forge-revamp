@@ -16,9 +16,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/control"
-	claudecfg "github.com/hiberus-industria/forge/cli/internal/harnesscfg/claudecode"
-	opencodecfg "github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
-	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/installreg"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/update"
@@ -28,8 +26,11 @@ import (
 type Options struct {
 	// Service es el entorno del servicio: centro Forge, binario, plataforma.
 	Service service.Env
-	// GOOS elige las rutas de VS Code y la forma de quitar los binarios.
+	// GOOS elige la forma de quitar los binarios.
 	GOOS string
+	// Tools son las herramientas de las que se quita lo de Forge, y Harness, dónde están.
+	Tools   []harnesscfg.Tool
+	Harness harnesscfg.Env
 	// Purge borra además ~/forge.
 	Purge bool
 	// StopTimeout es lo que se espera a que el daemon pare (el guardián da
@@ -43,6 +44,8 @@ type Report struct {
 	StillRunning bool
 	// Changed son los ficheros de configuración de los harnesses tocados.
 	Changed []string
+	// ByHand es lo de Forge que queda en ellos y tiene que quitar la persona.
+	ByHand []*harnesscfg.ManualError
 	// Removed son los binarios borrados.
 	Removed []string
 	// Leftover son los binarios que no se pueden borrar en uso (Windows:
@@ -53,6 +56,9 @@ type Report struct {
 	// Registry es lo que se quitó del registro de Windows (install.ps1).
 	Registry installreg.Report
 }
+
+// ErrByHand es que queda algo de Forge en Report.ByHand. Lo lee la persona.
+var ErrByHand = errors.New("queda configuración de Forge que tienes que quitar a mano")
 
 // Run desinstala. Sigue aunque falle un paso (se devuelven todos los
 // errores juntos): una desinstalación a medias deja menos restos que una que
@@ -74,9 +80,12 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	guard, lerr := service.TryLock(e.Forge.SupervisorLock())
 
 	// 2. Configuración de los harnesses.
-	changed, err := removeHarnessConfig(e, o.GOOS)
-	r.Changed = changed
-	errs = append(errs, err)
+	changed, err := removeHarnessConfig(ctx, o)
+	manual, rest := harnesscfg.ByHand(err)
+	r.Changed, r.ByHand = changed, manual
+	if errs = append(errs, rest...); len(manual) > 0 {
+		errs = append(errs, ErrByHand)
+	}
 
 	// 3. Binarios.
 	r.Removed, r.Leftover, err = removeBinaries(e.Exe, o.GOOS == "windows")
@@ -104,44 +113,16 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	return r, errors.Join(errs...)
 }
 
-// removeHarnessConfig quita lo que Forge puso en los harnesses: VS Code
-// (settings de usuario y, en WSL, server-env-setup), la statusline de Claude
-// Code (deja la de la persona si había) y el plugin de opencode.
-func removeHarnessConfig(e service.Env, goos string) ([]string, error) {
+// removeHarnessConfig quita lo que Forge puso en cada herramienta. Sigue aunque una falle.
+func removeHarnessConfig(ctx context.Context, o Options) ([]string, error) {
 	var changed []string
 	var errs []error
-	settings := vscode.SettingsPath(goos, e.UserHome, e.Getenv)
-	if ok, err := vscode.RemoveSettings(settings, vscode.OutFile(goos, e.Forge.Root())); err != nil {
-		errs = append(errs, err)
-	} else if ok {
-		changed = append(changed, settings)
-	}
-	if p, has := vscode.ServerEnvSetupPath(goos, e.UserHome, e.Getenv); has {
-		if ok, err := vscode.RemoveServerEnv(p); err != nil {
-			errs = append(errs, err)
-		} else if ok {
-			changed = append(changed, p)
+	for _, t := range o.Tools {
+		c, err := t.Remove(ctx, o.Harness)
+		changed = append(changed, c.Files...)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("remove %s configuration: %w", harnesscfg.DisplayName(t.Kind()), err))
 		}
-	}
-	claudeDir := e.Getenv("CLAUDE_CONFIG_DIR")
-	if claudeDir == "" {
-		claudeDir = filepath.Join(e.UserHome, ".claude")
-	}
-	claude := claudecfg.SettingsPath(claudeDir)
-	if ok, err := claudecfg.Remove(claude, claudecfg.PreviousPath(e.Forge.Root())); err != nil {
-		errs = append(errs, err)
-	} else if ok {
-		changed = append(changed, claude)
-	}
-	xdg := e.Getenv("XDG_CONFIG_HOME")
-	if xdg == "" {
-		xdg = filepath.Join(e.UserHome, ".config")
-	}
-	plugin := opencodecfg.PluginDir(xdg)
-	if ok, err := opencodecfg.Remove(plugin); err != nil {
-		errs = append(errs, err)
-	} else if ok {
-		changed = append(changed, plugin)
 	}
 	return changed, errors.Join(errs...)
 }

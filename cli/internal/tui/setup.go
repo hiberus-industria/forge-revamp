@@ -12,7 +12,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
@@ -319,12 +319,22 @@ func configStep(s setupStep, changed []string, err error) setupStep {
 	switch {
 	case errors.Is(err, errSkipped):
 		s.state, s.detail = stepWarn, "Sin aplicar: forge doctor --fix la aplica cuando quieras."
-	case err != nil:
-		s.state, s.detail = stepFailed, err.Error()
-	case len(changed) == 0:
+	case len(changed) == 0 && err == nil:
 		s.state, s.detail = stepDone, "Ya estaba lista."
 	default:
-		s.state, s.detail = stepDone, "Cambiado (con copia .forge-backup): "+strings.Join(changed, ", ")
+		s.state = stepDone
+		var lines []string
+		if len(changed) > 0 {
+			lines = append(lines, "Cambiado (con copia .forge-backup): "+strings.Join(changed, ", "))
+		}
+		manual, rest := harnesscfg.ByHand(err)
+		for _, m := range manual { // lo arregla la persona, y setup sigue
+			s.state, lines = stepWarn, append(lines, m.Help()+".")
+		}
+		for _, e := range rest {
+			s.state, lines = stepFailed, append(lines, e.Error())
+		}
+		s.detail = strings.Join(lines, "\n")
 	}
 	return s
 }
@@ -373,12 +383,13 @@ func setupSummary(th theme.Theme, p setup.Progress, steps []setupStep) string {
 		if c := reportedCost(t.CostUSD, t.Credits); c != "" {
 			v += th.Muted.Render(" · " + c)
 		}
-		rows = append(rows, row{collect.DisplayName(t.ToolKind), th.Text.Render(v)})
+		rows = append(rows, row{harnesscfg.DisplayName(t.ToolKind), th.Text.Render(v)})
 	}
 	next := "forge status para ver el envío; forge doctor si algo no cuadra."
 	for i, s := range steps {
-		// La clave de Redmine pendiente y el receptor ya dicen qué hacer en su línea.
-		if s.state == stepFailed || s.state == stepWarn && i != stepRedmine && i != stepService {
+		// La clave de Redmine pendiente, la configuración y el receptor ya dicen qué hacer en su
+		// línea.
+		if s.state == stepFailed || s.state == stepWarn && i != stepRedmine && i != stepConfig && i != stepService {
 			next = "forge doctor te dice qué falta y forge doctor --fix lo arregla."
 		}
 	}

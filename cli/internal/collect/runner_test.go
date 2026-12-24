@@ -16,6 +16,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // harness es un harness inventado (fake.File) en una carpeta temporal, con
@@ -310,7 +311,7 @@ func TestSanityChecksCountAsMalformed(t *testing.T) {
 	h.write("a.jsonl", at, usage1("ok", at), usage1("future", future), neg)
 	out := h.pass()
 	st := h.state()
-	if out.Events != 1 || st.Malformed[collect.MalformedFuture] != 1 || st.Malformed[collect.MalformedNegativeTokens] != 1 {
+	if out.Events != 1 || st.Malformed[translate.MalformedFuture] != 1 || st.Malformed[translate.MalformedNegativeTokens] != 1 {
 		t.Fatalf("outcome = %+v, malformed = %v", out, st.Malformed)
 	}
 }
@@ -325,13 +326,13 @@ func TestFirstRunReadsFromMonthStartAndResyncRereads(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	must(t, collect.RequestResync(ctx, h.db, collect.Resync{ID: "srv-1", Kind: h.col.Kind(), Since: lastMonth.Add(-24 * time.Hour)}, h.now))
+	must(t, translate.RequestResync(ctx, h.db, translate.Resync{ID: "srv-1", Kind: h.col.Kind(), Since: lastMonth.Add(-24 * time.Hour)}, h.now))
 	// La misma petición repetida no se duplica.
-	must(t, collect.RequestResync(ctx, h.db, collect.Resync{ID: "srv-1", Kind: h.col.Kind(), Since: lastMonth}, h.now))
+	must(t, translate.RequestResync(ctx, h.db, translate.Resync{ID: "srv-1", Kind: h.col.Kind(), Since: lastMonth}, h.now))
 	if out := h.pass(); out.Events != 2 {
 		t.Fatalf("resync read %d events, want 2", out.Events)
 	}
-	done, err := collect.ResyncDone(ctx, h.db)
+	done, err := translate.ResyncDone(ctx, h.db)
 	must(t, err)
 	if len(done) != 1 || done[0] != "srv-1" {
 		t.Fatalf("resync done = %v", done)
@@ -340,12 +341,12 @@ func TestFirstRunReadsFromMonthStartAndResyncRereads(t *testing.T) {
 	if out := h.pass(); out.Events != 0 {
 		t.Fatalf("resync repeated: %+v", out)
 	}
-	must(t, collect.ForgetResyncDone(ctx, h.db, done))
-	must(t, collect.RequestResync(ctx, h.db, collect.Resync{Kind: h.col.Kind(), Since: lastMonth}, h.now))
+	must(t, translate.ForgetResyncDone(ctx, h.db, done))
+	must(t, translate.RequestResync(ctx, h.db, translate.Resync{Kind: h.col.Kind(), Since: lastMonth}, h.now))
 	if out := h.pass(); out.Events != 2 {
 		t.Fatalf("local resync: %+v", out)
 	}
-	if done, _ := collect.ResyncDone(ctx, h.db); len(done) != 0 {
+	if done, _ := translate.ResyncDone(ctx, h.db); len(done) != 0 {
 		t.Fatalf("local resync reported to the server: %v", done)
 	}
 }

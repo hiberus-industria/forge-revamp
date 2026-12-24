@@ -42,7 +42,7 @@ func (l local) translators(db *sql.DB, log *slog.Logger) *translate.Runner {
 	if !translating() {
 		return nil
 	}
-	return translate.NewRunner(translate.Config{DB: db, Dir: l.home.Telemetry(), Env: l.collectEnv(), Hosts: gitctx.NewSSHResolver().Resolve, Log: log, Tools: translate.Tools()})
+	return translate.NewRunner(translate.Config{DB: db, Dir: l.home.Telemetry(), Env: l.collectEnv().Machine(), Hosts: gitctx.NewSSHResolver().Resolve, Log: log, Tools: translate.Tools()})
 }
 
 func (l local) collectEnv() collect.Env {

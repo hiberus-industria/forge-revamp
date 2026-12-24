@@ -14,12 +14,12 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/browser"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/hint"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 	"github.com/hiberus-industria/forge/cli/internal/tui"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
@@ -151,8 +151,8 @@ func parseUntil(v string, now time.Time) (time.Time, error) {
 }
 
 func untilLabel(t, now time.Time) string {
-	m, today := t.In(collect.Madrid), now.In(collect.Madrid)
-	endOfDay := time.Date(today.Year(), today.Month(), today.Day()+1, 0, 0, 0, 0, collect.Madrid)
+	m, today := t.In(translate.Madrid), now.In(translate.Madrid)
+	endOfDay := time.Date(today.Year(), today.Month(), today.Day()+1, 0, 0, 0, 0, translate.Madrid)
 	switch {
 	case m.Equal(endOfDay):
 		return "el final del día"
@@ -298,8 +298,8 @@ func newTimesheetCmd() *cobra.Command {
 // oldestPending es el día pasado sin confirmar más antiguo, desde el día 1 del
 // mes anterior (como el contador de «Horas»); si no hay, hoy.
 func oldestPending(ctx context.Context, client *api.Client, now time.Time) (string, error) {
-	today := now.In(collect.Madrid)
-	from := time.Date(today.Year(), today.Month()-1, 1, 0, 0, 0, 0, collect.Madrid)
+	today := now.In(translate.Madrid)
+	from := time.Date(today.Year(), today.Month()-1, 1, 0, 0, 0, 0, translate.Madrid)
 	yesterday := today.AddDate(0, 0, -1)
 	days, err := client.TimesheetDays(ctx, from.Format(time.DateOnly), yesterday.Format(time.DateOnly))
 	if err != nil {

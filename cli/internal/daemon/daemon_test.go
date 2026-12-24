@@ -17,6 +17,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -576,9 +577,9 @@ func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
 		Doctor: func(ctx context.Context) error {
 			runs++
 			r := doctor.Report{CheckedAt: time.Now().UTC(), Source: doctor.SourceDaemon, Version: "0.4.0",
-				Checks: []collect.Finding{{ID: "forge.service", Status: collect.CheckOK}}}
+				Checks: []harnesscfg.Finding{{ID: "forge.service", Status: harnesscfg.CheckOK}}}
 			if !running {
-				r.Checks[0] = collect.Finding{ID: "forge.service", Status: collect.CheckFail, Code: "service_not_installed"}
+				r.Checks[0] = harnesscfg.Finding{ID: "forge.service", Status: harnesscfg.CheckFail, Code: "service_not_installed"}
 			}
 			return doctor.Save(ctx, db, r)
 		}})

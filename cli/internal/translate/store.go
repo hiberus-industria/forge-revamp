@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/journal"
 )
 
@@ -28,7 +27,7 @@ func unstamp(s string) time.Time {
 
 // loadCursor lee la posición y el estado de una fuente; false si aún no tiene. Los deja
 // en position y state, que se leen en JSON.
-func loadCursor(ctx context.Context, db collect.Querier, source string, position, state any) (bool, error) {
+func loadCursor(ctx context.Context, db Querier, source string, position, state any) (bool, error) {
 	var p, s string
 	err := db.QueryRowContext(ctx, "SELECT position, state FROM cursors WHERE source = ?", source).Scan(&p, &s)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -43,7 +42,7 @@ func loadCursor(ctx context.Context, db collect.Querier, source string, position
 	return true, nil
 }
 
-func saveCursor(ctx context.Context, db collect.Execer, source string, position, state any, now time.Time) error {
+func saveCursor(ctx context.Context, db Execer, source string, position, state any, now time.Time) error {
 	p, perr := json.Marshal(position)
 	s, serr := json.Marshal(state)
 	if err := errors.Join(perr, serr); err != nil {
@@ -59,7 +58,7 @@ func saveCursor(ctx context.Context, db collect.Execer, source string, position,
 	return nil
 }
 
-func deleteCursor(ctx context.Context, db collect.Execer, source string) error {
+func deleteCursor(ctx context.Context, db Execer, source string) error {
 	if _, err := db.ExecContext(ctx, "DELETE FROM cursors WHERE source = ?", source); err != nil {
 		return fmt.Errorf("delete cursor %s: %w", source, err)
 	}
@@ -67,7 +66,7 @@ func deleteCursor(ctx context.Context, db collect.Execer, source string) error {
 }
 
 // loadFolders lee las carpetas de una sesión.
-func loadFolders(ctx context.Context, db collect.Querier, source, session string) (out []Folder, err error) {
+func loadFolders(ctx context.Context, db Querier, source, session string) (out []Folder, err error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT agent_id, at, until, path, repo, branch FROM session_folders
 		WHERE source = ? AND session_id = ? ORDER BY at`, source, session)
@@ -119,7 +118,7 @@ func saveFolders(ctx context.Context, tx *sql.Tx, source string, folders []Folde
 	return nil
 }
 
-func pruneFolders(ctx context.Context, db collect.Execer, source string, now time.Time) error {
+func pruneFolders(ctx context.Context, db Execer, source string, now time.Time) error {
 	_, err := db.ExecContext(ctx, "DELETE FROM session_folders WHERE source = ? AND at < ?", source, stamp(now.Add(-folderLife)))
 	if err != nil {
 		return fmt.Errorf("prune session folders: %w", err)
@@ -170,7 +169,7 @@ func deleteWaiting(ctx context.Context, tx *sql.Tx, eventID string) error {
 }
 
 // dueWaiting son las llamadas que toca volver a mirar.
-func dueWaiting(ctx context.Context, db collect.Querier, source string, now time.Time, limit int) (out []waiting, err error) {
+func dueWaiting(ctx context.Context, db Querier, source string, now time.Time, limit int) (out []waiting, err error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT event_id, tool_kind, session_id, seen_at, line FROM waiting_calls
 		WHERE source = ? AND again_at <= ? ORDER BY again_at, event_id LIMIT ?`, source, stamp(now), limit)
@@ -198,7 +197,7 @@ func dueWaiting(ctx context.Context, db collect.Querier, source string, now time
 }
 
 // countWaiting cuenta las llamadas que esperan, por tool.kind.
-func countWaiting(ctx context.Context, db collect.Querier, source string) (out map[string]int, err error) {
+func countWaiting(ctx context.Context, db Querier, source string) (out map[string]int, err error) {
 	rows, err := db.QueryContext(ctx, "SELECT tool_kind, COUNT(*) FROM waiting_calls WHERE source = ? GROUP BY tool_kind", source)
 	if err != nil {
 		return nil, fmt.Errorf("count waiting calls: %w", err)

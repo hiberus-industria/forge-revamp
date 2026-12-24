@@ -1,4 +1,4 @@
-package collect
+package translate
 
 import (
 	"time"
@@ -7,7 +7,7 @@ import (
 )
 
 // Motivos de descarte de las comprobaciones de sentido comunes (04 § Cambios
-// de formato). Los de cada recolector se suman a estos.
+// de formato). Los de cada herramienta se suman a estos.
 const (
 	MalformedNegativeTokens = "negative_tokens"
 	MalformedNegativeCost   = "negative_cost"
@@ -46,3 +46,7 @@ func Check(e *event.UsageEvent, now time.Time, futureSkew time.Duration) string 
 	}
 	return ""
 }
+
+// UnassignedDevice ocupa el deviceId, obligatorio en el contrato, hasta que
+// la cola pone el vigente al enviar (08 § Daemon).
+const UnassignedDevice = "00000000-0000-0000-0000-000000000000"

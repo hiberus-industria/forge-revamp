@@ -7,7 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/hint"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
@@ -46,7 +46,7 @@ type Collector struct {
 	Since   time.Time
 }
 
-func harnessName(kind string) string { return collect.DisplayName(kind) }
+func harnessName(kind string) string { return harnesscfg.DisplayName(kind) }
 
 // RenderStatus pinta las tarjetas de forge status.
 func RenderStatus(th theme.Theme, s Status, now time.Time) string {

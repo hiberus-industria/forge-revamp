@@ -16,6 +16,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Motivos de descarte (sin valores).
@@ -390,7 +391,7 @@ func (r *reader) translate(cl call, root *line, initiator *string) {
 // del invoke_agent raíz y, si no viene, la del reflog (D66). Sin carpeta
 // (ventana vacía, remoto) solo queda la rama del span.
 func (r *reader) context(session, branch string, at time.Time) event.Context {
-	ctx := collect.ResolveContext(r.ctx, r.env, r.c.folder(r.env, session), branch, at)
+	ctx := translate.ResolveContext(r.ctx, r.env.Machine(), r.c.folder(r.env, session), branch, at)
 	if ctx.Branch == nil && branch != "" && branch != "HEAD" {
 		ctx.Branch = &branch
 	}

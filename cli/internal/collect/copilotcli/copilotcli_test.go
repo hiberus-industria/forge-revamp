@@ -18,6 +18,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // t0 es el inicio de la sesión escrita a mano.
@@ -143,7 +144,7 @@ func TestHandwrittenSession(t *testing.T) {
 	for i := range b.Events {
 		e := &b.Events[i]
 		e.DeviceID = device
-		if reason := collect.Check(e, t0.Add(time.Hour), time.Hour); reason != "" {
+		if reason := translate.Check(e, t0.Add(time.Hour), time.Hour); reason != "" {
 			t.Errorf("%s fails %s", e.EventID, reason)
 		}
 	}
@@ -199,7 +200,7 @@ func TestRealFixture(t *testing.T) {
 	for i := range b.Events {
 		e := &b.Events[i]
 		e.DeviceID = device
-		if reason := collect.Check(e, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), time.Hour); reason != "" {
+		if reason := translate.Check(e, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), time.Hour); reason != "" {
 			t.Fatalf("%s fails %s", e.EventID, reason)
 		}
 		count[fmt.Sprint(e.Initiator.Value)]++

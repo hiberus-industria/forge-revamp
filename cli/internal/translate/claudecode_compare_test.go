@@ -1,4 +1,4 @@
-package translate
+package translate_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // counted es lo que se compara de un uso: lo que las dos formas de leerlo saben igual.
@@ -29,33 +30,21 @@ func countedOf(e event.UsageEvent) counted {
 	return c
 }
 
-// La misma sesión da lo mismo por su telemetría y por sus transcripts. De más, solo lo
-// que nunca llegó a ellos: títulos, sugerencias y lo que se cortó a mitad, que por
-// telemetría sale estimado.
+// La misma sesión da lo mismo por su telemetría y por sus transcripts, salvo lo que nunca
+// llegó a ellos.
 func TestClaudeMatchesItsTranscripts(t *testing.T) {
 	compared := 0
-	for _, name := range cases(t, claudeKind) {
+	for _, name := range translate.Cases(t, claudecode.Kind) {
 		t.Run(name, func(t *testing.T) {
-			h := newHarness(t)
-			lines := fixture(t, claudeKind, name)
-			h.replay(lines)
-			h.pass(claudeCode)
-			onlyHere := map[string]bool{} // por eventId
-			for _, l := range lines {
-				if q := text(l.Attrs, "query_source"); q == "prompt_suggestion" || q == "generate_session_title" {
-					c, _ := (&claudeTranslator{}).Call(l)
-					onlyHere[c.Event.EventID] = true
-				}
-			}
 			var got []counted
-			for _, e := range h.send() {
-				if !onlyHere[e.EventID] && !e.Estimated {
-					got = append(got, countedOf(e))
-				}
+			for _, e := range translate.ClaudeUses(t, name) {
+				got = append(got, countedOf(e))
 			}
 
-			dir, err := filepath.Abs(filepath.Join(fixtureDir(), claudeKind, name, "transcripts"))
-			must(t, err)
+			dir, err := filepath.Abs(filepath.Join(translate.FixtureDir(), claudecode.Kind, name, "transcripts"))
+			if err != nil {
+				t.Fatal(err)
+			}
 			env := collect.Env{UserHome: "/home/ana", Getenv: func(k string) string {
 				if k == claudecode.ConfigDirEnv {
 					return dir
@@ -63,7 +52,9 @@ func TestClaudeMatchesItsTranscripts(t *testing.T) {
 				return ""
 			}}
 			batch, _, err := claudecode.New().Collect(context.Background(), env, collect.Cursor{}, time.Time{})
-			must(t, err)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for _, e := range batch.Events {
 				i := slices.Index(got, countedOf(e))
 				if i < 0 {

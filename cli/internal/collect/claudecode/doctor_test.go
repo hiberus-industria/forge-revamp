@@ -9,14 +9,15 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 func TestDoctorWarnsWhenTranscriptsAreDisabled(t *testing.T) {
 	home := t.TempDir()
 	vars := map[string]string{}
-	env := collect.Env{UserHome: home, GOOS: "linux", Getenv: func(k string) string { return vars[k] }}
+	env := collect.Env{UserHome: home, ForgeHome: filepath.Join(home, "forge"), GOOS: "linux", Getenv: func(k string) string { return vars[k] }}
 	c := claudecode.New()
-	diag := func() []collect.Finding { return c.Diagnose(context.Background(), env) }
+	diag := func() []harnesscfg.Finding { return c.Diagnose(context.Background(), env) }
 
 	if f := diag(); len(f) != 0 {
 		t.Fatalf("without Claude Code = %+v", f)
@@ -24,7 +25,7 @@ func TestDoctorWarnsWhenTranscriptsAreDisabled(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".claude", "projects"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if f := diag(); len(f) != 2 || f[0].Status != collect.CheckOK || f[1].Code != "statusline_missing" || !f[1].Fixable {
+	if f := diag(); len(f) != 2 || f[0].Status != harnesscfg.CheckOK || f[1].Code != "statusline_missing" || !f[1].Fixable {
 		t.Fatalf("installed = %+v", f)
 	}
 
@@ -40,7 +41,7 @@ func TestDoctorWarnsWhenTranscriptsAreDisabled(t *testing.T) {
 	} {
 		write(s)
 		f := diag()
-		if len(f) != 2 || f[0].Status != collect.CheckWarn || f[0].Code != "skip_prompt_history" {
+		if len(f) != 2 || f[0].Status != harnesscfg.CheckWarn || f[0].Code != "skip_prompt_history" {
 			t.Fatalf("settings %s = %+v", s, f)
 		}
 		if contains(f[0], "sk-secret") {
@@ -48,7 +49,7 @@ func TestDoctorWarnsWhenTranscriptsAreDisabled(t *testing.T) {
 		}
 	}
 	write(`{"env": {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "0"}}`)
-	if f := diag(); f[0].Status != collect.CheckOK {
+	if f := diag(); f[0].Status != harnesscfg.CheckOK {
 		t.Fatalf("disabled flag = %+v", f)
 	}
 	vars[claudecode.SkipPromptHistoryEnv] = "true"
@@ -57,7 +58,7 @@ func TestDoctorWarnsWhenTranscriptsAreDisabled(t *testing.T) {
 	}
 }
 
-func contains(f collect.Finding, s string) bool {
+func contains(f harnesscfg.Finding, s string) bool {
 	return strings.Contains(f.Title+f.Detail+f.Fix+f.Code, s)
 }
 
@@ -76,7 +77,7 @@ func TestConfigureInstallsTheStatusline(t *testing.T) {
 		t.Fatalf("Configure = %v, %v", changed, err)
 	}
 	f := c.Diagnose(context.Background(), env)
-	if f[1].ID != "claude_code.statusline" || f[1].Status != collect.CheckOK {
+	if f[1].ID != "claude_code.statusline" || f[1].Status != harnesscfg.CheckOK {
 		t.Fatalf("after Configure = %+v", f)
 	}
 	if changed, _ := c.Configure(env); len(changed) != 0 {

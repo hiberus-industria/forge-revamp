@@ -18,6 +18,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // Kind es el tool.kind de sus eventos.
@@ -49,8 +50,8 @@ func (g *Generator) Kind() string {
 }
 
 // Detect lo da siempre por instalado.
-func (g *Generator) Detect(collect.Env) collect.Detection {
-	return collect.Detection{Installed: true, Version: "1.0.0"}
+func (g *Generator) Detect(collect.Env) harnesscfg.Detection {
+	return harnesscfg.Detection{Installed: true, Version: "1.0.0"}
 }
 
 // Tested no limita versiones.

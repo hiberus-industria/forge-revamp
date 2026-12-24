@@ -12,7 +12,6 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 	"github.com/hiberus-industria/forge/cli/internal/journal"
@@ -41,7 +40,7 @@ type Runner struct {
 	dir     string
 	journal *journal.Writer
 	queue   *queue.Queue
-	env     collect.Env
+	env     Machine
 	log     *slog.Logger
 	tools   []Tool
 	now     func() time.Time
@@ -57,7 +56,7 @@ type Config struct {
 	// Dir es la carpeta del diario.
 	Dir string
 	// Env da el home y git, para el contexto de cada uso.
-	Env collect.Env
+	Env Machine
 	// Hosts traduce el alias SSH de un repo que llega en una señal (nil = no se traduce).
 	Hosts gitctx.HostResolver
 	Log   *slog.Logger
@@ -94,10 +93,10 @@ func (r *Runner) Rereads(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-func pendingResyncs(ctx context.Context, db collect.Querier, t Tool) ([]collect.Resync, error) {
-	var out []collect.Resync
+func pendingResyncs(ctx context.Context, db Querier, t Tool) ([]Resync, error) {
+	var out []Resync
 	for _, kind := range t.Kinds {
-		rs, err := collect.PendingResyncs(ctx, db, kind)
+		rs, err := PendingResyncs(ctx, db, kind)
 		if err != nil {
 			return nil, err
 		}
@@ -233,9 +232,9 @@ func (p *pass) reread(ctx context.Context) error {
 	if err != nil || !done {
 		return err
 	}
-	finished := slices.DeleteFunc(pending, func(q collect.Resync) bool { return !slices.Contains(again.position.Requests, q.ID) })
+	finished := slices.DeleteFunc(pending, func(q Resync) bool { return !slices.Contains(again.position.Requests, q.ID) })
 	return p.inTx(ctx, func(tx *sql.Tx) error {
-		return errors.Join(deleteCursor(ctx, tx, again.key), collect.CompleteResyncs(ctx, tx, finished, p.now))
+		return errors.Join(deleteCursor(ctx, tx, again.key), CompleteResyncs(ctx, tx, finished, p.now))
 	})
 }
 
@@ -376,7 +375,7 @@ func (b *batch) add(l journal.Line, seen time.Time, waited string) {
 	c, reason := b.rd.translator.Call(l)
 	if c != nil {
 		b.finish(&c.Event)
-		if reason = collect.Check(&c.Event, b.now, futureSkew); reason == "" && (waited != "" || !c.Event.OccurredAt.Before(b.rd.position.Since)) {
+		if reason = Check(&c.Event, b.now, futureSkew); reason == "" && (waited != "" || !c.Event.OccurredAt.Before(b.rd.position.Since)) {
 			c.SeenAt = seen
 			b.calls = append(b.calls, pending{Call: *c, waited: waited})
 			if waited != c.Event.EventID && waited != "" { // la tabla de ahora le da otra clave
@@ -396,7 +395,7 @@ func (b *batch) add(l journal.Line, seen time.Time, waited string) {
 // finish pone lo que es igual en todos los usos de la herramienta. La revisión, salvo en
 // el que un Finisher deja con la que tenía.
 func (p *pass) finish(e *event.UsageEvent) {
-	e.Schema, e.DeviceID = event.SchemaVersion, collect.UnassignedDevice
+	e.Schema, e.DeviceID = event.SchemaVersion, UnassignedDevice
 	if e.ParserRev == 0 {
 		e.ParserRev = p.tool.Rev
 	}
@@ -492,7 +491,7 @@ func (p *pass) contextOf(ctx context.Context, f Folder, at time.Time) event.Cont
 		}
 		return event.Context{Repo: optional(repo), Branch: optional(f.Branch)}
 	}
-	return collect.ResolveContext(ctx, p.env, f.Path, "", at)
+	return ResolveContext(ctx, p.env, f.Path, "", at)
 }
 
 // commit guarda el lote entero o nada. Los usos se apuntan antes en el diario con el
@@ -541,7 +540,7 @@ func (b *batch) finished(uses []event.UsageEvent) []event.UsageEvent {
 		if n, ok := b.rd.notes.byEvent[e.EventID]; ok {
 			e.Context = *n.context
 		}
-		if reason := collect.Check(&e, b.now, futureSkew); reason != "" {
+		if reason := Check(&e, b.now, futureSkew); reason != "" {
 			b.malformed = append(b.malformed, malformed{kind: e.Tool.Kind, reason: reason})
 			continue
 		}

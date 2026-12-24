@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hiberus-industria/forge/cli/internal/translate"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // Una llamada con una clave propia sale en cuanto deja de esperar su carpeta, aunque Forge
@@ -21,7 +21,7 @@ func TestRun(t *testing.T) {
 	}
 	line := fmt.Sprintf(`{"traceId":"aa","spanId":"01","name":"chat m","startTime":[%[1]d,0],"endTime":[%[1]d,5000000],"attributes":{"gen_ai.operation.name":"chat",`+
 		`"gen_ai.conversation.id":"c","gen_ai.provider.name":"openai","gen_ai.request.model":"m","gen_ai.usage.input_tokens":10,"gen_ai.usage.output_tokens":2}}`+"\n", time.Now().Unix())
-	file := filepath.Join(dir, "telemetry", translate.CopilotFile)
+	file := filepath.Join(dir, "telemetry", harnesscfg.CopilotCLIFile)
 	if err := os.WriteFile(file, []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}

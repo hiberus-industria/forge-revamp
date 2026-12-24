@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 	"github.com/hiberus-industria/forge/cli/internal/translate/signals"
 )
 
@@ -126,9 +127,9 @@ func ClaudeCode(exe string) map[string]any {
 }
 
 // Copilot es un fichero de hooks de Copilot, que leen la terminal y su agente de VS Code:
-// un aviso al acabar cada respuesta y otro al cerrar la sesión. No sabe lanzar el binario
-// sin shell, y usa bash o PowerShell según el sistema. En PowerShell la entrada la hereda
-// el binario: pasársela por una tubería estropea las tildes.
+// un aviso al acabar cada respuesta y otro al cerrar la sesión. Van con bash o PowerShell,
+// según el sistema: solo la terminal sabe lanzar el binario sin shell (exec). En PowerShell
+// la entrada la hereda el binario: pasársela por una tubería estropea las tildes.
 //
 // PowerShell cierra el texto también con una comilla tipográfica, que Windows admite en el
 // nombre de una carpeta: se doblan todas.
@@ -137,7 +138,7 @@ func Copilot(exe string) map[string]any {
 	return map[string]any{"version": 1, "hooks": each("copilot", func(name string) any {
 		return map[string]any{
 			"type": "command", "timeoutSec": timeout,
-			"bash":       "'" + strings.ReplaceAll(exe, "'", `'\''`) + "' hook " + name,
+			"bash":       textfile.ShellQuote(exe) + " hook " + name,
 			"powershell": "& '" + double.Replace(exe) + "' hook " + name,
 		}
 	})}

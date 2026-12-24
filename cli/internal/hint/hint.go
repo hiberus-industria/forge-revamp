@@ -15,7 +15,9 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
@@ -70,7 +72,7 @@ func Compose(f Facts, now time.Time) Result {
 	case fallback != nil:
 		r.Context = &fallback.Context
 	}
-	today := now.In(collect.Madrid).Format(time.DateOnly)
+	today := now.In(translate.Madrid).Format(time.DateOnly)
 
 	if f.Cache.Blocked != "" {
 		r.Segments = append(r.Segments, Segment{KindBlocked, blockedText(f.Cache.Blocked)})
@@ -90,7 +92,7 @@ func Compose(f Facts, now time.Time) Result {
 		if c.Status != collect.StatusPaused {
 			continue
 		}
-		name := collect.DisplayName(c.Kind)
+		name := harnesscfg.DisplayName(c.Kind)
 		if c.Version != "" {
 			name += " " + shortVersion(c.Version)
 		}

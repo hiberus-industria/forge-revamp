@@ -2,13 +2,13 @@ package collect
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // Estados de un recolector (heartbeat y forge status, D104).
@@ -53,23 +53,12 @@ type State struct {
 // Paused dice si el recolector está en pausa.
 func (s State) Paused() bool { return s.Status == StatusPaused }
 
-// Execer es *sql.DB o *sql.Tx.
-type Execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-// Querier es *sql.DB o *sql.Tx.
-type Querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
 const stateColumns = `tool_kind, detected, harness_version, status, reason, detail, status_since,
 	created_at, last_attempt_at, last_output_at, quiet_since, last_event_at, malformed`
 
 // LoadState lee el estado de un recolector; si no existe, devuelve uno nuevo
 // (ok, creado en now) sin guardarlo.
-func LoadState(ctx context.Context, db Querier, kind string, now time.Time) (State, error) {
+func LoadState(ctx context.Context, db translate.Querier, kind string, now time.Time) (State, error) {
 	row := db.QueryRowContext(ctx, "SELECT "+stateColumns+" FROM collector_state WHERE tool_kind = ?", kind)
 	s, err := scanState(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -79,7 +68,7 @@ func LoadState(ctx context.Context, db Querier, kind string, now time.Time) (Sta
 }
 
 // ListStates lee el estado de todos los recolectores que han pasado alguna vez.
-func ListStates(ctx context.Context, db Querier) ([]State, error) {
+func ListStates(ctx context.Context, db translate.Querier) ([]State, error) {
 	rows, err := db.QueryContext(ctx, "SELECT "+stateColumns+" FROM collector_state ORDER BY tool_kind")
 	if err != nil {
 		return nil, fmt.Errorf("read collector state: %w", err)
@@ -126,7 +115,7 @@ func scanState(r scanner) (State, error) {
 }
 
 // SaveState guarda el estado de un recolector.
-func SaveState(ctx context.Context, db Execer, s State) error {
+func SaveState(ctx context.Context, db translate.Execer, s State) error {
 	malformed, err := json.Marshal(s.Malformed)
 	if err != nil {
 		return fmt.Errorf("encode malformed counters: %w", err)
@@ -150,7 +139,7 @@ func SaveState(ctx context.Context, db Execer, s State) error {
 
 // LoadCursor lee el cursor de un recolector y el suelo de fechas (since) con
 // el que se creó. found es false si el recolector nunca ha guardado cursor.
-func LoadCursor(ctx context.Context, db Querier, kind string) (cur Cursor, since time.Time, found bool, err error) {
+func LoadCursor(ctx context.Context, db translate.Querier, kind string) (cur Cursor, since time.Time, found bool, err error) {
 	var raw, s string
 	err = db.QueryRowContext(ctx, "SELECT cursor, since FROM collector_cursors WHERE tool_kind = ?", kind).Scan(&raw, &s)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -166,7 +155,7 @@ func LoadCursor(ctx context.Context, db Querier, kind string) (cur Cursor, since
 }
 
 // SaveCursor guarda el cursor de un recolector.
-func SaveCursor(ctx context.Context, db Execer, kind string, cur Cursor, since, now time.Time) error {
+func SaveCursor(ctx context.Context, db translate.Execer, kind string, cur Cursor, since, now time.Time) error {
 	raw, err := json.Marshal(cur)
 	if err != nil {
 		return fmt.Errorf("encode cursor %s: %w", kind, err)
@@ -177,110 +166,6 @@ func SaveCursor(ctx context.Context, db Execer, kind string, cur Cursor, since, 
 		kind, string(raw), formatTime(since), formatTime(now))
 	if err != nil {
 		return fmt.Errorf("save cursor %s: %w", kind, err)
-	}
-	return nil
-}
-
-// Resync es una petición de relectura (D56): forge resync o el servidor en la
-// respuesta del heartbeat (D104).
-type Resync struct {
-	ID    string
-	Kind  string
-	Since time.Time
-	// Local es true si la pidió la persona con forge resync (no se confirma
-	// al servidor).
-	Local bool
-}
-
-// RequestResync anota una relectura; el daemon la aplica en la siguiente
-// pasada aceptada del recolector: cursor a cero y lectura desde Since. Una
-// petición ya anotada o ya hecha (mismo id) no se repite.
-func RequestResync(ctx context.Context, db *sql.DB, r Resync, now time.Time) error {
-	if r.ID == "" {
-		b := make([]byte, 8)
-		_, _ = rand.Read(b)
-		r.ID, r.Local = "local-"+hex.EncodeToString(b), true
-	}
-	_, err := db.ExecContext(ctx, `
-		INSERT INTO resync_requests (id, tool_kind, since, local, requested_at)
-		SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM resync_done WHERE id = ?)
-		ON CONFLICT (id) DO NOTHING`,
-		r.ID, r.Kind, formatTime(r.Since), r.Local, formatTime(now), r.ID)
-	if err != nil {
-		return fmt.Errorf("record resync %s: %w", r.Kind, err)
-	}
-	return nil
-}
-
-// PendingResyncs devuelve las relecturas pendientes de un recolector.
-func PendingResyncs(ctx context.Context, db Querier, kind string) ([]Resync, error) {
-	rows, err := db.QueryContext(ctx, "SELECT id, since, local FROM resync_requests WHERE tool_kind = ? ORDER BY id", kind)
-	if err != nil {
-		return nil, fmt.Errorf("read resync requests: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []Resync
-	for rows.Next() {
-		r := Resync{Kind: kind}
-		var since string
-		if err := rows.Scan(&r.ID, &since, &r.Local); err != nil {
-			return nil, fmt.Errorf("scan resync request: %w", err)
-		}
-		r.Since = parseTime(since)
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate resync requests: %w", err)
-	}
-	return out, nil
-}
-
-// CompleteResyncs cierra las relecturas aplicadas; las del servidor quedan
-// para confirmarlas en el heartbeat.
-func CompleteResyncs(ctx context.Context, tx *sql.Tx, done []Resync, now time.Time) error {
-	for _, r := range done {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM resync_requests WHERE id = ?", r.ID); err != nil {
-			return fmt.Errorf("close resync %s: %w", r.ID, err)
-		}
-		if r.Local {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO resync_done (id, tool_kind, done_at) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING",
-			r.ID, r.Kind, formatTime(now)); err != nil {
-			return fmt.Errorf("record resync done %s: %w", r.ID, err)
-		}
-	}
-	return nil
-}
-
-// ResyncDone devuelve los ids de relecturas del servidor ya hechas.
-func ResyncDone(ctx context.Context, db Querier) ([]string, error) {
-	rows, err := db.QueryContext(ctx, "SELECT id FROM resync_done ORDER BY id")
-	if err != nil {
-		return nil, fmt.Errorf("read resync done: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan resync done: %w", err)
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate resync done: %w", err)
-	}
-	return out, nil
-}
-
-// ForgetResyncDone borra las confirmaciones que el servidor ya recibió.
-func ForgetResyncDone(ctx context.Context, db Execer, ids []string) error {
-	for _, id := range ids {
-		if _, err := db.ExecContext(ctx, "DELETE FROM resync_done WHERE id = ?", id); err != nil {
-			return fmt.Errorf("forget resync done %s: %w", id, err)
-		}
 	}
 	return nil
 }

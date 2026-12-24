@@ -16,7 +16,6 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
 	"github.com/hiberus-industria/forge/cli/internal/journal"
@@ -60,7 +59,7 @@ func newHarness(t testing.TB) *harness {
 func (h *harness) restart() {
 	h.runner = NewRunner(Config{
 		DB: h.db, Dir: h.dir, Tools: Tools(), Log: slog.New(slog.DiscardHandler),
-		Env: collect.Env{UserHome: "/home/ana", Git: gitctx.NewResolver("/home/ana", nil)},
+		Env: Machine{UserHome: "/home/ana", Git: gitctx.NewResolver("/home/ana", nil)},
 		Hosts: func(_ context.Context, alias string) string {
 			return strings.Replace(alias, "github-trabajo", "github.com", 1)
 		},
@@ -136,7 +135,7 @@ func (h *harness) notes() []journal.Use {
 // resync pide una relectura.
 func (h *harness) resync(kind string, since time.Time) {
 	h.t.Helper()
-	must(h.t, collect.RequestResync(context.Background(), h.db, collect.Resync{Kind: kind, Since: since}, h.now))
+	must(h.t, RequestResync(context.Background(), h.db, Resync{Kind: kind, Since: since}, h.now))
 }
 
 func value(s *string) string {

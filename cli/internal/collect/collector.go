@@ -14,7 +14,8 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
 	"github.com/hiberus-industria/forge/cli/internal/event"
-	"github.com/hiberus-industria/forge/cli/internal/gitctx"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // ErrFormat indica un formato no reconocido: falta la estructura esperada de
@@ -43,12 +44,7 @@ type Env struct {
 	Getenv func(string) string
 	// Git resuelve repo, rama y ruta normalizada de un directorio de trabajo
 	// (gitctx, cacheado por ruta). nil = sin contexto git (solo la ruta).
-	Git GitResolver
-}
-
-// GitResolver resuelve el contexto de trabajo de una ruta (gitctx.Resolver).
-type GitResolver interface {
-	Resolve(ctx context.Context, path string) (gitctx.Context, error)
+	Git translate.GitResolver
 }
 
 // Env devuelve la variable name, o "" si Env no tiene Getenv.
@@ -59,13 +55,13 @@ func (e Env) Env(name string) string {
 	return e.Getenv(name)
 }
 
-// Detection es lo que Detect averigua de un harness.
-type Detection struct {
-	Installed bool
-	// Version del harness ("" si no se sabe).
-	Version string
-	// Paths son las fuentes que leerá. Solo para diagnóstico local.
-	Paths []string
+// Machine es lo que translate necesita de este equipo para el contexto de un uso.
+func (e Env) Machine() translate.Machine { return translate.Machine{UserHome: e.UserHome, Git: e.Git} }
+
+// Harness es lo que harnesscfg necesita de este equipo para lo que aún configuran los
+// recolectores.
+func (e Env) Harness() harnesscfg.Env {
+	return harnesscfg.Env{UserHome: e.UserHome, ForgeHome: e.ForgeHome, ForgeExe: e.ForgeExe, GOOS: e.GOOS, Getenv: e.Getenv}
 }
 
 // VersionRange es el rango de versiones del harness con fixtures (D104).
@@ -108,7 +104,7 @@ type Collector interface {
 	// Kind es el tool.kind de sus eventos ("claude_code", "opencode"…).
 	Kind() string
 	// Detect dice si el harness está instalado, su versión y sus rutas.
-	Detect(env Env) Detection
+	Detect(env Env) harnesscfg.Detection
 	// Tested es el rango de versiones con fixtures (D104).
 	Tested() VersionRange
 	// Activity dice si la fuente muestra uso desde since. Barato y sin leer
@@ -142,37 +138,11 @@ type SourceCleaner interface {
 	AfterCommit(ctx context.Context, env Env, cur Cursor) (next Cursor, changed bool, err error)
 }
 
-// Niveles de una comprobación de forge doctor.
-const (
-	CheckOK   = "ok"
-	CheckWarn = "warn"
-	CheckFail = "fail"
-)
-
-// Finding es una comprobación de forge doctor (08 § Comandos).
-type Finding struct {
-	// ID identifica la comprobación ("vscode.settings"); estable: viaja en el
-	// heartbeat y el servidor lo usa en /admin/health.
-	ID string
-	// Status es CheckOK, CheckWarn o CheckFail.
-	Status string
-	// Code es el motivo en un código fijo, sin valores ("settings_missing").
-	// Es lo único que viaja al servidor además de ID y Status.
-	Code string
-	// Title y Detail son el texto para la persona (es-ES). Detail puede
-	// llevar rutas locales: no sale del equipo.
-	Title, Detail string
-	// Fix es el remedio sugerido.
-	Fix string
-	// Fixable: forge doctor --fix lo arregla (reaplica la configuración).
-	Fixable bool
-}
-
 // Diagnoser lo implementa un recolector con comprobaciones propias de su
 // harness para forge doctor (configuración, avisos). Solo lee metadatos y
 // las claves de configuración que necesita (D4).
 type Diagnoser interface {
-	Diagnose(ctx context.Context, env Env) []Finding
+	Diagnose(ctx context.Context, env Env) []harnesscfg.Finding
 }
 
 // Configurer lo implementa un recolector cuyo harness necesita

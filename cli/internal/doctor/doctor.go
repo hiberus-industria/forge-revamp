@@ -17,7 +17,9 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/semver"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -56,12 +58,12 @@ type Report struct {
 	CheckedAt time.Time
 	Source    string
 	Version   string
-	Checks    []collect.Finding
+	Checks    []harnesscfg.Finding
 }
 
 // Worst es el peor nivel del informe.
 func (r Report) Worst() string {
-	worst := collect.CheckOK
+	worst := harnesscfg.CheckOK
 	for _, c := range r.Checks {
 		if rank(c.Status) > rank(worst) {
 			worst = c.Status
@@ -72,14 +74,14 @@ func (r Report) Worst() string {
 
 // Fixable dice si --fix tiene algo que arreglar.
 func (r Report) Fixable() bool {
-	return slices.ContainsFunc(r.Checks, func(c collect.Finding) bool { return c.Fixable && c.Status != collect.CheckOK })
+	return slices.ContainsFunc(r.Checks, func(c harnesscfg.Finding) bool { return c.Fixable && c.Status != harnesscfg.CheckOK })
 }
 
 func rank(s string) int {
 	switch s {
-	case collect.CheckFail:
+	case harnesscfg.CheckFail:
 		return 2
-	case collect.CheckWarn:
+	case harnesscfg.CheckWarn:
 		return 1
 	}
 	return 0
@@ -92,7 +94,7 @@ func Run(ctx context.Context, d Deps) Report {
 		now = d.Now
 	}
 	r := Report{CheckedAt: now().UTC(), Source: d.Source, Version: d.Version}
-	add := func(f ...collect.Finding) { r.Checks = append(r.Checks, f...) }
+	add := func(f ...harnesscfg.Finding) { r.Checks = append(r.Checks, f...) }
 	if d.Service != nil {
 		add(checkService(ctx, d))
 	}
@@ -115,49 +117,49 @@ func Run(ctx context.Context, d Deps) Report {
 	return r
 }
 
-func checkService(ctx context.Context, d Deps) collect.Finding {
-	f := collect.Finding{ID: "forge.service", Title: "Servicio de Forge"}
+func checkService(ctx context.Context, d Deps) harnesscfg.Finding {
+	f := harnesscfg.Finding{ID: "forge.service", Title: "Servicio de Forge"}
 	st, err := d.Service(ctx)
 	switch {
 	case errors.Is(err, service.ErrUnsupported):
-		f.Status, f.Code, f.Detail = collect.CheckWarn, "service_unsupported", "Este sistema no tiene servicio de usuario: el daemon se arranca con cada comando forge."
+		f.Status, f.Code, f.Detail = harnesscfg.CheckWarn, "service_unsupported", "Este sistema no tiene servicio de usuario: el daemon se arranca con cada comando forge."
 	case err != nil:
-		f.Status, f.Code, f.Detail = collect.CheckFail, "service_unreadable", "No se puede comprobar el servicio: "+err.Error()
+		f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "service_unreadable", "No se puede comprobar el servicio: "+err.Error()
 		f.Fix, f.Fixable = "forge doctor --fix", true
 	case !st.Installed:
-		f.Status, f.Code, f.Detail = collect.CheckFail, "service_not_installed", st.Mechanism+" sin instalar: tras reiniciar el equipo el daemon no vuelve solo."
+		f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "service_not_installed", st.Mechanism+" sin instalar: tras reiniciar el equipo el daemon no vuelve solo."
 		f.Fix, f.Fixable = "forge doctor --fix", true
 	case len(st.Problems) > 0:
-		f.Status, f.Code, f.Detail = collect.CheckFail, "service_problem", st.Mechanism+": "+strings.Join(st.Problems, "; ")
+		f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "service_problem", st.Mechanism+": "+strings.Join(st.Problems, "; ")
 		f.Fix, f.Fixable = "forge doctor --fix", true
 	case !st.Running:
-		f.Status, f.Code, f.Detail = collect.CheckFail, "daemon_not_running", st.Mechanism+" instalado, pero el daemon está parado: no se lee ni se envía nada."
+		f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "daemon_not_running", st.Mechanism+" instalado, pero el daemon está parado: no se lee ni se envía nada."
 		f.Fix, f.Fixable = "forge doctor --fix", true
 	default:
-		f.Status, f.Detail = collect.CheckOK, st.Mechanism+" instalado y daemon en marcha."
+		f.Status, f.Detail = harnesscfg.CheckOK, st.Mechanism+" instalado y daemon en marcha."
 	}
 	return f
 }
 
-func checkSession(ctx context.Context, d Deps) collect.Finding {
-	f := collect.Finding{ID: "forge.session", Title: "Sesión"}
+func checkSession(ctx context.Context, d Deps) harnesscfg.Finding {
+	f := harnesscfg.Finding{ID: "forge.session", Title: "Sesión"}
 	c, err := d.Session()
 	switch {
 	case errors.Is(err, credentials.ErrNotLoggedIn):
-		f.Status, f.Code, f.Detail, f.Fix = collect.CheckFail, "not_logged_in", "Sin sesión iniciada: no se envía nada.", "forge login"
+		f.Status, f.Code, f.Detail, f.Fix = harnesscfg.CheckFail, "not_logged_in", "Sin sesión iniciada: no se envía nada.", "forge login"
 		return f
 	case errors.Is(err, credentials.ErrUnreadable):
-		f.Status, f.Code, f.Detail, f.Fix = collect.CheckFail, "credentials_unreadable", "Las credenciales no se pueden leer.", "forge login"
+		f.Status, f.Code, f.Detail, f.Fix = harnesscfg.CheckFail, "credentials_unreadable", "Las credenciales no se pueden leer.", "forge login"
 		return f
 	case err != nil:
-		f.Status, f.Code, f.Detail = collect.CheckFail, "credentials_unreadable", err.Error()
+		f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "credentials_unreadable", err.Error()
 		return f
 	case d.DeviceID == "":
-		f.Status, f.Code, f.Detail, f.Fix = collect.CheckFail, "device_not_registered", "Este equipo no está registrado.", "forge login"
+		f.Status, f.Code, f.Detail, f.Fix = harnesscfg.CheckFail, "device_not_registered", "Este equipo no está registrado.", "forge login"
 		return f
 	}
 	if c.For(d.Server) != nil {
-		f.Status, f.Code, f.Fix = collect.CheckFail, "session_other_server", "forge login"
+		f.Status, f.Code, f.Fix = harnesscfg.CheckFail, "session_other_server", "forge login"
 		f.Detail = "La sesión es de " + c.ServerURL + " y este equipo está configurado para " + d.Server + ": no se envía nada."
 		return f
 	}
@@ -165,18 +167,18 @@ func checkSession(ctx context.Context, d Deps) collect.Finding {
 		b, err := queue.ReadBlocked(ctx, d.DB)
 		switch {
 		case err != nil:
-			f.Status, f.Code, f.Detail = collect.CheckFail, "state_unreadable", err.Error()
+			f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "state_unreadable", err.Error()
 			return f
 		case b != nil && b.Reason == queue.BlockedDeviceRevoked:
-			f.Status, f.Code, f.Fix = collect.CheckFail, "device_revoked", "forge login"
+			f.Status, f.Code, f.Fix = harnesscfg.CheckFail, "device_revoked", "forge login"
 			f.Detail = "Este dispositivo está revocado. Lo pendiente se conserva."
 			return f
 		case b != nil && b.Reason == queue.BlockedNoAccess:
-			f.Status, f.Code, f.Fix = collect.CheckFail, "no_access", "forge login, cuando tengas el rol"
+			f.Status, f.Code, f.Fix = harnesscfg.CheckFail, "no_access", "forge login, cuando tengas el rol"
 			f.Detail = queue.NoAccessText + ". Lo pendiente se conserva."
 			return f
 		case b != nil:
-			f.Status, f.Code, f.Fix = collect.CheckFail, "session_expired", "forge login"
+			f.Status, f.Code, f.Fix = harnesscfg.CheckFail, "session_expired", "forge login"
 			f.Detail = "La sesión ha caducado. Lo pendiente se conserva y se enviará tras iniciar sesión."
 			return f
 		}
@@ -185,21 +187,21 @@ func checkSession(ctx context.Context, d Deps) collect.Finding {
 	if c.Name != "" {
 		who = c.Name + " · " + c.Email
 	}
-	f.Status, f.Detail = collect.CheckOK, "Activa: "+who+"."
+	f.Status, f.Detail = harnesscfg.CheckOK, "Activa: "+who+"."
 	return f
 }
 
-func checkServer(ctx context.Context, d Deps) collect.Finding {
-	f := collect.Finding{ID: "forge.server", Title: "Conexión con el servidor"}
+func checkServer(ctx context.Context, d Deps) harnesscfg.Finding {
+	f := harnesscfg.Finding{ID: "forge.server", Title: "Conexión con el servidor"}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := d.Ping(ctx); err != nil {
-		f.Status, f.Code = collect.CheckWarn, "server_unreachable"
+		f.Status, f.Code = harnesscfg.CheckWarn, "server_unreachable"
 		f.Detail = d.Server + " no responde (" + rootCause(err) + "). Lo que uses se guarda y se envía al volver la conexión."
 		f.Fix = "Comprueba la red o la VPN"
 		return f
 	}
-	f.Status, f.Detail = collect.CheckOK, d.Server+" responde."
+	f.Status, f.Detail = harnesscfg.CheckOK, d.Server+" responde."
 	return f
 }
 
@@ -214,47 +216,47 @@ func rootCause(err error) string {
 	}
 }
 
-func checkVersion(d Deps) collect.Finding {
-	f := collect.Finding{ID: "forge.version", Title: "Versión de Forge"}
+func checkVersion(d Deps) harnesscfg.Finding {
+	f := harnesscfg.Finding{ID: "forge.version", Title: "Versión de Forge"}
 	// Una compilación de desarrollo o sin mínima conocida no se compara.
-	if cmp, ok := collect.CompareVersions(d.Version, d.MinCLIVersion); ok && cmp < 0 {
-		f.Status, f.Code, f.Fix = collect.CheckFail, "cli_outdated", "forge update"
+	if cmp, ok := semver.Compare(d.Version, d.MinCLIVersion); ok && cmp < 0 {
+		f.Status, f.Code, f.Fix = harnesscfg.CheckFail, "cli_outdated", "forge update"
 		f.Detail = "forge " + d.Version + " es anterior a la mínima que pide el servidor (" + d.MinCLIVersion + "). El daemon se actualizará solo; puedes adelantarlo."
 		return f
 	}
-	f.Status, f.Detail = collect.CheckOK, "forge "+d.Version+"."
+	f.Status, f.Detail = harnesscfg.CheckOK, "forge "+d.Version+"."
 	return f
 }
 
-func checkQueue(ctx context.Context, db *sql.DB) []collect.Finding {
-	f := collect.Finding{ID: "forge.queue", Title: "Cola de envío"}
+func checkQueue(ctx context.Context, db *sql.DB) []harnesscfg.Finding {
+	f := harnesscfg.Finding{ID: "forge.queue", Title: "Cola de envío"}
 	s, err := queue.New(db).Stats(ctx)
 	switch {
 	case err != nil:
-		f.Status, f.Code, f.Detail = collect.CheckFail, "state_unreadable", err.Error()
+		f.Status, f.Code, f.Detail = harnesscfg.CheckFail, "state_unreadable", err.Error()
 	case s.DeadLetter > 0:
-		f.Status, f.Code = collect.CheckWarn, "dead_letter"
+		f.Status, f.Code = harnesscfg.CheckWarn, "dead_letter"
 		f.Detail = fmt.Sprintf("%d pendientes; %d rechazados por el servidor (apartados, no bloquean el resto).", s.Pending, s.DeadLetter)
 		f.Fix = "Avisa a quien mantiene Forge: los rechazos indican un fallo del recolector"
 	default:
-		f.Status, f.Detail = collect.CheckOK, fmt.Sprintf("%d pendientes.", s.Pending)
+		f.Status, f.Detail = harnesscfg.CheckOK, fmt.Sprintf("%d pendientes.", s.Pending)
 	}
-	return []collect.Finding{f}
+	return []harnesscfg.Finding{f}
 }
 
 // checkCollectors es el estado de cada recolector (D104): detectado, versión
 // frente a su rango probado, en pausa con motivo y desde cuándo, último
 // evento y registros malformados.
-func checkCollectors(ctx context.Context, d Deps) []collect.Finding {
+func checkCollectors(ctx context.Context, d Deps) []harnesscfg.Finding {
 	states, err := collect.ListStates(ctx, d.DB)
 	if err != nil {
-		return []collect.Finding{{ID: "forge.collectors", Status: collect.CheckFail, Code: "state_unreadable", Title: "Recolectores", Detail: err.Error()}}
+		return []harnesscfg.Finding{{ID: "forge.collectors", Status: harnesscfg.CheckFail, Code: "state_unreadable", Title: "Recolectores", Detail: err.Error()}}
 	}
 	byKind := map[string]collect.State{}
 	for _, st := range states {
 		byKind[st.Kind] = st
 	}
-	var out []collect.Finding
+	var out []harnesscfg.Finding
 	for _, c := range d.Registry {
 		st, seen := byKind[c.Kind()]
 		out = append(out, collectorFinding(c, c.Detect(d.Env), st, seen))
@@ -262,9 +264,9 @@ func checkCollectors(ctx context.Context, d Deps) []collect.Finding {
 	return out
 }
 
-func collectorFinding(c collect.Collector, det collect.Detection, st collect.State, seen bool) collect.Finding {
-	name := collect.DisplayName(c.Kind())
-	f := collect.Finding{ID: "collector." + c.Kind(), Title: name, Status: collect.CheckOK}
+func collectorFinding(c collect.Collector, det harnesscfg.Detection, st collect.State, seen bool) harnesscfg.Finding {
+	name := harnesscfg.DisplayName(c.Kind())
+	f := harnesscfg.Finding{ID: "collector." + c.Kind(), Title: name, Status: harnesscfg.CheckOK}
 	if !det.Installed && !seen {
 		f.Detail = "No detectado en este equipo."
 		return f
@@ -280,22 +282,22 @@ func collectorFinding(c collect.Collector, det collect.Detection, st collect.Sta
 	var notes []string
 	switch c.Tested().Classify(version) {
 	case collect.VersionNewer:
-		f.Status, f.Code = collect.CheckWarn, "untested_version"
+		f.Status, f.Code = harnesscfg.CheckWarn, "untested_version"
 		notes = append(notes, label+": versión no probada (probadas "+rangeText(c.Tested())+"); se lee igual.")
 	case collect.VersionOlder:
-		f.Status, f.Code = collect.CheckWarn, "older_version"
+		f.Status, f.Code = harnesscfg.CheckWarn, "older_version"
 		f.Fix = "Actualiza " + name
 		notes = append(notes, label+": anterior a las probadas ("+rangeText(c.Tested())+"); algunos datos pueden faltar.")
 	}
 	if st.Paused() {
-		f.Status, f.Code = collect.CheckFail, "paused_"+st.Reason
+		f.Status, f.Code = harnesscfg.CheckFail, "paused_"+st.Reason
 		f.Fix = "forge update (si no hay versión nueva, avisa a quien mantiene Forge con forge debug schema --tool " + c.Kind() + ")"
 		notes = append([]string{"En pausa desde el " + st.StatusSince.Local().Format("02/01/2006 15:04") + " (" + pauseReason(st.Reason) +
 			"). Lo que uses se guarda en " + name + " y se enviará al actualizar Forge."}, notes...)
 	}
 	if n := malformed(st); n > 0 {
-		if f.Status == collect.CheckOK {
-			f.Status, f.Code = collect.CheckWarn, "malformed_records"
+		if f.Status == harnesscfg.CheckOK {
+			f.Status, f.Code = harnesscfg.CheckWarn, "malformed_records"
 		}
 		notes = append(notes, fmt.Sprintf("%d registros descartados por malformados (%s).", n, malformedReasons(st)))
 	}
@@ -382,7 +384,7 @@ type Heartbeat struct {
 func (r Report) Heartbeat() Heartbeat {
 	h := Heartbeat{CheckedAt: r.CheckedAt, Source: r.Source, CLIVersion: r.Version, Checks: []HeartbeatCheck{}}
 	for _, c := range r.Checks {
-		if c.Status != collect.CheckOK {
+		if c.Status != harnesscfg.CheckOK {
 			h.Checks = append(h.Checks, HeartbeatCheck{ID: c.ID, Status: c.Status, Code: c.Code})
 		}
 	}
@@ -446,8 +448,8 @@ func Fix(ctx context.Context, d Deps, r Report, installService func(ctx context.
 			errs = append(errs, fmt.Errorf("configure %s: %w", c.Kind(), err))
 		}
 	}
-	serviceBroken := slices.ContainsFunc(r.Checks, func(c collect.Finding) bool {
-		return c.ID == "forge.service" && c.Fixable && c.Status != collect.CheckOK
+	serviceBroken := slices.ContainsFunc(r.Checks, func(c harnesscfg.Finding) bool {
+		return c.ID == "forge.service" && c.Fixable && c.Status != harnesscfg.CheckOK
 	})
 	if serviceBroken && installService != nil {
 		if err := installService(ctx); err != nil {

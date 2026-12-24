@@ -15,7 +15,7 @@ Además de su «Lee», cada paquete lee las decisiones que cita (una fila cada u
 ```
 P5.1 ─► P5.2a ─► P5.2b ─┬─► P5.2c ─► P5.2d
                         └─► P5.5b
-P5.3a ─► P5.3b
+P5.3a ─► P5.3b ─► P5.3c
 P5.4a ─► P5.4b ─► P5.4c ─► P5.4d ─► P5.4e
 P5.5a
 P5.6a ─► P5.6b
@@ -27,7 +27,7 @@ P5.6a ─► P5.6b
 |---|---|---|
 | 1 · Lanzamiento | Comparaciones con un mes a medias | P5.1 |
 | 2 · Envío | El uso llega siempre, y a su dueño | P5.2a–d |
-| 3 · Redmine y GitHub | Lo guardado sigue a la realidad sin borrar de más | P5.3a–b |
+| 3 · Redmine y GitHub | Lo guardado sigue a la realidad sin borrar de más | P5.3a–c |
 | 4 · Pantallas | Cada pantalla dice lo que es | P5.4a–e |
 | 5 · Control | Auditoría, claves de cifrado y usos rechazados | P5.5a–b |
 | 6 · Cifras | Sesiones de subagentes y tarifa API | P5.6a–b |
@@ -170,6 +170,19 @@ P5.6a ─► P5.6b
 
 **Aceptación:** issue borrada, issue transferida y repo sin permiso, sin webhook: las dos primeras se corrigen en una pasada y el tercero no cambia nada; con la App reinstalada, la siguiente pasada funciona sin reiniciar y una PR anterior sigue su curso hasta el merge; tras leer una PR, la rama por defecto es la que era. Tests en `github.test.ts`, `github-acl.test.ts` y `change-requests.test.ts`.
 **Fuera de alcance:** los repos que salen de la instalación, y las issues ya cerradas que se borran sin aviso.
+
+### P5.3c · Una pasada cortada recalcula lo que ya guardó
+
+**Objetivo:** que un fallo a mitad de una pasada no deje usos en una tarea o una issue que ya cambió (D119, D151).
+**Lee:** `AGENTS.md`, `05-attribution.md` (§ Recálculo).
+**Corrige:**
+- Las dos sincronizaciones guardan los cambios según leen y piden el recálculo al final. Si una lectura falla antes, lo guardado no se recalcula, y la siguiente pasada no lo ve como un cambio (`run` en `catalog/application/sync-tracker.ts`; `runSync` y `handleCodeHostSignal` en `sync-code-host.ts`). Los usos sin tarea los recoge el barrido de imputación, pero los de una tarea recién borrada o movida, o de una issue que cambió de tarea, siguen donde estaban. Visto en P5.3a.
+
+**Entregables:**
+- Al cortarse, la pasada y el aviso de un webhook piden el recálculo de lo que ya guardaron, con lo mismo que al terminar bien (ramas de integración y comentario de las PRs mergeadas incluidos), y después devuelven el fallo: la pasada sigue contando como fallida y pg-boss la repite.
+
+**Aceptación:** una tarea borrada en un proyecto y, en el siguiente, un listado que falla: la pasada falla y los usos de esa tarea quedan «Sin tarea»; una issue que cambia de tarea en un repo y un fallo al leer el siguiente: sus usos van a la tarea nueva; sin cambios guardados, una pasada cortada no recalcula nada. Tests en `catalog.test.ts` y `github.test.ts`.
+**Fuera de alcance:** que `forge-worker` se pare a mitad de una pasada.
 
 ## Bloque 4 · Pantallas
 

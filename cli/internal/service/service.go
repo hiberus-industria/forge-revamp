@@ -1,8 +1,8 @@
-// Package service instala y arranca el daemon como servicio de usuario, sin
-// administrador (08 § Servicio sin administrador, D6, D14):
+// Package service instala y arranca el receptor y el daemon como servicios de
+// usuario, sin administrador (08 § Servicio sin administrador, D6, D14):
 //
-//   - macOS: LaunchAgent con KeepAlive.
-//   - Linux: systemd --user con Restart=on-failure.
+//   - macOS: un LaunchAgent para cada uno; launchd guarda el puerto del receptor.
+//   - Linux: systemd --user; el puerto del receptor lo guarda su .socket.
 //   - WSL2: arranque bajo demanda (forge daemon --ensure desde los ficheros de
 //     arranque del shell y desde server-env-setup de VS Code) y salida por
 //     inactividad; si la distro tiene systemd, además el servicio de usuario.
@@ -26,6 +26,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/home"
+	"github.com/hiberus-industria/forge/cli/internal/receiver"
 )
 
 // Platform es el mecanismo de servicio que toca.
@@ -85,6 +86,13 @@ type Env struct {
 	Spawn func(exe string, args ...string) error
 	// SystemdBooted dice si el sistema arrancó con systemd.
 	SystemdBooted func() bool
+	// Probe comprueba que el puerto de telemetría atiende, y es de este centro.
+	Probe func(ctx context.Context, port int, id string) error
+	// PortFree dice si nadie tiene el puerto.
+	PortFree func(port int) bool
+	// ReceiverName, solo en pruebas, da otro nombre al servicio del receptor y lo
+	// ata a Forge: sin él, una prueba pisaría el de quien la lanza.
+	ReceiverName string
 }
 
 // DefaultEnv es el entorno real de este proceso.
@@ -104,6 +112,7 @@ func DefaultEnv(forge home.Home) (Env, error) {
 			_, err := os.Stat("/run/systemd/system")
 			return err == nil
 		},
+		Probe: receiver.Probe, PortFree: portFree,
 	}, nil
 }
 
@@ -148,9 +157,22 @@ type Status struct {
 // ErrUnsupported indica una plataforma sin servicio.
 var ErrUnsupported = errors.New("service not supported on this platform")
 
-// Install registra el servicio y arranca el daemon. Es idempotente:
-// reescribe la definición con la ruta actual del binario.
+// Install registra el receptor y el daemon y arranca los dos. Es idempotente. Que
+// el receptor no se pueda instalar no impide instalar el daemon (ReceiverError).
 func Install(ctx context.Context, e Env) error {
+	rerr := InstallReceiver(ctx, e)
+	if err := InstallDaemon(ctx, e); err != nil {
+		return err
+	}
+	if rerr != nil && !errors.Is(rerr, ErrUnsupported) {
+		return &ReceiverError{Err: rerr}
+	}
+	return nil
+}
+
+// InstallDaemon registra el servicio del daemon y lo arranca: reescribe la
+// definición con la ruta actual del binario.
+func InstallDaemon(ctx context.Context, e Env) error {
 	switch e.Platform {
 	case MacOS:
 		return installLaunchd(ctx, e)
@@ -175,9 +197,13 @@ func Install(ctx context.Context, e Env) error {
 	return fmt.Errorf("%w: %s", ErrUnsupported, e.Platform)
 }
 
-// Uninstall quita el servicio. Con launchd y systemd además para el daemon;
+// Uninstall quita el receptor y el daemon. Con launchd y systemd además los para;
 // en Windows y WSL sin systemd el daemon sigue hasta que termine la sesión.
 func Uninstall(ctx context.Context, e Env) error {
+	return errors.Join(UninstallReceiver(ctx, e), uninstallDaemon(ctx, e))
+}
+
+func uninstallDaemon(ctx context.Context, e Env) error {
 	switch e.Platform {
 	case MacOS:
 		return uninstallLaunchd(ctx, e)
@@ -191,7 +217,7 @@ func Uninstall(ctx context.Context, e Env) error {
 	return fmt.Errorf("%w: %s", ErrUnsupported, e.Platform)
 }
 
-// Check describe la instalación del servicio.
+// Check describe el servicio del daemon.
 func Check(ctx context.Context, e Env) (Status, error) {
 	var st Status
 	var err error
@@ -227,6 +253,17 @@ func Running(e Env) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// Stopped dice si no queda ningún proceso de Forge en este centro, tampoco el
+// receptor.
+func Stopped(e Env) (bool, error) {
+	running, err := Running(e)
+	if err != nil || running {
+		return false, err
+	}
+	held, err := Held(e.Forge.ReceiverLock())
+	return !held, err
 }
 
 // WaitRunning espera hasta timeout a que haya un daemon (tras Install o

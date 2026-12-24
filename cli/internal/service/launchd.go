@@ -12,36 +12,45 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
+	"github.com/hiberus-industria/forge/cli/internal/home"
 )
 
-// launchdLabel es la etiqueta del LaunchAgent.
-const launchdLabel = "com.hiberus.forge"
+// launchdLabel es la etiqueta del LaunchAgent del daemon, y la del receptor.
+const (
+	launchdLabel         = "com.hiberus.forge"
+	launchdReceiverLabel = "com.hiberus.forge.receiver"
+)
 
-func (e Env) plistPath() string {
-	return filepath.Join(e.UserHome, "Library", "LaunchAgents", launchdLabel+".plist")
+func (e Env) plistPath() string { return e.agentPath(launchdLabel) }
+
+func (e Env) agentPath(label string) string {
+	return filepath.Join(e.UserHome, "Library", "LaunchAgents", label+".plist")
 }
 
 func (e Env) launchdTarget() string { return "gui/" + strconv.Itoa(e.UID) }
 
-// plist es el LaunchAgent: arranca al iniciar sesión (RunAtLoad) y launchd lo
-// relanza siempre que termine (KeepAlive), como mucho cada 10 s. La salida de
-// error solo recoge lo que el daemon no pudo llevar a su log (un pánico).
-func plist(e Env) string {
-	esc := func(s string) string {
-		var b bytes.Buffer
-		_ = xml.EscapeText(&b, []byte(s))
-		return b.String()
-	}
-	return `<?xml version="1.0" encoding="UTF-8"?>
+const plistHeader = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Lo gestiona Forge (forge setup / forge uninstall). -->
 <plist version="1.0">
 <dict>
-	<key>Label</key>
+`
+
+func xmlText(s string) string {
+	var b bytes.Buffer
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
+
+// plist es el LaunchAgent del daemon: arranca al iniciar sesión (RunAtLoad) y launchd lo
+// relanza siempre que termine (KeepAlive), como mucho cada 10 s. La salida de
+// error solo recoge lo que el daemon no pudo llevar a su log (un pánico).
+func plist(e Env) string {
+	return plistHeader + `	<key>Label</key>
 	<string>` + launchdLabel + `</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>` + esc(e.Exe) + `</string>
+		<string>` + xmlText(e.Exe) + `</string>
 		<string>daemon</string>
 	</array>
 	<key>RunAtLoad</key>
@@ -55,7 +64,7 @@ func plist(e Env) string {
 	<key>StandardOutPath</key>
 	<string>/dev/null</string>
 	<key>StandardErrorPath</key>
-	<string>` + esc(filepath.Join(e.Forge.Logs(), "daemon-stderr.log")) + `</string>
+	<string>` + xmlText(filepath.Join(e.Forge.Logs(), "daemon-stderr.log")) + `</string>
 </dict>
 </plist>
 `
@@ -68,7 +77,7 @@ func installLaunchd(ctx context.Context, e Env) error {
 	// bootout falla si no estaba cargado: da igual. Así bootstrap carga la
 	// definición nueva (otra ruta del binario tras reinstalar).
 	_ = e.Run(ctx, "launchctl", "bootout", e.launchdTarget()+"/"+launchdLabel)
-	if err := bootstrapLaunchd(ctx, e); err != nil {
+	if err := bootstrapLaunchd(ctx, e, e.plistPath()); err != nil {
 		return fmt.Errorf("load LaunchAgent: %w", err)
 	}
 	return nil
@@ -83,10 +92,10 @@ var (
 // bootstrapLaunchd carga el agente. bootout vuelve antes de que launchd lo
 // termine de descargar y un bootstrap inmediato falla con «5: Input/output
 // error»: se reintenta unos segundos.
-func bootstrapLaunchd(ctx context.Context, e Env) error {
+func bootstrapLaunchd(ctx context.Context, e Env, path string) error {
 	var err error
 	for i := 0; i < bootstrapAttempts; i++ {
-		if err = e.Run(ctx, "launchctl", "bootstrap", e.launchdTarget(), e.plistPath()); err == nil {
+		if err = e.Run(ctx, "launchctl", "bootstrap", e.launchdTarget(), path); err == nil {
 			return nil
 		}
 		select {
@@ -104,7 +113,7 @@ func startLaunchd(ctx context.Context, e Env) error {
 	if err := e.Run(ctx, "launchctl", "kickstart", e.launchdTarget()+"/"+launchdLabel); err == nil {
 		return nil
 	}
-	return bootstrapLaunchd(ctx, e)
+	return bootstrapLaunchd(ctx, e, e.plistPath())
 }
 
 func uninstallLaunchd(ctx context.Context, e Env) error {
@@ -129,4 +138,81 @@ func checkLaunchd(e Env) (Status, error) {
 		st.Problems = append(st.Problems, "el LaunchAgent no apunta a este binario o se ha editado")
 	}
 	return st, nil
+}
+
+// receiverPlist es el LaunchAgent del receptor: launchd abre el puerto, lo conserva
+// aunque el receptor caiga y se lo pasa como descriptor 0 (inetdCompatibility).
+// ThrottleInterval va a 1 s porque una herramienta que se cierra no espera los 10 de
+// por defecto; medido en macOS 15, así launchd lo relanza al instante y sin freno. Sin
+// ProcessType Background, que frena el disco.
+func receiverPlist(e Env, label string, port int) string {
+	env := ""
+	if e.ReceiverName != "" {
+		env = `	<key>EnvironmentVariables</key>
+	<dict>
+		<key>` + home.DevEnv + `</key>
+		<string>` + xmlText(e.Forge.Root()) + `</string>
+	</dict>
+`
+	}
+	return plistHeader + `	<key>Label</key>
+	<string>` + label + `</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>` + xmlText(e.Exe) + `</string>
+		<string>receiver</string>
+		<string>--socket</string>
+		<string>launchd</string>
+	</array>
+` + env + `	<key>Sockets</key>
+	<dict>
+		<key>Listener</key>
+		<dict>
+			<key>SockNodeName</key>
+			<string>127.0.0.1</string>
+			<key>SockFamily</key>
+			<string>IPv4</string>
+` + launchdPort(port) + `		</dict>
+	</dict>
+	<key>inetdCompatibility</key>
+	<dict>
+		<key>Wait</key>
+		<true/>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>1</integer>
+</dict>
+</plist>
+`
+}
+
+func launchdPort(port int) string {
+	return "\t\t\t<key>SockServiceName</key>\n\t\t\t<string>" + strconv.Itoa(port) + "</string>\n"
+}
+
+func launchdHolder(e Env, port int) portHolder {
+	label := launchdReceiverLabel
+	if e.ReceiverName != "" {
+		label = e.ReceiverName
+	}
+	path := e.agentPath(label)
+	return portHolder{
+		mechanism: "LaunchAgent",
+		defs:      []definition{{path, receiverPlist(e, label, port)}},
+		portText:  launchdPort(port),
+		// Con el fichero en su carpeta, launchd lo carga en cada sesión.
+		enabled: func(context.Context) bool { return true },
+		enable:  func(context.Context) error { return nil },
+		start: func(ctx context.Context) error {
+			if err := bootstrapLaunchd(ctx, e, path); err != nil {
+				return fmt.Errorf("load receiver LaunchAgent: %w", err)
+			}
+			return nil
+		},
+		stop: func(ctx context.Context) { _ = e.Run(ctx, "launchctl", "bootout", e.launchdTarget()+"/"+label) },
+	}
 }

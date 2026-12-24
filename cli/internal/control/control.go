@@ -1,10 +1,10 @@
-// Package control avisa al daemon y al supervisor de Windows de que deben
+// Package control avisa al daemon, al receptor y al supervisor de Windows de que deben
 // reiniciarse (forge update, 08 § Actualización; forge login y forge setup, si
 // cambia el servidor) o pararse (forge uninstall).
 //
 // Cada señal es un fichero en ~/forge/state/ con un valor único. Un proceso
 // anota el valor que había al arrancar y reacciona cuando cambia: así nadie
-// borra la señal (el daemon y el supervisor la ven los dos) y una señal vieja
+// borra la señal (la ven todos) y una señal vieja
 // no afecta a un proceso que arranca después.
 package control
 
@@ -121,12 +121,26 @@ type DaemonInfo struct {
 }
 
 // WriteDaemonInfo la escribe el daemon al tomar su lock.
-func WriteDaemonInfo(h home.Home, info DaemonInfo) error {
+func WriteDaemonInfo(h home.Home, info DaemonInfo) error { return writeInfo(h.DaemonInfo(), info) }
+
+// ReceiverInfo es lo que el receptor deja en state/receiver.json al arrancar.
+type ReceiverInfo struct {
+	PID       int       `json:"pid"`
+	Version   string    `json:"version"`
+	StartedAt time.Time `json:"startedAt"`
+}
+
+// WriteReceiverInfo la escribe el receptor al tomar su lock.
+func WriteReceiverInfo(h home.Home, info ReceiverInfo) error {
+	return writeInfo(h.ReceiverInfo(), info)
+}
+
+func writeInfo(path string, info any) error {
 	b, err := json.Marshal(info)
 	if err != nil {
-		return fmt.Errorf("encode daemon info: %w", err)
+		return fmt.Errorf("encode %s: %w", path, err)
 	}
-	return textfile.WriteAtomic(h.DaemonInfo(), b, 0o600)
+	return textfile.WriteAtomic(path, b, 0o600)
 }
 
 // ReadDaemonInfo lee la del último daemon que arrancó (ok = false si no hay).

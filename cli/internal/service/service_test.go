@@ -6,12 +6,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/home"
+	"github.com/hiberus-industria/forge/cli/internal/receiver"
 )
 
 // fakeSys registra los comandos y los arranques en lugar de ejecutarlos.
@@ -23,9 +26,17 @@ type fakeSys struct {
 	// failTimes, si no es 0, hace fallar solo las primeras veces.
 	failTimes int
 	systemd   bool
+	// open es el puerto que el sistema le guarda al receptor (0 = ninguno).
+	open int
+	// full: contesta, y no puede escribir en el diario.
+	full bool
+	// silent son las comprobaciones del puerto que se quedan sin respuesta.
+	silent int
+	// busy son los puertos que tiene otro.
+	busy map[int]bool
 }
 
-func (f *fakeSys) env(t *testing.T, p Platform) Env {
+func (f *fakeSys) env(t *testing.T, p Platform) (e Env) {
 	t.Helper()
 	dir := t.TempDir()
 	forge := home.At(filepath.Join(dir, "forge"))
@@ -36,12 +47,27 @@ func (f *fakeSys) env(t *testing.T, p Platform) Env {
 	if err := os.MkdirAll(uh, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return Env{
+	e = Env{
 		Platform: p, UserHome: uh, Forge: forge, Exe: filepath.Join(uh, ".local", "bin", "forge"), UID: 501,
 		Getenv: func(string) string { return "" },
 		Run: func(_ context.Context, name string, args ...string) error {
 			c := strings.Join(append([]string{name}, args...), " ")
 			f.cmds = append(f.cmds, c)
+			switch {
+			case strings.HasSuffix(c, "start forge-receiver.socket"), strings.HasPrefix(c, "launchctl bootstrap") && strings.HasSuffix(c, "receiver.plist"):
+				// Con uno ya abierto no hacen nada: sigue el de antes.
+				if f.open == 0 {
+					f.open = installedPort(t, e)
+				}
+			case strings.HasPrefix(c, "systemctl --user enable "):
+				target := "default.target"
+				if strings.HasSuffix(c, ".socket") {
+					target = "sockets.target"
+				}
+				write(t, e.userUnit(wantsLink(target, args[len(args)-1])), "")
+			case strings.HasSuffix(c, "stop forge-receiver.service forge-receiver.socket"), strings.HasPrefix(c, "launchctl bootout") && strings.HasSuffix(c, ".receiver"):
+				f.open = 0
+			}
 			if f.fail != "" && strings.HasPrefix(c, f.fail) {
 				if f.failTimes == 0 {
 					return errors.New("failed")
@@ -62,7 +88,44 @@ func (f *fakeSys) env(t *testing.T, p Platform) Env {
 			return nil
 		},
 		SystemdBooted: func() bool { return f.systemd },
+		Probe: func(_ context.Context, port int, _ string) error {
+			switch {
+			case f.busy[port]:
+				return receiver.ErrTaken
+			case f.open != port:
+				return receiver.ErrClosed
+			case f.silent > 0:
+				f.silent--
+				return receiver.ErrSilent
+			case f.full:
+				return receiver.ErrNotWritable
+			}
+			return nil
+		},
+		PortFree: func(port int) bool { return !f.busy[port] && f.open != port },
 	}
+	return e
+}
+
+// noLinks: no queda ningún enlace de systemctl enable, que ya no llevaría a nada.
+func noLinks(t *testing.T, e Env) {
+	t.Helper()
+	links, err := filepath.Glob(e.userUnit("*.wants"))
+	if err != nil || len(links) != 0 {
+		t.Errorf("links left behind: %v, %v", links, err)
+	}
+}
+
+// installedPort es el puerto que dicen las definiciones del receptor.
+func installedPort(t *testing.T, e Env) int {
+	t.Helper()
+	m := regexp.MustCompile(`(?:ListenStream=127\.0\.0\.1:|SockServiceName</key>\s*<string>)(\d+)`).
+		FindStringSubmatch(strings.Join(e.holder(0).onDisk(), "\n"))
+	if m == nil {
+		t.Fatal("the receiver was started without a port")
+	}
+	port, _ := strconv.Atoi(m[1])
+	return port
 }
 
 func write(t *testing.T, p, s string) {
@@ -211,10 +274,10 @@ func TestEnsure(t *testing.T) {
 
 func TestSystemd(t *testing.T) {
 	ctx := context.Background()
-	f := &fakeSys{}
+	f := &fakeSys{systemd: true}
 	e := f.env(t, Linux)
 	e.Exe = "/home/ana/my bin/forge%1"
-	if err := Install(ctx, e); err != nil {
+	if err := InstallDaemon(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, filepath.Join(e.UserHome, ".config", "systemd", "user", "forge.service"))
@@ -223,7 +286,7 @@ func TestSystemd(t *testing.T) {
 			t.Errorf("unit lacks %q:\n%s", want, got)
 		}
 	}
-	want := "systemctl --user daemon-reload;systemctl --user enable forge.service;systemctl --user restart forge.service"
+	want := "systemctl --user show-environment;systemctl --user daemon-reload;systemctl --user enable forge.service;systemctl --user restart forge.service"
 	if strings.Join(f.cmds, ";") != want {
 		t.Fatalf("cmds = %v", f.cmds)
 	}
@@ -238,8 +301,14 @@ func TestSystemd(t *testing.T) {
 	if err := Uninstall(ctx, e); err != nil || fileExists(e.unitPath()) {
 		t.Fatalf("uninstall: %v", err)
 	}
+	noLinks(t, e)
 	if st, _ := Check(ctx, e); st.Installed {
 		t.Fatal("still installed")
+	}
+	// Con el fichero borrado a mano, el servicio puede seguir en marcha.
+	f.cmds = nil
+	if err := Uninstall(ctx, e); err != nil || !slices.Contains(f.cmds, "systemctl --user stop forge.service") {
+		t.Fatalf("uninstall without the unit: %v, %v", err, f.cmds)
 	}
 }
 
@@ -248,7 +317,7 @@ func TestLaunchd(t *testing.T) {
 	f := &fakeSys{}
 	e := f.env(t, MacOS)
 	e.Exe = "/Users/ana/.local/bin/forge&co"
-	if err := Install(ctx, e); err != nil {
+	if err := InstallDaemon(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, filepath.Join(e.UserHome, "Library", "LaunchAgents", "com.hiberus.forge.plist"))
@@ -275,14 +344,14 @@ func TestLaunchdBootstrapRetriesAfterBootout(t *testing.T) {
 	bootstrapWait = time.Millisecond
 	f := &fakeSys{fail: "launchctl bootstrap", failTimes: 2}
 	e := f.env(t, MacOS)
-	if err := Install(ctx, e); err != nil {
+	if err := InstallDaemon(ctx, e); err != nil {
 		t.Fatalf("install: %v (cmds %v)", err, f.cmds)
 	}
 	if len(f.cmds) != 4 {
 		t.Fatalf("cmds = %v", f.cmds)
 	}
 	f.fail, f.failTimes = "launchctl bootstrap", 0
-	if err := Install(ctx, e); err == nil {
+	if err := InstallDaemon(ctx, e); err == nil {
 		t.Fatal("a bootstrap that always fails must fail")
 	}
 }

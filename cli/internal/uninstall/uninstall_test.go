@@ -82,11 +82,11 @@ func TestUninstallKeepsForgeHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-stopped
-	if r.DaemonRunning {
+	if r.StillRunning {
 		t.Fatal("daemon not stopped")
 	}
-	if !contains(s.cmds, "systemctl --user disable --now forge.service") {
-		t.Errorf("service not disabled: %v", s.cmds)
+	if !contains(s.cmds, "systemctl --user stop forge.service") {
+		t.Errorf("service not stopped: %v", s.cmds)
 	}
 	if got := read(t, s.settings); got != s.original {
 		t.Errorf("VS Code settings not restored:\n%s", got)
@@ -116,20 +116,24 @@ func TestUninstallPurge(t *testing.T) {
 	}
 }
 
-// Con el daemon sin parar no se borra ~/forge: lo volvería a crear.
-func TestUninstallPurgeWaitsForTheDaemon(t *testing.T) {
-	s := newSetup(t)
-	lock, err := service.TryLock(s.env.Forge.DaemonLock()) // un daemon que no atiende la señal
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = lock.Unlock() }()
-	r, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", Purge: true, StopTimeout: 300 * time.Millisecond})
-	if err == nil || !r.DaemonRunning || r.Purged {
-		t.Fatalf("err = %v, report = %+v", err, r)
-	}
-	if _, err := os.Stat(s.env.Forge.Root()); err != nil {
-		t.Fatalf("~/forge removed with the daemon running: %v", err)
+// Con el daemon o el receptor sin parar no se borra ~/forge: lo volverían a crear.
+func TestUninstallPurgeWaitsForForgeToStop(t *testing.T) {
+	for name, path := range map[string]func(home.Home) string{"daemon": home.Home.DaemonLock, "receiver": home.Home.ReceiverLock} {
+		t.Run(name, func(t *testing.T) {
+			s := newSetup(t)
+			lock, err := service.TryLock(path(s.env.Forge)) // uno que no atiende la señal
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = lock.Unlock() }()
+			r, err := Run(context.Background(), Options{Service: s.env, GOOS: "linux", Purge: true, StopTimeout: 300 * time.Millisecond})
+			if err == nil || !r.StillRunning || r.Purged {
+				t.Fatalf("err = %v, report = %+v", err, r)
+			}
+			if _, err := os.Stat(s.env.Forge.Root()); err != nil {
+				t.Fatalf("~/forge removed with Forge running: %v", err)
+			}
+		})
 	}
 }
 

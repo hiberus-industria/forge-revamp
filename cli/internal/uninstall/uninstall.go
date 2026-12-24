@@ -1,5 +1,5 @@
 // Package uninstall deshace la instalación de Forge en el equipo (forge
-// uninstall, 08 § Comandos): para el daemon, quita el servicio, la
+// uninstall, 08 § Comandos): para el daemon y el receptor, quita el servicio, la
 // configuración de los harnesses (solo lo que puso Forge: las copias de
 // seguridad se quedan), los binarios y, en Windows, lo que registra
 // install.ps1 (PATH del usuario y «Aplicaciones instaladas»). Conserva ~/forge (cola, cursores,
@@ -39,8 +39,8 @@ type Options struct {
 
 // Report es lo que se hizo.
 type Report struct {
-	// DaemonRunning: el daemon seguía en marcha al terminar la espera.
-	DaemonRunning bool
+	// StillRunning: algún proceso de Forge seguía en marcha al terminar la espera.
+	StillRunning bool
 	// Changed son los ficheros de configuración de los harnesses tocados.
 	Changed []string
 	// Removed son los binarios borrados.
@@ -62,12 +62,12 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	var errs []error
 	e := o.Service
 
-	// 1. Servicio fuera (launchd y systemd además paran el daemon) y señal de
-	// parada para el resto (WSL bajo demanda, supervisor de Windows).
+	// 1. Servicio fuera (launchd y systemd además paran el receptor y el daemon) y
+	// señal de parada para el resto (WSL bajo demanda, supervisor de Windows).
 	errs = append(errs, service.Uninstall(ctx, e))
-	if running, _ := service.Running(e); running {
+	if stopped, _ := service.Stopped(e); !stopped {
 		errs = append(errs, control.Send(e.Forge, control.Stop))
-		r.DaemonRunning = !waitStopped(ctx, e, o.StopTimeout)
+		r.StillRunning = !waitStopped(ctx, e, o.StopTimeout)
 	}
 
 	// 2. Configuración de los harnesses.
@@ -84,11 +84,11 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	r.Registry, err = installreg.Remove(filepath.Dir(e.Exe))
 	errs = append(errs, err)
 
-	// 5. El centro, solo con Purge y con el daemon parado (si no, volvería a
-	// crearlo).
+	// 5. El centro, solo con Purge y con todo parado (si no, volvería a
+	// crearse).
 	if o.Purge {
-		if r.DaemonRunning {
-			errs = append(errs, fmt.Errorf("daemon still running: %s not removed", e.Forge.Root()))
+		if r.StillRunning {
+			errs = append(errs, fmt.Errorf("forge still running: %s not removed", e.Forge.Root()))
 		} else if err := os.RemoveAll(e.Forge.Root()); err != nil {
 			errs = append(errs, fmt.Errorf("remove %s: %w", e.Forge.Root(), err))
 		} else {
@@ -101,7 +101,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 func waitStopped(ctx context.Context, e service.Env, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for {
-		if running, err := service.Running(e); err == nil && !running {
+		if stopped, err := service.Stopped(e); err == nil && stopped {
 			return true
 		}
 		if time.Now().After(deadline) {

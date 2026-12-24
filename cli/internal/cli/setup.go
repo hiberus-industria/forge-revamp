@@ -143,18 +143,23 @@ func confirmConfig(ctx context.Context, targets []string) (bool, error) {
 	return ok, nil
 }
 
-// setupService instala el servicio y espera al daemon.
+// setupService instala el servicio y espera al daemon. Con un
+// *service.ReceiverError, el daemon está en marcha y setup sigue.
 func setupService(l local) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
-		if err := installService(l)(ctx); err != nil {
-			return "", err
+		ierr := installService(l)(ctx)
+		if ierr != nil && !errors.As(ierr, new(*service.ReceiverError)) {
+			return "", ierr
 		}
 		e, err := service.DefaultEnv(l.home)
 		if err != nil {
 			return "", err
 		}
 		st, err := service.Check(ctx, e)
-		return st.Mechanism, err
+		if err != nil {
+			return "", err
+		}
+		return st.Mechanism, ierr
 	}
 }
 

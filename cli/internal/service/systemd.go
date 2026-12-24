@@ -6,20 +6,28 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
+	"github.com/hiberus-industria/forge/cli/internal/home"
 )
 
-// unitName es la unidad de usuario de systemd.
-const unitName = "forge.service"
+// unitName es la unidad de usuario del daemon; receiverUnit, sin extensión, las
+// dos del receptor.
+const (
+	unitName     = "forge.service"
+	receiverUnit = "forge-receiver"
+)
 
-func (e Env) unitPath() string {
+func (e Env) unitPath() string { return e.userUnit(unitName) }
+
+func (e Env) userUnit(name string) string {
 	cfg := e.Getenv("XDG_CONFIG_HOME")
 	if cfg == "" {
 		cfg = filepath.Join(e.UserHome, ".config")
 	}
-	return filepath.Join(cfg, "systemd", "user", unitName)
+	return filepath.Join(cfg, "systemd", "user", name)
 }
 
 // unit es el servicio de usuario: arranca con la sesión y systemd lo relanza
@@ -42,6 +50,19 @@ WantedBy=default.target
 `
 }
 
+// wantsLink es el enlace que crea systemctl enable.
+func wantsLink(target, unit string) string { return filepath.Join(target+".wants", unit) }
+
+// removeWantsLink lo borra, y su carpeta si queda vacía. No lo hace systemctl disable
+// porque, si falta la unidad, no lo encuentra en todas las versiones.
+func removeWantsLink(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove systemd link: %w", err)
+	}
+	_ = os.Remove(filepath.Dir(path))
+	return nil
+}
+
 // systemdQuote entrecomilla un argumento de ExecStart (comillas dobles,
 // escapes C y % de los especificadores).
 func systemdQuote(s string) string {
@@ -58,6 +79,9 @@ func (e Env) systemdUser(ctx context.Context) bool {
 }
 
 func installSystemd(ctx context.Context, e Env) error {
+	if !e.systemdUser(ctx) {
+		return ErrNoSystemd
+	}
 	if err := textfile.WriteAtomic(e.unitPath(), []byte(unit(e)), 0o644); err != nil {
 		return err
 	}
@@ -70,15 +94,14 @@ func installSystemd(ctx context.Context, e Env) error {
 }
 
 func uninstallSystemd(ctx context.Context, e Env) error {
-	if !fileExists(e.unitPath()) {
-		return nil
-	}
-	_ = e.Run(ctx, "systemctl", "--user", "disable", "--now", unitName)
-	if err := os.Remove(e.unitPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove systemd unit: %w", err)
+	// Aunque falte el fichero: el servicio puede seguir cargado y en marcha.
+	_ = e.Run(ctx, "systemctl", "--user", "stop", unitName)
+	err := removeWantsLink(e.userUnit(wantsLink("default.target", unitName)))
+	if rerr := os.Remove(e.unitPath()); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		err = errors.Join(err, fmt.Errorf("remove systemd unit: %w", rerr))
 	}
 	_ = e.Run(ctx, "systemctl", "--user", "daemon-reload")
-	return nil
+	return err
 }
 
 func checkSystemd(e Env) (Status, error) {
@@ -98,4 +121,74 @@ func checkSystemd(e Env) (Status, error) {
 		st.Problems = append(st.Problems, "el servicio de systemd no está habilitado")
 	}
 	return st, nil
+}
+
+// receiverSocket es el puerto del receptor: lo abre systemd y lo conserva aunque el
+// receptor caiga. Sin límite de arranques, que por defecto lo cerraría: un receptor
+// que falla siempre no puede dejar a las herramientas sin puerto.
+func receiverSocket(port int) string {
+	return `# Lo gestiona Forge (forge setup / forge uninstall).
+[Unit]
+Description=Forge: puerto de telemetría de las herramientas de IA
+
+[Socket]
+` + systemdPort(port) + `TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target
+`
+}
+
+func systemdPort(port int) string { return "ListenStream=127.0.0.1:" + strconv.Itoa(port) + "\n" }
+
+// receiverService lo arranca su .socket con la primera conexión. Si cae vuelve solo,
+// sin esperar a otra. La pausa es para un binario roto o borrado, que no puede
+// esperar él: sin ella, systemd lo intentaría cientos de veces por segundo.
+func receiverService(e Env) string {
+	env := ""
+	if e.ReceiverName != "" {
+		env = "Environment=" + systemdQuote(home.DevEnv+"="+e.Forge.Root()) + "\n"
+	}
+	return `# Lo gestiona Forge (forge setup / forge uninstall).
+[Unit]
+Description=Forge: receptor de telemetría
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=` + systemdQuote(e.Exe) + ` receiver --socket systemd
+Restart=on-failure
+RestartSec=200ms
+` + env
+}
+
+func systemdHolder(e Env, port int) portHolder {
+	name := receiverUnit
+	if e.ReceiverName != "" {
+		name = e.ReceiverName
+	}
+	socket, service := name+".socket", name+".service"
+	systemctl := func(ctx context.Context, args ...string) error {
+		return e.Run(ctx, "systemctl", append([]string{"--user"}, args...)...)
+	}
+	return portHolder{
+		mechanism: "systemd --user",
+		defs:      []definition{{e.userUnit(socket), receiverSocket(port)}, {e.userUnit(service), receiverService(e)}},
+		portText:  systemdPort(port),
+		enabled:   func(ctx context.Context) bool { return systemctl(ctx, "is-enabled", "--quiet", socket) == nil },
+		enable:    func(ctx context.Context) error { return systemctl(ctx, "enable", socket) },
+		link:      e.userUnit(wantsLink("sockets.target", socket)),
+		// Nunca restart del .socket: con el servicio en marcha, systemd se niega y lo
+		// deja cerrado.
+		start: func(ctx context.Context) error {
+			for _, args := range [][]string{{"daemon-reload"}, {"enable", socket}, {"start", socket}} {
+				if err := systemctl(ctx, args...); err != nil {
+					return fmt.Errorf("install receiver units: %w", err)
+				}
+			}
+			return nil
+		},
+		stop: func(ctx context.Context) {
+			_ = systemctl(ctx, "stop", service, socket)
+		},
+	}
 }

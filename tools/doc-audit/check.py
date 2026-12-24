@@ -152,7 +152,7 @@ PENDING = {
     "P4.6a": "beforeLaunch withDays application_name",
 }
 # Comandos de `forge` que aún no existen, igual.
-PENDING_COMMANDS = {"receiver": "P4.1a", "guard": "P4.1b", "hook": "P4.2a", "branch": "backlog, D69"}
+PENDING_COMMANDS = {"guard": "P4.1b", "hook": "P4.2a", "branch": "backlog, D69"}
 # Columnas que siguen en las migraciones y no en el diseño (phase-4.md § Código que se borra).
 LEGACY_COLUMNS = {"device_status.backfill", "device_status.collectors"}
 

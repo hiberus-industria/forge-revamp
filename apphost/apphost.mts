@@ -290,6 +290,16 @@ if (isRun) {
     .withEnvironment("OTEL_SERVICE_NAME", "forge-cli")
     .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=development");
   await daemon.waitFor(api);
+
+  // ── forge-receiver: el receptor de telemetría de las herramientas (P4.1a) ──────────────────────
+  // En el mismo centro y en 127.0.0.1:47300 (`[telemetry] port` lo cambia): el puerto de un Forge
+  // instalado en el mismo equipo es otro. No espera a nadie: solo escribe su diario.
+  await builder
+    .addExecutable("forge-receiver", "go", "../cli", ["run", "./cmd/forge", "receiver"])
+    .withEnvironment("FORGE_HOME", resolve(import.meta.dirname, "../.forge-dev"))
+    .withOtlpExporter({ protocol: OtlpProtocol.HttpProtobuf })
+    .withEnvironment("OTEL_SERVICE_NAME", "forge-cli")
+    .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=development");
 }
 
 await builder.build().run();

@@ -61,8 +61,39 @@ jobs:
       # carreras: el daemon lee, trunca y envía desde varias goroutines.
       - run: go test -race ./...
 
+  # El receptor con launchd y systemd de verdad: caídas, relevo, reinstalación y un binario roto.
+  # ubuntu-22.04 trae un systemd anterior al 255, que limita los arranques de otra forma.
+  service:
+    name: servicio del receptor (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-22.04, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - name: Sesión de systemd del usuario y un disco de 1 MiB que llenar
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER" && sleep 2
+          sudo mkdir /mnt/small && sudo mount -t tmpfs -o "size=1m,uid=$(id -u)" tmpfs /mnt/small
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "FORGE_SMALL_DISK=/mnt/small" >> "$GITHUB_ENV"
+      - run: go test -v -run 'EndToEnd|FullDisk' ./internal/service ./internal/receiver
+        env: { FORGE_SERVICE_E2E: "1" }
+      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/...
+        if: runner.os == 'macOS'
+
   go-windows:
-    name: cli en Windows (credenciales DPAPI, id de máquina, registro del instalador)
+    name: cli en Windows (credenciales DPAPI, id de máquina, registro del instalador, receptor)
     runs-on: windows-latest
     defaults:
       run:
@@ -76,6 +107,8 @@ jobs:
       # Lo específico de Windows (D64): credenciales cifradas con DPAPI y MachineGuid; registro
       # de install.ps1 (PATH y «Aplicaciones instaladas»), con claves de prueba.
       - run: go test ./internal/credentials/... ./internal/machine/... ./internal/auth/... ./internal/login/... ./internal/installreg/...
+      # El receptor, su diario y las definiciones del servicio; el guardián es de P4.1b.
+      - run: go test ./internal/receiver/... ./internal/journal/... ./internal/service/... ./internal/translate/...
       # install.ps1 se parsea con la PowerShell que trae Windows (5.1), la de `irm | iex`.
       - name: install.ps1 sin errores de sintaxis
         shell: powershell

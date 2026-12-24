@@ -62,13 +62,20 @@ export interface StoredUsage {
 }
 
 /** Motivos de rechazo de la ingesta: lista cerrada (D114). */
-export type RejectReason = "invalid" | "conflict" | "immutable_changed" | "clock";
+export type RejectReason = "invalid" | "conflict" | "immutable_changed" | "clock" | "before_launch";
 
 /** El servidor rechaza todo evento más de 1 h por delante de su reloj (D114). */
 export const MAX_CLOCK_AHEAD_MS = 60 * 60 * 1000;
 
 export const isFromTheFuture = (occurredAt: Date, now: Date): boolean =>
   occurredAt.getTime() - now.getTime() > MAX_CLOCK_AHEAD_MS;
+
+/**
+ * El uso es de un día anterior al del lanzamiento (D214). `launch` es el comienzo de ese día en
+ * Madrid, así que uno del propio día entra. Sin fecha, no hay corte.
+ */
+export const isBeforeLaunch = (occurredAt: Date, launch: Date | null): boolean =>
+  launch !== null && occurredAt.getTime() < launch.getTime();
 
 /**
  * El `deviceId` no se compara: quien dio de alta otra vez su equipo tiene otro, y el uso conserva
@@ -121,7 +128,7 @@ export interface MeasuresReplacement {
 }
 
 export interface IngestPlan {
-  /** Una entrada por evento recibido (solo los válidos y en hora), en el orden del lote. */
+  /** Una entrada por evento recibido (solo los válidos, en hora y desde el lanzamiento), en el orden del lote. */
   readonly outcomes: readonly Outcome[];
   /** Consumos nuevos, con las medidas de la última revisión vista en el lote. */
   readonly inserts: readonly IncomingUsage[];

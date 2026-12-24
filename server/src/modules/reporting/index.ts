@@ -213,7 +213,10 @@ export const createPrComments = (deps: {
   labels: PrCommentLabelsConfig;
   sweeps: SweepRecorder;
   clock: Clock;
-  /** Fecha de lanzamiento (D179): lo normal de cada tipo cuenta las entregadas desde ella. */
+  /**
+   * Fecha de lanzamiento: lo normal de cada tipo cuenta las entregadas desde ella (D179) y las PRs
+   * creadas antes no se tocan (D214).
+   */
   launch?: Date | null;
   thresholds?: ReadingThresholds;
   /** URL pública de la SPA (`https://forge.example.com`); sin ella, la referencia va sin enlace. */
@@ -227,6 +230,7 @@ export const createPrComments = (deps: {
     labels: deps.labels,
     sweeps: deps.sweeps,
     clock: deps.clock,
+    launch: deps.launch ?? null,
     reference: {
       async costMedians() {
         const normals = typeNormals(await units.workUnits(null), {

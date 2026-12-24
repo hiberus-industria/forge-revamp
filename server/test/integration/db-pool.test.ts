@@ -1,6 +1,7 @@
 // Un reinicio de Postgres no tumba forge-api ni forge-worker: el pool informa y sigue (issue #3).
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { createBoss } from "../../src/main/boss.ts";
 import { createPool, type PoolErrorReport } from "../../src/shared/db/client.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
@@ -26,7 +27,7 @@ const until = async (check: () => boolean, timeoutMs = 5000) => {
 it("una conexión inactiva terminada por el servidor se informa y la siguiente consulta funciona", async () => {
   const url = testDb?.url ?? "";
   const reports: PoolErrorReport[] = [];
-  const pool = createPool(url, (r) => reports.push(r));
+  const pool = createPool(url, "forge-test", (r) => reports.push(r));
   const { rows } = await pool.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
   const pid = rows[0]?.pid;
   expect(pool.idleCount).toBe(1);
@@ -42,4 +43,23 @@ it("una conexión inactiva terminada por el servidor se informa y la siguiente c
   const after = await pool.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
   expect(after.rows[0]?.pid).not.toBe(pid);
   await pool.end();
+});
+
+it("las conexiones del pool y de pg-boss llevan el nombre de su servicio", async () => {
+  const { url, pool: admin } = testDb as TestDb;
+  const pool = createPool(url, "forge-worker", () => {});
+  const boss = createBoss(url, "forge-api", { supervise: false, schedule: false });
+  try {
+    await pool.query("SELECT 1");
+    await boss.start();
+    // `forge-test` son las del propio fichero: el otro test puede acabar de soltar la suya.
+    const { rows } = await admin.query<{ name: string }>(
+      `SELECT DISTINCT application_name AS name FROM pg_stat_activity
+       WHERE datname = current_database() AND application_name <> 'forge-test' ORDER BY name`,
+    );
+    expect(rows.map((r) => r.name)).toEqual(["forge-api", "forge-worker"]);
+  } finally {
+    await boss.stop({ graceful: false });
+    await pool.end();
+  }
 });

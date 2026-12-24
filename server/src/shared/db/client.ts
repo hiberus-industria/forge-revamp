@@ -35,13 +35,20 @@ export interface PoolErrorReport {
  * Pool con la sesión en UTC: nada depende de la zona del Postgres compartido (10 § Despliegue).
  * Una conexión inactiva que se cae (reinicio o `pg_terminate_backend`) emite `error` en el pool;
  * sin listener, Node lo trata como excepción no capturada y el proceso cae. Aquí se informa y el
- * pool la descarta: la siguiente consulta abre otra.
+ * pool la descarta: la siguiente consulta abre otra. `applicationName` es el servicio que se conecta,
+ * para saber en `pg_stat_activity` si sigue en marcha.
  */
 export const createPool = (
   connectionString: string,
+  applicationName: string,
   onIdleError: (report: PoolErrorReport) => void,
 ): pg.Pool => {
-  const pool = new pg.Pool({ connectionString, options: "-c TimeZone=UTC", max: 10 });
+  const pool = new pg.Pool({
+    connectionString,
+    application_name: applicationName,
+    options: "-c TimeZone=UTC",
+    max: 10,
+  });
   pool.on("error", (error: Error & { code?: unknown }) => {
     const code = typeof error.code === "string" ? error.code : null;
     poolErrors.add(1, { "db.response.status_code": code ?? "unknown" });

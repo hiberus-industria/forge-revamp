@@ -107,7 +107,7 @@ export function ProjectScreen() {
           </>
         }
       >
-        <SpendSection data={data} project={project} />
+        {data.withDays ? <SpendSection data={data} project={project} /> : null}
         <TasksSection project={project} />
         <IssuesSection project={project} />
       </Columns>

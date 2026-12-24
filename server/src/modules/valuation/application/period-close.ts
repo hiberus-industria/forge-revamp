@@ -9,6 +9,7 @@ import {
   type Day,
   err,
   type Id,
+  isPeriodBeforeLaunch,
   isZero,
   nextPeriod,
   ok,
@@ -133,6 +134,8 @@ export interface PeriodSummary {
   readonly target: Day | null;
   /** Por qué no se puede cerrar ahora; nulo si se puede (o ya está cerrado). */
   readonly closeBlockedBy: CloseError["kind"] | null;
+  /** Cerrado antes del lanzamiento: solo lectura, sin nada que se lea de los usos (D214). */
+  readonly beforeLaunch: boolean;
 }
 
 export type SubscriptionTotal = SubscriptionInfo & Omit<SnapshotAmounts, "apiCostEur">;
@@ -227,6 +230,7 @@ export const periodClose = (deps: {
       reopenReason: state?.reopenReason ?? null,
       target: deps.calendar.nthWorkingDay(nextPeriod(period), 2),
       closeBlockedBy,
+      beforeLaunch: isPeriodBeforeLaunch(period, deps.launch),
     };
   };
 
@@ -237,19 +241,27 @@ export const periodClose = (deps: {
       ),
     ]);
 
-  /** Meses que salen en Cierre de mes: desde el primero que se cierra hasta el de hoy (D192). */
+  /**
+   * Meses que salen en Cierre de mes: desde el primero que se cierra hasta el de hoy (D192), y los que
+   * ya estaban cerrados al mover la fecha de lanzamiento (D214).
+   */
   const visible = async (ctx: CloseContext): Promise<Period[]> => {
-    if (!ctx.first) return [];
-    const first = ctx.first;
-    const months = new Set<Period>([ctx.current, ...ctx.closed]);
-    for (const p of await repository.periodsWithUses()) months.add(p);
-    return [...months]
-      .filter((p) => comparePeriods(p, first) >= 0 && comparePeriods(p, ctx.current) <= 0)
+    const { first } = ctx;
+    const open = first
+      ? [ctx.current, ...(await repository.periodsWithUses())].filter(
+          (p) => comparePeriods(p, first) >= 0,
+        )
+      : [];
+    return [...new Set([...open, ...ctx.closed])]
+      .filter((p) => comparePeriods(p, ctx.current) <= 0)
       .sort(comparePeriods)
       .reverse();
   };
 
-  /** Ajustes que publicaría cerrar `period` ahora (D194), por mes ajustado. */
+  /**
+   * Ajustes que publicaría cerrar `period` ahora (D194), por mes ajustado. Los meses anteriores al
+   * lanzamiento no se ajustan: sin sus usos, el ajuste restaría el mes entero (D214).
+   */
   const adjustmentsFor = async (
     period: Period,
     ctx: CloseContext,
@@ -258,7 +270,7 @@ export const periodClose = (deps: {
   ): Promise<{ adjusts: Period; rows: SnapshotRow[] }[]> => {
     const out: { adjusts: Period; rows: SnapshotRow[] }[] = [];
     for (const q of [...ctx.closed].sort(comparePeriods)) {
-      if (comparePeriods(q, period) >= 0) continue;
+      if (comparePeriods(q, period) >= 0 || isPeriodBeforeLaunch(q, deps.launch)) continue;
       const version = states.get(q)?.snapshotVersion ?? 0;
       const rows = adjustmentRows(
         await repository.liveRows(q, ex),
@@ -391,7 +403,7 @@ export const periodClose = (deps: {
         const closed = new Set(
           (await periods.states()).filter((s) => s.status === "closed").map((s) => s.period),
         );
-        const allowed = canReopen(period, closed, reason);
+        const allowed = canReopen(period, closed, reason, deps.launch);
         if (!allowed.ok) return allowed;
         await periods.markReopened(tx, period, by, allowed.value, clock.now());
         return allowed;

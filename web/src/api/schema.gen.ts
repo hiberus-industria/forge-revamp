@@ -353,7 +353,7 @@ export interface paths {
      * Ingesta idempotente de un lote de consumos
      * @description Upsert por `eventId` (D114): mismo `parserRev` o menor → `duplicated`;
      *     `parserRev` mayor → `superseded` (solo se sustituyen las medidas). Un
-     *     evento inválido no rechaza el lote: se devuelve en `rejected`. Los
+     *     evento que no vale no rechaza el lote: se devuelve en `rejected`. Los
      *     campos desconocidos se ignoran (D112). Lote ≤ 500 eventos, cuerpo
      *     ≤ 1 MB comprimido y ≤ 10 MB descomprimido; se admite
      *     `Content-Encoding: gzip`. El `deviceId` de cada evento debe ser de la
@@ -1033,8 +1033,9 @@ export interface paths {
     };
     /**
      * Meses de Cierre de mes (manager)
-     * @description El mes de hoy, los cerrados y los que tienen usos, desde el del lanzamiento (D192), del
-     *     más reciente al más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
+     * @description El mes de hoy y los que tienen usos, desde el del lanzamiento (D192), y los cerrados, también
+     *     los anteriores a él (D214), del más reciente al más antiguo, con su estado, versión, reapertura
+     *     y por qué no se puede cerrar ahora.
      */
     get: operations["listPeriods"];
     put?: never;
@@ -1081,8 +1082,8 @@ export interface paths {
     put?: never;
     /**
      * Cerrar un mes (manager)
-     * @description Snapshot del mes, horas de Redmine congeladas y ajustes de los meses cerrados anteriores,
-     *     en una transacción con el bloqueo del mes (D193). 409 si no ha terminado, es anterior al
+     * @description Snapshot del mes, horas de Redmine congeladas y ajustes de los meses cerrados anteriores
+     *     (desde el del lanzamiento, D214), en una transacción con el bloqueo del mes (D193). 409 si no ha terminado, es anterior al
      *     lanzamiento, ya está cerrado, el anterior sigue abierto o hay modelos sin decidir o usos
      *     sin valorar (D192). Los días sin confirmar no lo impiden (D50).
      */
@@ -1104,7 +1105,8 @@ export interface paths {
     put?: never;
     /**
      * Reabrir el último mes cerrado (manager)
-     * @description Con motivo, auditado; solo el último mes cerrado (D192). Al recerrar, versión +1.
+     * @description Con motivo, auditado; solo el último mes cerrado (D192), y nunca uno anterior al lanzamiento
+     *     (409, D214). Al recerrar, versión +1.
      */
     post: operations["reopenPeriod"];
     delete?: never;
@@ -1378,6 +1380,11 @@ export interface components {
        * @enum {string|null}
        */
       closeBlockedBy: "not_finished" | "before_launch" | "previous_open" | "blocked" | null;
+      /**
+       * @description Mes cerrado anterior al de `FORGE_LAUNCH_DATE`: es de solo lectura, sin ajustes ni nada que
+       *     se lea de sus usos, que ya no están (D214).
+       */
+      beforeLaunch: boolean;
     };
     PeriodChecklist: components["schemas"]["PeriodSummary"] & {
       undecidedModels: {
@@ -1776,6 +1783,12 @@ export interface components {
         /** @enum {string} */
         status: "open" | "closed";
       } | null;
+      /**
+       * @description Si se enseña el gasto por día. Falso si el periodo incluye un mes cerrado anterior a
+       *     `FORGE_LAUNCH_DATE`: su total sale del snapshot, pero sus usos ya no están (D214). Entonces,
+       *     `days` va vacío en todos los proyectos.
+       */
+      withDays: boolean;
       area: {
         amountEur: components["schemas"]["Euros"];
         /** @description Gasto de los proyectos con horas, el que entra en la media (11 § 6). */
@@ -2339,10 +2352,15 @@ export interface components {
       events: components["schemas"]["usage-event.v1.schema"][];
     };
     /**
-     * @description Lista cerrada de motivos de rechazo (D114).
+     * @description Lista cerrada de motivos de rechazo (D114). `invalid`: no cumple el contrato; lleva algo que la
+     *     base de datos no admite (un carácter NUL o un sustituto suelto, un texto de más de 1.024 bytes o
+     *     un entero de más de 32 bits en `parserRev` o `contextLimit`); daría un importe que no cabe en su
+     *     valoración (más de 32 bits en una cuenta de `tokens`, o más de 1.000.000 en `reported.costUsd` o
+     *     `reported.credits`); o es anterior a 1970. `before_launch`: anterior al día de
+     *     `FORGE_LAUNCH_DATE` en Madrid (D214).
      * @enum {string}
      */
-    RejectReason: "invalid" | "conflict" | "immutable_changed" | "clock";
+    RejectReason: "invalid" | "conflict" | "immutable_changed" | "clock" | "before_launch";
     IngestResponse: {
       /** @description Eventos nuevos. */
       accepted: number;

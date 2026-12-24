@@ -75,21 +75,24 @@ function ProjectsSection(props: { data: ProjectsDashboard; search: ProjectsSearc
       </Section>
     );
   }
-  const s = strip(data);
-  const max = stripMax(data, s);
+  // Sin gasto por día (D214) no hay tira: la columna entera se quita.
+  const s = data.withDays ? strip(data) : null;
+  const max = s ? stripMax(data, s) : 0;
   return (
     <Section flush title="Por cliente" aside="De más a menos IA por hora">
       <List
         label="Proyectos por cliente"
-        columns="minmax(0, 1fr) minmax(130px, 20%) max-content max-content max-content max-content"
+        columns={`minmax(0, 1fr) ${s ? "minmax(130px, 20%) " : ""}max-content max-content max-content max-content`}
         medium="minmax(0, 1fr) max-content max-content max-content"
         mobile="minmax(0, 1fr) max-content"
       >
         <ListHead>
           <span>Proyecto</span>
-          <span className={WIDER}>
-            <AxisLabels labels={s.labels} days={s.starts.length} />
-          </span>
+          {s ? (
+            <span className={WIDER}>
+              <AxisLabels labels={s.labels} days={s.starts.length} />
+            </span>
+          ) : null}
           <span className="num">{data.mode === "api" ? "Tarifa API" : "Gasto"}</span>
           <span className="num">Horas</span>
           <span className="num">
@@ -100,7 +103,7 @@ function ProjectsSection(props: { data: ProjectsDashboard; search: ProjectsSearc
           <span className={cn("num", WIDER)}>Media</span>
         </ListHead>
         {data.clients.map((c) => (
-          <ClientGroup key={c.id} client={c}>
+          <ClientGroup key={c.id} client={c} withDays={data.withDays}>
             {c.projects.map((p) => (
               <ProjectRow
                 key={p.id}
@@ -119,14 +122,17 @@ function ProjectsSection(props: { data: ProjectsDashboard; search: ProjectsSearc
   );
 }
 
+/** El nombre de una fila que resume otras ocupa también la columna de la tira, si la hay. */
+const nameSpan = (withDays: boolean) => (withDays ? "@4xl:col-span-2" : undefined);
+
 /** Al pie: lo que no tiene proyecto y el área entera. */
 function Totals(props: { data: ProjectsDashboard }) {
-  const { area, unattributed } = props.data;
+  const { area, unattributed, withDays } = props.data;
   const note = areaNote(props.data);
   return (
     <>
       <ListGroup>
-        <span className="@4xl:col-span-2">Área</span>
+        <span className={nameSpan(withDays)}>Área</span>
         <span className={cn("num", WIDE)}>{formatEuros(area.amountEur)}</span>
         <span className={cn("num", WIDE)}>{hoursCell(area.hours)}</span>
         <Rate value={area.eurPerHour} />
@@ -138,7 +144,7 @@ function Totals(props: { data: ProjectsDashboard }) {
       ) : null}
       {unattributed.events > 0 ? (
         <ListRow>
-          <span className="@4xl:col-span-2">
+          <span className={nameSpan(withDays)}>
             <Term hint="Usos sin tarea de Redmine: cada persona los asigna en Horas.">
               Sin imputar
             </Term>
@@ -168,12 +174,12 @@ function Rate(props: { value: string | null; high?: boolean }) {
 
 type Client = ProjectsDashboard["clients"][number];
 
-function ClientGroup(props: { client: Client; children: ReactNode }) {
+function ClientGroup(props: { client: Client; withDays: boolean; children: ReactNode }) {
   const { client: c } = props;
   return (
     <>
       <ListGroup>
-        <span className="truncate @4xl:col-span-2" title={c.name}>
+        <span className={cn("truncate", nameSpan(props.withDays))} title={c.name}>
           {c.name}
         </span>
         <span className="num">{formatEuros(c.amountEur)}</span>
@@ -186,13 +192,11 @@ function ClientGroup(props: { client: Client; children: ReactNode }) {
 function ProjectRow(props: {
   data: ProjectsDashboard;
   project: ProjectSpend;
-  strip: Strip;
+  strip: Strip | null;
   max: number;
   search: ProjectsSearch;
 }) {
   const { data, project: p } = props;
-  const amounts = stripAmounts(props.strip, p.days);
-  const provisional = data.status === "open";
   return (
     <ListRow interactive className="items-center">
       <span className="min-w-0">
@@ -210,23 +214,14 @@ function ProjectRow(props: {
           {Number(p.hours) > 0 ? ` en ${hoursCell(p.hours)}` : ""}
         </span>
       </span>
-      <span className={WIDER}>
-        <span
-          aria-hidden
-          data-chart
-          className="grid h-7 items-end gap-px border-b border-rule"
-          style={{ gridTemplateColumns: `repeat(${amounts.length}, minmax(0, 1fr))` }}
-        >
-          {amounts.map((v, i) => (
-            <span
-              key={props.strip.starts[i]}
-              className={cn("rounded-t-[1px]", v > 0 && (provisional ? "hatch-fine" : "bg-ink"))}
-              style={{ height: v > 0 ? Math.max(2, (v / props.max) * 26) : 0 }}
-            />
-          ))}
-        </span>
-        <span className="sr-only">{stripText(p.days)}</span>
-      </span>
+      {props.strip ? (
+        <DayStrip
+          strip={props.strip}
+          days={p.days}
+          max={props.max}
+          provisional={data.status === "open"}
+        />
+      ) : null}
       <span className={cn("num", WIDE)}>{formatEuros(p.amountEur)}</span>
       <span className={cn("num", WIDE)}>{hoursCell(p.hours)}</span>
       <Rate value={p.eurPerHour} high={p.high} />
@@ -234,5 +229,37 @@ function ProjectRow(props: {
         {averageCell(p.overAverage)}
       </span>
     </ListRow>
+  );
+}
+
+/** La tira del gasto de un proyecto, a la escala de todos. */
+function DayStrip(props: {
+  strip: Strip;
+  days: ProjectSpend["days"];
+  max: number;
+  provisional: boolean;
+}) {
+  const amounts = stripAmounts(props.strip, props.days);
+  return (
+    <span className={WIDER}>
+      <span
+        aria-hidden
+        data-chart
+        className="grid h-7 items-end gap-px border-b border-rule"
+        style={{ gridTemplateColumns: `repeat(${amounts.length}, minmax(0, 1fr))` }}
+      >
+        {amounts.map((v, i) => (
+          <span
+            key={props.strip.starts[i]}
+            className={cn(
+              "rounded-t-[1px]",
+              v > 0 && (props.provisional ? "hatch-fine" : "bg-ink"),
+            )}
+            style={{ height: v > 0 ? Math.max(2, (v / props.max) * 26) : 0 }}
+          />
+        ))}
+      </span>
+      <span className="sr-only">{stripText(props.days)}</span>
+    </span>
   );
 }

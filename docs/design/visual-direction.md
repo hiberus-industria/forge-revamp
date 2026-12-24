@@ -115,6 +115,7 @@ La semana de la persona contada por sus issues (D36).
 - **Sesiones**: el día, una vez por día; persona (solo managers), herramienta, llamadas, contexto y coste.
 - Al lado, **Frente a una Feature normal**: una tabla con cada medida y lo normal de su tipo, en rojo lo que se sale de lo normal (más del doble; en el contexto, también si alguna sesión tuvo contexto alto; en la caché, menos de la mitad; en las horas, más del doble de lo estimado). Una lista corta se compara mejor que cuatro cifras grandes y ocho barras. **Modelos**: el reparto y, en una línea, el esfuerzo. **Datos**: cliente, proyecto, tarea y el tamaño de la PR.
 - Sin referencia (menos de 10 entregadas de su tipo) o sin tipo, la tabla sale sin lo normal y lo dice.
+- Una issue sin usos, también una anterior al lanzamiento a la que aún enlazan Proyectos o el comentario de su PR, no tiene ficha: lo dice y lleva a Issues (D214).
 
 ## Equipo (`/team`, todos; D91, D93)
 
@@ -139,8 +140,8 @@ La revisión diaria (D62): el único sitio donde se confirma.
 ## Proyectos (`/projects`, todos; Gestión)
 
 - «Optimización de hornos usa 2,3 veces la IA por hora de la media»; la entradilla da el total del área. Filtros: periodo y Coste / Tarifa API.
-- **Por cliente**, de más a menos IA por hora: cada cliente con su total; cada proyecto con su gasto por días (por semanas, con «3 meses»), su total, horas, la IA por hora como cifra principal y cuánto se separa de la media. En rojo, más de un 30 % por encima. Al pie, el área y lo que está sin imputar (D199).
-- **La ficha de un proyecto** (D209): el gasto día a día (semana a semana, con «3 meses»), por tarea de Redmine e issues con más gasto; al lado, su IA por hora frente al área y, solo managers, por persona (D10). El titular es su nombre y, debajo, lo que ha cambiado (`11-insights.md` § 6). Junto a él, su último informe (solo managers, D198). Conserva el periodo y la cifra elegidos.
+- **Por cliente**, de más a menos IA por hora: cada cliente con su total; cada proyecto con su gasto por días (por semanas, con «3 meses»; sin esa columna si el periodo incluye un mes cerrado anterior al lanzamiento, D214), su total, horas, la IA por hora como cifra principal y cuánto se separa de la media. En rojo, más de un 30 % por encima. Al pie, el área y lo que está sin imputar (D199).
+- **La ficha de un proyecto** (D209): el gasto día a día (semana a semana, con «3 meses»; sin esa hoja en el mismo caso que en la lista), por tarea de Redmine e issues con más gasto; al lado, su IA por hora frente al área y, solo managers, por persona (D10). El titular es su nombre y, debajo, lo que ha cambiado (`11-insights.md` § 6). Junto a él, su último informe (solo managers, D198). Conserva el periodo y la cifra elegidos.
 
 ## Cierre de mes (`/period-close`, manager; Gestión)
 
@@ -148,7 +149,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - El título dice qué falta: «Noviembre se puede cerrar en cuanto decidas un modelo». Al lado, **Cerrar noviembre**, desactivado con su motivo mientras haya bloqueos.
 - **Modelos sin decidir**: la misma lista que en Catálogo.
-- **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». En una línea a todo el ancho, solo si hay algo: qué días faltan, qué dispositivo está sin conexión o de qué herramienta no llega telemetría o faltan llamadas (D104, D105). El manager no confirma por nadie.
+- **Días por persona**: una fila por persona con sus laborables (tinta confirmado, rayado sin confirmar, gris sin uso) y «19 de 19». En una línea a todo el ancho, solo si hay algo: qué días faltan, qué dispositivo está sin conexión o de qué herramienta no llega telemetría o faltan llamadas (D104, D105). El manager no confirma por nadie. Un mes cerrado anterior al lanzamiento no lleva esta hoja (D214).
 - **Los días sin confirmar no bloquean** (D50), y no hay casilla de «acepto»: «Cerrar» primero enseña cómo quedará el mes, con las filas afectadas marcadas y sus días en cuadro hueco. Entonces, «Cerrar así» o «Esperar». La consecuencia se ve en los datos, no en un texto legal.
 - Al lado, lo que cuesta el mes por suscripción (con ajustes, D55, y usos sin precio, D103) y los meses cerrados con sus informes; los de clientes archivados, al final y con «(archivado)» (D86). Un ajuste que suma 0 € no sale (D194). **Reabrir** pide un motivo y solo vale para el último; no se ofrece en un mes anterior al lanzamiento (D214).
 

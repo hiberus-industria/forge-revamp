@@ -49,7 +49,8 @@ const schema = z.object({
    */
   /**
    * Fecha de lanzamiento (D179, `AAAA-MM-DD` en Madrid): una issue entregada es la cerrada como
-   * completada desde ella. Vacío = sin corte.
+   * completada desde ella. La ingesta rechaza los usos anteriores, y los meses cerrados y las PRs de
+   * antes se quedan como estaban (D214). Vacío = sin corte.
    */
   FORGE_LAUNCH_DATE: z.preprocess(
     (v) => (v === "" ? undefined : v),

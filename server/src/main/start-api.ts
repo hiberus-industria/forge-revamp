@@ -2,7 +2,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { gitHubCliReleases } from "../integrations/github/cli-releases.ts";
 import { keycloakIdentityProvider } from "../integrations/keycloak/jwt-identity-provider.ts";
@@ -29,6 +28,7 @@ import {
   systemClock,
 } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
+import { createBoss } from "./boss.ts";
 import { composeApi } from "./compose-api.ts";
 import { createAttributionQueues } from "./jobs/attribution.ts";
 import { createCatalogQueue } from "./jobs/catalog.ts";
@@ -82,7 +82,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
     (existsSync(join(BUNDLED_WEB_DIR, "index.html")) ? BUNDLED_WEB_DIR : null);
   const spa = webDir ? readSpa(webDir) : ok(null);
   if (!spa.ok) return spa;
-  const pool = createPool(config.DATABASE_URL, (report) =>
+  const pool = createPool(config.DATABASE_URL, "forge-api", (report) =>
     logger.error(report, "postgres idle connection lost"),
   );
   const version = await checkServerVersion(pool);
@@ -96,13 +96,7 @@ export const startApi = async (): AsyncResult<Stop, StartupError> => {
   const db = createDatabase(pool);
   const clock = systemClock;
   // pg-boss solo para encolar (la ingesta despierta la valoración); los jobs los ejecuta el worker.
-  const boss = new PgBoss({
-    connectionString: config.DATABASE_URL,
-    schema: "pgboss",
-    supervise: false,
-    schedule: false,
-    openTelemetry: { enabled: true, propagateContext: true },
-  });
+  const boss = createBoss(config.DATABASE_URL, "forge-api", { supervise: false, schedule: false });
   boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
   await boss.start();
   await createValuationQueue(boss);

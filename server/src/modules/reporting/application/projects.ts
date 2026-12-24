@@ -5,6 +5,7 @@ import {
   type Day,
   dayOf,
   type Id,
+  isPeriodBeforeLaunch,
   type Period,
   periodOf,
 } from "../../../shared/kernel/index.ts";
@@ -49,6 +50,11 @@ export interface ProjectsDashboard extends ProjectsSummary {
    * no hay ninguno, el borrador del mes en curso. Nulo para el resto.
    */
   readonly report: { readonly period: Period; readonly status: "open" | "closed" } | null;
+  /**
+   * Si se enseña el gasto por día: no, si el periodo incluye un mes cerrado anterior al lanzamiento.
+   * Su total sale del snapshot, pero el día, de unos usos que ya no están (D214).
+   */
+  readonly withDays: boolean;
   /** Si se enseña «Por persona». */
   readonly withPersons: boolean;
 }
@@ -66,7 +72,7 @@ export const getProjectsDashboard =
   (deps: {
     repository: ProjectsRepository;
     closedPeriods: () => Promise<ReadonlySet<Period>>;
-    /** Fecha de lanzamiento (D179): decide si hay periodo con el que comparar (D201). */
+    /** Fecha de lanzamiento (D179): decide si hay periodo con el que comparar (D201) y gasto por día (D214). */
     launch: Date | null;
     thresholds: ReadingThresholds;
     clock: Clock;
@@ -74,11 +80,15 @@ export const getProjectsDashboard =
   async (viewer, { range, mode }) => {
     const now = deps.clock.now();
     const previous = comparableRange(range, deps.launch);
-    const [closed, costs, hours, days, previousCosts, previousHours] = await Promise.all([
-      deps.closedPeriods(),
+    const closed = await deps.closedPeriods();
+    const launchMonth = deps.launch ? periodOf(deps.launch) : null;
+    const withDays = !monthsOf(range).some(
+      (p) => closed.has(p) && isPeriodBeforeLaunch(p, launchMonth),
+    );
+    const [costs, hours, days, previousCosts, previousHours] = await Promise.all([
       deps.repository.costs(range),
       deps.repository.hours(range),
-      deps.repository.days(range),
+      withDays ? deps.repository.days(range) : [],
       previous ? deps.repository.costs(previous) : [],
       previous ? deps.repository.hours(previous) : [],
     ]);
@@ -101,6 +111,7 @@ export const getProjectsDashboard =
         : lastClosed
           ? { period: lastClosed, status: "closed" }
           : { period: periodOf(now), status: "open" },
+      withDays,
       withPersons: viewer.manager,
       ...projectsSummary({
         mode,

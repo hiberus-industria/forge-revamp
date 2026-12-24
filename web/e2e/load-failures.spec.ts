@@ -296,6 +296,7 @@ test("Cierre de mes no da por clientes sin uso los informes que no pudo leer", a
     reopenReason: null,
     target: null,
     closeBlockedBy: null,
+    beforeLaunch: false,
   };
   const checklist: Schemas["PeriodChecklist"] = {
     ...period,

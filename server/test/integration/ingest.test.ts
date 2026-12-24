@@ -1,13 +1,18 @@
-// Aceptación de P1.3a: registro de dispositivos, heartbeat e ingesta idempotente (D56, D114, D123).
-import { createHash } from "node:crypto";
+// Aceptación de P1.3a: registro de dispositivos, heartbeat e ingesta idempotente (D56, D114, D123); y de
+// P4.6a: lo que no se puede guardar y lo anterior al lanzamiento se rechaza uso a uno (D214).
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPeriodsModule } from "../../src/modules/periods/index.ts";
 import type { UsageModule } from "../../src/modules/usage/index.ts";
-import { workCalendar } from "../../src/shared/kernel/index.ts";
+import { createValuationModule } from "../../src/modules/valuation/index.ts";
+import { type Day, startOfDay, systemClock, workCalendar } from "../../src/shared/kernel/index.ts";
+import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { buildTestApp, type TestApp } from "../support/app.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
 let testDb: TestDb | undefined;
 let pool: pg.Pool;
@@ -511,6 +516,205 @@ describe("Ingesta (D56, D114)", () => {
     const last = await ingest("ana", [event(id)]);
     expect(last.status).toBe(429);
     expect(Number(last.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+});
+
+describe("Un uso que no vale no tumba el lote (P4.6a)", () => {
+  let device: string;
+  beforeAll(async () => {
+    device = (await register("ana", "bad-usage")).id;
+  });
+  /** Texto que Postgres no puede comprimir. */
+  const noise = (bytes: number) => randomBytes(bytes / 2).toString("hex");
+  const context = { repo: "github.com/x/y", branch: "b", path: "~/y", pathKind: "posix" };
+  const half = "a\ud83d";
+  const MAX_INT4 = 2 ** 31 - 1;
+  const NO_TOKENS = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite5m: 0,
+    cacheWrite1h: 0,
+    reasoning: 0,
+  };
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["NUL en tool.version", { tool: { kind: "opencode", version: "2.5\0" } }, "tool.version"],
+    ["NUL en session.externalId", { session: { externalId: "s\0" } }, "session.externalId"],
+    [
+      "NUL en session.parentExternalId",
+      { session: { externalId: "s-nul", parentExternalId: "\0" } },
+      "session.parentExternalId",
+    ],
+    ["NUL en provider.raw", { provider: { raw: "a\0b" } }, "provider.raw"],
+    ["NUL en model.raw", { model: { raw: "\0m" } }, "model.raw"],
+    ["NUL en context.repo", { context: { ...context, repo: "r\0" } }, "context.repo"],
+    ["NUL en context.branch", { context: { ...context, branch: "b\0" } }, "context.branch"],
+    ["NUL en context.path", { context: { ...context, path: "~/\0" } }, "context.path"],
+    ["sustituto suelto en la sesión", { session: { externalId: half } }, "session.externalId"],
+    ["sustituto suelto en la rama", { context: { ...context, branch: half } }, "context.branch"],
+    ["sesión que no cabe en su índice", { session: { externalId: noise(4000) } }, "session"],
+    ["rama que no cabe en su índice", { context: { ...context, branch: noise(4000) } }, "context"],
+    ["texto de 1.025 bytes", { model: { raw: "m".repeat(1025) } }, "model.raw"],
+    // 600 caracteres, 1.200 bytes: el tope es en bytes, como el del índice.
+    ["texto de 1.200 bytes en 600 letras", { provider: { raw: "é".repeat(600) } }, "provider.raw"],
+    ["parserRev de más de 32 bits", { parserRev: 2 ** 31 }, "parserRev"],
+    ["contextLimit de más de 32 bits", { contextLimit: 2 ** 31 }, "contextLimit"],
+    ["tokens de más de 32 bits", { tokens: { ...NO_TOKENS, cacheRead: 2 ** 31 } }, "cacheRead"],
+    [
+      "coste de más de un millón",
+      { reported: { costUsd: 1_000_000.01, credits: null } },
+      "costUsd",
+    ],
+    ["créditos de más de un millón", { reported: { costUsd: null, credits: 1e12 } }, "credits"],
+    ["año 0", { occurredAt: "0000-06-01T00:00:00Z" }, "occurredAt"],
+    ["año 1969", { occurredAt: "1969-12-31T23:59:59Z" }, "occurredAt"],
+  ])("%s → invalid, y los demás entran", async (_, over, field) => {
+    const bad = event(device, over);
+    const res = await ingest("ana", [event(device), bad, event(device)]);
+    expect(res.status).toBe(200);
+    expect(await json<IngestBody>(res)).toEqual({
+      accepted: 2,
+      duplicated: 0,
+      superseded: 0,
+      rejected: [
+        {
+          index: 1,
+          eventId: bad.eventId,
+          reason: "invalid",
+          detail: expect.stringContaining(field),
+        },
+      ],
+    });
+  });
+
+  it("tampoco al sustituir medidas: lo guardado sigue igual", async () => {
+    const e = event(device);
+    await ingest("ana", [e]);
+    const body = await json<IngestBody>(
+      await ingest("ana", [{ ...e, parserRev: 2, model: { raw: "m\0" } }, event(device)]),
+    );
+    expect(body).toMatchObject({ accepted: 1, superseded: 0, rejected: [{ reason: "invalid" }] });
+    const { rows } = await pool.query(
+      "SELECT model_raw, parser_rev FROM usage.usage_events WHERE event_id = $1",
+      [e.eventId],
+    );
+    expect(rows).toEqual([{ model_raw: "claude-sonnet-5-5", parser_rev: 1 }]);
+  });
+
+  it("lo más grande que se admite cabe, y un emoji entero también", async () => {
+    const body = await json<IngestBody>(
+      await ingest("ana", [
+        event(device, {
+          tool: { kind: `x${noise(1022)}`, version: "2.5 \u{1F600}" },
+          session: { externalId: noise(1024), parentExternalId: noise(1024) },
+          provider: { raw: noise(1024) },
+          model: { raw: noise(1024) },
+          context: { repo: noise(1024), branch: noise(1024), path: noise(1024), pathKind: "posix" },
+          parserRev: MAX_INT4,
+          contextLimit: MAX_INT4,
+          durationMs: Number.MAX_SAFE_INTEGER,
+          reported: { costUsd: 1_000_000, credits: Number.MIN_VALUE },
+          occurredAt: "1970-01-01T00:00:00Z",
+        }),
+      ]),
+    );
+    expect(body).toMatchObject({ accepted: 1, rejected: [] });
+  });
+
+  it("lo que se admite se puede valorar: un importe enorme no para el barrido de los demás", async () => {
+    const { pricing } = forge.modules;
+    const valuation = createValuationModule({
+      db: forge.db,
+      usage: settledUsageHistory(forge.db),
+      pricing,
+      periods: createPeriodsModule({ db: forge.db }),
+      sweeps: postgresSweepRecorder(forge.db, systemClock),
+      clock: systemClock,
+    });
+    const at = { occurredAt: "2026-12-10T09:00:00Z", model: { raw: "claude-sonnet-5.5" } };
+    const all = { ...NO_TOKENS };
+    for (const kind of Object.keys(all) as (keyof typeof all)[]) all[kind] = MAX_INT4;
+    const copilot = {
+      tool: { kind: "copilot_cli", version: "1" },
+      provider: { raw: "github-copilot" },
+    };
+    const sent = [
+      event(device, { ...at, reported: { costUsd: 1_000_000, credits: null } }),
+      event(device, { ...at, ...copilot, reported: { costUsd: null, credits: 1_000_000 } }),
+      event(device, { ...at, tokens: all, speed: "fast" }),
+      event(device, at),
+    ];
+    // Los dos que se colarían: el de 10^12 $ y el de los tokens sin tope.
+    const huge = [
+      event(device, { ...at, reported: { costUsd: 1e12, credits: null } }),
+      event(device, { ...at, tokens: { ...all, output: Number.MAX_SAFE_INTEGER } }),
+    ];
+    const body = await json<IngestBody>(await ingest("ana", [...huge, ...sent]));
+    expect(body).toMatchObject({ accepted: 4, rejected: [{ index: 0 }, { index: 1 }] });
+    // Después de la ingesta: los tipos de cambio se guardan desde el uso más antiguo que haya.
+    expect((await pricing.snapshot()).ok).toBe(true);
+    await valuation.sweep();
+    const { rows } = await pool.query(
+      `SELECT e.event_id, v.units_method FROM usage.usage_events e
+       JOIN valuation.valuations v ON v.usage_event_id = e.id
+       WHERE e.event_id = ANY($1) ORDER BY array_position($1, e.event_id)`,
+      [sent.map((e) => e.eventId)],
+    );
+    expect(rows.map((r) => r.units_method)).toEqual([
+      "reported",
+      "reported",
+      "calculated",
+      "calculated",
+    ]);
+  });
+});
+
+describe("Lo anterior al lanzamiento (D214)", () => {
+  it("se rechaza con before_launch y lo demás del lote entra; el propio día, también", async () => {
+    const { id: device } = await register("ana", "launch");
+    const { id: luisDevice } = await register("luis", "launch");
+    const eve = { occurredAt: "2026-11-30T22:59:59Z" };
+    // Guardados antes de mover la fecha: uno de Ana y otro de Luis.
+    const own = event(device, eve);
+    const foreign = event(luisDevice, eve);
+    await ingest("ana", [own]);
+    await ingest("luis", [foreign]);
+
+    const app = await buildTestApp(testDb as TestDb, {
+      calendar: workCalendar([]),
+      tokens: forge.tokens,
+      launch: startOfDay("2026-12-01" as Day),
+    });
+    const send = async (events: unknown[]) =>
+      json<IngestBody>(await app.call(tokens.ana, "POST", "/v1/ingest/events", { events }));
+    const future = new Date(Date.now() + 2 * 3600_000).toISOString();
+    const batch = [
+      event(device, eve),
+      event(device, { occurredAt: "2026-11-30T23:00:00Z" }), // las 00:00 del 1 en Madrid
+      { ...event(device, eve), tokens: null },
+      event(device, { occurredAt: future }),
+      // Lo que ya estaba guardado tampoco se compara.
+      own,
+      { ...own, parserRev: 2 },
+      { ...foreign, deviceId: device },
+    ];
+    const body = await send(batch);
+    expect(body).toMatchObject({ accepted: 1, duplicated: 0, superseded: 0 });
+    expect(body.rejected.map((r) => [r.index, r.reason])).toEqual([
+      [0, "before_launch"],
+      [2, "invalid"],
+      [3, "clock"],
+      [4, "before_launch"],
+      [5, "before_launch"],
+      [6, "before_launch"],
+    ]);
+    // Lo guardado antes ni se toca ni se borra.
+    const { rows } = await pool.query(
+      "SELECT parser_rev FROM usage.usage_events WHERE event_id = ANY($1)",
+      [[own.eventId, foreign.eventId]],
+    );
+    expect(rows).toEqual([{ parser_rev: 1 }, { parser_rev: 1 }]);
   });
 });
 

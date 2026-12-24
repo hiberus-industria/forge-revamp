@@ -52,6 +52,7 @@ interface Dashboard {
   report: { period: string; status: string } | null;
   area: { amountEur: string; hours: string; eurPerHour: string | null };
   unattributed: { amountEur: string; events: number };
+  withDays: boolean;
   clients: { id: string; name: string; amountEur: string; projects: Project[] }[];
 }
 
@@ -330,6 +331,19 @@ describe("Proyectos (P3.2a)", () => {
     now = new Date("2027-02-10T10:00:00Z");
     expect((await app.call(token, "POST", "/v1/periods/2027-01/close")).status).toBe(200);
     expect((await get(token, "?period=2027-01")).area.amountEur).toBe("12.000000");
+  });
+
+  it("un mes anterior al lanzamiento pero sin cerrar conserva su gasto por día (D214)", async () => {
+    // Sus usos siguen ahí: solo los pierde uno cerrado, que sale del snapshot (period-close.test.ts).
+    await use("2026-11-10T09:00:00Z", "8", { chargeCode: modelo });
+    await refresh();
+    const token = await user();
+    const november = await get(token, "?period=2026-11");
+    expect(november).toMatchObject({ status: "open", withDays: true });
+    expect(project(november, gemelo).days).toEqual([{ day: "2026-11-10", amountEur: "8.000000" }]);
+    const range = await get(token, "?period=2026-10..2026-12");
+    expect(range.withDays).toBe(true);
+    expect(project(range, gemelo).days).toHaveLength(4);
   });
 
   it("rechaza periodos y cifras no válidos", async () => {

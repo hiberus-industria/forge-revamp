@@ -157,7 +157,7 @@ export const CallToAction = (props: { children: ReactNode; action: ReactNode }) 
 
 /** Dentro de `aside`: con una sola columna, lo primero de la página. */
 export const First = (props: { children: ReactNode }) => (
-  <div className="order-first min-w-0 @4xl:order-none">{props.children}</div>
+  <div className="order-first min-w-0 empty:hidden @4xl:order-none">{props.children}</div>
 );
 
 /** El margen lateral de una hoja; las filas a sangre lo llevan dentro. */

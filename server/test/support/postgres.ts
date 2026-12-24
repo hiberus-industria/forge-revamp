@@ -45,7 +45,7 @@ export const startTestDb = async (): Promise<TestDb> => {
     url,
     name,
     closing: false,
-    pool: createPool(url, (report) => {
+    pool: createPool(url, "forge-test", (report) => {
       if (db.closing && report.code === ADMIN_SHUTDOWN) return;
       // Fuera del cierre, una conexión perdida es un fallo del test: que se vea.
       throw new Error(`postgres idle connection lost (${report.code}): ${report.message}`);

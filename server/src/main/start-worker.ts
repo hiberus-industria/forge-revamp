@@ -1,5 +1,4 @@
 // forge-worker: espera a que forge-api migre (D125) y arranca pg-boss.
-import { PgBoss } from "pg-boss";
 import { ecbSource } from "../integrations/ecb/client.ts";
 import { githubApp } from "../integrations/github/client.ts";
 import { modelsDevSource } from "../integrations/modelsdev/client.ts";
@@ -29,6 +28,7 @@ import {
 import { type AsyncResult, type Day, ok, startOfDay, systemClock } from "../shared/kernel/index.ts";
 import { createLogger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
+import { createBoss } from "./boss.ts";
 import { githubConfig } from "./github.ts";
 import { registerAttributionJobs, requestRecompute } from "./jobs/attribution.ts";
 import { registerCatalogJobs } from "./jobs/catalog.ts";
@@ -53,7 +53,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   if (!calendar.ok) return calendar;
   const app = github.value ? githubApp(github.value) : null;
   const codeHost = app?.codeHost ?? null;
-  const pool = createPool(config.DATABASE_URL, (report) =>
+  const pool = createPool(config.DATABASE_URL, "forge-worker", (report) =>
     logger.error(report, "postgres idle connection lost"),
   );
   const ready = await checkServerVersion(pool).then(async (version) =>
@@ -65,14 +65,8 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
   }
   const db = createDatabase(pool);
   const clock = systemClock;
-  // pg-boss gestiona su propio esquema (`pgboss`). Cada módulo registra sus jobs.
-  // OpenTelemetry (D130): spans `send`/`process {queue}` y métricas de mensajería; con
-  // `propagateContext` el job continúa la traza de quien lo encoló.
-  const boss = new PgBoss({
-    connectionString: config.DATABASE_URL,
-    schema: "pgboss",
-    openTelemetry: { enabled: true, propagateContext: true },
-  });
+  // Cada módulo registra sus jobs.
+  const boss = createBoss(config.DATABASE_URL, "forge-worker");
   boss.on("error", (error) => logger.error({ err: error }, "pg-boss error"));
   const sweeps = postgresSweepRecorder(db, clock);
   const usage = createUsageHistory(db);

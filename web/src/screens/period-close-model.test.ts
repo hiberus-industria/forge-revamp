@@ -29,6 +29,7 @@ const summary = (over: Partial<PeriodSummary> = {}): PeriodSummary => ({
   reopenReason: null,
   target: "2027-01-05",
   closeBlockedBy: null,
+  beforeLaunch: false,
   ...over,
 });
 

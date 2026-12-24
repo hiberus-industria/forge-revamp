@@ -36,6 +36,48 @@ const ignoredCounter = meter.createCounter("forge.ingest.ignored_fields", {
 
 const batchSchema = z.object({ events: z.array(z.unknown()).min(1).max(MAX_EVENTS) });
 
+/** Mayor `integer` de Postgres. */
+const MAX_INT4 = 2 ** 31 - 1;
+/** Tope de un coste (USD) o de unos créditos: ninguna llamada se acerca, y el importe tiene que caber en `numeric(18,6)`. */
+const MAX_REPORTED = 1_000_000;
+/** Tope de cada texto: un índice de Postgres no admite filas de más de 2.704 bytes y hay dos textos por fila. */
+const MAX_TEXT_BYTES = 1024;
+
+/** Los textos de un valor, también los anidados, con su ruta. */
+const textsOf = (value: unknown, path: string[] = []): { path: string[]; text: string }[] =>
+  typeof value === "string"
+    ? [{ path, text: value }]
+    : typeof value === "object" && value !== null
+      ? Object.entries(value).flatMap(([key, child]) => textsOf(child, [...path, key]))
+      : [];
+
+/**
+ * El contrato y, además, lo que Postgres no admite aunque el contrato sí. Sin esto, un solo uso daría
+ * un 500 al lote entero, y el equipo lo reenviaría siempre, o entraría con un importe que no cabe en
+ * su valoración, y el barrido no valoraría ya ningún uso de nadie. No se limpia: un uso con basura
+ * dentro no es de fiar.
+ */
+const storableEvent = usageEventV1Schema.superRefine((e, ctx) => {
+  const reject = (path: string[], message: string) =>
+    ctx.addIssue({ code: "custom", path, message });
+  for (const { path, text } of textsOf(e)) {
+    if (/\p{Cs}/u.test(text) || text.includes("\0"))
+      reject(path, "carácter que no se puede guardar");
+    if (Buffer.byteLength(text) > MAX_TEXT_BYTES) reject(path, `más de ${MAX_TEXT_BYTES} bytes`);
+  }
+  const limit = (path: string[], value: number | null | undefined, max: number) => {
+    if ((value ?? 0) > max) reject(path, "demasiado grande");
+  };
+  limit(["parserRev"], e.parserRev, MAX_INT4);
+  limit(["contextLimit"], e.contextLimit, MAX_INT4);
+  // Caben en su columna, pero de ellos sale el coste.
+  for (const [kind, count] of Object.entries(e.tokens)) limit(["tokens", kind], count, MAX_INT4);
+  limit(["reported", "costUsd"], e.reported.costUsd, MAX_REPORTED);
+  limit(["reported", "credits"], e.reported.credits, MAX_REPORTED);
+  // Postgres no tiene año 0, y nada anterior a 1970 puede ser un uso.
+  if (new Date(e.occurredAt).getTime() < 0) reject(["occurredAt"], "anterior a 1970");
+});
+
 /** Contrato → dominio (ACL de borde: el resto del módulo no ve `UsageEventV1`). */
 const toIncoming = (e: UsageEventV1): IncomingUsage => ({
   eventId: e.eventId,
@@ -138,7 +180,7 @@ export const ingestRoutes = (deps: {
 
       const ignored = new Set<string>();
       const items: BatchItem[] = raw.map((event) => {
-        const parsed = usageEventV1Schema.safeParse(event);
+        const parsed = storableEvent.safeParse(event);
         if (!parsed.success) {
           return {
             valid: false,

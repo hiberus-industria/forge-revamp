@@ -129,10 +129,13 @@ EXTERNAL = {
     "librerías y pruebas": "toThrow beforeAll globalSetup parentbased_always_on",
     "GitHub": "pull_requests display_title",
     "Claude Code": "CLAUDE_CODE_ENABLE_TELEMETRY CLAUDE_AUTOCOMPACT_PCT_OVERRIDE api_request "
-    "prompt_suggestion assistant_response cache_creation_5m_tokens cache_creation_1h_tokens query_source",
+    "prompt_suggestion generate_session_title assistant_response cache_creation_5m_tokens cache_creation_1h_tokens "
+    "query_source request_status",
     "Codex": "trace_exporter metrics_exporter log_user_prompt run_sampling_request "
-    "turn_id input_token_count output_token_count cached_token_count cache_write_token_count model_reasoning_effort managed_config",
-    "Copilot": "agentStop sessionEnd sessionStart initialPrompt COPILOT_OTEL_ENDPOINT output_config",
+    "turn_id input_token_count output_token_count cached_token_count cache_write_token_count model_reasoning_effort managed_config "
+    "max_bytes codex_exec codex_cli_rs",
+    "Copilot": "agentStop sessionEnd sessionStart subagentStop initialPrompt customInstructions parentAgentId "
+    "COPILOT_OTEL_ENDPOINT output_config",
     "OpenTelemetry": "OTEL_LOGS_EXPORTER OTEL_METRICS_EXPORTER",
     "fórmulas de 06": "tokens_k price_k unit_price",
     "ejemplos": "team_id forge_restore_test",

@@ -154,11 +154,11 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 | VS Code + Copilot CLI | Con la variable de Copilot CLI puesta para el usuario, VS Code la hereda y escribe una copia de la llamada en el fichero | ⚠️ se descarta por `gen_ai.conversation.id` |
 
 **Sin probar**
-- VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2b).
-- Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3).
-- WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b). VS Code con Remote-WSL (P4.2b).
+- VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2d).
+- Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3b).
+- WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b o, si la CI no puede, P4.5). VS Code con Remote-WSL (P4.2d).
 - Las versiones publicadas después de las de la tabla (Copilot CLI 1.0.129, Codex 0.180.0, opencode 2.6.6).
-- La política de empresa en Claude Code y Codex. En Claude Code está documentado que gana a los ajustes de la persona.
+- La política de empresa en Claude Code y Codex (P4.3a). En Claude Code está documentado que gana a los ajustes de la persona.
 
 ## Comportamientos que el diseño da por hechos (2026-12-23)
 
@@ -180,6 +180,26 @@ Herramientas reales contra el modelo simulado, en macOS: `python3 tools/otlp-via
 | opencode | opencode-totals | `SessionCompaction.compact` sale en cada mensaje, compacte o no; solo si compacta lleva dentro un span `LLM.compile` (también en la automática, comprobada a mano) | ✅ |
 | opencode | a mano | En reposo también envía spans (56 en 75 s, ninguno `LLM.compile`); un mensaje, 1.037 spans y 480 KB, con un `LLM.compile` que lleva la sesión | ✅ |
 | opencode | opencode-totals | Dos compactaciones en una sesión: total − llamadas − compactaciones anteriores = lo que gastó cada una | ✅ |
+
+## Nombres y uniones de las señales (2026-12-24)
+
+Lo que decide la lista blanca y las tablas de `architecture/12-telemetry.md`. **Visto**: ejecutado a mano en Linux, contra un modelo simulado y con la configuración en una carpeta temporal. **Leído**: en el código instalado, sin ejecutar.
+
+| Harness | Comprobación | Resultado |
+|---|---|---|
+| Codex 0.169.0 | Con `trace_exporter`, una conversación en tres procesos (`exec` y dos `resume`), con herramienta y compactación automática: el registro con tokens llega sin `traceId`; `run_sampling_request` lleva `cwd` y no la conversación; `codex.sampling`, de su misma traza, lleva `conversation.id` | Visto, 5 de 5 spans |
+| Codex 0.169.0 | Con un subagente (`spawn_agent`), las dos conversaciones van en la misma traza y sus `run_sampling_request` se solapan. `turn_id` en ese span es igual a `turn.id` en su `codex.sampling`, y cada conversación tiene el suyo | Visto, 3 de 3 spans |
+| Codex 0.169.0 | Carpeta de cada llamada, por conversación y hora: 5 llamadas caen dentro de un `run_sampling_request`; las otras 4, tantas como spans `codex.compaction`, fuera, y la toman del anterior | Visto, 9 de 9 |
+| Codex 0.169.0 | El registro con tokens trae `cache_write_token_count` y `originator` (`codex_exec` en `exec`); los números llegan como texto. Si la entrada incluye la escritura de caché con un modelo real, sin comprobar | Visto |
+| VS Code 1.151.1, agente Local (Copilot Chat 0.79.0) | Sus nombres no son los del agente Copilot: `copilot_chat.copilot_usage_nano_aiu` y `gen_ai.usage.cache_creation.input_tokens`; no tiene `initiator` ni tipo de petición. El esfuerzo va dentro de `copilot_chat.request.options`, un JSON que puede llevar código (`prediction`): `reasoning.effort`, `output_config.effort` o `reasoning_effort`. `gen_ai.agent.name` es el nombre interno de la petición: `summarizeConversationHistory…` al compactar y `tool/runSubagent-<nombre>` en un subagente | Leído; el esfuerzo en `reasoning.effort`, visto en ficheros de 0.78 |
+| VS Code 1.151.1, agente Local | El span `invoke_agent <nombre>` lleva en su nombre el del agente, que puede haber puesto la persona | Leído |
+| VS Code 1.151.1, agente Local | `github.copilot.git.repository` es la URL del remoto, no `owner/name`; una SSH llega como `https://<host o alias>/owner/name`. `gen_ai.provider.name` es `github` y, con una clave de Anthropic o de Gemini, `anthropic` o `gemini` | Leído |
+| Copilot CLI 1.0.117 | Con un proveedor propio (`COPILOT_PROVIDER_BASE_URL`), el span `chat` lleva en `gen_ai.provider.name` el de `COPILOT_PROVIDER_TYPE` (`openai`, `anthropic`) y no trae `github.copilot.nano_aiu` | Visto, 2 de 2 |
+| Copilot CLI 1.0.49 | Sin proveedor propio, `gen_ai.provider.name` es `github`, como dice la referencia de GitHub. Con cuenta real, sin comprobar (P4.2b o P4.5) | Leído |
+| VS Code 1.151.1, agente Local | Con `COPILOT_OTEL_FILE_EXPORTER_PATH` y sin política de empresa, exporta solo al fichero, aunque sus ajustes digan otra cosa. Esos ajustes son de ámbito `application`: no se aplican desde los de máquina de un remoto | Leído |
+| VS Code 1.151.1, Agent Host y agente Local | Un `OTEL_EXPORTER_OTLP_ENDPOINT` en el entorno gana al destino de sus ajustes. `COPILOT_OTEL_ENDPOINT` gana solo en el agente Local; en el Agent Host cede ante el del ajuste | Leído |
+| VS Code 1.151.1, Agent Host | `chat.agentHost.otel.otlpProtocol` solo se aplica si viene de una política | Leído |
+| opencode 2.4.3 | Hay compactación en segundo plano, con su propio span `SessionCompaction.background`. Su gasto se suma a la sesión cuando un `SessionCompaction.compact` posterior la aprovecha, que lleva entonces `compaction.background.failed` a falso; si se descarta o se sustituye, no se suma. Sin comprobar en 2.5.0 | Leído |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

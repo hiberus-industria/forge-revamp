@@ -131,8 +131,8 @@ EXTERNAL = {
     "Claude Code": "CLAUDE_CODE_ENABLE_TELEMETRY CLAUDE_AUTOCOMPACT_PCT_OVERRIDE api_request "
     "prompt_suggestion assistant_response cache_creation_5m_tokens cache_creation_1h_tokens query_source",
     "Codex": "trace_exporter metrics_exporter log_user_prompt run_sampling_request "
-    "input_token_count output_token_count cached_token_count model_reasoning_effort",
-    "Copilot CLI": "agentStop sessionEnd sessionStart initialPrompt",
+    "turn_id input_token_count output_token_count cached_token_count cache_write_token_count model_reasoning_effort managed_config",
+    "Copilot": "agentStop sessionEnd sessionStart initialPrompt COPILOT_OTEL_ENDPOINT output_config",
     "OpenTelemetry": "OTEL_LOGS_EXPORTER OTEL_METRICS_EXPORTER",
     "fórmulas de 06": "tokens_k price_k unit_price",
     "ejemplos": "team_id forge_restore_test",
@@ -140,14 +140,16 @@ EXTERNAL = {
 # Nombres del diseño que aún no están en el código, con el paquete que los crea. Cuando el
 # código los tiene, dejarlos aquí es un error.
 PENDING = {
-    "P4.2a": "waiting_calls",
-    "P4.2c": "session_totals",
-    "P4.3": "tool_state missing_calls_after config_missing port_closed other_destination sessions_without_signals no_tokens "
-    "sequence_gaps",
-    "P4.4a": "paid_by_company no_telemetry missing_calls",
+    "P4.2a": "waiting_calls session_folders collector_cursors",
+    "P4.2c": "session_totals session_calls total_below_counted activated_at",
+    "P4.3b": "last_run_version",
+    "P4.3c": "tool_state missing_calls_after",
+    "P4.4a": "paid_by_company no_telemetry missing_calls config_missing port_closed other_destination "
+    "sessions_without_signals no_tokens sequence_gaps",
+    "P4.6a": "beforeLaunch withDays application_name",
 }
 # Comandos de `forge` que aún no existen, igual.
-PENDING_COMMANDS = {"receiver": "P4.1a", "hook": "P4.2a", "branch": "backlog, D69"}
+PENDING_COMMANDS = {"receiver": "P4.1a", "guard": "P4.1b", "hook": "P4.2a", "branch": "backlog, D69"}
 # Columnas que siguen en las migraciones y no en el diseño (phase-4.md § Código que se borra).
 LEGACY_COLUMNS = {"device_status.backfill", "device_status.collectors"}
 

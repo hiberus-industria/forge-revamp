@@ -40,7 +40,7 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 
 ### Carpeta, repo y rama
 
-- El traductor recibe la carpeta de cada llamada (`12-telemetry.md` § Carpeta, repo y rama) y resuelve `context.repo` y `context.branch` con `gitctx`, cacheado por ruta. Si la ruta no existe, `repo = null` y se conserva `path`. Al volver a traducir un uso no se resuelve otra vez: vale lo que se apuntó en el diario la primera (`12-telemetry.md` § La idea). Sin carpeta ni repo, el uso aparece en «Horas» como «Sin tarea», en el grupo «sin carpeta».
+- El traductor recibe la carpeta de cada llamada (`12-telemetry.md` § Carpeta, repo y rama) y resuelve `context.repo` y `context.branch` con `gitctx`, cacheado por ruta. Si la ruta no existe, `repo = null` y se conserva `path`. Al volver a traducir un uso no se resuelve otra vez: vale lo que se apuntó en el diario la primera (`12-telemetry.md` § El diario). Sin carpeta ni repo, el uso aparece en «Horas» como «Sin tarea», en el grupo «sin carpeta».
 - **Repo canónico** desde `origin`: `host/owner/name`. Tras renombrar o transferir el repo, el clon mantiene el `origin` viejo: el servidor lo casa por `repositories.aliases` (D118). Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
 - **Rama en el momento de la llamada** (D66): `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o con `t` anterior a la entrada más antigua → `branch = null` (el uso queda «Sin tarea» en «Horas», D85).
 - **Ruta normalizada**: home por `~`, separador `/`, sin el nombre de usuario; `pathKind` indica el origen.
@@ -53,7 +53,7 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 
 ### Copilot (CLI y VS Code)
 
-- `provider.raw = "github-copilot"`. `reported.credits` = nano AIU / 1e9: el contrato no conoce el nano AIU. 1 AIU = 1 crédito = 0,01 $ ([referencia de OpenTelemetry](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [uso y facturación](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing); comprobado en 1.742 de 1.742 llamadas).
+- `provider.raw = "github-copilot"`, salvo si `gen_ai.provider.name` trae otro que no sea `github`: la llamada usa una clave de la persona, se deja ese y se descarta por su canal (D58), sin mirar el nano AIU, que no trae. Vale para Copilot CLI y para los agentes Copilot y Local. Por eso los canales de `copilot_cli` y `copilot_vscode` nombran `github-copilot` y no llevan comodín. `reported.credits` = nano AIU / 1e9: el contrato no conoce el nano AIU. 1 AIU = 1 crédito = 0,01 $ ([referencia de OpenTelemetry](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference), [uso y facturación](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing); comprobado en 1.742 de 1.742 llamadas).
 - **Las tarifas de GitHub difieren de su tabla publicada**: el coste es siempre el nano AIU, **nunca** una tabla de precios fija. `github.copilot.cost` y los multiplicadores de petición no son dinero.
 - `~/.copilot/data.db` es de la app de escritorio de Copilot y guarda un token de GitHub: Forge nunca lo abre.
 
@@ -61,22 +61,24 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 
 | Agente | Canal |
 |---|---|
-| Copilot y Local | Copilot |
+| Copilot y Local | Copilot; con una clave de la persona, ninguno: se descarta |
 | Codex | Copilot (D213) |
 | Claude, con un modelo del grupo **Copilot** (o sin elegir proveedor, con sesión de GitHub) | Copilot, por el proxy de VS Code. Sin nano AIU: unidades `calculated` a partir de los tokens |
 | Claude, con un modelo del grupo **Anthropic** | La cuenta de Claude Code de la persona; en Hiberus, Claude Enterprise |
 
-Qué atributo distingue los dos casos de Claude se fija con una cuenta real en P4.2b.
+Qué atributo distingue los dos casos de Claude se fija con una cuenta real en P4.2d.
 
 ### opencode v2
 
 - `reported.costUsd` **tal cual, también si es 0**: el servidor decide si valora con `fallback_price_provider` (D29). Con `github-copilot` y `cost > 0`, además `reported.credits = cost × 100`; con `cost = 0`, sin créditos, y el servidor los calcula por tokens (D101).
 - Con LiteLLM, `cost` = tokens × el precio de la configuración global de opencode (`provider.litellm.models.<m>.cost`). `forge doctor` avisa de modelos sin precio (D101): lee esa configuración (`~/.config/opencode/opencode.json` o `.jsonc`; la de `OPENCODE_CONFIG`, que guarda `forge setup`) con lista blanca, **solo** los nombres de modelo y su `cost`; nunca `options`, `apiKey` ni otras claves, y no se vuelca en logs ni errores. Test con un fixture que lleva una `apiKey`.
 - **Compactación**: sus llamadas no traen tokens, así que su uso es el total de la sesión (`session.get`) menos **lo ya contado**: llamadas y compactaciones anteriores, también las descartadas por su canal (D58), que si no se cobrarían aquí. Una malformada no se resta: su gasto sale en la siguiente compactación. Se lleva por sesión en `state.db`, porque el diario solo llega a 30 días.
-  - **Cuándo compactó**: el span `SessionCompaction.compact` sale en cada mensaje; compactó solo si lleva dentro un span `LLM.compile`.
+  - **Cuándo compactó**: si un span `SessionCompaction.compact`, que sale en cada mensaje, lleva dentro un span `LLM.compile`, o si aprovecha lo que opencode compactó antes en segundo plano (su `compaction.background.failed` es falso). Ese span da la clave y la hora. El de segundo plano, `SessionCompaction.background`, no cuenta por sí solo: su gasto entra en el total de la sesión solo cuando un `SessionCompaction.compact` posterior lo aprovecha, y la resta se hace entonces, no antes. Si opencode lo descarta o lo sustituye, no entra nunca y no se espera. Leído en su código; lo confirma la sonda de P4.2c.
   - **Cuándo se resta**: el daemon pide el total cuando la sesión no está en `session.active` (si está, espera a otra pasada) y resta en la pasada siguiente las llamadas acabadas antes de pedirlo, cuyos spans ya han llegado. Restar antes las contaría dos veces. Si compactó varias veces sin quedar libre, todo va en la última.
-  - **Sesión anterior a Forge**, creada antes de activar opencode por última vez (la hora en que Forge puso la variable, que se guarda en `settings`; si ya estaba puesta y no hay hora guardada, porque se perdió `~/forge`, la de ese momento): la primera vez que queda libre, compacte o no, la resta fija una **línea base** que entra en lo ya contado y no genera uso: si no, todo lo anterior saldría como una sola llamada de hoy.
+  - **Sesión anterior a Forge**, creada antes de activar opencode por última vez (la hora en que Forge puso la variable, que se guarda en `settings`; si ya estaba puesta y no hay hora guardada, porque se perdió `~/forge`, la de ese momento): la primera vez que queda libre, compacte o no, la resta fija una **línea base** que entra en lo ya contado y no genera uso: si no, todo lo anterior saldría como una sola llamada de hoy. Mientras no haya ninguna hora guardada, se trata así toda sesión.
   - **Al volver a traducir**, una sesión que ha compactado o tiene línea base no se corrige: sus usos, también los descartados por su canal, se vuelven a encolar con las medidas y el `parserRev` que apuntó el diario. Con la siguiente compactación su suma es el total de la sesión, y corregir solo las llamadas contaría dos veces la diferencia. Si el servidor los tiene, no cambia nada; si no (una copia restaurada, D127, o un canal recién mapeado, D58), los recupera. En las demás sesiones se corrigen los usos y, con ellos, lo ya contado.
+  - **Si el total es menor que lo ya contado** en algún token, no hay uso: se cuenta una vez como malformado (`total_below_counted`) y esa resta se da por hecha. El coste se redondea a 1e-9 antes de comparar.
+  - Al servicio se le pregunta con el binario de opencode (`opencode service status` y, solo si está en marcha, `opencode api …`), con tiempo máximo y solo cuando hay algo pendiente. Nunca con `--standalone`: con el servicio parado, se espera.
   - Junta el gasto de títulos y `generate` (el 0,05 %, D101) y no dice el modelo: se toma el de la sesión, aunque `agents.compaction.model` fije otro.
 - **Subagentes**: cada uno es una sesión con `parentID` → `session.parentExternalId` e `initiator = subagent` (D109).
 - El **toast** usa la API de plugins v2: una carpeta `~/.config/opencode/plugins/forge/` con `tui.js` que exporta `{id, setup(ctx)}`; el aviso es `ctx.ui.toast.show({title, message, variant})` y los eventos llegan por `ctx.data.on(tipo, fn)`. Un plugin solo con JS no importa `@opencode/plugin`.

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 )
 
@@ -257,6 +258,42 @@ func (q *Queue) Stats(ctx context.Context) (Stats, error) {
 		return Stats{}, fmt.Errorf("count queue: %w", err)
 	}
 	return s, nil
+}
+
+const (
+	// rejectedWindow es cuánto se cuenta un rechazo en el heartbeat (D218).
+	rejectedWindow = 30 * 24 * time.Hour
+	// maxRejected es el tope del heartbeat (contracts/openapi.yaml).
+	maxRejected = 200
+)
+
+// Rejected cuenta, por herramienta y motivo, lo que el servidor rechazó en los
+// últimos 30 días, para el heartbeat. Los before_launch no son un fallo (D214).
+func (q *Queue) Rejected(ctx context.Context) ([]api.RejectedUsage, error) {
+	since := q.now().UTC().Add(-rejectedWindow).Format(time.RFC3339Nano)
+	rows, err := q.db.QueryContext(ctx, `
+		SELECT tool_kind, reason, COUNT(*) AS n FROM (
+			SELECT reason, CASE WHEN json_valid(CAST(payload AS TEXT))
+				THEN json_extract(CAST(payload AS TEXT), '$.tool.kind') END AS tool_kind
+			FROM dead_letter WHERE failed_at >= ? AND reason <> 'before_launch')
+		WHERE tool_kind IS NOT NULL
+		GROUP BY tool_kind, reason ORDER BY n DESC, tool_kind, reason LIMIT ?`, since, maxRejected)
+	if err != nil {
+		return nil, fmt.Errorf("read rejected usage: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []api.RejectedUsage
+	for rows.Next() {
+		var r api.RejectedUsage
+		if err := rows.Scan(&r.ToolKind, &r.Reason, &r.Count); err != nil {
+			return nil, fmt.Errorf("scan rejected usage: %w", err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate rejected usage: %w", err)
+	}
+	return out, nil
 }
 
 func nullable(s string) any {

@@ -16,6 +16,8 @@ import {
   type DeviceOs,
   isOlderVersion,
   needsAttention,
+  type RejectedUsage,
+  recentRejected,
 } from "../domain/device.ts";
 import type { PersonId } from "../domain/person.ts";
 import {
@@ -65,7 +67,8 @@ export type DeviceProblem =
         readonly providerRaw: string;
         readonly count: number;
       }[];
-    };
+    }
+  | { readonly kind: "rejected"; readonly usages: readonly RejectedUsage[] };
 
 export interface ProblemDevice {
   readonly deviceId: DeviceId;
@@ -206,6 +209,8 @@ const problemsOf = (
   if (checks.length > 0) problems.push({ kind: "doctor", checks });
   const channels = (status?.discardedChannels ?? []).filter((c) => c.count > 0);
   if (channels.length > 0) problems.push({ kind: "discarded", channels });
+  const usages = recentRejected(status, now);
+  if (usages.length > 0) problems.push({ kind: "rejected", usages });
   return problems;
 };
 

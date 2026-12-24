@@ -431,6 +431,41 @@ func TestAcceptedEventLeavesDeadLetter(t *testing.T) {
 	}
 }
 
+// El heartbeat cuenta lo rechazado en los últimos 30 días, por herramienta y
+// motivo (D218); los before_launch no son un fallo (D214).
+func TestRejectedCountsLast30DaysByToolAndReason(t *testing.T) {
+	ctx := context.Background()
+	db := openDB(t)
+	q := New(db)
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	q.now = func() time.Time { return now }
+	if got, err := q.Rejected(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("empty: %+v err=%v", got, err)
+	}
+	other := ev(t, 3, 1)
+	other.Tool.Kind = "other"
+	if _, err := q.Enqueue(ctx, append(evs(t, 0, 3), other, ev(t, 4, 1), ev(t, 5, 1))); err != nil {
+		t.Fatal(err)
+	}
+	ing := &fakeIngester{reject: map[int]string{0: "clock", 1: "clock", 2: "invalid", 3: "clock", 4: "before_launch"}}
+	if _, err := NewSender(db, q, ing).Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []api.RejectedUsage{
+		{ToolKind: "fake", Reason: "clock", Count: 2},
+		{ToolKind: "fake", Reason: "invalid", Count: 1},
+		{ToolKind: "other", Reason: "clock", Count: 1},
+	}
+	now = now.Add(30 * 24 * time.Hour)
+	if got, err := q.Rejected(ctx); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("rejected = %+v err=%v, want %+v", got, err, want)
+	}
+	now = now.Add(time.Second)
+	if got, err := q.Rejected(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("after 30 days: %+v err=%v", got, err)
+	}
+}
+
 func TestRateLimitedWaitsRetryAfter(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)

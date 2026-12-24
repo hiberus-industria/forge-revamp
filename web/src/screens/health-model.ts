@@ -161,6 +161,35 @@ const VSCODE_CHECKS = new Set(["vscode.settings", "vscode.server_env", "vscode.t
 
 type DeviceProblem = ProblemDevice["problems"][number];
 
+/** Por qué rechaza el servidor un uso (D114): de uno y de varios. */
+const REJECT_REASONS: Record<string, readonly [string, string]> = {
+  invalid: ["no tiene la forma que Forge espera", "no tienen la forma que Forge espera"],
+  conflict: ["ya consta a nombre de otra persona", "ya constan a nombre de otra persona"],
+  immutable_changed: [
+    "llegó otra vez con otra fecha u otro contexto",
+    "llegaron otra vez con otra fecha u otro contexto",
+  ],
+  clock: ["la hora del equipo va adelantada", "la hora del equipo va adelantada"],
+};
+
+type RejectedUsage = Extract<DeviceProblem, { kind: "rejected" }>["usages"][number];
+
+const rejectReason = ({ reason, count }: RejectedUsage): string => {
+  const known = REJECT_REASONS[reason];
+  if (known) return known[count === 1 ? 0 : 1];
+  const status = /^http_(\d+)$/.exec(reason)?.[1];
+  return status ? `el servidor no admitió el envío (${status})` : reason;
+};
+
+const rejectedTotal = (usages: readonly RejectedUsage[]): number =>
+  usages.reduce((a, u) => a + u.count, 0);
+
+/** «2 de Claude Code: la hora del equipo va adelantada.», una frase por herramienta y motivo. */
+const rejectedNote = (usages: readonly RejectedUsage[]): string =>
+  usages
+    .map((u) => `${formatNumber(u.count)} de ${toolName(u.toolKind)}: ${rejectReason(u)}.`)
+    .join(" ");
+
 const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem, now: Date): Row => {
   const base = {
     key: `${d.id}|${p.kind}`,
@@ -209,6 +238,13 @@ const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem, now: Date): Row =>
         note: `${namesOf(p.channels.map((c) => `${toolName(c.toolKind)} con ${c.providerRaw}`))}: no lo paga Hiberus.`,
       };
     }
+    case "rejected":
+      return {
+        ...base,
+        state: plural(rejectedTotal(p.usages), "uso rechazado", "usos rechazados"),
+        problem: true,
+        note: rejectedNote(p.usages),
+      };
   }
 };
 
@@ -412,6 +448,14 @@ export const healthHeadline = (h: HealthReport, now: Date): { title: string; lea
     return {
       title: `El ${offline.label} de ${offline.personName} no se conecta desde el ${shortDay(since.since)}.`,
       lead: "Lo que use en él llegará cuando vuelva.",
+    };
+  }
+  for (const d of h.devices) {
+    const rejected = d.problems.find((p) => p.kind === "rejected");
+    if (rejected?.kind !== "rejected") continue;
+    return {
+      title: `Forge no admitió ${plural(rejectedTotal(rejected.usages), "uso", "usos")} del ${d.label} de ${d.personName}.`,
+      lead: rejectedNote(rejected.usages),
     };
   }
   return {

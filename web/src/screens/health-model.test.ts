@@ -97,6 +97,70 @@ describe("Salud: titular (11 § 7)", () => {
   });
 });
 
+describe("Salud: usos rechazados (D218)", () => {
+  const device = (
+    usages: { toolKind: string; reason: string; count: number }[],
+  ): HealthReport["devices"][number] => ({
+    id: "d-5",
+    label: "portátil",
+    os: "windows",
+    personName: "Pablo",
+    lastSeenAt: NOW.toISOString(),
+    problems: [{ kind: "rejected", usages }],
+  });
+  const clock = device([{ toolKind: "claude_code", reason: "clock", count: 2 }]);
+
+  it("«2 usos rechazados», en rojo, con su herramienta y su motivo", () => {
+    expect(deviceRows([clock], NOW)).toEqual([
+      expect.objectContaining({
+        state: "2 usos rechazados",
+        problem: true,
+        note: "2 de Claude Code: la hora del equipo va adelantada.",
+      }),
+    ]);
+  });
+
+  it("una frase por herramienta y motivo, también con un solo uso y con el lote entero", () => {
+    const [row] = deviceRows(
+      [
+        device([
+          { toolKind: "opencode", reason: "http_413", count: 1200 },
+          { toolKind: "claude_code", reason: "conflict", count: 3 },
+          { toolKind: "claude_code", reason: "invalid", count: 1 },
+          { toolKind: "opencode", reason: "motivo_nuevo", count: 1 },
+        ]),
+      ],
+      NOW,
+    );
+    expect(row?.state).toBe("1.205 usos rechazados");
+    expect(row?.note).toBe(
+      "1.200 de opencode: el servidor no admitió el envío (413). " +
+        "3 de Claude Code: ya constan a nombre de otra persona. " +
+        "1 de Claude Code: no tiene la forma que Forge espera. " +
+        "1 de opencode: motivo_nuevo.",
+    );
+    expect(
+      deviceRows([device([{ toolKind: "opencode", reason: "invalid", count: 1 }])], NOW)[0]?.state,
+    ).toBe("1 uso rechazado");
+  });
+
+  it("es el titular si no hay nada más urgente", () => {
+    expect(healthHeadline(report({ devices: [clock] }), NOW)).toEqual({
+      title: "Forge no admitió 2 usos del portátil de Pablo.",
+      lead: "2 de Claude Code: la hora del equipo va adelantada.",
+    });
+    const offline: HealthReport["devices"][number] = {
+      ...clock,
+      id: "d-6",
+      label: "sobremesa",
+      problems: [{ kind: "offline", since: "2026-12-14T08:00:00Z" }],
+    };
+    expect(healthHeadline(report({ devices: [clock, offline] }), NOW).title).toMatch(
+      /^El sobremesa de Pablo no se conecta/,
+    );
+  });
+});
+
 describe("Salud: hojas", () => {
   it("versiones: en pausa con su plazo, sin probar en grafito y las demás en una línea", () => {
     const untested = {

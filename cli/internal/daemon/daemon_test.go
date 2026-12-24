@@ -29,6 +29,8 @@ type fakeServer struct {
 	channelsErr error
 	heartbeats  []api.Heartbeat
 	ingested    []json.RawMessage
+	// reject es el motivo con el que rechaza todo lo que recibe ("" = lo acepta).
+	reject string
 	// replies se devuelven en orden, una por heartbeat.
 	replies []api.HeartbeatReply
 }
@@ -49,6 +51,13 @@ func (f *fakeServer) SendHeartbeat(_ context.Context, hb api.Heartbeat) (api.Hea
 
 func (f *fakeServer) Ingest(_ context.Context, events []json.RawMessage) (api.IngestResult, error) {
 	f.ingested = append(f.ingested, events...)
+	if f.reject != "" {
+		res := api.IngestResult{}
+		for i := range events {
+			res.Rejected = append(res.Rejected, api.RejectedEvent{Index: i, Reason: f.reject, Detail: "detalle del servidor"})
+		}
+		return res, nil
+	}
 	return api.IngestResult{Accepted: len(events), Rejected: []api.RejectedEvent{}}, nil
 }
 
@@ -100,6 +109,26 @@ func TestUnmappedChannelIsNotSentAndIsCounted(t *testing.T) {
 	}
 	if hb.DeviceID != deviceID || hb.CLIVersion != "test" {
 		t.Fatalf("heartbeat = %+v", hb)
+	}
+}
+
+// Lo que rechaza el servidor va en el heartbeat de la misma pasada, solo con su
+// número: ni ids de uso ni textos (D218).
+func TestRejectedUsageIsCountedInHeartbeat(t *testing.T) {
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}, reject: "clock"}
+	d, _ := setup(t, srv, fake.NewGenerator("hiberus", 2))
+	if err := d.Pass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(srv.heartbeats) != 1 {
+		t.Fatalf("heartbeats = %d", len(srv.heartbeats))
+	}
+	raw, err := json.Marshal(srv.heartbeats[0].Rejected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"toolKind":"` + fake.Kind + `","reason":"clock","count":2}]`; string(raw) != want {
+		t.Fatalf("rejected = %s, want %s", raw, want)
 	}
 }
 

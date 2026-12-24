@@ -59,6 +59,14 @@ export interface DiscardedChannel {
   readonly count: number;
 }
 
+/** Usos que rechazó el servidor en los últimos 30 días (D218): solo el recuento. */
+export interface RejectedUsage {
+  readonly toolKind: string;
+  /** Motivo de la ingesta (D114) o `http_<código>` si no se admitió el lote entero. */
+  readonly reason: string;
+  readonly count: number;
+}
+
 /**
  * Recuperación del mes en la primera pasada del daemon (D168): desde qué día lee y cuándo terminó
  * (una pasada completa con la cola vacía). Nulo con un CLI anterior a D168.
@@ -76,6 +84,8 @@ export interface DeviceStatus {
   readonly cliVersion: string;
   readonly collectors: readonly CollectorStatus[];
   readonly discardedChannels: readonly DiscardedChannel[];
+  /** Nulo con un CLI anterior a D218. */
+  readonly rejected: readonly RejectedUsage[] | null;
   readonly doctor: Readonly<Record<string, unknown>> | null;
   readonly backfill: Backfill | null;
 }
@@ -144,6 +154,17 @@ export const connectionOf = (
   );
   return other ? "covered" : "offline";
 };
+
+const REJECTED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Lo rechazado que sigue contando (D218). El CLI ya cuenta solo 30 días; si el último heartbeat es
+ * más antiguo, todo lo que dice ha caducado.
+ */
+export const recentRejected = (status: DeviceStatus | null, now: Date): readonly RejectedUsage[] =>
+  status?.rejected && now.getTime() - status.at.getTime() < REJECTED_WINDOW_MS
+    ? status.rejected
+    : [];
 
 export const hasPausedCollector = (status: DeviceStatus | null): boolean =>
   status?.collectors.some((c) => c.state === "paused") ?? false;

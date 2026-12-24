@@ -53,6 +53,38 @@ const NEW_DEVICES = [
   status: null,
 }));
 
+/** Salud sin nada más urgente que unos usos rechazados (D218), con varios motivos. */
+const onlyRejected = (health: { server: { sweeps: object[] } }) => ({
+  ...health,
+  counter: 0,
+  versions: [],
+  chargeCodeIssues: [],
+  server: {
+    ...health.server,
+    failedJobs: [],
+    sweeps: health.server.sweeps.map((s) => ({ ...s, late: false })),
+  },
+  devices: [
+    {
+      id: "0193e2e0-0000-7000-8000-000000000770",
+      label: "HIB-LT-04512 (Ubuntu en WSL)",
+      os: "wsl",
+      personName: "Lucía Fernández-Villaverde",
+      lastSeenAt: new Date().toISOString(),
+      problems: [
+        {
+          kind: "rejected",
+          usages: [
+            { toolKind: "claude_code", reason: "clock", count: 1212 },
+            { toolKind: "copilot_vscode", reason: "immutable_changed", count: 3 },
+            { toolKind: "opencode", reason: "http_413", count: 1 },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
 const states = async (): Promise<State[]> => {
   const t = await token(USER);
   const get = async <T>(path: string) => (await api(path, { token: t })) as T;
@@ -65,6 +97,7 @@ const states = async (): Promise<State[]> => {
   const projects = await get<{ clients: { projects: { id: string }[] }[] }>(
     "/v1/dashboards/projects",
   );
+  const health = await get<{ server: { sweeps: object[] } }>("/v1/admin/health");
   const project = projects.clients[0]?.projects[0]?.id ?? "none";
   const day = (n: number) => madridDay(new Date(Date.now() + n * 86_400_000));
   const { days } = await get<{ days: { day: string; export: string }[] }>(
@@ -184,6 +217,14 @@ const states = async (): Promise<State[]> => {
       path: "/health",
       act: async (page) => {
         await page.locator("main [data-slot=accordion-trigger]").nth(3).click();
+      },
+    },
+    {
+      name: "health-rejected",
+      path: "/health",
+      answers: { "/v1/admin/health": onlyRejected(health) },
+      act: async (page) => {
+        await page.getByRole("button", { name: /usos rechazados/ }).click();
       },
     },
     { name: "settings-account", path: "/settings?tab=account" },

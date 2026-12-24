@@ -8,6 +8,7 @@ const status = (backfill: DeviceStatus["backfill"]): DeviceStatus => ({
   cliVersion: "0.9.0",
   collectors: [],
   discardedChannels: [],
+  rejected: null,
   doctor: null,
   backfill,
 });

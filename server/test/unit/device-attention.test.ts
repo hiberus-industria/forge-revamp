@@ -62,6 +62,7 @@ const status = (when: Date, ...collectors: CollectorStatus[]): DeviceStatus => (
   cliVersion: "0.3.0",
   collectors,
   discardedChannels: [],
+  rejected: null,
   doctor: null,
   backfill: null,
 });

@@ -301,12 +301,21 @@ type DiscardedChannel struct {
 	Count       int64  `json:"count"`
 }
 
+// RejectedUsage es el recuento de usos que rechazó el servidor, por herramienta
+// y motivo (D218).
+type RejectedUsage struct {
+	ToolKind string `json:"toolKind"`
+	Reason   string `json:"reason"`
+	Count    int64  `json:"count"`
+}
+
 // Heartbeat es el cuerpo de POST /v1/devices/heartbeat.
 type Heartbeat struct {
 	DeviceID          string             `json:"deviceId"`
 	CLIVersion        string             `json:"cliVersion"`
 	Collectors        []CollectorStatus  `json:"collectors"`
 	DiscardedChannels []DiscardedChannel `json:"discardedChannels"`
+	Rejected          []RejectedUsage    `json:"rejected"`
 	Doctor            map[string]any     `json:"doctor"`
 	ResyncDone        []string           `json:"resyncDone,omitempty"`
 	Backfill          *Backfill          `json:"backfill"`
@@ -341,6 +350,9 @@ func (c *Client) SendHeartbeat(ctx context.Context, hb Heartbeat) (HeartbeatRepl
 	}
 	if hb.DiscardedChannels == nil {
 		hb.DiscardedChannels = []DiscardedChannel{}
+	}
+	if hb.Rejected == nil {
+		hb.Rejected = []RejectedUsage{}
 	}
 	body, err := json.Marshal(hb)
 	if err != nil {

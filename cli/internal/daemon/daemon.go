@@ -540,6 +540,11 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
+	rejected, err := d.queue.Rejected(ctx)
+	if err != nil {
+		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
+		return
+	}
 	statuses, err := d.collectorStatuses(ctx)
 	if err != nil {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
@@ -572,6 +577,7 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 		CLIVersion:        d.version,
 		Collectors:        statuses,
 		DiscardedChannels: discarded,
+		Rejected:          rejected,
 		Doctor:            report,
 		ResyncDone:        done,
 	})

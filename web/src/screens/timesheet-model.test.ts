@@ -19,6 +19,7 @@ import {
   monthRange,
   type TimesheetDay,
   targetSections,
+  toolName,
   type WorkItemLabel,
   workdayNote,
 } from "./timesheet-model.ts";
@@ -107,6 +108,14 @@ const day = (over: Partial<TimesheetDay> = {}): TimesheetDay => ({
     remainingMinutes: 270,
   },
   ...over,
+});
+
+it("cada herramienta, por su nombre; una desconocida, tal cual", () => {
+  expect(["codex", "copilot_vscode", "kiro"].map(toolName)).toEqual([
+    "Codex",
+    "Copilot en VS Code",
+    "kiro",
+  ]);
 });
 
 describe("semana y días", () => {

@@ -70,6 +70,15 @@ const elsewhere: HealthReport["tools"][number] = {
   affected: missing.affected.map((d) => ({ ...d, diaryDaysLeft: null })),
 };
 
+const offline: HealthReport["devices"][number] = {
+  id: "d-2",
+  label: "portátil Windows",
+  os: "windows",
+  personName: "Pablo",
+  lastSeenAt: "2026-12-15T08:00:00Z",
+  problems: [{ kind: "offline", since: "2026-12-15T08:00:00Z" }],
+};
+
 describe("Salud: titular (11 § 7)", () => {
   it("abre con la primera herramienta que cuenta, con lo que queda de diario", () => {
     expect(healthHeadline(report({ tools: [elsewhere, missing] }), NOW)).toEqual({
@@ -94,30 +103,40 @@ describe("Salud: titular (11 § 7)", () => {
     });
   });
 
+  it("con varios dispositivos, el plazo es el del que menos diario tiene", () => {
+    const silentFor = (...left: number[]): HealthReport["tools"][number] => ({
+      ...missing,
+      devices: left.length,
+      affected: missing.affected.flatMap((d) =>
+        left.map((diaryDaysLeft, i) => ({ ...d, deviceId: `d-${i}`, diaryDaysLeft })),
+      ),
+    });
+    const lead = (t: HealthReport["tools"][number]) =>
+      healthHeadline(report({ tools: [t] }), NOW).lead;
+    expect(lead(silentFor(28, 1))).toBe("Lo guardado se borra en 1 día.");
+    expect(lead(silentFor(28, 0))).toBe("Lo más antiguo guardado ya se ha borrado.");
+    expect(toolRows([silentFor(28, 0)], NOW)[0]?.note).toMatch(
+      /^Lo más antiguo guardado ya se ha borrado\. Se corrige/,
+    );
+  });
+
   it("la que va a otro sitio no es el titular", () => {
     expect(healthHeadline(report({ tools: [elsewhere] }), NOW).title).toBe("Todo llega.");
   });
 
   it("sin problemas, «Todo llega.»", () => {
-    expect(healthHeadline(report(), NOW).title).toBe("Todo llega.");
+    expect(healthHeadline(report(), NOW)).toEqual({
+      title: "Todo llega.",
+      lead: "Las herramientas no dan problemas, los dispositivos se conectan y los barridos van al día.",
+    });
   });
 
   it("un trabajo fallido, antes que un dispositivo sin conexión", () => {
-    const h = report({
-      devices: [
-        {
-          id: "d-2",
-          label: "portátil Windows",
-          os: "windows",
-          personName: "Pablo",
-          lastSeenAt: "2026-12-15T08:00:00Z",
-          problems: [{ kind: "offline", since: "2026-12-15T08:00:00Z" }],
-        },
-      ],
+    const h = report({ devices: [offline] });
+    expect(healthHeadline(h, NOW)).toEqual({
+      title: "El portátil Windows de Pablo no se conecta desde el martes\u00a015.",
+      lead: "Lo que Forge haya guardado en él llegará cuando vuelva.",
     });
-    expect(healthHeadline(h, NOW).title).toBe(
-      "El portátil Windows de Pablo no se conecta desde el martes\u00a015.",
-    );
     h.server.failedJobs = [
       { queue: "pricing.snapshot", failedAt: "2026-12-18T09:20:00Z", error: "models.dev: 503" },
     ];
@@ -177,14 +196,8 @@ describe("Salud: usos rechazados (D218)", () => {
       title: "Forge no admitió 2 usos del portátil de Pablo.",
       lead: "2 de Claude Code: la hora del equipo va adelantada.",
     });
-    const offline: HealthReport["devices"][number] = {
-      ...clock,
-      id: "d-6",
-      label: "sobremesa",
-      problems: [{ kind: "offline", since: "2026-12-14T08:00:00Z" }],
-    };
     expect(healthHeadline(report({ devices: [clock, offline] }), NOW).title).toMatch(
-      /^El sobremesa de Pablo no se conecta/,
+      /^El portátil Windows de Pablo no se conecta/,
     );
   });
 });
@@ -200,20 +213,75 @@ describe("Salud: hojas", () => {
       affected: [],
     };
     const tools = [missing, elsewhere, ok];
-    const rows = toolRows(tools);
+    const rows = toolRows(tools, NOW);
     expect(rows.map((r) => [r.name, r.state, r.note, r.problem])).toEqual([
       [
         "Claude Code 2.2.0",
         "Faltan llamadas desde el 16",
-        "Lo guardado se borra en 28 días.",
+        "Forge guarda 28 días más lo que reconoció de las señales: al corregirlo se recupera lo que se pueda. Se corrige con una versión nueva de Forge. Después, pide una relectura.",
         true,
       ],
-      ["Copilot CLI 1.0.9", "No llega telemetría desde el 16", "", false],
+      [
+        "Copilot CLI 1.0.9",
+        "No llega telemetría desde el 16",
+        "La telemetría de Copilot CLI la configura la empresa: ese uso no se cuenta.",
+        false,
+      ],
     ]);
+    const [closed] = toolRows([{ ...elsewhere, reason: "port_closed" }], NOW);
+    expect(closed).toMatchObject({
+      note: "Se repara en él con:",
+      command: "forge doctor --fix",
+      problem: true,
+    });
     // A quién le pasa y desde cuándo, en su detalle.
     expect(rows[0]?.facts?.[0]).toMatchObject({ value: "desde el 16" });
-    expect(toolsTitle(tools)).toBe("2 herramientas por revisar");
+    // La que va a otro sitio se ve, pero no cuenta.
+    expect(toolsTitle(tools)).toBe("1 herramienta por revisar");
+    expect(toolsTitle([elsewhere, ok])).toBe("Herramientas");
     expect(upToDateLine(tools)).toBe("Al día: opencode 2.4.3.");
+  });
+
+  it("«Al día» no nombra la que falla en otro dispositivo, aunque sea la misma versión", () => {
+    const ok: HealthReport["tools"][number] = {
+      ...missing,
+      state: "ok",
+      reason: null,
+      affected: [],
+    };
+    const opencode = { ...ok, toolKind: "opencode", version: "2.4.3" };
+    expect(upToDateLine([missing, ok, opencode])).toBe("Al día: opencode 2.4.3.");
+    expect(upToDateLine([missing, ok])).toBeNull();
+    expect(upToDateLine([ok, opencode])).toBe("Todas al día: Claude Code 2.2.0 y opencode 2.4.3.");
+    expect(upToDateLine([])).toBeNull();
+  });
+
+  it("el título cuenta herramientas, no filas: con dos versiones mal sigue siendo una", () => {
+    expect(toolsTitle([missing, { ...missing, version: "2.1.9" }])).toBe(
+      "1 herramienta por revisar",
+    );
+  });
+
+  it("dos equipos con el mismo nombre y la misma persona son dos datos distintos", () => {
+    const [row] = toolRows(
+      [
+        {
+          ...missing,
+          malformed: 12,
+          affected: missing.affected.flatMap((d) => [
+            { ...d, deviceId: "windows" },
+            { ...d, deviceId: "wsl", since: "2026-11-30T08:00:00Z" },
+          ]),
+        },
+      ],
+      NOW,
+    );
+    expect(row?.state).toBe("Faltan llamadas desde el 30 de noviembre");
+    expect(row?.facts).toEqual([
+      { key: "windows", label: "portátil", sub: "Javier", value: "desde el 16" },
+      { key: "wsl", label: "portátil", sub: "Javier", value: "desde el 30 de noviembre" },
+      { key: "malformed", label: "Registros descartados", value: "12" },
+    ]);
   });
 
   it("relecturas: «5 de 6» y quién falta, con Forge antiguo", () => {
@@ -245,7 +313,9 @@ describe("Salud: hojas", () => {
       name: "Claude Code, desde el 20 nov",
       state: "5 de 6",
       note: "subagentes contados dos veces. La pidió Diego hace 1 h.",
-      facts: [{ label: "portátil", sub: "Pablo", value: "Forge antiguo, no la ejecuta" }],
+      facts: [
+        { key: "d-3", label: "portátil", sub: "Pablo", value: "Forge antiguo, no la ejecuta" },
+      ],
     });
   });
 
@@ -259,19 +329,38 @@ describe("Salud: hojas", () => {
           personName: "Elena",
           lastSeenAt: NOW.toISOString(),
           problems: [
-            { kind: "doctor", checks: ["vscode.settings"] },
+            { kind: "old_cli", cliVersion: "0.4.1" },
+            { kind: "doctor", checks: ["vscode.settings", "forge.queue"] },
             {
               kind: "discarded",
               channels: [{ toolKind: "opencode", providerRaw: "openrouter", count: 214 }],
             },
           ],
         },
+        offline,
       ],
       NOW,
     );
-    expect(rows.map((r) => [r.state, r.problem, r.command])).toEqual([
-      ["VS Code sin configurar", true, "forge doctor --fix"],
-      ["214 usos descartados", false, undefined],
+    expect(rows.map((r) => [r.state, r.problem, r.note, r.command])).toEqual([
+      [
+        "Forge 0.4.1, por debajo del mínimo",
+        true,
+        "No recibe relecturas. Se actualiza con:",
+        "forge update",
+      ],
+      [
+        "forge doctor falla",
+        true,
+        "Falla: vscode.settings, forge.queue. El detalle, con:",
+        "forge doctor",
+      ],
+      ["214 usos descartados", false, "opencode con openrouter: no lo paga Hiberus.", undefined],
+      [
+        "Sin conexión desde el martes\u00a015",
+        true,
+        "Lo que Forge haya guardado en él llegará cuando vuelva. Si está encendido, que lo compruebe con:",
+        "forge doctor",
+      ],
     ]);
   });
 

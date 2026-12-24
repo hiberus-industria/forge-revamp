@@ -32,6 +32,7 @@ import { KEY_QUERY, RedmineKeyForm, useRedmineKey } from "./redmine-key.tsx";
 import {
   ago,
   type Device,
+  type DeviceTool,
   deviceMeta,
   deviceState,
   deviceStateText,
@@ -39,11 +40,12 @@ import {
   discardedNote,
   holidays,
   isProblem,
-  otherSending,
+  noToolsText,
+  otherConnected,
   reducedRanges,
+  settingsAdvice,
   settingsHeadline,
   toolLabel,
-  toolSource,
   toolState,
   workdayRule,
 } from "./settings-model.ts";
@@ -98,14 +100,14 @@ export function SettingsScreen() {
         title={shown.data || shown.failed ? title : null}
         lead={
           tab === "privacy"
-            ? "Solo guarda cuánto usas la IA, cuándo y en qué rama."
+            ? "Guarda cuánto usas la IA, cuándo y en qué rama."
             : title === headline.title
               ? shown.data || shown.failed
                 ? headline.lead
                 : null
               : tab === "account"
                 ? "Tu clave de Redmine, tu acceso y el calendario del año."
-                : "Los equipos desde los que Forge lee tu uso."
+                : "Los equipos en los que tienes Forge."
         }
         actions={tab === "devices" && list.length > 0 ? <AddDevice /> : null}
       />
@@ -392,14 +394,15 @@ function AddDevice() {
   );
 }
 
-/** Un dispositivo: cómo está, qué lee y, si pide algo, qué hacer. */
+/** Un dispositivo: cómo está, cada herramienta y, si algo falla, qué hacer. */
 function DeviceSection(props: { device: Device; devices: readonly Device[]; now: Date }) {
   const { device, now } = props;
   const [removing, setRemoving] = useState(false);
   const state = deviceState(device, now);
   const tools = (device.status?.tools ?? []).filter((t) => t.detected);
-  const offline = state.kind === "offline" || state.kind === "covered";
-  const other = offline ? otherSending(props.devices, device.id) : null;
+  // No depende del estado: uno sin conexión puede decir antes que le falla una herramienta.
+  const offline = device.connection !== "online";
+  const other = offline ? otherConnected(props.devices, device.id) : null;
   const discarded = (device.status?.discardedChannels ?? []).some((c) => c.count > 0);
   return (
     <Section
@@ -412,7 +415,7 @@ function DeviceSection(props: { device: Device; devices: readonly Device[]; now:
       }
     >
       <div className="-mt-2 flex flex-wrap items-baseline justify-between gap-x-6">
-        <Status tone={deviceTone(state)}>{deviceStateText(state)}</Status>
+        <Status tone={deviceTone(state)}>{deviceStateText(state, now)}</Status>
         <span className="type-caption text-graphite">
           {deviceMeta(device)}
           {device.status ? `, última señal ${ago(device.status.at, now)}` : ""}
@@ -421,33 +424,17 @@ function DeviceSection(props: { device: Device; devices: readonly Device[]; now:
       {offline ? (
         <div className="mt-4 flex flex-col gap-2">
           <p className="text-pretty">
-            {other ? `Tu ${other.label} sí envía. ` : ""}Si está encendido, compruébalo en él con:
+            {other ? `Tu ${other.label} sí se conecta. ` : ""}Si está encendido, compruébalo en él
+            con:
           </p>
           <CopyField command="forge doctor" />
         </div>
       ) : null}
       <ul aria-label={`Herramientas de ${device.label}`} className="mt-4 border-t border-rule">
         {tools.length > 0 ? (
-          tools.map((t) => {
-            const s = toolState(t);
-            return (
-              <li
-                key={t.toolKind}
-                className="flex items-baseline justify-between gap-4 border-b border-rule py-2 last:border-b-0 last:pb-0"
-              >
-                <span title={toolSource(t.toolKind)}>{toolLabel(t)}</span>
-                <Status tone={s.problem ? "bad" : t.state === "ok" ? "good" : "quiet"}>
-                  {s.text}
-                </Status>
-              </li>
-            );
-          })
+          tools.map((t) => <ToolRow key={t.toolKind} tool={t} now={now} />)
         ) : (
-          <li className="pt-2 text-graphite">
-            {device.status
-              ? "No ha encontrado ninguna herramienta de IA."
-              : "Aún no ha enviado su primera señal."}
-          </li>
+          <li className="pt-2 text-graphite">{noToolsText(device)}</li>
         )}
       </ul>
       {discarded ? (
@@ -455,6 +442,41 @@ function DeviceSection(props: { device: Device; devices: readonly Device[]; now:
       ) : null}
       <RemoveDialog device={device} open={removing} onOpenChange={setRemoving} />
     </Section>
+  );
+}
+
+/** Una herramienta: su versión, su estado y, debajo, qué hacer. */
+function ToolRow(props: { tool: DeviceTool; now: Date }) {
+  const { tool } = props;
+  const state = toolState(tool, props.now);
+  const advice = settingsAdvice(tool);
+  return (
+    <li className="flex flex-col gap-1 border-b border-rule py-2 last:border-b-0 last:pb-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <span>{toolLabel(tool)}</span>
+        <Status tone={state.tone}>{state.text}</Status>
+      </div>
+      {advice ? (
+        <p className="type-caption text-pretty text-graphite">
+          {advice.text.split(/(forge doctor --fix)/).map((part, i) =>
+            i % 2 === 1 ? (
+              <code key={part} className="mono whitespace-nowrap">
+                {part}
+              </code>
+            ) : (
+              part
+            ),
+          )}
+        </p>
+      ) : null}
+      {advice?.command ? <CopyField command={advice.command} /> : null}
+      {tool.toolKind === "codex" ? (
+        <p className="type-caption text-pretty text-graphite">
+          En la terminal va con tu cuenta: 0{"\u00a0"}€ para Hiberus. Su tarifa API se ve en
+          Proyectos.
+        </p>
+      ) : null}
+    </li>
   );
 }
 
@@ -512,9 +534,13 @@ const FIELDS: readonly [string, string, string][] = [
   ["tool", "claude_code 2.1.341", "Herramienta y versión."],
   ["model", "claude-sonnet-5-5", "De él sale el precio."],
   ["tokens", "entrada 1.200, salida 830, caché 56.100", "Cantidades: no dicen qué escribiste."],
-  ["initiator", "user", "Quién la hizo: tú, el agente o un subagente."],
+  ["initiator", "agent", "Quién la hizo: el agente, un subagente o una compactación."],
   ["effort", "high", "Nivel de razonamiento."],
-  ["reported.costUsd", "0,0311", "El coste que da la herramienta, si lo da."],
+  [
+    "reported.costUsd",
+    "null",
+    "El coste que da la herramienta. El de Claude Code no se envía: se calcula con los tokens.",
+  ],
   ["context.repo", "github.com/hiberus/picking", "El repositorio en el que estabas."],
   ["context.branch", "56-pantalla-login", "Lleva a la issue y a su tarea de Redmine."],
   ["context.path", "~/dev/picking/web", "Agrupa en Horas lo que no tiene tarea. Sin tu usuario."],
@@ -541,7 +567,7 @@ const RAW = JSON.stringify(
       reasoning: 0,
     },
     speed: "standard",
-    initiator: "user",
+    initiator: "agent",
     effort: "high",
     reported: { costUsd: null, credits: null },
     context: {
@@ -593,7 +619,10 @@ function PrivacyTab() {
               "Herramienta, modelo, tokens y coste",
               "Repositorio, rama y carpeta",
               "Hora y dispositivo",
-              "Quién hizo cada llamada (tú o el agente) y su esfuerzo",
+              "Quién hizo cada llamada (el agente o un subagente) y su esfuerzo",
+              "Qué herramientas de IA tienes, su versión y si su uso llega a Forge",
+              "Cuántos usos descarta por no pagarlos Hiberus y de qué proveedor",
+              "La versión de Forge y lo que falla en forge doctor",
               "Estados y fechas de issues, PR y tareas",
             ]}
           />
@@ -623,7 +652,7 @@ function PrivacyTab() {
             {FIELDS.map(([field, value, note]) => (
               <ListRow key={field} className="gap-y-0 py-2">
                 <span className="mono">{field}</span>
-                <span className="mono break-all text-graphite">{value}</span>
+                <span className="mono text-graphite [overflow-wrap:anywhere]">{value}</span>
                 <span className="text-pretty text-graphite">{note}</span>
               </ListRow>
             ))}

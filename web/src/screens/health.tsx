@@ -83,7 +83,7 @@ function HealthReportView(props: { report: HealthReport; now: Date; context: str
   const { report: h, now } = props;
   const headline = healthHeadline(h, now);
   const groups: readonly { title: string; rows: readonly Row[] }[] = [
-    { title: toolsTitle(h.tools), rows: toolRows(h.tools) },
+    { title: toolsTitle(h.tools), rows: toolRows(h.tools, now) },
     { title: devicesTitle(h.devices), rows: deviceRows(h.devices, now) },
     { title: "Issues que no se imputan", rows: h.chargeCodeIssues.map(chargeCodeRow) },
   ].filter((g) => g.rows.length > 0);
@@ -101,7 +101,7 @@ function HealthReportView(props: { report: HealthReport; now: Date; context: str
             <Rows rows={h.resyncs.map((r) => resyncRow(r, now))} />
           ) : (
             <p className={cn(INSET, "pb-5 text-graphite")}>
-              Si un recolector leyó mal, los dispositivos vuelven a leer sin duplicar nada.
+              Si Forge tradujo mal, los dispositivos vuelven a traducir su diario sin duplicar nada.
             </p>
           )}
         </Section>
@@ -150,9 +150,9 @@ function Explanation(props: { row: Row }) {
       {r.note ? <p className="text-pretty">{r.note}</p> : null}
       {r.command ? <CopyField command={r.command} /> : null}
       {r.facts && r.facts.length > 0 ? (
-        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1">
+        <dl className="grid grid-cols-[fit-content(60%)_minmax(0,1fr)] gap-x-6 gap-y-1">
           {r.facts.map((f) => (
-            <div key={f.label} className="contents">
+            <div key={f.key} className="contents">
               <dt className="text-graphite">
                 {f.label}
                 {f.sub ? `, ${f.sub}` : ""}
@@ -215,7 +215,7 @@ function ServerSection(props: { report: HealthReport; now: Date }) {
 
 // ---- Relecturas (D104, D170)
 
-/** Pedir que los dispositivos vuelvan a leer. */
+/** Pedir que los dispositivos vuelvan a traducir su diario. */
 function ResyncDialog(props: { report: HealthReport }) {
   const [open, setOpen] = useState(false);
   return (
@@ -225,7 +225,7 @@ function ResyncDialog(props: { report: HealthReport }) {
       </DialogTrigger>
       <DialogContent
         title="Pedir una relectura"
-        description="Los dispositivos vuelven a leer lo que ya leyeron, sin duplicar nada."
+        description="Los dispositivos vuelven a traducir su diario, sin duplicar nada."
         className="w-[min(560px,calc(100vw-32px))]"
       >
         <ResyncForm

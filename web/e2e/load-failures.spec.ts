@@ -260,10 +260,10 @@ test("Ajustes no habla de Redmine si no pudo leer la clave", async ({ page }) =>
   await expect(page.getByText("No se pudieron cargar los datos de tu clave.")).toBeVisible();
   await expect(title(page)).toHaveText("Todo al día");
   const lead = page.locator("header p");
-  await expect(lead).toHaveText("Tus dispositivos envían.");
+  await expect(lead).toHaveText("Tus dispositivos se conectan.");
   key.recover();
   await retry(page).click();
-  await expect(lead).toHaveText("Tus dispositivos envían y Redmine recibe tus horas.");
+  await expect(lead).toHaveText("Tus dispositivos se conectan y Redmine recibe tus horas.");
 });
 
 test("Ajustes no dice que no haya dispositivos si no pudo leerlos", async ({ page }) => {

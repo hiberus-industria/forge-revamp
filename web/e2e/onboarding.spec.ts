@@ -1,17 +1,8 @@
 // Aceptación de P2.4c (docs/phases/phase-2.md): Primeros pasos con la usuaria de prueba del realm de
-// desarrollo, contra `make dev`. El CLI se simula con la API: alta del dispositivo, heartbeat e
-// ingesta. Ver e2e/README.md.
+// desarrollo, contra `make dev`. El CLI se simula con la API: alta del dispositivo y heartbeat. Ver
+// e2e/README.md.
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import {
-  api,
-  event,
-  heartbeat,
-  madridDay,
-  monthStart,
-  prepare,
-  registerDevice,
-  USER,
-} from "./seed.ts";
+import { heartbeat, prepare, registerDevice, toolStatus, USER } from "./seed.ts";
 
 /** Entra con la persona de prueba; sin dispositivos, `/` lleva a Primeros pasos. */
 const signIn = async (page: Page) => {
@@ -61,35 +52,28 @@ test("una persona sin dispositivos instala Forge y la página avanza sola con el
 
   // El CLI se registra y envía su primer heartbeat: el paso se completa solo.
   const device = await registerDevice(token, "Portátil de Marta");
-  const today = madridDay(new Date());
-  await heartbeat(token, device, { since: monthStart(today), doneAt: null });
+  await heartbeat(token, device, [
+    toolStatus("claude_code", "2.1.341"),
+    toolStatus("codex", "0.151.0"),
+    toolStatus("opencode", "2.4.6", { detected: false }),
+  ]);
   await expect(page.getByText("Portátil de Marta conectado.")).toBeVisible();
-  await expect(page.getByText("Claude Code 2.1.341")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Herramientas detectadas" }).getByRole("listitem"),
+  ).toHaveText(["Claude Code 2.1.341", "Codex 0.151.0"]);
   await expect(steps(page).getByRole("button", { name: /Instala Forge/ })).toContainText("✓");
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  // Conecta Redmine: la clave ya existe para el servidor (en local, sin Redmine, no hace falta), así
-  // que el paso sale hecho sin pedirla.
+  // Conecta Redmine, el último: en local no hay Redmine, así que sale hecho y ya no hay nada que dejar
+  // para más tarde.
   await expect(page.getByRole("heading", { level: 1, name: "Conecta Redmine" })).toBeVisible();
+  await expect(steps(page).getByRole("button")).toHaveCount(3);
   await expect(steps(page).getByRole("button", { name: /Conecta Redmine/ })).toContainText("✓");
-  await page.getByRole("button", { name: "Continuar" }).click();
-
-  // Tu mes: la recuperación llena la tira y, al acabar, lleva al primer día.
-  await expect(page.getByRole("heading", { level: 1, name: "Recuperando tu mes" })).toBeVisible();
-  const ingest = (await api("/v1/ingest/events", {
-    token,
-    method: "POST",
-    body: JSON.stringify({ events: [event(device, new Date(Date.now() - 60_000), "main")] }),
-  })) as { accepted: number };
-  expect(ingest.accepted).toBe(1);
-  await expect(page.getByText("1 día con actividad por ahora")).toBeVisible({ timeout: 90_000 });
-  await heartbeat(token, device, { since: monthStart(today), doneAt: new Date().toISOString() });
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Tu mes, listo para revisar" }),
-  ).toBeVisible();
-  await expect(steps(page).getByRole("button", { name: /Tu mes/ })).toContainText("✓");
-  await page.getByRole("link", { name: "Revisar el primer día" }).click();
-  await expect(page).toHaveURL(new RegExp(`/timesheet\\?day=${today}`));
+  await expect(page.getByRole("button", { name: /más tarde/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ir a Tu trabajo" }).click();
+  await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText(/primeros pasos/)).toHaveCount(0);
 
   // Otro dispositivo, desde Ajustes: la misma guía que en Primeros pasos.
   await page.goto("/settings?tab=devices");
@@ -106,7 +90,7 @@ test("«Terminar más tarde» lleva a Tu trabajo, que recuerda los pasos que fal
   await page.getByRole("button", { name: "Terminar más tarde" }).click();
 
   await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible();
-  await expect(page.getByText("Te faltan 3 de los 4 primeros pasos.")).toBeVisible();
+  await expect(page.getByText("Te faltan 2 de los 3 primeros pasos.")).toBeVisible();
   await expect(
     page.getByText("Sin Forge en ningún dispositivo, tu mes seguirá en blanco."),
   ).toBeVisible();
@@ -126,8 +110,9 @@ test("«Terminar más tarde» lleva a Tu trabajo, que recuerda los pasos que fal
 const answerSteps = (page: Page, done: Record<string, boolean>) =>
   page.route("**/v1/me", async (route) => {
     const response = await route.fetch();
-    const steps = { intro: false, install: false, redmine: true, month: false, ...done };
-    const onboarding = { steps, pending: 1, dismissed: true };
+    const steps = { intro: false, install: false, redmine: true, ...done };
+    const pending = Object.values(steps).filter((s) => !s).length;
+    const onboarding = { steps, pending, dismissed: true };
     await route.fulfill({ response, json: { ...(await response.json()), onboarding } });
   });
 const down = (route: Route) =>
@@ -151,21 +136,30 @@ const failing = async (page: Page, path: string, json: unknown) => {
   };
 };
 
-test("«Tu mes» no dice que no haya uso si no pudo leer los días", async ({ page }) => {
-  await answerSteps(page, { intro: true, install: true, month: true });
-  const days = await failing(page, "/v1/me/timesheets", { days: [] });
+test("sin clave de Redmine, «Lo haré más tarde» lleva a Tu trabajo sin guardar nada", async ({
+  page,
+}) => {
+  await answerSteps(page, { intro: true, install: true, redmine: false });
+  await page.route("**/v1/me/credentials/redmine", (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: "application/problem+json",
+      body: JSON.stringify({ type: "about:blank", title: "Sin clave", status: 404 }),
+    }),
+  );
+  let saved = 0;
+  await page.route("**/v1/me/onboarding", (route) => {
+    saved += 1;
+    return route.continue();
+  });
   await signIn(page);
-  await page.getByRole("navigation", { name: "Principal" }).waitFor();
-  await page.goto("/onboarding");
-  const title = page.getByRole("heading", { level: 1 });
-  await expect(page.getByText("No se pudieron cargar los días del mes.")).toBeVisible();
-  await expect(title).toHaveText("Tu mes");
-  await expect(page.getByText(/No hay uso|0 días/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Ir a Tu trabajo" })).toBeVisible();
-  days.recover();
-  await page.getByRole("button", { name: "Reintentar" }).click();
-  await expect(title).toHaveText("Tu mes, listo para revisar");
-  await expect(page.getByText(/^No hay uso de IA este mes/)).toBeVisible();
+  await page.getByRole("link", { name: "Seguir con los primeros pasos" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Conecta Redmine" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terminar más tarde" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ir a Tu trabajo" })).toBeDisabled();
+  await page.getByRole("button", { name: "Lo haré más tarde" }).click();
+  await expect(page.getByText("Te falta 1 de los 3 primeros pasos.")).toBeVisible();
+  expect(saved).toBe(0);
 });
 
 test("con Forge instalado, no poder leer los dispositivos se dice y no impide seguir", async ({

@@ -3,7 +3,7 @@
 // del navegador.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/api/schema.gen.ts";
-import { USER } from "./seed.ts";
+import { toolStatus, USER } from "./seed.ts";
 
 type Schemas = components["schemas"];
 
@@ -218,9 +218,13 @@ test("un dispositivo que nunca se ha conectado cuenta también en Ajustes (D172)
   });
   await answer(page, "/v1/me/devices", { items: [device] });
   await page.goto("/settings");
-  await expect(title(page)).toHaveText(/^Tu HIB-LT-04512 no se conecta desde el viernes\s11$/);
+  await expect(title(page)).toHaveText(
+    /^Tu HIB-LT-04512 no se conecta desde el (viernes\s11|11 de diciembre)$/,
+  );
   await expect(page.getByRole("tab", { name: "Dispositivos" })).toHaveText("Dispositivos1");
-  await expect(page.getByText(/^Sin conexión desde el viernes\s11$/)).toBeVisible();
+  await expect(
+    page.getByText(/^Sin conexión desde el (viernes\s11|11 de diciembre)$/),
+  ).toBeVisible();
   // Recién añadido, se le espera.
   await answer(page, "/v1/me/devices", { items: [{ ...device, connection: "online" }] });
   await page.goto("/settings?tab=devices");
@@ -229,4 +233,48 @@ test("un dispositivo que nunca se ha conectado cuenta también en Ajustes (D172)
     "Tu HIB-LT-04512 aún no ha enviado su primera señal.",
   );
   await expect(page.getByText("Esperando su primera señal")).toBeVisible();
+});
+
+// Aceptación de P4.4b (D104, D172): lo que suma el menú se dice en la pantalla.
+test("un dispositivo sin conexión que no cuenta sí cuenta si le falla una herramienta", async ({
+  page,
+}) => {
+  await signIn(page);
+  const at = new Date().toISOString();
+  const windows: Schemas["Device"] = {
+    id: "0193e2e0-0000-7000-8000-000000000752",
+    label: "Portátil",
+    os: "windows",
+    arch: "amd64",
+    createdAt: "2026-12-01T08:00:00Z",
+    connection: "online",
+    status: { at, cliVersion: "0.7.0", tools: [], discardedChannels: [] },
+  };
+  const silent = toolStatus("claude_code", "2.1.341", {
+    state: "no_telemetry",
+    reason: "config_missing",
+    since: at,
+  });
+  const wsl: Schemas["Device"] = {
+    ...windows,
+    id: "0193e2e0-0000-7000-8000-000000000753",
+    label: "WSL",
+    os: "wsl",
+    connection: "covered",
+    status: {
+      at,
+      cliVersion: "0.7.0",
+      tools: [{ ...silent, diaryDaysLeft: null }],
+      discardedChannels: [],
+    },
+  };
+  await answer(page, "/v1/me/devices", { items: [windows, wsl] });
+  await page.goto("/settings?tab=devices");
+  await expect(title(page)).toHaveText(
+    /^No llega la telemetría de Claude Code en tu WSL desde el /,
+  );
+  await expect(page.getByRole("tab", { name: "Dispositivos" })).toHaveText("Dispositivos1");
+  await expect(page.getByText(/^Tu Portátil sí se conecta\. Si está encendido/)).toBeVisible();
+  // El otro, de un Forge anterior, no ha dicho qué herramientas tiene.
+  await expect(page.getByText("Sin herramientas que enseñar todavía.")).toBeVisible();
 });

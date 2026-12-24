@@ -10,7 +10,17 @@
 // Con historia de varios meses (lo normal de cada tipo, cierres): `FORGE_LAUNCH_DATE=2026-09-01 make dev`.
 import { createHash } from "node:crypto";
 import pg from "pg";
-import { API, api, event, madridDay, NON_MANAGER, token, USER } from "./seed.ts";
+import {
+  API,
+  api,
+  event,
+  madridDay,
+  NON_MANAGER,
+  type ToolStatus,
+  token,
+  toolStatus,
+  USER,
+} from "./seed.ts";
 
 const url = process.env.FORGE_E2E_DATABASE_URL;
 if (!url) throw new Error("Falta FORGE_E2E_DATABASE_URL (ver web/e2e/README.md)");
@@ -451,34 +461,28 @@ issues.push(
 
 // ── Dispositivos ────────────────────────────────────────────────────────────────────────────────
 const ago = (hours: number): string => new Date(now.getTime() - hours * 3_600_000).toISOString();
-type Tool = "claude_code" | "copilot_cli" | "copilot_vscode" | "opencode";
+type Tool = "claude_code" | "copilot_cli" | "copilot_vscode" | "opencode" | "codex";
 const VERSIONS: Record<Tool, string> = {
   claude_code: "2.1.341",
   copilot_cli: "1.0.71",
   copilot_vscode: "1.128.0",
   opencode: "2.4.6",
+  codex: "0.151.0",
 };
-const collector = (toolKind: Tool, over: Record<string, unknown> = {}) => ({
-  toolKind,
-  detected: true,
-  harnessVersion: VERSIONS[toolKind],
-  testedRange: { min: null, max: VERSIONS[toolKind] },
-  state: "ok",
-  reason: null,
-  since: null,
-  malformed: {},
-  lastEventAt: ago(1),
-  ...over,
-});
+/** Al día y con un uso hace una hora, si no se dice otra cosa. */
+const status = (toolKind: Tool, over: Partial<ToolStatus> = {}): ToolStatus =>
+  toolStatus(toolKind, VERSIONS[toolKind], { lastUseAt: ago(1), ...over });
 interface Device {
   key: string;
   who: Who;
   label: string;
   os: "darwin" | "linux" | "windows" | "wsl";
+  /** Las que tienen usos. */
   tools: Tool[];
   seenHoursAgo: number;
   cli?: string;
-  collectors?: ReturnType<typeof collector>[];
+  /** Lo que dice su último heartbeat; si falta, sus herramientas al día. */
+  status?: ToolStatus[];
   discarded?: { toolKind: string; providerRaw: string; count: number }[];
   rejected?: { toolKind: string; reason: string; count: number }[];
   checks?: { id: string; status: "warn" | "fail"; code: string }[];
@@ -489,16 +493,18 @@ const DEVICES: Device[] = [
     who: "marta",
     label: "HIB-LT-04512 (Ubuntu en WSL)",
     os: "wsl",
-    tools: ["claude_code", "opencode"],
+    tools: ["claude_code", "opencode", "codex"],
     seenHoursAgo: 0.02,
-    collectors: [
-      collector("claude_code"),
-      collector("opencode", {
-        harnessVersion: "2.5.0",
-        state: "paused",
-        reason: "format_unrecognized",
+    status: [
+      status("claude_code"),
+      status("codex", { lastUseAt: ago(3) }),
+      status("copilot_cli", { lastUseAt: null }),
+      status("opencode", {
+        version: "2.5.0",
+        state: "no_telemetry",
+        reason: "config_missing",
         since: ago(30),
-        malformed: { unknown_shape: 212 },
+        lastUseAt: ago(31),
       }),
     ],
     discarded: [{ toolKind: "opencode", providerRaw: "openrouter", count: 14 }],
@@ -518,6 +524,15 @@ const DEVICES: Device[] = [
     os: "darwin",
     tools: ["claude_code", "copilot_cli"],
     seenHoursAgo: 0.05,
+    status: [
+      status("claude_code"),
+      status("copilot_cli", {
+        state: "no_telemetry",
+        reason: "sessions_without_signals",
+        since: ago(20),
+        lastUseAt: ago(26),
+      }),
+    ],
   },
   {
     key: "javier-win",
@@ -526,15 +541,21 @@ const DEVICES: Device[] = [
     os: "windows",
     tools: ["claude_code", "copilot_vscode"],
     seenHoursAgo: 0.1,
-    collectors: [
-      collector("claude_code", {
-        harnessVersion: "2.2.0",
-        state: "paused",
-        reason: "format_unrecognized",
+    status: [
+      status("claude_code", {
+        version: "2.2.0",
+        state: "missing_calls",
+        reason: "no_tokens",
         since: ago(52),
         malformed: { missing_usage: 1840 },
+        lastUseAt: ago(53),
       }),
-      collector("copilot_vscode"),
+      status("copilot_vscode", {
+        state: "no_telemetry",
+        reason: "other_destination",
+        since: ago(24 * 9),
+        lastUseAt: ago(24 * 9),
+      }),
     ],
   },
   {
@@ -544,9 +565,14 @@ const DEVICES: Device[] = [
     os: "linux",
     tools: ["claude_code", "opencode"],
     seenHoursAgo: 0.03,
-    collectors: [
-      collector("claude_code", { harnessVersion: "2.1.352", state: "untested" }),
-      collector("opencode"),
+    status: [
+      status("claude_code", {
+        version: "2.1.352",
+        state: "missing_calls",
+        reason: "sequence_gaps",
+        since: ago(28),
+      }),
+      status("opencode"),
     ],
   },
   {
@@ -556,7 +582,7 @@ const DEVICES: Device[] = [
     os: "darwin",
     tools: ["copilot_cli", "copilot_vscode"],
     seenHoursAgo: 0.2,
-    checks: [{ id: "vscode.settings", status: "fail", code: "settings_missing" }],
+    checks: [{ id: "forge.service", status: "fail", code: "service_not_installed" }],
     rejected: [
       { toolKind: "copilot_cli", reason: "clock", count: 2 },
       { toolKind: "copilot_vscode", reason: "invalid", count: 1 },
@@ -577,15 +603,27 @@ const DEVICES: Device[] = [
     os: "windows",
     tools: ["copilot_vscode", "claude_code"],
     seenHoursAgo: 0.3,
+    // Un Forge anterior no dice cómo están sus herramientas.
     cli: "0.3.2",
+    status: [],
   },
   {
     key: "nuria-mac",
     who: "nuria",
     label: "Mac mini de Nuria",
     os: "darwin",
-    tools: ["claude_code"],
+    tools: ["claude_code", "codex"],
     seenHoursAgo: 1,
+    status: [
+      status("claude_code"),
+      status("codex"),
+      status("copilot_vscode", {
+        state: "no_telemetry",
+        reason: "managed",
+        since: ago(24 * 5),
+        lastUseAt: null,
+      }),
+    ],
   },
 ];
 const deviceId = (key: string): string => uuid(`device/${key}`);
@@ -647,6 +685,11 @@ const MODELS: Record<Tool, Model[]> = {
     { tool: "opencode", provider: "litellm", raw: "moonshotai/kimi-k3", limit: null, cost: 0.7 },
     { tool: "opencode", provider: "litellm", raw: "z-ai/glm-5.3", limit: null, cost: 0.4 },
   ],
+  // En la terminal, con la cuenta de la persona (0 € para Hiberus); en VS Code, con Copilot (D213).
+  codex: [
+    { tool: "codex", provider: "openai", raw: "gpt-5.3-codex", limit: 272_000, cost: 0.5 },
+    { tool: "codex", provider: "github-copilot", raw: "gpt-5.6-sol", limit: 272_000, cost: 1 },
+  ],
 };
 /** Modelos que Forge no reconoce: salen en Catálogo y bloquean el cierre del mes en curso. */
 const UNKNOWN: Model[] = [
@@ -706,13 +749,15 @@ const addSession = (input: {
     const at = madrid(input.day, minute);
     first ??= at;
     last = at;
-    const initiator = compact
-      ? "compaction"
-      : c === 0 || chance(0.16)
-        ? "user"
-        : chance(0.12)
-          ? "subagent"
-          : "agent";
+    // Codex no dice quién hizo cada llamada (12 § Equivalencias).
+    const initiator =
+      tool === "codex"
+        ? null
+        : compact
+          ? "compaction"
+          : c > 0 && chance(0.12)
+            ? "subagent"
+            : "agent";
     compact = false;
     const written = int(900, input.heavy ? 9_000 : 5_000);
     const output = int(200, input.heavy ? 3_800 : 2_200);
@@ -1200,18 +1245,16 @@ await insert(
   DEVICES.map((d) => ({
     device_id: deviceId(d.key),
     at: ago(d.seenHoursAgo),
-    cli_version: d.cli ?? "0.5.1",
-    collectors:
-      d.collectors ?? d.tools.map((t) => collector(t, { lastEventAt: ago(d.seenHoursAgo + 1) })),
+    cli_version: d.cli ?? "0.7.0",
+    tools: d.status ?? d.tools.map((t) => status(t, { lastUseAt: ago(d.seenHoursAgo + 1) })),
     discarded_channels: d.discarded ?? [],
     rejected: d.rejected ?? [],
     doctor: {
       checkedAt: ago(d.seenHoursAgo),
       source: "daemon",
-      cliVersion: d.cli ?? "0.5.1",
+      cliVersion: d.cli ?? "0.7.0",
       checks: d.checks ?? [],
     },
-    backfill: { since: FIRST, doneAt: ago(24 * 94) },
   })),
 );
 const resync = uuid("resync/1");

@@ -31,6 +31,7 @@ const TOOLS: Record<string, string> = {
   copilot_cli: "Copilot CLI",
   copilot_vscode: "Copilot en VS Code",
   opencode: "opencode",
+  codex: "Codex",
 };
 
 /** Nombre de la herramienta para la UI; las desconocidas, tal cual. */

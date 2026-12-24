@@ -165,7 +165,6 @@ TEXTS = {
         Más veces lo normal
         Más sesiones
         PR y modelos
-        Copilot en VS Code
         Confirmar y enviar a Redmine
         Usadas estos días
         Tus tareas abiertas en Redmine
@@ -195,7 +194,7 @@ TEXTS = {
         Contexto que ya estaba leído
         Coste por issue
         El coste es la mediana de lo que costó la herramienta en las issues donde se usó. Lo demás cuenta en la herramienta de más coste de cada issue. Mezcla tipos de issue: compárese con cuidado
-        El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato (versiones antiguas, parte de Copilot en VS Code) van aparte
+        El esfuerzo es el nivel de razonamiento de cada llamada. Los usos sin ese dato van aparte
         En esfuerzo máximo
         Cada issue es de la persona que más gastó en ella, con su coste total. Las sesiones y el esfuerzo son solo de sus usos
     """,
@@ -261,21 +260,6 @@ TEXTS = {
         Se valora con su último precio conocido
         Sin recibir
         Sin él, enero cuenta los festivos como laborables
-    """,
-    "se borran en P4.4b": """
-        VS Code sin configurar
-        No llega su Copilot de VS Code. Se repara con
-        Tus dispositivos envían
-        Tus dispositivos envían y Redmine recibe tus horas
-        Tu {} sí envía
-        Las herramientas se leen, los dispositivos envían y los barridos van al día
-        Lo que use en él llegará cuando vuelva
-        Lo que use en él llegará cuando vuelva. Si está encendido, que lo compruebe con
-        Lo que uses en él llegará cuando vuelva
-        Ficheros de sesión
-        Telemetría a fichero
-        Base de datos local
-        Datos locales
     """,
 }
 

@@ -1,22 +1,17 @@
 // Salud (visual-direction § Salud, 11-insights § 7, D105, D170–D172): titular y filas de cada hoja,
 // sin React.
 import type { components } from "../api/schema.gen.ts";
-import {
-  formatNumber,
-  formatWeekdayDay,
-  isoDay,
-  listOf,
-  madridDate,
-  monthName,
-  parseIsoDay,
-} from "../locale.ts";
+import { formatNumber, listOf, madridDate, monthName, parseIsoDay } from "../locale.ts";
 import {
   ago,
+  dayNumber,
   isToolProblem,
+  missingText,
   osName,
+  shortDay,
+  toolAdvice,
   toolLabel,
   toolProblemText,
-  toolState,
 } from "./settings-model.ts";
 import { repoName, toolName } from "./timesheet-model.ts";
 
@@ -29,6 +24,8 @@ export type ServerHealth = components["schemas"]["ServerHealth"];
 
 /** Un dato del detalle: qué es, con algo debajo, y su valor. */
 export interface Fact {
+  /** Quién es, no cómo se llama: Windows y su WSL dan el mismo nombre de equipo a la misma persona. */
+  readonly key: string;
   readonly label: string;
   readonly sub?: string;
   readonly value?: string;
@@ -61,9 +58,6 @@ const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1
 /** Los nombres, cada uno una vez: «Marta, Javier y Ana». */
 const namesOf = (names: readonly string[]): string => listOf([...new Set(names)]);
 
-/** «martes 15». */
-const shortDay = (iso: string): string => formatWeekdayDay(isoDay(madridDate(new Date(iso))));
-
 /** «20 nov». */
 const shortDate = (day: string): string => {
   const d = parseIsoDay(day as Parameters<typeof parseIsoDay>[0]);
@@ -81,8 +75,8 @@ const daysLeftOf = (t: ToolHealth): number | null => {
 const firstSince = (t: ToolHealth): string | null =>
   t.affected.map((d) => d.since).sort()[0] ?? null;
 
-/** «Lo guardado se borra en 26 días.»; vacío si no hay nada que recuperar en el diario. */
-const diaryNote = (t: ToolHealth): string => {
+/** Entradilla: «Lo guardado se borra en 26 días.»; vacía si no hay nada que recuperar en el diario. */
+const diaryLead = (t: ToolHealth): string => {
   const left = daysLeftOf(t);
   if (left === null) return "";
   return left === 0
@@ -91,36 +85,48 @@ const diaryNote = (t: ToolHealth): string => {
 };
 
 /** Una fila por herramienta, versión y motivo de las que no están al día. */
-export const toolRows = (tools: readonly ToolHealth[]): Row[] =>
+export const toolRows = (tools: readonly ToolHealth[], now: Date): Row[] =>
   tools
     .filter((t) => t.state !== "ok")
     .map((t) => {
-      const state = toolState({ ...t, since: firstSince(t) });
+      const advice = toolAdvice({ ...t, diaryDaysLeft: daysLeftOf(t) }, "health");
       return {
         key: [t.toolKind, t.version, t.state, t.reason].join("|"),
         name: toolLabel(t),
         meta: namesOf(t.affected.map((d) => d.personName)),
-        state: state.text,
-        problem: state.problem,
-        note: diaryNote(t),
+        state: missingText({ ...t, since: firstSince(t) }, now),
+        problem: isToolProblem(t),
+        note: advice.text,
+        ...(advice.command ? { command: advice.command } : {}),
         facts: [
           ...t.affected.map((d) => ({
+            key: d.deviceId,
             label: d.deviceLabel,
             sub: d.personName,
-            value: `desde el ${madridDate(new Date(d.since)).day}`,
+            value: `desde el ${dayNumber(d.since, now)}`,
           })),
           ...(t.malformed > 0
-            ? [{ label: "Registros descartados", value: formatNumber(t.malformed) }]
+            ? [
+                {
+                  key: "malformed",
+                  label: "Registros descartados",
+                  value: formatNumber(t.malformed),
+                },
+              ]
             : []),
         ],
       };
     });
 
-/** «Al día: Claude Code 2.1.339 y opencode 2.4.3.»; nulo si no hay ninguna. */
+/**
+ * «Al día: Claude Code 2.1.339 y opencode 2.4.3.»; nulo si no hay ninguna. La misma versión puede ir bien
+ * en un dispositivo y mal en otro: entonces solo sale en la lista de las que hay que revisar.
+ */
 export const upToDateLine = (tools: readonly ToolHealth[]): string | null => {
-  const ok = tools.filter((t) => t.state === "ok").map(toolLabel);
+  const wrong = new Set(tools.filter((t) => t.state !== "ok").map(toolLabel));
+  const ok = tools.map(toolLabel).filter((label) => !wrong.has(label));
   if (ok.length === 0) return null;
-  return `${tools.some((t) => t.state !== "ok") ? "Al día" : "Todas al día"}: ${namesOf(ok)}.`;
+  return `${wrong.size > 0 ? "Al día" : "Todas al día"}: ${namesOf(ok)}.`;
 };
 
 // ---- Relecturas (D104, D170)
@@ -136,6 +142,7 @@ export const resyncRow = (r: ResyncProgress, now: Date): Row => {
     problem: false,
     note: `${r.reason.replace(/[.\s]+$/, "")}. La pidió ${r.requestedBy} ${ago(r.requestedAt, now)}.`,
     facts: r.missing.map((m) => ({
+      key: m.deviceId,
       label: m.deviceLabel,
       sub: m.personName,
       value:
@@ -149,8 +156,6 @@ export const resyncRow = (r: ResyncProgress, now: Date): Row => {
 };
 
 // ---- Dispositivos con problemas (11 § 7)
-
-const VSCODE_CHECKS = new Set(["vscode.settings", "vscode.server_env", "vscode.telemetry_file"]);
 
 type DeviceProblem = ProblemDevice["problems"][number];
 
@@ -189,17 +194,19 @@ const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem, now: Date): Row =>
     name: d.label,
     meta: d.personName,
     facts: [
-      { label: "Sistema", value: osName(d.os) },
-      ...(d.lastSeenAt ? [{ label: "Última señal", value: ago(d.lastSeenAt, now) }] : []),
+      { key: "os", label: "Sistema", value: osName(d.os) },
+      ...(d.lastSeenAt
+        ? [{ key: "last-seen", label: "Última señal", value: ago(d.lastSeenAt, now) }]
+        : []),
     ],
   };
   switch (p.kind) {
     case "offline":
       return {
         ...base,
-        state: `Sin conexión desde el ${shortDay(p.since)}`,
+        state: `Sin conexión desde el ${shortDay(p.since, now)}`,
         problem: true,
-        note: "Lo que use en él llegará cuando vuelva. Si está encendido, que lo compruebe con:",
+        note: "Lo que Forge haya guardado en él llegará cuando vuelva. Si está encendido, que lo compruebe con:",
         command: "forge doctor",
       };
     case "old_cli":
@@ -210,18 +217,14 @@ const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem, now: Date): Row =>
         note: "No recibe relecturas. Se actualiza con:",
         command: "forge update",
       };
-    case "doctor": {
-      const vscode = p.checks.some((c) => VSCODE_CHECKS.has(c));
+    case "doctor":
       return {
         ...base,
-        state: vscode ? "VS Code sin configurar" : "forge doctor falla",
+        state: "forge doctor falla",
         problem: true,
-        note: vscode
-          ? "No llega su Copilot de VS Code. Se repara con:"
-          : `Falla: ${p.checks.join(", ")}. El detalle, con:`,
-        command: vscode ? "forge doctor --fix" : "forge doctor",
+        note: `Falla: ${p.checks.join(", ")}. El detalle, con:`,
+        command: "forge doctor",
       };
-    }
     case "discarded": {
       const total = p.channels.reduce((a, c) => a + c.count, 0);
       return {
@@ -407,8 +410,8 @@ export const healthHeadline = (h: HealthReport, now: Date): { title: string; lea
         ? ` en el ${only.deviceLabel} de ${only.personName}`
         : ` en ${plural(tool.affected.length, "dispositivo", "dispositivos")}`;
     return {
-      title: `${toolProblemText({ ...tool, since: firstSince(tool) }, where)}.`,
-      lead: diaryNote(tool),
+      title: `${toolProblemText({ ...tool, since: firstSince(tool) }, now, where)}.`,
+      lead: diaryLead(tool),
     };
   }
   const failed = h.server.failedJobs[0];
@@ -433,8 +436,8 @@ export const healthHeadline = (h: HealthReport, now: Date): { title: string; lea
   const since = offline?.problems.find((p) => p.kind === "offline");
   if (offline && since?.kind === "offline") {
     return {
-      title: `El ${offline.label} de ${offline.personName} no se conecta desde el ${shortDay(since.since)}.`,
-      lead: "Lo que use en él llegará cuando vuelva.",
+      title: `El ${offline.label} de ${offline.personName} no se conecta desde el ${shortDay(since.since, now)}.`,
+      lead: "Lo que Forge haya guardado en él llegará cuando vuelva.",
     };
   }
   for (const d of h.devices) {
@@ -447,7 +450,7 @@ export const healthHeadline = (h: HealthReport, now: Date): { title: string; lea
   }
   return {
     title: "Todo llega.",
-    lead: "Las herramientas se leen, los dispositivos envían y los barridos van al día.",
+    lead: "Las herramientas no dan problemas, los dispositivos se conectan y los barridos van al día.",
   };
 };
 
@@ -457,8 +460,9 @@ export const devicesTitle = (devices: readonly ProblemDevice[]): string =>
     ? "Dispositivos"
     : `${plural(devices.length, "dispositivo", "dispositivos")} con problemas`;
 
+/** Las que van a otro sitio no cuentan (D104); con varias versiones o motivos, una herramienta es una. */
 export const toolsTitle = (tools: readonly ToolHealth[]): string => {
-  const n = tools.filter((t) => t.state !== "ok").length;
+  const n = new Set(tools.filter(isToolProblem).map((t) => t.toolKind)).size;
   return n === 0 ? "Herramientas" : `${plural(n, "herramienta", "herramientas")} por revisar`;
 };
 

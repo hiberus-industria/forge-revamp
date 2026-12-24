@@ -142,6 +142,7 @@ function IntroStep(props: { busy: boolean; onContinue: () => void }) {
             "Herramienta, modelo, tokens y coste",
             "Repositorio, rama y carpeta",
             "Hora y dispositivo",
+            "Qué herramientas de IA tienes, su versión y si su uso llega a Forge",
           ]}
         />
         <Points

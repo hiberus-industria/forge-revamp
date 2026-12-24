@@ -205,7 +205,7 @@ Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el 
 
 - La ventana decide el **menú** (768 y 1100 px), lo que cabe en la barra de la página (el nombre corto desde 768 px y el periodo desde 1024) y si un botón de la página o de la barra flotante va solo con su icono (por debajo de 768); la **página** decide todo lo demás con *container queries* (576 y 896 px; 768 para poner los dispositivos en dos columnas y 672 para los nombres de los pasos), así que plegar el menú aprovecha el ancho que deja.
 - El tamaño de los controles lo decide el dedo, no el ancho: 36 px con ratón y 44 px con `pointer: coarse`.
-- En móvil la fila sigue teniendo dos líneas: qué es y lo que decide (el coste, el estado). Lo demás está en su detalle o en su ficha. Hay una línea más en las tablas de Equipo, donde el resto de cifras baja bajo el nombre, y en los días por persona de Cierre de mes.
+- En móvil la fila sigue teniendo dos líneas: qué es y lo que decide (el coste, el estado). Lo demás está en su detalle o en su ficha. Hay una línea más en las tablas de Equipo, donde el resto de cifras baja bajo el nombre, y en los días por persona de Cierre de mes, con sus avisos enteros.
 - Nada se desplaza en horizontal salvo una fila de pestañas que no cabe y, en Privacidad, el JSON de un uso.
 
 ## Accesibilidad

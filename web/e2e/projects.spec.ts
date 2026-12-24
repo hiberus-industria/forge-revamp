@@ -8,7 +8,6 @@ import {
   event,
   heartbeat,
   madridDay,
-  monthStart,
   NON_MANAGER,
   prepare,
   registerDevice,
@@ -25,7 +24,7 @@ test.beforeAll(async () => {
   const device = await registerDevice(accessToken);
   const now = new Date();
   const today = madridDay(now);
-  await heartbeat(accessToken, device, { since: monthStart(today), doneAt: now.toISOString() });
+  await heartbeat(accessToken, device);
   const branch = `${CATALOG.issueWithTask.number}-pantalla-login`;
   await api("/v1/ingest/events", {
     token: accessToken,

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cpu, EyeOff, FolderInput, Plus, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { Section } from "../components/page.tsx";
 import { Picker, useDebounced } from "../components/picker.tsx";
@@ -18,6 +19,7 @@ import {
 import { Button } from "../components/ui/button.tsx";
 import {
   Command,
+  CommandFailed,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -36,7 +38,7 @@ import {
   candidateMeta,
   type ModelAlias,
 } from "./catalog-model.ts";
-import { problemText, refreshCatalog, statusOf } from "./catalog-queries.ts";
+import { problemText, refreshCatalog, statusOf, useClients } from "./catalog-queries.ts";
 import { ClientDialog } from "./client-dialog.tsx";
 import { toolName } from "./timesheet-model.ts";
 
@@ -236,7 +238,6 @@ export type CandidateOutcome =
 export function CandidateList(props: {
   title: string;
   rows: readonly Candidate[];
-  clients: readonly Client[];
   outcomes: ReadonlyMap<number, CandidateOutcome>;
   onOutcome: (candidate: Candidate, outcome: CandidateOutcome | null) => void;
   idle?: boolean;
@@ -301,7 +302,6 @@ export function CandidateList(props: {
         >
           {(close) => (
             <ClientOptions
-              clients={props.clients}
               onPick={(client) => {
                 close();
                 assign.mutate(client);
@@ -374,17 +374,20 @@ export function CandidateList(props: {
   );
 }
 
-/** Los clientes y, al final, dar de alta uno. */
+/** Los clientes sin archivar y, al final, dar de alta uno. */
 export function ClientOptions(props: {
-  clients: readonly Client[];
   current?: string;
   onPick: (client: Client) => void;
   /** Con lo escrito, por si era su nombre. */
   onNew: (name: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const clients = useClients();
+  const { data, failed } = reading(clients);
   const name = query.trim();
-  const shown = props.clients.filter((c) => name === "" || matches(c.name, name) === 1);
+  const shown = (data ?? []).filter(
+    (c) => !c.archived && (name === "" || matches(c.name, name) === 1),
+  );
   return (
     <Command label="Clientes" shouldFilter={false}>
       <CommandInput
@@ -394,7 +397,13 @@ export function ClientOptions(props: {
         onValueChange={setQuery}
       />
       <CommandList label="Clientes">
-        {shown.length === 0 ? <CommandStatus>Ningún cliente con ese nombre.</CommandStatus> : null}
+        {failed ? (
+          <CommandFailed what="los clientes" onRetry={() => void clients.refetch()} />
+        ) : !data ? (
+          <CommandStatus>Buscando…</CommandStatus>
+        ) : shown.length === 0 ? (
+          <CommandStatus>Ningún cliente con ese nombre.</CommandStatus>
+        ) : null}
         {shown.map((c) => (
           <CommandItem
             key={c.id}

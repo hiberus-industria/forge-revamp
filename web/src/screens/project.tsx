@@ -51,7 +51,9 @@ export function ProjectScreen() {
     return (
       <>
         <PageHeader
-          title={data || failed ? "Este proyecto no tiene uso de IA en el periodo" : null}
+          title={
+            failed ? "Proyecto" : data ? "Este proyecto no tiene uso de IA en el periodo" : null
+          }
         />
         <ProjectsFilters />
         <Section title="Proyecto">

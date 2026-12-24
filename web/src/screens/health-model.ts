@@ -5,6 +5,7 @@ import {
   formatNumber,
   formatWeekdayDay,
   isoDay,
+  listOf,
   madridDate,
   monthName,
   parseIsoDay,
@@ -50,12 +51,8 @@ const plural = (n: number, one: string, many: string) =>
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-/** «Marta y Javier», «Marta, Javier y Ana». */
-const listOf = (names: readonly string[]): string => {
-  const unique = [...new Set(names)];
-  if (unique.length <= 1) return unique[0] ?? "";
-  return `${unique.slice(0, -1).join(", ")} y ${unique.at(-1)}`;
-};
+/** Los nombres, cada uno una vez: «Marta, Javier y Ana». */
+const namesOf = (names: readonly string[]): string => listOf([...new Set(names)]);
 
 /** «martes 15». */
 const shortDay = (iso: string): string => formatWeekdayDay(isoDay(madridDate(new Date(iso))));
@@ -105,7 +102,7 @@ export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
       return {
         key,
         name: versionName(v),
-        meta: listOf(v.paused.map((p) => p.personName)),
+        meta: namesOf(v.paused.map((p) => p.personName)),
         state: since ? `En pausa desde el ${madridDate(new Date(since)).day}` : "En pausa",
         problem: true,
         note:
@@ -130,7 +127,7 @@ export const versionRows = (versions: readonly HarnessVersion[]): Row[] =>
 export const upToDateLine = (versions: readonly HarnessVersion[]): string | null => {
   const ok = versions.filter((v) => v.state === "ok").map(versionName);
   if (ok.length === 0) return null;
-  return `${versions.some((v) => v.state !== "ok") ? "Al día" : "Todas al día"}: ${listOf(ok)}.`;
+  return `${versions.some((v) => v.state !== "ok") ? "Al día" : "Todas al día"}: ${namesOf(ok)}.`;
 };
 
 // ---- Relecturas (D104, D170)
@@ -209,7 +206,7 @@ const deviceProblemRow = (d: ProblemDevice, p: DeviceProblem, now: Date): Row =>
         ...base,
         state: plural(total, "uso descartado", "usos descartados"),
         problem: false,
-        note: `${listOf(p.channels.map((c) => `${toolName(c.toolKind)} con ${c.providerRaw}`))}: no lo paga Hiberus.`,
+        note: `${namesOf(p.channels.map((c) => `${toolName(c.toolKind)} con ${c.providerRaw}`))}: no lo paga Hiberus.`,
       };
     }
   }
@@ -301,7 +298,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
         ...base,
         state: pending > 0 ? plural(pending, "uso pendiente", "usos pendientes") : "Al día",
         problem: false,
-        note: others.length ? `${capital(listOf(others))}.` : "",
+        note: others.length ? `${capital(namesOf(others))}.` : "",
       };
     }
     if (w.job === "attribution.resolve" && w.late && s.attribution.unknown > 0) {
@@ -336,7 +333,7 @@ export const serverRows = (s: ServerHealth, now: Date): Row[] => {
       key: "providers",
       name: "Precios de respaldo",
       meta: "models.dev",
-      state: `Ya no publica ${listOf(s.missingPriceProviders)}`,
+      state: `Ya no publica ${namesOf(s.missingPriceProviders)}`,
       problem: false,
       note: "Se valora con su último precio conocido.",
     });

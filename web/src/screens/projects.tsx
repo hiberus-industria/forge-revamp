@@ -36,7 +36,7 @@ export function ProjectsScreen() {
     <>
       <PageHeader
         context={data ? projectsContext(data) : null}
-        title={data ? projectsTitle(data) : failed ? "No se pudieron leer los proyectos" : null}
+        title={data ? projectsTitle(data) : failed ? "Proyectos" : null}
         lead={data ? projectsLead(data) : null}
       />
       <ProjectsFilters />

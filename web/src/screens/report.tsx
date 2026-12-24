@@ -118,7 +118,7 @@ export function ReportsScreen() {
       <>
         <PageHeader
           crumb={CRUMB}
-          title={failed ? "No se pudo preparar el informe" : nobody ? "Aún no hay clientes" : null}
+          title={failed ? "Informe de cliente" : nobody ? "Aún no hay clientes" : null}
         />
         <Section title="Informe">
           {failed ? (

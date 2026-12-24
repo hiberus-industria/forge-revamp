@@ -173,3 +173,7 @@ const integer = new Intl.NumberFormat("es-ES", { useGrouping: "always", maximumF
 
 /** `1976` → «1.976». */
 export const formatNumber = (value: number): string => integer.format(value);
+
+/** «Marta», «Marta y Javier», «Marta, Javier y Ana». */
+export const listOf = (items: readonly string[]): string =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`;

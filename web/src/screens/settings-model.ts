@@ -145,12 +145,15 @@ export const discardedNote = (d: Device): string => {
   return `Ha descartado ${parts.join(" y ")}: no los paga Hiberus y no han salido del dispositivo.`;
 };
 
-/** El titular de Ajustes: el primer problema de la persona o «Todo al día.» (11 § 5). */
+/**
+ * El titular de Ajustes: el primer problema de la persona o «Todo al día.» (11 § 5). De lo que no se
+ * ha podido leer no dice nada (D220): la clave `unread` o los dispositivos sin definir.
+ */
 export const settingsHeadline = (
-  key: KeyState,
-  devices: readonly Device[],
+  key: KeyState | "unread",
+  devices: readonly Device[] | undefined,
   now: Date,
-): { title: string; lead: string; tab: "account" | "devices" | null } => {
+): { title: string; lead: string | null; tab: "account" | "devices" | null } => {
   if (key === "missing" || key === "invalid") {
     return {
       title: "Forge no puede enviar tus horas a Redmine.",
@@ -161,6 +164,7 @@ export const settingsHeadline = (
       tab: "account",
     };
   }
+  if (!devices) return { title: "Ajustes", lead: null, tab: "devices" };
   const states = devices.map((d) => ({ d, s: deviceState(d, now) }));
   const offline = states.find((x) => x.s.kind === "offline");
   if (offline && offline.s.kind === "offline") {
@@ -190,9 +194,9 @@ export const settingsHeadline = (
   return {
     title: "Todo al día.",
     lead:
-      key === "unavailable"
-        ? "Tus dispositivos envían."
-        : "Tus dispositivos envían y Redmine recibe tus horas.",
+      key === "ok"
+        ? "Tus dispositivos envían y Redmine recibe tus horas."
+        : "Tus dispositivos envían.",
     tab: null,
   };
 };

@@ -222,7 +222,7 @@ TEXTS = {
         Paso {} de {}
         Informes de {}
         Ningún cliente tuvo uso de IA en {}
-        No se pudo leer el cierre de {}
+        los informes de {}
         Reabrir {}
         {} es para managers
         Herramientas de {}

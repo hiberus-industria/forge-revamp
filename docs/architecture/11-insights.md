@@ -94,7 +94,7 @@ Sin nota, la fila no dice nada.
 
 ## 5. Grupo C · Titulares y entradillas
 
-Cada pantalla abre con su conclusión (`h1`) y, solo si añade algo que no está debajo, su matiz (entradilla, D207). Las plantillas son fijas, con una variante para cuando no hay datos. El título se pinta sin punto final.
+Cada pantalla abre con su conclusión (`h1`) y, solo si añade algo que no está debajo, su matiz (entradilla, D207). Las plantillas son fijas, con una variante para cuando no hay datos. El título se pinta sin punto final. Si no se pudo leer aquello de lo que sale, el titular es el nombre de la pantalla, sin entradilla (D220).
 
 | Pantalla | `h1` | Entradilla |
 |---|---|---|

@@ -19,7 +19,6 @@ import { cn } from "../lib/utils.ts";
 import { CandidateList, type CandidateOutcome, ClientOptions } from "./catalog-decide.tsx";
 import {
   type Candidate,
-  type Client,
   isOpenCandidate,
   matchesCandidate,
   type Project,
@@ -42,7 +41,6 @@ export function ProjectsSection(props: {
   const allClients = reading(clients);
   const allProjects = reading(projects);
   const groups = projectGroups(allClients.data ?? [], allProjects.data ?? []);
-  const active = (allClients.data ?? []).filter((c) => !c.archived);
   // Los demás: ni por decidir ni decididos en esta visita desde «Por decidir», donde se quedan.
   const others = props.candidates.filter(
     (c) => !isOpenCandidate(c) && !props.outcomes.has(c.redmineProjectId),
@@ -63,7 +61,6 @@ export function ProjectsSection(props: {
       {view === "redmine" && others.length > 0 ? (
         <OtherCandidates
           candidates={others}
-          clients={active}
           outcomes={props.outcomes}
           onOutcome={props.onOutcome}
         />
@@ -81,10 +78,10 @@ export function ProjectsSection(props: {
             </div>
           ) : groups.length === 0 ? (
             <div className={cn(INSET, "pb-5")}>
-              {projects.isPending ? (
-                <Loading />
-              ) : (
+              {allClients.data && allProjects.data ? (
                 <Empty message="Aún no hay proyectos: dales cliente en «Por decidir»." />
+              ) : (
+                <Loading />
               )}
             </div>
           ) : (
@@ -112,7 +109,6 @@ export function ProjectsSection(props: {
                     <ProjectRow
                       key={p.id}
                       project={p}
-                      clients={active}
                       justAdded={
                         p.redmineProjectId !== null && props.justAdded.has(p.redmineProjectId)
                       }
@@ -128,7 +124,7 @@ export function ProjectsSection(props: {
   );
 }
 
-function ProjectRow(props: { project: Project; clients: readonly Client[]; justAdded: boolean }) {
+function ProjectRow(props: { project: Project; justAdded: boolean }) {
   const { api } = useApp();
   const queryClient = useQueryClient();
   const { project } = props;
@@ -215,7 +211,6 @@ function ProjectRow(props: { project: Project; clients: readonly Client[]; justA
           ) : (
             <DialogContent title="Cambiar de cliente" description={project.name}>
               <ClientOptions
-                clients={props.clients}
                 current={project.clientId}
                 onPick={(client) =>
                   client.id === project.clientId
@@ -241,7 +236,6 @@ const SEARCH_FROM = 8;
 /** Los de Redmine que no están por decidir. */
 function OtherCandidates(props: {
   candidates: readonly Candidate[];
-  clients: readonly Client[];
   outcomes: ReadonlyMap<number, CandidateOutcome>;
   onOutcome: (candidate: Candidate, outcome: CandidateOutcome | null) => void;
 }) {
@@ -258,7 +252,6 @@ function OtherCandidates(props: {
       idle
       title="Otros de Redmine"
       rows={shown}
-      clients={props.clients}
       outcomes={props.outcomes}
       onOutcome={props.onOutcome}
       tools={

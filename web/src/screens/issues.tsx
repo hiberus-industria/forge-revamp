@@ -75,7 +75,7 @@ export function IssuesScreen() {
   return (
     <>
       <PageHeader
-        title={data ? issuesTitle(data) : failed ? "No se pudieron leer las issues" : null}
+        title={data ? issuesTitle(data) : failed ? "Issues" : null}
         lead={data ? `En ${issuesContext(data).toLowerCase()}` : null}
       />
       <FilterBar

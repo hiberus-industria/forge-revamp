@@ -6,6 +6,7 @@ import {
   formatNumber,
   type IsoDay,
   isoDay,
+  listOf,
   madridDate,
   monthName,
   parseIsoDay,
@@ -26,11 +27,6 @@ const WORDS = ["cero", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", 
 const days = (n: number): string => `${WORDS[n] ?? formatNumber(n)} ${n === 1 ? "día" : "días"}`;
 const plural = (n: number, one: string, many: string) =>
   `${formatNumber(n)} ${n === 1 ? one : many}`;
-/** «Ana», «Ana y Pablo», «Ana, Pablo y Javier». */
-const listOf = (items: readonly string[]): string =>
-  items.length <= 1
-    ? (items[0] ?? "")
-    : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
 
 /** `2026-12` → «diciembre». */
 export const periodMonthName = (period: string): string => monthName(Number(period.slice(5, 7)));

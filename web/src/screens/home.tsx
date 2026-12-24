@@ -78,9 +78,7 @@ export function HomeScreen() {
   return (
     <>
       <PageHeader
-        title={
-          data ? homeHeadline(data.issues.items, who) : failed ? "No se pudo leer la semana" : null
-        }
+        title={data ? homeHeadline(data.issues.items, who) : failed ? "Tu trabajo" : null}
         lead={who ? `${who}, ${week.charAt(0).toLowerCase()}${week.slice(1)}` : week}
       />
       {other ? null : <OnboardingReminder onboarding={me.onboarding} />}

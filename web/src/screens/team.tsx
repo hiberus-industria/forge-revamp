@@ -109,7 +109,7 @@ export function TeamScreen() {
     <>
       <PageHeader
         context={data ? teamContext(data) : null}
-        title={data ? teamTitle(data, filtered) : failed ? "No se pudieron leer las cifras" : null}
+        title={data ? teamTitle(data, filtered) : failed ? "Equipo" : null}
         lead={data ? teamLead(data) : null}
       />
       <FilterBar

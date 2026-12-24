@@ -65,7 +65,7 @@ export function HealthScreen() {
   if (!h) {
     return (
       <>
-        <PageHeader context={context} title={failed ? "No se pudo leer Salud" : null} />
+        <PageHeader context={context} title={failed ? "Salud" : null} />
         <Section title="Salud">
           {failed ? (
             <LoadFailed what="los datos de Salud" onRetry={() => void health.refetch()} />

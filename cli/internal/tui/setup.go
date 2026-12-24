@@ -14,6 +14,7 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
@@ -197,7 +198,7 @@ func (m setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.installService()
 	case serviceDoneMsg:
 		m.steps[stepService] = serviceStep(m.steps[stepService], msg.mechanism, msg.err)
-		if msg.err != nil {
+		if m.steps[stepService].state == stepFailed {
 			m.steps[stepBackfill].state, m.steps[stepBackfill].detail = stepWarn, "Sin daemon no se lee: ejecuta forge doctor --fix."
 			m.done = true
 			return m, tea.Quit
@@ -329,6 +330,10 @@ func configStep(s setupStep, changed []string, err error) setupStep {
 }
 
 func serviceStep(s setupStep, mechanism string, err error) setupStep {
+	if receiver := new(service.ReceiverError); errors.As(err, &receiver) { // el daemon sí está
+		s.state, s.detail = stepWarn, receiver.Error()+"."
+		return s
+	}
 	if err != nil {
 		s.state, s.detail = stepFailed, err.Error()
 		return s
@@ -372,8 +377,8 @@ func setupSummary(th theme.Theme, p setup.Progress, steps []setupStep) string {
 	}
 	next := "forge status para ver el envío; forge doctor si algo no cuadra."
 	for i, s := range steps {
-		// La clave de Redmine pendiente ya dice qué hacer en su línea.
-		if i != stepRedmine && (s.state == stepFailed || s.state == stepWarn) {
+		// La clave de Redmine pendiente y el receptor ya dicen qué hacer en su línea.
+		if s.state == stepFailed || s.state == stepWarn && i != stepRedmine && i != stepService {
 			next = "forge doctor te dice qué falta y forge doctor --fix lo arregla."
 		}
 	}
@@ -425,7 +430,7 @@ func runPlainSetup(ctx context.Context, out io.Writer, th theme.Theme, deps Setu
 	mech, err := deps.InstallService(ctx)
 	m.steps[stepService] = serviceStep(m.steps[stepService], mech, err)
 	show(stepService)
-	if err != nil {
+	if m.steps[stepService].state == stepFailed {
 		m.steps[stepBackfill].state, m.steps[stepBackfill].detail = stepWarn, "Sin daemon no se lee: ejecuta forge doctor --fix."
 		show(stepBackfill)
 		return m.result(), nil

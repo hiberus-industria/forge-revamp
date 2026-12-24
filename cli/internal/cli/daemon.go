@@ -69,7 +69,7 @@ func newDaemonCmd(version string) *cobra.Command {
 			}
 			err = runDaemon(ctx, version, reg, daemonOpts{interval: interval, once: once, idleExit: idleExit, exe: exe})
 			if errors.Is(err, errRestart) {
-				return restartDaemon(exe)
+				return reexec(exe)
 			}
 			return err
 		},

@@ -12,7 +12,7 @@ help:
 	@echo "make lint       biome, tsc, redocly, golangci-lint y documentación"
 	@echo "make lint-docs  la documentación describe el diseño vigente y no cita nada que no exista"
 	@echo "make format     formatea TS/JSON y Go"
-	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, SPA, daemon y dashboard"
+	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, SPA, daemon, receptor de telemetría y dashboard"
 	@echo "make demo       borra la BD local y siembra un equipo de prueba (con make dev en marcha)"
 	@echo "make audit      captura y mide cada pantalla de la SPA (con make dev y make demo)"
 	@echo "make dev-login  forge login del daemon de desarrollo contra la API local (con make dev en marcha)"
@@ -43,7 +43,7 @@ audit:
 	node --no-warnings web/e2e/audit.ts
 
 # Artefactos de despliegue del servidor Hetzner, generados desde apphost/apphost.mts (D129).
-# El daemon que lanza Aspire usa el centro .forge-dev/ (no ~/forge) y la API local (P1.3b2).
+# El daemon y el receptor que lanza Aspire usan el centro .forge-dev/ (no ~/forge) y la API local (P1.3b2).
 DEV_FORGE := cd cli && FORGE_HOME=../.forge-dev FORGE_SERVER_URL=http://localhost:3000 go run ./cmd/forge
 
 dev-login:

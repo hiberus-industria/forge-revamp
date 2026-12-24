@@ -71,7 +71,7 @@ make gen            # regenera desde contracts/: Zod (server), tipos Go (cli) y 
 make test           # todos los tests (server, web, cli)
 make lint           # biome, tsc (también del AppHost), redocly, golangci-lint y la documentación
 make lint-docs      # solo la documentación: describe el diseño vigente, sin narrar cambios ni citar lo que no existe
-make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173), daemon del CLI y dashboard
+make dev            # aspire run: Postgres, Keycloak, API, worker, SPA (http://localhost:5173), daemon y receptor de telemetría del CLI y dashboard
 make demo           # BORRA la BD local y siembra un equipo de prueba (con make dev en marcha)
 make audit          # captura y mide cada pantalla de la SPA: tras tocar web/, y mira las capturas
 make cli-windows    # compila forge.exe y forge-daemon.exe en cli/dist/windows (sin ejecutarlos: nunca lances un .exe desde WSL)

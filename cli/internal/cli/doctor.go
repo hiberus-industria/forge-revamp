@@ -132,20 +132,22 @@ func ping(ctx context.Context, server string) error {
 	return nil
 }
 
-// installService instala (o reinstala) el servicio y espera al daemon.
+// installService instala (o reinstala) el receptor y el daemon y espera a que este
+// arranque. Un *service.ReceiverError dice que solo falta el receptor.
 func installService(l local) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		e, err := service.DefaultEnv(l.home)
 		if err != nil {
 			return err
 		}
-		if err := service.Install(ctx, e); err != nil {
+		err = service.Install(ctx, e)
+		if err != nil && !errors.As(err, new(*service.ReceiverError)) {
 			return err
 		}
 		if !service.WaitRunning(e, 10*time.Second) {
-			return errors.New("service installed but the daemon did not start")
+			return errors.New("el servicio está instalado, pero el daemon no arranca; mira por qué en ~/forge/logs")
 		}
-		return nil
+		return err
 	}
 }
 

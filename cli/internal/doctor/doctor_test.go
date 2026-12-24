@@ -242,6 +242,20 @@ func TestFixReappliesHarnessConfigAndService(t *testing.T) {
 	}
 }
 
+// Lo que falla al reinstalar lo lee la persona: va en español de principio a fin.
+func TestFixSaysInSpanishWhyTheServiceFailed(t *testing.T) {
+	ctx := context.Background()
+	d := healthy(t, openDB(t), collect.Registry{})
+	d.Service = func(context.Context) (service.Status, error) {
+		return service.Status{Mechanism: "systemd --user", Installed: true}, nil
+	}
+	busy := errors.New("otro programa usa el puerto de telemetría")
+	_, err := doctor.Fix(ctx, d, doctor.Run(ctx, d), func(context.Context) error { return busy })
+	if !errors.Is(err, busy) || err.Error() != "servicio: otro programa usa el puerto de telemetría" {
+		t.Fatalf("fix error = %v", err)
+	}
+}
+
 func TestHeartbeatCarriesOnlyIDsStatusesAndCodes(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)

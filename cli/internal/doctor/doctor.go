@@ -451,7 +451,7 @@ func Fix(ctx context.Context, d Deps, r Report, installService func(ctx context.
 	})
 	if serviceBroken && installService != nil {
 		if err := installService(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("install service: %w", err))
+			errs = append(errs, fmt.Errorf("servicio: %w", err))
 		} else {
 			res.Service = true
 		}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -11,13 +12,13 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
-// newServiceCmd es el servicio de usuario del daemon. Oculto: lo usarán
+// newServiceCmd es el servicio de usuario del receptor y del daemon. Oculto: lo usarán
 // forge setup, doctor y uninstall (P1.6b, P1.7); hasta entonces sirve para
 // probarlo a mano.
 func newServiceCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "service",
-		Short:       "Servicio de usuario que mantiene el daemon en marcha",
+		Short:       "Servicio de usuario que mantiene Forge en marcha",
 		Hidden:      true,
 		Annotations: map[string]string{noEnsure: "true"},
 	}
@@ -30,18 +31,19 @@ func newServiceCmd() *cobra.Command {
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "install",
-		Short: "Instala el servicio y arranca el daemon",
+		Short: "Instala el servicio y arranca Forge",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			e, err := env()
 			if err != nil {
 				return err
 			}
-			if err := service.Install(cmd.Context(), e); err != nil {
+			err = service.Install(cmd.Context(), e)
+			if err != nil && !errors.As(err, new(*service.ReceiverError)) {
 				return err
 			}
 			service.WaitRunning(e, 5*time.Second)
-			return printService(cmd, e)
+			return errors.Join(err, printService(cmd, e))
 		},
 	}, &cobra.Command{
 		Use:   "uninstall",
@@ -88,6 +90,16 @@ func printService(cmd *cobra.Command, e service.Env) error {
 		th.Title.Render(st.Mechanism),
 		yes(st.Installed, "instalado", "sin instalar"),
 		yes(st.Running, "en marcha", "parado"))
+	rs, err := service.CheckReceiver(cmd.Context(), e)
+	switch {
+	case errors.Is(err, service.ErrUnsupported), errors.Is(err, service.ErrNoSystemd):
+		out += "  Receptor  " + yes(false, "", "no disponible en este sistema") + "\n"
+	case err != nil:
+		return err
+	default:
+		out += "  Receptor  " + yes(rs.Installed, "instalado", "sin instalar") + "\n" +
+			"  Puerto    " + yes(rs.Err == nil, fmt.Sprintf("%d, atiende", rs.Port), fmt.Sprintf("%d, no atiende", rs.Port)) + "\n"
+	}
 	for _, p := range st.Problems {
 		out += "  " + th.Error.Render(theme.IconFail+" "+p) + "\n"
 	}

@@ -35,30 +35,38 @@ func ServerFromEnv() string {
 // del fichero: comentarios, tablas y claves que este CLI no conoce. Si ya es
 // ese, no escribe.
 func SaveServerURL(path, url string) error {
+	return save(path, serverKey, func(cfg map[string]any) bool {
+		if cur, ok := cfg[serverKey].(string); ok && strings.TrimRight(strings.TrimSpace(cur), "/") == url {
+			return false
+		}
+		cfg[serverKey] = url
+		return true
+	}, func(data []byte) []byte { return withServerURL(data, url) })
+}
+
+// save cambia key en config.toml. set la pone en lo ya leído (false = ya estaba) y
+// edit, en el texto.
+func save(path, key string, set func(cfg map[string]any) bool, edit func([]byte) []byte) error {
 	f, err := textfile.Load(path, 0o644)
 	if err != nil {
 		return err
 	}
-	var before map[string]any
-	if err := toml.Unmarshal(f.Data, &before); err != nil {
+	want := map[string]any{}
+	if err := toml.Unmarshal(f.Data, &want); err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	if cur, ok := before[serverKey].(string); ok && strings.TrimRight(strings.TrimSpace(cur), "/") == url {
+	if !set(want) {
 		return nil
 	}
-	next := withServerURL(f.Data, url)
+	next := edit(f.Data)
 	// Se relee el resultado: si el fichero tiene una forma que la edición por
 	// líneas no entiende, se queda como estaba.
-	if before == nil {
-		before = map[string]any{}
-	}
-	before[serverKey] = url
 	var after map[string]any
 	if err := toml.Unmarshal(next, &after); err != nil {
-		return fmt.Errorf("set %s in %s: %w", serverKey, path, err)
+		return fmt.Errorf("set %s in %s: %w", key, path, err)
 	}
-	if !reflect.DeepEqual(before, after) {
-		return fmt.Errorf("set %s in %s: %w", serverKey, path, errUnsupportedLayout)
+	if !reflect.DeepEqual(want, after) {
+		return fmt.Errorf("set %s in %s: %w", key, path, errUnsupportedLayout)
 	}
 	return textfile.WriteAtomic(f.Path, next, f.Perm)
 }

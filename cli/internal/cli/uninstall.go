@@ -23,7 +23,7 @@ func newUninstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "uninstall",
 		Short: "Quita Forge de este equipo (conserva ~/forge salvo con --purge)",
-		Long: "Para el daemon y quita el servicio, la configuración que Forge puso en los harnesses\n" +
+		Long: "Para Forge y quita el servicio, la configuración que Forge puso en los harnesses\n" +
 			"(las copias de seguridad se quedan) y los binarios. Conserva ~/forge (lo pendiente de\n" +
 			"enviar, los cursores y la sesión) para reinstalar sin perder nada; --purge lo borra también.",
 		Args:        cobra.NoArgs,
@@ -92,10 +92,10 @@ func confirmUninstall(root string, purge bool) (bool, error) {
 func printUninstall(th theme.Theme, root string, purge bool, r uninstall.Report) {
 	var b strings.Builder
 	line := func(s string) { b.WriteString(th.Text.Render(theme.IconDone+" "+s) + "\n") }
-	if r.DaemonRunning {
-		b.WriteString(th.Error.Render(theme.IconFail+" El daemon no se ha parado: ciérralo a mano (o cierra la sesión).") + "\n")
+	if r.StillRunning {
+		b.WriteString(th.Error.Render(theme.IconFail+" Forge no se ha parado del todo: cierra a mano sus procesos (o cierra la sesión).") + "\n")
 	} else {
-		line("Daemon parado y servicio quitado.")
+		line("Forge parado y servicio quitado.")
 	}
 	for _, p := range r.Changed {
 		line("Configuración de Forge quitada de " + p + " (la copia de seguridad se queda).")

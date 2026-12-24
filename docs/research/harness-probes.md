@@ -109,7 +109,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 
 ## Viabilidad por sistema (2026-12-23)
 
-> Condición de entrada de F4 (D215). Herramientas reales contra un modelo simulado, sin cuentas ni gasto: `tools/otlp-viability/suite.py`. Se comparan las llamadas servidas con las recibidas. Claude Code 2.1.345, Codex 0.169.0, Copilot CLI 1.0.124, opencode 2.5.0. El receptor es de prueba: el de Forge aún no existe (P4.1a).
+> Condición de entrada de F4 (D215). Herramientas reales contra un modelo simulado, sin cuentas ni gasto: `tools/otlp-viability/suite.py`. Se comparan las llamadas servidas con las recibidas. Claude Code 2.1.345, Codex 0.169.0, Copilot CLI 1.0.124, opencode 2.5.0. El receptor de la tabla es el de prueba (`rx/`); con el de Forge, en *Con el receptor de Forge*.
 
 | Herramienta | macOS | Linux | Windows | WSL con systemd | WSL sin systemd |
 |---|---|---|---|---|---|
@@ -123,6 +123,17 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 ✅ = ninguna llamada perdida en los casos exigidos. CI de GitHub, 2026-12-23: 20 de 20 casos como se esperaba en cada sistema (17 sin pérdida y los 3 de control, que pierden como se espera); Windows, tres veces seguidas. El puerto lo guarda launchd en macOS, systemd en Linux y WSL con systemd, y el guardián en Windows y WSL sin systemd.
 
 Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada mensaje), `crash` (muerto justo tras el mensaje, mientras se cierra la sesión) y `long` (mensajes de 12 s con el receptor muriendo cada 1,5 s). Más allá de lo exigido: `slow` (45 s sin atender) y `exit` (lo mismo con la sesión ya cerrada). En Copilot CLI, fichero normal y fichero renombrado a mitad. `plain` es el control: puerto cerrado 15 s, y ahí **se espera** perder llamadas en todos los sistemas.
+
+**Con el receptor de Forge** (`FORGE_RECEIVER=1`, 2026-12-24; las mismas versiones, y con las trazas de Codex activadas)
+
+| Sistema | Comprobación | Resultado |
+|---|---|---|
+| Linux, systemd 249 (contenedor) | La batería entera, leyendo el diario | ✅ 20 de 20 casos como se esperaba |
+| macOS y WSL con systemd | La batería entera: `gh workflow run otlp-viability.yml -f receiver=forge` | sin probar |
+| Windows y WSL sin systemd | — | sin probar: necesitan el guardián (P4.1b) |
+| Linux, systemd 249, 252 y 255 (contenedores) | `TestReceiverServiceEndToEnd`, con envíos cada 50 ms: `kill -9` cinco veces, relevo a otra versión con la señal de `forge update` y reinstalar sin cambios, también con el receptor parado 4 s | ✅ nada perdido; la espera más larga, 0,5 s tras `kill -9` y menos de 40 ms en el relevo |
+| Los mismos | Binario que falla siempre al arrancar, 30 s con conexiones | ✅ el puerto no se cierra (unos 120 arranques) y, al reponer el binario, atiende solo. Sin `RestartSec` eran unos 500 arranques por segundo |
+| Linux (ext4 en WSL2) | Sincronizar el diario en cada petición (`BenchmarkAppend`) | 1,4 ms cada una; 26 ms con 20 a la vez. No hace falta agruparlas |
 
 **Lo que enseñó la batería**
 - Se probaron tres guardianes. (1) El receptor vuelve a abrir el puerto: pierde 4 de 4 en `crash`. (2) El guardián le presta el puerto abierto: bien en macOS y WSL, pero en Windows el puerto queda atado al proceso muerto («The parameter is incorrect»); soltándolo con `NtSetInformationFile` seguían fallando opencode (0 llamadas) y algún relevo. (3) **El guardián acepta la petición y la entrega al receptor, reintentando**: el elegido.

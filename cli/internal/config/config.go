@@ -23,6 +23,13 @@ const ServerURLEnv = "FORGE_SERVER_URL"
 type Config struct {
 	ServerURL  string     `toml:"server_url"`
 	Collectors Collectors `toml:"collectors"`
+	Telemetry  Telemetry  `toml:"telemetry"`
+}
+
+// Telemetry es [telemetry] en config.toml.
+type Telemetry struct {
+	// Port es el puerto en el que este equipo recibe la telemetría.
+	Port int `toml:"port"`
 }
 
 // Collectors son los umbrales de D104 ([collectors] en config.toml). Los que

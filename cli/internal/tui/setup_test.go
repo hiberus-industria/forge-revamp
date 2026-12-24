@@ -14,6 +14,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
@@ -110,6 +111,42 @@ func TestPlainSetupWithoutServiceSkipsTheBackfill(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("falta %q en:\n%s", want, out.String())
 		}
+	}
+}
+
+// Sin receptor el daemon sí corre: se dice, y setup sigue.
+func TestPlainSetupGoesOnWithoutTheReceiver(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	ctx := context.Background()
+	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	res, err := RunSetup(ctx, &out, SetupDeps{
+		ForgeHome: "/home/anon/forge",
+		Harnesses: []setup.Harness{{Kind: "opencode", Name: "opencode", Installed: true}},
+		Configure: func() ([]string, error) { return nil, nil },
+		InstallService: func(context.Context) (string, error) {
+			return "systemd --user", errors.Join(&service.ReceiverError{Err: service.ErrPortBusy}, statedb.Set(ctx, db, "last_pass", time.Now().UTC().Format(time.RFC3339)))
+		},
+		Watcher: w, Timeout: 5 * time.Second, Poll: 10 * time.Millisecond,
+	})
+	if err != nil || res.Failed {
+		t.Fatalf("res=%+v err=%v\n%s", res, err, out.String())
+	}
+	for _, want := range []string{"Forge no puede recibir telemetría en este equipo: otro programa", "✓ Uso del mes"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("falta %q en:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "doctor --fix") {
+		t.Errorf("doctor no libera un puerto ocupado:\n%s", out.String())
 	}
 }
 

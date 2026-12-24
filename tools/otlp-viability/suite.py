@@ -6,6 +6,9 @@ Lanza los harnesses reales, con configuración aislada y sin cuentas, contra un 
 
   python3 tools/otlp-viability/suite.py                 # todo lo instalado
   python3 tools/otlp-viability/suite.py claude kill     # un harness y un caso
+  FORGE_RECEIVER=1 python3 tools/otlp-viability/suite.py   # con el receptor de Forge en lugar del de prueba
+
+Con FORGE_RECEIVER, el binario es FORGE_BIN o, si no está, uno compilado de cli/. Necesita launchd o systemd.
 
 Casos en los que no se puede perder nada:
   kill    el receptor muere antes de cada mensaje
@@ -32,10 +35,14 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 OS = {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, "Linux")
 HELD = os.environ.get("FORGE_HELD") or {"macOS": "launchd", "Linux": "systemd", "Windows": "guard"}[OS]
+USE_FORGE = bool(os.environ.get("FORGE_RECEIVER"))
 DOWN, WAIT, TOKEN = 45, 7, "forge-probe-token"
 ROOT = os.path.realpath(tempfile.mkdtemp(prefix="forge-viability-"))
 CALLS, RX = os.path.join(ROOT, "calls.jsonl"), os.path.join(ROOT, "rx.exe")
+FORGE = os.environ.get("FORGE_BIN") or os.path.join(ROOT, "forge")
 OC_LOCK = threading.Lock()  # opencode: un solo servicio a la vez
+UNIT_LOCK = threading.Lock()  # systemd: la recarga de un caso hace fallar el arranque de otro
+PORTS = set()  # ya repartidos: entre elegir uno y abrirlo, otro caso puede sacar el mismo
 
 
 def free_port():
@@ -43,9 +50,11 @@ def free_port():
         with socket.socket() as s:
             try:
                 s.bind(("127.0.0.1", port := random.randrange(20000, 30000)))
-                return port
             except OSError:
-                pass
+                continue
+            if port not in PORTS:
+                PORTS.add(port)
+                return port
 
 
 MODEL = f"http://127.0.0.1:{free_port()}"
@@ -57,22 +66,27 @@ def run(cmd, env=None, cwd=None, timeout=90, **kw):
 
 
 class Receiver:
+    env = {}  # del receptor
+
     def __init__(self, name, mode):
         self.name, self.mode, self.port = name, mode, free_port()
         self.out, self.proc, self.unit = os.path.join(ROOT, name + ".rx.jsonl"), None, f"forge-viability-{os.getpid()}-{name}"
         self.url = f"http://127.0.0.1:{self.port}"
         getattr(self, "_" + mode)()
 
+    def cmd(self, mode):
+        return [RX, mode, self.out] + ([str(self.port)] if mode in ("own", "guard") else [])
+
     def _own(self):
-        self.proc = subprocess.Popen([RX, "own", self.out, str(self.port)])
+        self.proc = subprocess.Popen(self.cmd("own"), env={**os.environ, **self.env})
 
     def _guard(self):
-        self.proc = subprocess.Popen([RX, "guard", self.out, str(self.port)])
+        self.proc = subprocess.Popen(self.cmd("guard"))
 
     def _launchd(self):
         self.plist = os.path.join(ROOT, self.unit + ".plist")
         with open(self.plist, "wb") as f:
-            plistlib.dump({"Label": self.unit, "ProgramArguments": [RX, "launchd", self.out], "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 1,
+            plistlib.dump({"Label": self.unit, "ProgramArguments": self.cmd("launchd"), "EnvironmentVariables": self.env, "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 1,
                            "inetdCompatibility": {"Wait": True}, "Sockets": {"L": {"SockNodeName": "127.0.0.1", "SockServiceName": str(self.port), "SockFamily": "IPv4"}}}, f)
         subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", self.plist], check=True)
 
@@ -80,17 +94,31 @@ class Receiver:
         d = os.path.expanduser("~/.config/systemd/user")
         os.makedirs(d, exist_ok=True)
         with open(f"{d}/{self.unit}.socket", "w") as f:
-            f.write(f"[Socket]\nListenStream=127.0.0.1:{self.port}\n")
+            f.write(f"[Socket]\nListenStream=127.0.0.1:{self.port}\nTriggerLimitIntervalSec=0\n")
         with open(f"{d}/{self.unit}.service", "w") as f:
-            f.write(f"[Unit]\nStartLimitIntervalSec=0\n[Service]\nExecStart={RX} systemd {self.out}\n")
-        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-        subprocess.run(["systemctl", "--user", "start", self.unit + ".socket"], check=True)
+            f.write(f"[Unit]\nStartLimitIntervalSec=0\n[Service]\nExecStart={' '.join(self.cmd('systemd'))}\nRestart=on-failure\nRestartSec=200ms\n" + "".join(f"Environment={k}={v}\n" for k, v in self.env.items()))
+        with UNIT_LOCK:
+            subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+            r = subprocess.run(["systemctl", "--user", "start", self.unit + ".socket"], capture_output=True, text=True)
+        if r.returncode:
+            state = subprocess.run(["systemctl", "--user", "status", "--no-pager", self.unit + ".socket"], capture_output=True, text=True)
+            raise RuntimeError(f"no arranca {self.unit}.socket: {r.stderr.strip()} {state.stdout.strip()[-400:]}")
+
+    def pid_file(self):
+        return self.out + ".pid"
+
+    def pid(self):
+        with open(self.pid_file()) as f:
+            return int(f.read())
+
+    def delay(self, seconds):  # el receptor siguiente tarda en atender
+        with open(self.out + ".delay", "w") as f:
+            f.write(str(seconds))
 
     def kill(self):
         try:
-            with open(self.out + ".pid") as f:
-                pid = int(f.read())
-            os.remove(self.out + ".pid")  # antes de matarlo: después ya puede ser el del receptor siguiente
+            pid = self.pid()
+            os.remove(self.pid_file())  # antes de matarlo: después ya puede ser el del receptor siguiente
             os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # en Windows, TerminateProcess
         except (OSError, ValueError):
             return False
@@ -124,6 +152,52 @@ class Receiver:
                 yield d["token"], x.get("name"), {a["key"]: val(a["value"]) for a in x.get("attributes", [])}
 
 
+class ForgeReceiver(Receiver):
+    """El receptor de Forge, con el puerto en las mismas manos y su propio ~/forge en cada caso."""
+
+    def __init__(self, name, mode):
+        self.home = os.path.join(ROOT, name + ".forge")
+        self.env = {"FORGE_HOME": self.home}
+        os.makedirs(self.home + "/state", mode=0o700)
+        super().__init__(name, mode)
+
+    def cmd(self, mode):
+        if mode == "own":  # el puerto que abre él sale de config.toml
+            with open(self.home + "/config.toml", "w") as f:
+                f.write(f"[telemetry]\nport = {self.port}\n")
+            return [FORGE, "receiver"]
+        return [FORGE, "receiver", "--socket", mode]
+
+    def pid_file(self):
+        return self.home + "/state/receiver.json"
+
+    def pid(self):
+        with open(self.pid_file()) as f:
+            return json.load(f)["pid"]
+
+    def delay(self, seconds):
+        # Con el bloqueo del receptor en otras manos, el siguiente no arranca: falla y lo relanzan, una y otra vez.
+        # Se pide antes de matar al que lo tiene, para cogerlo en cuanto lo suelte.
+        import fcntl
+
+        def hold():
+            with open(self.home + "/state/receiver.lock", "a") as f:
+                fcntl.flock(f, fcntl.LOCK_EX)
+                time.sleep(seconds)
+
+        threading.Thread(target=hold, daemon=True).start()
+        time.sleep(.2)
+
+    def records(self):
+        """Los registros de uso del diario, que no guarda el token."""
+        d = self.home + "/telemetry"
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            for l in open(os.path.join(d, name), encoding="utf-8"):
+                x = json.loads(l)
+                if x["kind"] == "call":
+                    yield None, x["name"], x["attrs"]
+
+
 class Claude:
     def __init__(self, name, rx):
         home = os.path.join(ROOT, name)
@@ -148,7 +222,7 @@ class Claude:
 
     @staticmethod
     def usage(name, a):
-        return (a["input_tokens"], a["output_tokens"]) if a.get("event.name") == "api_request" else None
+        return (a["input_tokens"], a["output_tokens"]) if "api_request" in (name, a.get("event.name")) else None
 
 
 class Opencode:
@@ -188,7 +262,7 @@ class Codex:
         with open(self.home + "/config.toml", "w") as f:
             f.write(f'model = "mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "{MODEL}/v1"\nenv_key = "PROBE_KEY"\nwire_api = "responses"\n'
                     f'[analytics]\nenabled = false\n[otel]\nlog_user_prompt = false\nmetrics_exporter = "none"\n'
-                    f'exporter = {{ otlp-http = {{ endpoint = "{rx.url}/v1/logs", protocol = "json", headers = {{ x-forge-token = "{TOKEN}" }} }} }}\n')
+                    + "".join(f'{k} = {{ otlp-http = {{ endpoint = "{rx.url}/v1/{path}", protocol = "json", headers = {{ x-forge-token = "{TOKEN}" }} }} }}\n' for k, path in (("exporter", "logs"), ("trace_exporter", "traces"))))
 
     def turn(self, n):
         r = run(["codex", "exec", "--skip-git-repo-check", f"Responde solo: {n}"], self.env, self.home + "/w")
@@ -200,7 +274,7 @@ class Codex:
 
     @staticmethod
     def usage(name, a):
-        return (a["input_token_count"], a["output_token_count"]) if a.get("event.kind") == "response.completed" and "output_token_count" in a else None
+        return (a["input_token_count"], a["output_token_count"]) if "response.completed" in (name, a.get("event.kind")) and "output_token_count" in a else None
 
 
 def clean_env():
@@ -223,7 +297,7 @@ def report(name, got, extra, expect_loss=False):
 
 def network_case(tool, case):
     name, cls = f"{tool}-{case}", {"claude": Claude, "opencode": Opencode, "codex": Codex}[tool]
-    rx, kills = Receiver(name, "own" if case == "plain" else HELD), []
+    rx, kills = (ForgeReceiver if USE_FORGE else Receiver)(name, "own" if case == "plain" else HELD), []
     time.sleep(1)
     try:
         h = cls(name, rx)
@@ -259,8 +333,7 @@ def network_case(tool, case):
                 h.turn(n)
                 time.sleep(WAIT)
         elif case != "crash":
-            with open(rx.out + ".delay", "w") as f:
-                f.write(str(DOWN))
+            rx.delay(DOWN)
             kills.append(rx.kill())
             h.turn(2)
             if case == "slow":
@@ -275,7 +348,7 @@ def network_case(tool, case):
         if u:
             got.append((int(u[0]), int(u[1])))
             tokens.add(token)
-    return report(name, got, {"kills": kills, "token": tokens == {True}}, expect_loss=case == "plain")
+    return report(name, got, {"kills": kills, **({} if USE_FORGE else {"token": tokens == {True}})}, expect_loss=case == "plain")
 
 
 def copilot_case(case):
@@ -341,10 +414,15 @@ def one(tool, case, rows):
 
 
 def main(argv):
-    subprocess.run(["go", "build", "-o", RX, "."], cwd=os.path.join(HERE, "rx"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+    if USE_FORGE and HELD == "guard":
+        sys.exit("El receptor de Forge necesita launchd o systemd: su guardián es de P4.1b.")
+    if not USE_FORGE:
+        subprocess.run(["go", "build", "-o", RX, "."], cwd=os.path.join(HERE, "rx"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+    elif not os.environ.get("FORGE_BIN"):
+        subprocess.run(["go", "build", "-o", FORGE, "./cmd/forge"], cwd=os.path.join(HERE, "../../cli"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
     model = subprocess.Popen([sys.executable, os.path.join(HERE, "model.py"), MODEL.rsplit(":", 1)[1], CALLS])
     todo = [(t, c) for t, cs in CASES.items() for c in cs if shutil.which(t) and (not argv or argv[0] == t) and (len(argv) < 2 or c in argv[1:])]
-    print(OS, {t: (run([t, "--version"]).stdout.strip().splitlines() or ["?"])[0] for t in sorted({t for t, _ in todo})}, flush=True)
+    print(OS, "receptor de Forge" if USE_FORGE else "receptor de prueba", {t: (run([t, "--version"]).stdout.strip().splitlines() or ["?"])[0] for t in sorted({t for t, _ in todo})}, flush=True)
     rows = []
     try:
         ts = [threading.Thread(target=one, args=(t, c, rows)) for t, c in todo]

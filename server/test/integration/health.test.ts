@@ -62,47 +62,53 @@ const register = async (token: string, machine: string) => {
   });
   return ((await res.json()) as { id: string }).id;
 };
-type Collector = {
+type Tool = {
   toolKind: string;
-  harnessVersion: string;
-  state: "ok" | "untested" | "paused";
+  version: string | null;
+  state?: "ok" | "no_telemetry" | "missing_calls";
+  reason?: string;
   since?: string;
+  detected?: boolean;
+  malformed?: Record<string, number>;
 };
+const opencode: Tool = { toolKind: "opencode", version: "2.4.3" };
+const claude: Tool = { toolKind: "claude_code", version: "2.1.341" };
 const heartbeat = (
   token: string,
   deviceId: string,
-  collectors: Collector[],
-  extra: { cliVersion?: string; resyncDone?: string[]; rejected?: unknown } = {},
+  tools: Tool[],
+  extra: { cliVersion?: string; resyncDone?: string[]; rejected?: unknown; doctor?: unknown } = {},
 ) =>
   call(token, "POST", "/v1/devices/heartbeat", {
     deviceId,
     cliVersion: extra.cliVersion ?? "0.3.0",
-    collectors: collectors.map((c) => ({
-      toolKind: c.toolKind,
-      detected: true,
-      harnessVersion: c.harnessVersion,
-      testedRange: null,
-      state: c.state,
-      reason: c.state === "paused" ? "format_unrecognized" : null,
-      since: c.since ?? null,
-      malformed: {},
-      lastEventAt: null,
+    tools: tools.map((t) => ({
+      toolKind: t.toolKind,
+      detected: t.detected ?? true,
+      version: t.version,
+      state: t.state ?? "ok",
+      reason: t.reason ?? null,
+      since: t.since ?? null,
+      malformed: t.malformed ?? {},
+      lastUseAt: null,
     })),
     discardedChannels: [],
     // Sin `rejected`, como un CLI anterior a D218.
     ...(extra.rejected ? { rejected: extra.rejected } : {}),
-    doctor: null,
+    doctor: extra.doctor ?? null,
     resyncDone: extra.resyncDone ?? [],
   });
 
 type Health = {
   counter: number;
-  versions: {
+  tools: {
     toolKind: string;
-    harnessVersion: string | null;
+    version: string | null;
     state: string;
+    reason: string | null;
     devices: number;
-    paused: { deviceLabel: string; daysLeft: number | null }[];
+    malformed: number;
+    affected: { deviceLabel: string; since: string; diaryDaysLeft: number | null }[];
   }[];
   resyncs: { id: string; done: number; total: number; missing: { state: string }[] }[];
   rereadableTools: string[];
@@ -135,29 +141,33 @@ describe("Salud (D105)", () => {
     expect(res.status).toBe(403);
   });
 
-  it("dispositivos, versiones, trabajos fallidos y barridos aparecen y suman lo que deben", async () => {
+  it("dispositivos, herramientas, trabajos fallidos y barridos aparecen y suman lo que deben", async () => {
     const marta = await as("kc-marta", true);
     const javier = await as("kc-javier");
     // Un dispositivo sin heartbeat desde el lunes 7 por la mañana: martes y miércoles enteros.
     const offline = await register(javier, "javier-portatil");
-    await heartbeat(javier, offline, [
-      { toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" },
-    ]);
+    await heartbeat(javier, offline, [opencode]);
     await env.pool.query("UPDATE identity.device_status SET at = $1 WHERE device_id = $2", [
       new Date("2026-12-07T08:00:00Z"),
       offline,
     ]);
-    // Otra persona con Claude Code en pausa desde hace 4 días y una versión no probada.
+    // Otra persona a la que le faltan llamadas de Claude Code y que envía Copilot CLI a otro sitio.
     const lucia = await as("kc-lucia");
-    const paused = await register(lucia, "lucia-mac");
-    await heartbeat(lucia, paused, [
+    const mac = await register(lucia, "lucia-mac");
+    await heartbeat(lucia, mac, [
       {
-        toolKind: "claude_code",
-        harnessVersion: "2.2.0",
-        state: "paused",
+        ...claude,
+        state: "missing_calls",
+        reason: "no_tokens",
         since: minutesAgo(4 * 24 * 60).toISOString(),
       },
-      { toolKind: "copilot_cli", harnessVersion: "1.0.9", state: "untested" },
+      {
+        toolKind: "copilot_cli",
+        version: "1.0.9",
+        state: "no_telemetry",
+        reason: "other_destination",
+        since: minutesAgo(60).toISOString(),
+      },
     ]);
 
     // Un trabajo fallido (último intento) y otro que falló pero luego fue bien.
@@ -185,7 +195,7 @@ describe("Salud (D105)", () => {
           schema: "forge.usage.v1",
           eventId: `sha256:${sha("health-event")}`,
           occurredAt: "2026-12-09T10:00:00Z",
-          deviceId: paused,
+          deviceId: mac,
           tool: { kind: "copilot_cli", version: "1.0.9" },
           parserRev: 1,
           session: { externalId: "ses-health" },
@@ -221,15 +231,22 @@ describe("Salud (D105)", () => {
         problems: [expect.objectContaining({ kind: "offline" })],
       }),
     ]);
-    const claude = h.versions.find((v) => v.toolKind === "claude_code");
-    expect(claude).toMatchObject({ harnessVersion: "2.2.0", state: "paused", devices: 1 });
-    expect(claude?.paused).toEqual([
-      expect.objectContaining({ deviceLabel: "lucia-mac", daysLeft: 26 }),
+    expect(h.tools).toEqual([
+      expect.objectContaining({
+        toolKind: "claude_code",
+        version: "2.1.341",
+        state: "missing_calls",
+        reason: "no_tokens",
+        devices: 1,
+        affected: [expect.objectContaining({ deviceLabel: "lucia-mac", diaryDaysLeft: 26 })],
+      }),
+      expect.objectContaining({
+        toolKind: "copilot_cli",
+        reason: "other_destination",
+        affected: [expect.objectContaining({ diaryDaysLeft: null })],
+      }),
+      expect.objectContaining({ toolKind: "opencode", state: "ok", reason: null, affected: [] }),
     ]);
-    expect(h.versions.find((v) => v.toolKind === "copilot_cli")?.state).toBe("untested");
-    expect(h.versions.find((v) => v.toolKind === "opencode")?.state).toBe("ok");
-    // Las versiones en pausa, primero.
-    expect(h.versions[0]?.state).toBe("paused");
     expect(h.server.failedJobs).toEqual([
       {
         queue: "pricing.snapshot",
@@ -249,9 +266,15 @@ describe("Salud (D105)", () => {
       undecidedModels: 1,
       unknown: 0,
     });
-    expect(h.rereadableTools).toEqual(["claude_code", "copilot_cli", "opencode"]);
-    // Sin conexión + en pausa + trabajo fallido + valoración atrasada; la versión no probada y el
-    // modelo sin decidir no suman.
+    expect(h.rereadableTools).toEqual([
+      "claude_code",
+      "codex",
+      "copilot_cli",
+      "copilot_vscode",
+      "opencode",
+    ]);
+    // Sin conexión + faltan llamadas + trabajo fallido + valoración atrasada; la telemetría que va a
+    // otro sitio y el modelo sin decidir no suman.
     expect(h.counter).toBe(4);
     expect(await menuHealth(marta)).toBe(4);
 
@@ -268,23 +291,147 @@ describe("Salud (D105)", () => {
     const marta = await as("kc-marta", true);
     // El portátil de javier lleva sin heartbeat desde el lunes 7: solo, es un problema.
     const offline = await register(javier, "javier-portatil");
-    await heartbeat(javier, offline, [
-      { toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" },
-    ]);
+    await heartbeat(javier, offline, [opencode]);
     await env.pool.query("UPDATE identity.device_status SET at = $1 WHERE device_id = $2", [
       new Date("2026-12-07T08:00:00Z"),
       offline,
     ]);
     expect((await health(marta)).devices.map((d) => d.label)).toContain("javier-portatil");
     const wsl = await register(javier, "javier-wsl");
-    await heartbeat(javier, wsl, [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" }]);
+    await heartbeat(javier, wsl, [opencode]);
     // Ahora javier tiene un dispositivo conectado: el portátil queda cubierto.
     expect((await health(marta)).devices.map((d) => d.label)).not.toContain("javier-portatil");
   });
 });
 
+describe("Herramientas por revisar (D104)", () => {
+  const ago = (days: number) => minutesAgo(days * 24 * 60).toISOString();
+
+  it("una fila por herramienta, versión, estado y motivo; lo más urgente, primero", async () => {
+    const marta = await as("kc-marta", true);
+    const pablo = await as("kc-pablo");
+    const before = (await health(marta)).counter;
+    const pc = await register(pablo, "pablo-pc");
+    const mac = await register(pablo, "pablo-mac");
+    const noTokens = { state: "missing_calls", reason: "no_tokens" } as const;
+    await heartbeat(pablo, pc, [
+      { ...claude, malformed: { bad_json: 2 } },
+      { toolKind: "codex", version: "0.144.2", ...noTokens, since: ago(3) },
+      { ...opencode, state: "no_telemetry", reason: "port_closed", since: ago(1) },
+      { toolKind: "copilot_cli", version: "1.0.9", state: "no_telemetry", reason: "managed" },
+      { toolKind: "copilot_vscode", version: null, detected: false },
+    ]);
+    await heartbeat(pablo, mac, [
+      { ...claude, malformed: { bad_json: 1, bad_date: 1 } },
+      { toolKind: "codex", version: "0.144.2", ...noTokens, since: ago(20) },
+      { ...opencode, state: "missing_calls", reason: "sequence_gaps", since: ago(2) },
+    ]);
+    const h = await health(marta);
+    expect(h.tools.map((t) => [t.toolKind, t.state, t.reason, t.devices])).toEqual([
+      ["opencode", "no_telemetry", "port_closed", 1],
+      ["codex", "missing_calls", "no_tokens", 2],
+      ["opencode", "missing_calls", "sequence_gaps", 1],
+      ["copilot_cli", "no_telemetry", "managed", 1],
+      ["claude_code", "ok", null, 2],
+    ]);
+    expect(h.tools.find((t) => t.toolKind === "codex")?.affected).toMatchObject([
+      { deviceLabel: "pablo-pc", diaryDaysLeft: 27 },
+      { deviceLabel: "pablo-mac", diaryDaysLeft: 10 },
+    ]);
+    // Sin `since`, vale la hora del heartbeat: el servidor no exige que las tres cosas casen.
+    expect(h.tools.find((t) => t.reason === "managed")?.affected[0]?.since).toBe(NOW.toISOString());
+    expect(h.tools.find((t) => t.state === "ok")?.malformed).toBe(4);
+    // Cada dispositivo cuenta una vez.
+    expect(h.counter).toBe(before + 2);
+  });
+
+  it("no junta versiones ni motivos distintos; a igual estado, antes la de menos días de diario", async () => {
+    const marta = await as("kc-marta", true);
+    const pablo = await as("kc-pablo");
+    const pc = await register(pablo, "pablo-pc");
+    const mac = await register(pablo, "pablo-mac");
+    const noTokens = { state: "missing_calls", reason: "no_tokens" } as const;
+    const silent = { toolKind: "codex", version: "0.144.2", state: "no_telemetry" } as const;
+    // `copilot_cli` 1.0.10 va antes que 1.0.9: es la mayor, aunque como texto sea al revés.
+    await heartbeat(pablo, pc, [
+      { ...silent, reason: "port_closed", since: ago(1) },
+      { ...claude, ...noTokens, since: ago(2) },
+      { toolKind: "copilot_cli", version: "1.0.9", ...noTokens, since: ago(5) },
+      { ...opencode, reason: "managed" },
+    ]);
+    await heartbeat(pablo, mac, [
+      { ...silent, reason: "config_missing", since: ago(1) },
+      { ...opencode, ...noTokens, since: ago(25) },
+      { toolKind: "copilot_cli", version: "1.0.10", ...noTokens, since: ago(5) },
+    ]);
+    const wsl = await register(pablo, "pablo-wsl");
+    await heartbeat(pablo, wsl, [opencode]);
+    const { tools } = await health(marta);
+    expect(tools.map((t) => [t.toolKind, t.version, t.state, t.reason, t.devices])).toEqual([
+      ["codex", "0.144.2", "no_telemetry", "port_closed", 1],
+      ["codex", "0.144.2", "no_telemetry", "config_missing", 1],
+      ["opencode", "2.4.3", "missing_calls", "no_tokens", 1],
+      ["copilot_cli", "1.0.10", "missing_calls", "no_tokens", 1],
+      ["copilot_cli", "1.0.9", "missing_calls", "no_tokens", 1],
+      ["claude_code", "2.1.341", "missing_calls", "no_tokens", 1],
+      // Un motivo que no casa con `ok` no parte la fila.
+      ["opencode", "2.4.3", "ok", null, 2],
+    ]);
+  });
+
+  it("la telemetría que va a otro sitio sale, pero no suma en ningún contador", async () => {
+    const marta = await as("kc-marta", true);
+    const before = await menuHealth(marta);
+    const device = await register(marta, "marta-pc");
+    await heartbeat(marta, device, [
+      { ...claude, state: "no_telemetry", reason: "managed", since: ago(9) },
+      { ...opencode, state: "no_telemetry", reason: "other_destination", since: ago(9) },
+    ]);
+    const settings = async () =>
+      ((await (await call(marta, "GET", "/v1/me")).json()) as { counters: { settings: number } })
+        .counters.settings;
+    expect((await health(marta)).tools).toHaveLength(2);
+    expect(await menuHealth(marta)).toBe(before);
+    expect(await settings()).toBe(0);
+    await heartbeat(marta, device, [
+      { ...claude, state: "no_telemetry", reason: "config_missing", since: ago(9) },
+    ]);
+    expect(await menuHealth(marta)).toBe((before ?? 0) + 1);
+    expect(await settings()).toBe(1);
+  });
+
+  it("forge doctor no repite una herramienta que ya sale por revisar; lo demás sigue saliendo", async () => {
+    const marta = await as("kc-marta", true);
+    const pablo = await as("kc-pablo");
+    const device = await register(pablo, "pablo-pc");
+    const fail = (id: string) => ({ id, status: "fail", code: "x" });
+    const doctor = {
+      checks: [fail("tool.opencode"), fail("tool.claude_code"), fail("opencode.litellm_prices")],
+    };
+    const checks = async () =>
+      (await health(marta)).devices.flatMap((d) =>
+        d.problems.flatMap((p) => (p as { checks?: string[] }).checks ?? []),
+      );
+    await heartbeat(
+      pablo,
+      device,
+      [claude, { ...opencode, state: "no_telemetry", reason: "port_closed", since: ago(1) }],
+      { doctor },
+    );
+    expect(await checks()).toEqual(["tool.claude_code", "opencode.litellm_prices"]);
+    // Es lo único que falla: el dispositivo no sale, la herramienta sí.
+    await heartbeat(
+      pablo,
+      device,
+      [{ ...opencode, state: "no_telemetry", reason: "port_closed", since: ago(1) }],
+      { doctor: { checks: [fail("tool.opencode")] } },
+    );
+    expect((await health(marta)).devices).toEqual([]);
+  });
+});
+
 describe("Usos rechazados (D218)", () => {
-  const oc: Collector[] = [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" }];
+  const oc = [opencode];
   const problems = async (token: string) =>
     (await health(token)).devices.map((d) => ({ label: d.label, problems: d.problems }));
 
@@ -344,20 +491,11 @@ describe("Relecturas (D104, D170)", () => {
     const marta = await as("kc-marta", true);
     const pablo = await as("kc-pablo");
     const withOpencode = await register(pablo, "pablo-oc");
-    await heartbeat(pablo, withOpencode, [
-      { toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" },
-    ]);
+    await heartbeat(pablo, withOpencode, [opencode]);
     const claudeOnly = await register(pablo, "pablo-claude");
-    await heartbeat(pablo, claudeOnly, [
-      { toolKind: "claude_code", harnessVersion: "2.1.341", state: "ok" },
-    ]);
+    await heartbeat(pablo, claudeOnly, [claude]);
     const oldCli = await register(pablo, "pablo-viejo");
-    await heartbeat(
-      pablo,
-      oldCli,
-      [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" }],
-      { cliVersion: "0.2.0" },
-    );
+    await heartbeat(pablo, oldCli, [opencode], { cliVersion: "0.2.0" });
 
     const res = await call(marta, "POST", "/v1/admin/resync-requests", {
       toolKind: "opencode",
@@ -372,19 +510,13 @@ describe("Relecturas (D104, D170)", () => {
     expect(created).toMatchObject({ done: 0 });
 
     // Solo los dispositivos con opencode la reciben.
-    const reply = async (id: string, collectors: Collector[], done: string[] = []) =>
-      (await (await heartbeat(pablo, id, collectors, { resyncDone: done })).json()) as {
+    const reply = async (id: string, tools: Tool[], done: string[] = []) =>
+      (await (await heartbeat(pablo, id, tools, { resyncDone: done })).json()) as {
         resyncRequests: { id: string; toolKind: string }[];
       };
-    const oc = [{ toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" as const }];
+    const oc = [opencode];
     expect((await reply(withOpencode, oc)).resyncRequests.map((r) => r.id)).toEqual([created.id]);
-    expect(
-      (
-        await reply(claudeOnly, [
-          { toolKind: "claude_code", harnessVersion: "2.1.341", state: "ok" },
-        ])
-      ).resyncRequests,
-    ).toEqual([]);
+    expect((await reply(claudeOnly, [claude])).resyncRequests).toEqual([]);
 
     // El siguiente heartbeat la confirma.
     expect((await reply(withOpencode, oc, [created.id])).resyncRequests).toEqual([]);
@@ -394,7 +526,26 @@ describe("Relecturas (D104, D170)", () => {
     expect(progress?.missing.map((m) => m.state)).toContain("old_cli");
   });
 
-  it("422 sin dispositivos con esa herramienta o si no se puede releer", async () => {
+  it("se puede pedir de cualquier herramienta, también de Copilot en VS Code y de Codex", async () => {
+    const marta = await as("kc-marta", true);
+    const device = await register(marta, "marta-pc");
+    await heartbeat(marta, device, [
+      { toolKind: "copilot_vscode", version: "1.150.0" },
+      { toolKind: "codex", version: "0.144.2" },
+    ]);
+    for (const toolKind of ["copilot_vscode", "codex"]) {
+      const res = await call(marta, "POST", "/v1/admin/resync-requests", {
+        toolKind,
+        since: "2026-12-01",
+        minCliVersion: "0.3.0",
+        reason: "Tabla corregida",
+      });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({ toolKind, total: 1 });
+    }
+  });
+
+  it("422 sin dispositivos con esa herramienta; 400 con una versión mínima no válida", async () => {
     const marta = await as("kc-marta", true);
     const body = { since: "2026-12-01", minCliVersion: "0.3.0", reason: "x" };
     expect(

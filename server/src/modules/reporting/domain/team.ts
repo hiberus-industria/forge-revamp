@@ -83,7 +83,6 @@ export interface TeamType {
   readonly peakContextPct: Normal;
   readonly highContextSessions: number | null;
   readonly compactions: Normal;
-  readonly userTurns: Normal;
   readonly subagentShare: Normal;
   readonly cacheRate: Normal;
   /** Vista 4: reparto del coste, de más a menos; vacío sin referencia. */
@@ -385,7 +384,6 @@ const typeSummary = (
     peakContextPct: r.normal(units.map((u) => u.unit.peakContextPct)),
     highContextSessions: reference ? r.highContextSessions(units, null) : null,
     compactions: r.normal(units.map((u) => u.unit.compactions)),
-    userTurns: r.normal(units.map((u) => r.measured(u).userTurns)),
     subagentShare: r.normal(units.map((u) => r.measured(u).subagentShare)),
     cacheRate: r.normal(units.map((u) => u.unit.cacheRate)),
     mix: reference ? mixOf(units) : [],

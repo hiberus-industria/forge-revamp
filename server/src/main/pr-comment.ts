@@ -7,6 +7,7 @@ const TOOLS: Readonly<Record<string, string>> = {
   copilot_cli: "Copilot CLI",
   copilot_vscode: "Copilot en VS Code",
   opencode: "opencode",
+  codex: "Codex",
 };
 
 export const prCommentLabels: PrCommentLabelsConfig = {

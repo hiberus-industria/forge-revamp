@@ -39,9 +39,9 @@ import {
   type Row,
   resyncRow,
   serverRows,
+  toolRows,
+  toolsTitle,
   upToDateLine,
-  versionRows,
-  versionsTitle,
 } from "./health-model.ts";
 import { toolName } from "./timesheet-model.ts";
 
@@ -49,7 +49,7 @@ const HEALTH_QUERY = ["admin", "health"] as const;
 
 /**
  * Salud (D105, visual-direction § Salud): ¿estamos perdiendo datos? Lo que hay que arreglar
- * (versiones, dispositivos, issues con una tarea que no vale) y las relecturas; cada fila se abre con qué pasa
+ * (herramientas, dispositivos, issues con una tarea que no vale) y las relecturas; cada fila se abre con qué pasa
  * con los datos y qué hacer. Al lado, el servidor.
  */
 export function HealthScreen() {
@@ -83,7 +83,7 @@ function HealthReportView(props: { report: HealthReport; now: Date; context: str
   const { report: h, now } = props;
   const headline = healthHeadline(h, now);
   const groups: readonly { title: string; rows: readonly Row[] }[] = [
-    { title: versionsTitle(h.versions), rows: versionRows(h.versions) },
+    { title: toolsTitle(h.tools), rows: toolRows(h.tools) },
     { title: devicesTitle(h.devices), rows: deviceRows(h.devices, now) },
     { title: "Issues que no se imputan", rows: h.chargeCodeIssues.map(chargeCodeRow) },
   ].filter((g) => g.rows.length > 0);
@@ -178,7 +178,7 @@ function ServerSection(props: { report: HealthReport; now: Date }) {
   const rows = serverRows(props.report.server, props.now).sort(
     (a, b) => Number(b.tone === "bad") - Number(a.tone === "bad"),
   );
-  const upToDate = upToDateLine(props.report.versions);
+  const upToDate = upToDateLine(props.report.tools);
   return (
     <Section title="Servidor">
       <ul aria-label="Servidor" className="flex flex-col gap-2.5">
@@ -256,9 +256,9 @@ function ResyncForm(props: {
   const [minCli, setMinCli] = useState(props.report.minCliVersion);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const versions = props.report.versions
-    .filter((v) => v.toolKind === toolKind && v.harnessVersion)
-    .map((v) => v.harnessVersion as string);
+  const versions = new Set(
+    props.report.tools.flatMap((t) => (t.toolKind === toolKind && t.version ? [t.version] : [])),
+  );
   const ask = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -301,14 +301,7 @@ function ResyncForm(props: {
           id={`${id}-tool`}
           value={toolKind}
           onChange={(e) => setToolKind(e.target.value)}
-          options={[
-            ...tools.map((t) => ({ value: t, label: toolName(t) })),
-            {
-              value: "copilot_vscode",
-              label: `${toolName("copilot_vscode")} (no se puede)`,
-              disabled: true,
-            },
-          ]}
+          options={tools.map((t) => ({ value: t, label: toolName(t) }))}
         />
       </Field>
       <Field label="Versión" htmlFor={`${id}-version`}>
@@ -321,7 +314,7 @@ function ResyncForm(props: {
           autoComplete="off"
         />
         <datalist id={`${id}-versions`}>
-          {versions.map((v) => (
+          {[...versions].map((v) => (
             <option key={v} value={v} />
           ))}
         </datalist>

@@ -71,6 +71,8 @@ export interface ValuationContext {
     readonly id: string;
     readonly unit: SubscriptionUnit;
     readonly fallbackPriceProvider: string | null;
+    /** Falso: la paga cada persona y el uso cuesta 0 € (D213). */
+    readonly paidByCompany: boolean;
   } | null;
   readonly model: ModelState;
   /** Precio vigente del modelo en cada proveedor que puede hacer falta (respaldo y tarifa API). */
@@ -107,7 +109,8 @@ const pending = (reason: PendingReason, aliasId: string | null = null) =>
   err<Pending>({ reason, aliasId });
 
 const amount = (d: Decimal): string => formatDecimal(d, AMOUNT_SCALE);
-/** Unidades de una suscripción `usd`: los mismos USD que el coste, sin ceros sobrantes. */
+const NO_COST = amount(DECIMAL_ZERO);
+/** Unidades de una suscripción `usd`: los USD medidos, sin ceros sobrantes. */
 const usdUnits = (d: Decimal): string => plainDecimal(roundDecimal(d, AMOUNT_SCALE));
 
 type Resolved = Extract<ModelState, { kind: "resolved" }>;
@@ -162,6 +165,8 @@ export const valueEvent = (
   if (model.kind === "pending") return pending("model_pending", model.aliasId);
 
   const api = apiCost(usage, ctx);
+  /** Lo que le cuesta a Hiberus: nada si la suscripción la paga cada persona (D213). */
+  const cost = (usd: Decimal): string => (subscription.paidByCompany ? amount(usd) : NO_COST);
   const base = {
     subscriptionId: subscription.id,
     modelId: model.kind === "resolved" ? model.id : null,
@@ -173,7 +178,7 @@ export const valueEvent = (
   const unpriced = (unitPriceUsd: string | null): Valuation => ({
     ...base,
     units: "0",
-    costUsd: amount(DECIMAL_ZERO),
+    costUsd: NO_COST,
     unitsMethod: "unpriced",
     unitPriceUsd,
     priceVersionId: null,
@@ -189,7 +194,7 @@ export const valueEvent = (
       return ok({
         ...base,
         units: plainDecimal(credits),
-        costUsd: amount(mulDecimal(credits, unitPrice)),
+        costUsd: cost(mulDecimal(credits, unitPrice)),
         unitsMethod: "reported",
         unitPriceUsd,
         priceVersionId: null,
@@ -201,7 +206,7 @@ export const valueEvent = (
     return ok({
       ...base,
       units: plainDecimal(divDecimal(calc.usd, unitPrice, UNITS_SCALE) as Decimal),
-      costUsd: amount(calc.usd),
+      costUsd: cost(calc.usd),
       unitsMethod: "calculated",
       unitPriceUsd,
       priceVersionId: calc.priceId,
@@ -213,7 +218,7 @@ export const valueEvent = (
     return ok({
       ...base,
       units: usdUnits(reported),
-      costUsd: amount(reported),
+      costUsd: cost(reported),
       unitsMethod: "reported",
       unitPriceUsd: null,
       priceVersionId: null,
@@ -225,7 +230,7 @@ export const valueEvent = (
   return ok({
     ...base,
     units: usdUnits(calc.usd),
-    costUsd: amount(calc.usd),
+    costUsd: cost(calc.usd),
     unitsMethod: "calculated",
     unitPriceUsd: null,
     priceVersionId: calc.priceId,

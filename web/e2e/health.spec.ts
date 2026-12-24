@@ -53,7 +53,7 @@ test("los usos rechazados son el titular si no hay nada más urgente, sin sumar 
   const report: components["schemas"]["HealthReport"] = {
     generatedAt: new Date().toISOString(),
     counter: 0,
-    versions: [],
+    tools: [],
     resyncs: [],
     rereadableTools: ["claude_code"],
     minCliVersion: "0.5.1",

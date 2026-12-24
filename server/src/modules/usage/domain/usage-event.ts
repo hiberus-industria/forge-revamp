@@ -18,7 +18,7 @@ export interface Measures {
   readonly reportedCredits: number | null;
   readonly speed: "standard" | "fast";
   readonly durationMs: number | null;
-  readonly initiator: "user" | "agent" | "subagent" | "compaction" | null;
+  readonly initiator: "agent" | "subagent" | "compaction" | null;
   readonly effort: "low" | "medium" | "high" | "max" | null;
   readonly contextLimit: number | null;
   readonly estimated: boolean;

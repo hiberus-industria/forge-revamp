@@ -55,7 +55,7 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 
 `git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow publica `:X.Y.Z` y mueve `:latest`; el servidor comprueba `:latest` cada pocos minutos y, si ha cambiado, hace `docker compose pull && docker compose up -d` y espera a que `forge-api` esté sano (cada despliegue queda en sus logs). Para desplegar al momento, ese mismo comando a mano. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
-**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca. Excepción: hecho el borrado del corte de F4 (D214), no se vuelve a una imagen anterior a la suya, salvo si se restaura la copia antes de publicar el CLI (`docs/phases/phase-4.md` § P4.6).
+**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca. Excepción: hecho el borrado del corte de F4 (D214), no se vuelve a una imagen anterior a la suya, salvo si se restaura la copia antes de publicar el CLI (`docs/phases/phase-4.md` § P4.6c).
 
 ## Publicar el CLI (D131, D134, D136)
 
@@ -111,7 +111,7 @@ Sin pantalla ni endpoint: con siete personas se hace a mano.
 
 ## Restaurar una copia (D127)
 
-Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/phases/phase-4.md` § P4.6). Volver a cualquier otra imagen anterior no lo requiere.
+Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/phases/phase-4.md` § P4.6c). Volver a cualquier otra imagen anterior no lo requiere.
 
 1. Parar `forge-worker` y `forge-api`.
 2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h) o, para deshacer el corte de F4, desde la que se hizo en su paso 1: las diarias posteriores no tienen los usos.
@@ -130,7 +130,7 @@ Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/
    COMMIT;
    ```
 
-4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten.
+4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten. Para deshacer el corte de F4, primero el compose con la `FORGE_LAUNCH_DATE` anterior, porque con la del corte se rechazaría lo releído y no se podrían cerrar los meses restaurados; con el CLI del corte sin publicar, también la imagen anterior; ya publicado, la nueva (`docs/phases/phase-4.md` § P4.6c).
 5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde y, al deshacer el corte de F4 con el CLI ya publicado, también lo anterior a que ese equipo se actualizara. Solo llega a los dispositivos que ya constan con esa herramienta en su último heartbeat: al deshacer el corte de F4 la copia no trae ese dato, así que se pide cuando lo hayan enviado. Se repite cuando vuelvan los que faltaban, también los del paso 8 (o `forge resync` en el propio equipo): repetir no duplica.
 6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
 7. Si la copia es anterior a una rotación de la clave de cifrado, volver a poner la versión antigua en el anillo, detrás de la activa, antes de arrancar (§ Rotar la clave de cifrado). Si no se conserva, cada persona vuelve a guardar su clave de Redmine.

@@ -1,0 +1,45 @@
+{
+  "schema": "forge.usage.v1",
+  "eventId": "sha256:7ee3765c1ac4a685f082e9c5c27824f8a00814c4f1f5a902771039aab9da1874",
+  "occurredAt": "2026-12-16T09:14:03.512Z",
+  "deviceId": "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+  "tool": {
+    "kind": "codex",
+    "version": "0.144.2"
+  },
+  "parserRev": 1,
+  "session": {
+    "externalId": "0199a4c2-6f1e-7d3b-9a50-2c4e6f8a0b1d",
+    "parentExternalId": null
+  },
+  "provider": {
+    "raw": "openai"
+  },
+  "model": {
+    "raw": "gpt-5.3-codex"
+  },
+  "tokens": {
+    "input": 1360,
+    "output": 655,
+    "cacheRead": 20480,
+    "cacheWrite5m": 0,
+    "cacheWrite1h": 0,
+    "reasoning": 0
+  },
+  "speed": "standard",
+  "reported": {
+    "costUsd": null,
+    "credits": null
+  },
+  "context": {
+    "repo": "github.com/hiberus-i50/vw-picking",
+    "branch": "56-cambiar-color-boton",
+    "path": "~/dev/vw-picking/web",
+    "pathKind": "posix"
+  },
+  "durationMs": null,
+  "initiator": null,
+  "effort": "high",
+  "contextLimit": null,
+  "estimated": false
+}

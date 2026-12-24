@@ -41,7 +41,7 @@
     "worktree": "~/dev/vw-picking-wt"
   },
   "durationMs": 4210,
-  "initiator": "user",
+  "initiator": "agent",
   "effort": "high",
   "contextLimit": null,
   "estimated": false,

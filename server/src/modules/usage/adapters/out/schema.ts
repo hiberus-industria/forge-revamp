@@ -22,7 +22,7 @@ const xid8 = customType<{ data: string; driverData: string }>({ dataType: () => 
 const tokens = (name: string) => bigint(name, { mode: "number" }).notNull();
 
 /**
- * Canales que paga Hiberus (D58) y su suscripción (D117). Seed por migración, sin edición desde la
+ * Canales que registra Forge (D58) y su suscripción (D117). Seed por migración, sin edición desde la
  * SPA (D96). `provider_raw = '*'` es el comodín de la herramienta; la entrada exacta gana.
  * `subscription_id` → `pricing.subscriptions` (la FK se declara en la migración del seed: un módulo
  * no importa el esquema de otro).

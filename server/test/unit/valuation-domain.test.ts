@@ -46,6 +46,7 @@ const DAY = "2026-12-09" as Day;
 const COPILOT = "copilot-id";
 const CLAUDE_ENT = "claude-ent-id";
 const LITELLM = "litellm-id";
+const CODEX = "codex-id";
 
 const price = (id: string, p: Partial<Price> & Pick<Price, "input" | "output">): Price => ({
   id,
@@ -106,7 +107,12 @@ const usage = (over: Partial<UsageToValue> = {}): UsageToValue => ({
 const FX = { day: DAY, usdEur: "0.919118" };
 
 const copilot = (over: Partial<ValuationContext> = {}): ValuationContext => ({
-  subscription: { id: COPILOT, unit: "credits", fallbackPriceProvider: "github-copilot" },
+  subscription: {
+    id: COPILOT,
+    unit: "credits",
+    fallbackPriceProvider: "github-copilot",
+    paidByCompany: true,
+  },
   model: SONNET,
   prices: new Map([
     ["github-copilot", SONNET_COPILOT],
@@ -118,7 +124,7 @@ const copilot = (over: Partial<ValuationContext> = {}): ValuationContext => ({
 });
 
 const claudeEnt = (over: Partial<ValuationContext> = {}): ValuationContext => ({
-  subscription: { id: CLAUDE_ENT, unit: "usd", fallbackPriceProvider: null },
+  subscription: { id: CLAUDE_ENT, unit: "usd", fallbackPriceProvider: null, paidByCompany: true },
   model: SONNET,
   prices: new Map([["anthropic", SONNET_ANTHROPIC]]),
   unitPriceUsd: null,
@@ -127,7 +133,7 @@ const claudeEnt = (over: Partial<ValuationContext> = {}): ValuationContext => ({
 });
 
 const litellm = (over: Partial<ValuationContext> = {}): ValuationContext => ({
-  subscription: { id: LITELLM, unit: "usd", fallbackPriceProvider: "tensorx" },
+  subscription: { id: LITELLM, unit: "usd", fallbackPriceProvider: "tensorx", paidByCompany: true },
   model: GLM,
   prices: new Map([["tensorx", GLM_TENSORX]]),
   unitPriceUsd: null,
@@ -298,6 +304,46 @@ describe("valueEvent", () => {
       priceVersionId: "pv-tensorx",
       apiCostUsd: "2.200000",
     });
+  });
+
+  it("suscripción que paga cada persona (D213): coste 0, con sus unidades y su tarifa API", () => {
+    const codex = claudeEnt({
+      subscription: {
+        id: CODEX,
+        unit: "usd",
+        fallbackPriceProvider: null,
+        paidByCompany: false,
+      },
+    });
+    expect(valued(usage(), codex)).toMatchObject({
+      subscriptionId: CODEX,
+      unit: "usd",
+      units: "3",
+      costUsd: "0.000000",
+      unitsMethod: "calculated",
+      apiCostUsd: "3.000000",
+      apiPriceVersionId: "pv-anthropic",
+    });
+    expect(valued(usage({ speed: "fast" }), codex)).toMatchObject({
+      costUsd: "0.000000",
+      apiCostUsd: "6.000000",
+    });
+    // También si la herramienta reporta un coste, o si se midiera en créditos.
+    expect(valued(usage({ reportedCostUsd: "2.75" }), codex)).toMatchObject({
+      units: "2.75",
+      costUsd: "0.000000",
+    });
+    const credits = copilot({
+      subscription: {
+        id: COPILOT,
+        unit: "credits",
+        fallbackPriceProvider: "github-copilot",
+        paidByCompany: false,
+      },
+    });
+    for (const u of [usage(), usage({ reportedCredits: "12.5" })]) {
+      expect(valued(u, credits).costUsd).toBe("0.000000");
+    }
   });
 
   it("modelo sin precio (D103): 0 € en usd sin coste, créditos reportados en credits; tarifa API n/d", () => {

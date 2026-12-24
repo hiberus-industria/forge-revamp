@@ -7,7 +7,7 @@
 | [F1 · Recolección](phase-1.md) | Forge se instala en un comando y el gasto de Claude Code, opencode y Copilot llega al servidor (uso interno) | P1.1, P1.2, P1.2b, P1.3a, P1.3b1–2, P1.4a–c, P1.5 – P1.7a–b |
 | [F2 · Valoración e imputación](phase-2.md) | Cada uso tiene coste en € y tarea Redmine (sola por rama → issue de GitHub, o asignada en «Horas»); «Horas» envía las horas a Redmine; Tu trabajo con sus issues y su gasto del mes; statusline y toast. **Despliegue al equipo** | P2.1a, P2.1b, P2.2a, P2.2b, P2.3a1, P2.3a2, P2.3b, P2.3c, P2.4a1, P2.4a2, P2.4b, P2.4c, P2.4d, P2.5 |
 | [F3 · Integraciones, decisión y cierre](phase-3.md) | Coste y resultado de cada PR, Issues y ficha de la issue, notas de la semana, Proyectos y Equipo, cierre mensual e informe cliente | P3.1, P3.2a–b, P3.3a–b, P3.4a–b |
-| [F4 · Telemetría oficial](phase-4.md) | Forge recibe por OpenTelemetry el uso de las cinco herramientas, Codex incluido. No empieza hasta cumplir su condición de entrada (D215) | P4.1a–b, P4.2a–c, P4.3, P4.4a–b, P4.5, P4.6, P4.7 |
+| [F4 · Telemetría oficial](phase-4.md) | Forge recibe por OpenTelemetry el uso de las cinco herramientas, Codex incluido. No empieza hasta cumplir su condición de entrada (D215) | P4.1a–b, P4.2a–d, P4.3a–c, P4.4a–b, P4.5, P4.6a–c, P4.7 |
 | [F5 · El código cumple el diseño](phase-5.md) | El envío no se para sin motivo, no se borra nada que valga y cada pantalla dice lo que es. **Va antes de F4**, salvo su último bloque | P5.1, P5.2a–d, P5.3a–c, P5.4a–e, P5.5a–b, P5.6a–b, P5.7a–b |
 
 **Despliegue al equipo** (D27, los 7 a la vez): al terminar F2. F1 se usa solo internamente. Forge cuenta desde que se instala (D25).
@@ -31,7 +31,7 @@ P1.1 ─► P1.2 ─► P1.2b ─► P1.3a ─┬─► P1.3b ─► P1.4a ─�
 - La lectura de GitHub (issues, ramas, campo «Redmine») está en F2 (P2.3c): sin reglas ni carpetas (D85), es lo único que imputa solo, y debe estar antes del despliegue.
 - En F3, **P3.1 va primero** (sus PRs y señales de resultado alimentan todo lo demás); después P3.4a y P3.4b (vistas de la unidad de trabajo: Issues, ficha y notas de la semana) y P3.2 (Proyectos y Equipo, que usan esas vistas); P3.3 puede ir en paralelo a P3.4a y P3.4b, pero va antes de P3.2: Proyectos lee los meses cerrados de `period_snapshots` y enlaza al informe.
 - **F5 va antes de F4**, salvo P5.7a y P5.7b, que van después de P4.4a. P5.1 se publica antes del 1 de enero de 2027, y F4, antes de febrero.
-- En F4 el orden está en su fichero: primero el receptor, después los traductores, y el corte al final. En F5 también, por bloques que se pueden revisar de uno en uno.
+- F4, con P5.7a y P5.7b, va en una rama de integración que llega a `main` en el corte. Su orden está en su fichero, en dos pistas: la del CLI (receptor, traductores, configuración, activación y estados) y la del servidor (contrato, SPA y preparación del corte). Se juntan en la prueba en equipos reales y el corte. En F5 también, por bloques que se pueden revisar de uno en uno.
 
 ## Fuera del MVP (backlog)
 

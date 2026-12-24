@@ -10,7 +10,7 @@ export interface OnboardingMarks {
 }
 
 export interface OnboardingProgress {
-  /** El estado de los cuatro pasos para `GET /me`. */
+  /** El estado de los tres pasos para `GET /me`. */
   of(person: Person): Promise<Onboarding>;
   mark(person: Person, marks: OnboardingMarks): Promise<Onboarding>;
 }

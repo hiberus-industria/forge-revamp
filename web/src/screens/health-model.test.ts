@@ -5,8 +5,9 @@ import {
   healthHeadline,
   resyncRow,
   serverRows,
+  toolRows,
+  toolsTitle,
   upToDateLine,
-  versionRows,
 } from "./health-model.ts";
 
 const NOW = new Date("2026-12-18T10:00:00Z");
@@ -14,7 +15,7 @@ const NOW = new Date("2026-12-18T10:00:00Z");
 const report = (over: Partial<HealthReport> = {}): HealthReport => ({
   generatedAt: NOW.toISOString(),
   counter: 0,
-  versions: [],
+  tools: [],
   resyncs: [],
   rereadableTools: ["claude_code", "copilot_cli", "opencode"],
   minCliVersion: "0.3.0",
@@ -43,31 +44,58 @@ const report = (over: Partial<HealthReport> = {}): HealthReport => ({
   ...over,
 });
 
-const paused = {
+const missing: HealthReport["tools"][number] = {
   toolKind: "claude_code",
-  harnessVersion: "2.2.0",
+  version: "2.2.0",
+  state: "missing_calls",
+  reason: "no_tokens",
   devices: 1,
-  state: "paused" as const,
-  testedMax: "2.1.341",
   malformed: 0,
-  retentionDays: 30,
-  paused: [
+  affected: [
     {
       deviceId: "d-1",
       deviceLabel: "portátil",
       personName: "Javier",
       since: "2026-12-16T08:00:00Z",
-      daysLeft: 28,
+      diaryDaysLeft: 28,
     },
   ],
 };
+const elsewhere: HealthReport["tools"][number] = {
+  ...missing,
+  toolKind: "copilot_cli",
+  version: "1.0.9",
+  state: "no_telemetry",
+  reason: "managed",
+  affected: missing.affected.map((d) => ({ ...d, diaryDaysLeft: null })),
+};
 
 describe("Salud: titular (11 § 7)", () => {
-  it("abre con la herramienta en pausa con el plazo más corto", () => {
-    expect(healthHeadline(report({ versions: [paused] }), NOW)).toEqual({
-      title: "Forge no lee Claude Code 2.2.0 en el portátil de Javier.",
-      lead: "Hay 28 días para arreglarlo antes de que Claude Code borre esos datos.",
+  it("abre con la primera herramienta que cuenta, con lo que queda de diario", () => {
+    expect(healthHeadline(report({ tools: [elsewhere, missing] }), NOW)).toEqual({
+      title: "Faltan llamadas de Claude Code en el portátil de Javier desde el miércoles\u00a016.",
+      lead: "Lo guardado se borra en 28 días.",
     });
+    const silent: HealthReport["tools"][number] = {
+      ...elsewhere,
+      reason: "port_closed",
+      devices: 2,
+      affected: ["2026-12-16T08:00:00Z", "2026-12-14T08:00:00Z"].map((since, i) => ({
+        deviceId: `d-${i}`,
+        deviceLabel: "portátil",
+        personName: "Javier",
+        since,
+        diaryDaysLeft: null,
+      })),
+    };
+    expect(healthHeadline(report({ tools: [silent, missing] }), NOW)).toEqual({
+      title: "No llega la telemetría de Copilot CLI en 2 dispositivos desde el lunes\u00a014.",
+      lead: "",
+    });
+  });
+
+  it("la que va a otro sitio no es el titular", () => {
+    expect(healthHeadline(report({ tools: [elsewhere] }), NOW).title).toBe("Todo llega.");
   });
 
   it("sin problemas, «Todo llega.»", () => {
@@ -162,25 +190,30 @@ describe("Salud: usos rechazados (D218)", () => {
 });
 
 describe("Salud: hojas", () => {
-  it("versiones: en pausa con su plazo, sin probar en grafito y las demás en una línea", () => {
-    const untested = {
-      ...paused,
-      toolKind: "copilot_cli",
-      harnessVersion: "1.0.9",
-      state: "untested" as const,
-      devices: 5,
-      paused: [],
-      retentionDays: null,
+  it("herramientas: las que cuentan en rojo, las de otro sitio en grafito y las demás en una línea", () => {
+    const ok: HealthReport["tools"][number] = {
+      ...missing,
+      toolKind: "opencode",
+      version: "2.4.3",
+      state: "ok",
+      reason: null,
+      affected: [],
     };
-    const ok = { ...untested, toolKind: "opencode", harnessVersion: "2.4.3", state: "ok" as const };
-    const rows = versionRows([paused, untested, ok]);
+    const tools = [missing, elsewhere, ok];
+    const rows = toolRows(tools);
     expect(rows.map((r) => [r.name, r.state, r.note, r.problem])).toEqual([
-      ["Claude Code 2.2.0", "En pausa desde el 16", "Se pierde en 28 días.", true],
-      ["Copilot CLI 1.0.9", "Sin probar", "Se lee, aún sin comprobar.", false],
+      [
+        "Claude Code 2.2.0",
+        "Faltan llamadas desde el 16",
+        "Lo guardado se borra en 28 días.",
+        true,
+      ],
+      ["Copilot CLI 1.0.9", "No llega telemetría desde el 16", "", false],
     ]);
-    // Quién la tiene en pausa y desde cuándo, en su detalle.
+    // A quién le pasa y desde cuándo, en su detalle.
     expect(rows[0]?.facts?.[0]).toMatchObject({ value: "desde el 16" });
-    expect(upToDateLine([paused, untested, ok])).toBe("Al día: opencode 2.4.3.");
+    expect(toolsTitle(tools)).toBe("2 herramientas por revisar");
+    expect(upToDateLine(tools)).toBe("Al día: opencode 2.4.3.");
   });
 
   it("relecturas: «5 de 6» y quién falta, con Forge antiguo", () => {

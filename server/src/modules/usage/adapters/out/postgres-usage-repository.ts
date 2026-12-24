@@ -80,6 +80,7 @@ const toStored = (row: EventRow, session: SessionRow): StoredUsage => ({
     reportedCredits: number(row.reportedCredits),
     speed: row.speed as Measures["speed"],
     durationMs: row.durationMs,
+    // Una fila antigua puede llevar `user` hasta P4.7: solo se ve en el «antes» de la auditoría.
     initiator: row.initiator as Measures["initiator"],
     effort: row.effort as Measures["effort"],
     contextLimit: row.contextLimit,
@@ -200,7 +201,11 @@ export const postgresUsageRepository = (db: Database): UsageRepository => ({
 
 export const postgresChannelRepository = (db: Database): ChannelRepository => ({
   async all(): Promise<ChannelMapping[]> {
-    const rows = await db.select().from(channelMappings);
+    // Con orden fijo: la lista se publica en `GET /v1/ingest/channels`.
+    const rows = await db
+      .select()
+      .from(channelMappings)
+      .orderBy(channelMappings.toolKind, channelMappings.providerRaw);
     return rows.map((r) => ({ ...r, subscriptionId: r.subscriptionId as SubscriptionId }));
   },
 });

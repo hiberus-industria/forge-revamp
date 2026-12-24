@@ -321,7 +321,13 @@ describe("API de Catálogo", () => {
 
   it("suscripciones: el seed y un precio por crédito nuevo desde una fecha", async () => {
     const { pricing, call } = await freshEnv();
-    const list = await json<Items<{ code: string }>>(await call("/v1/subscriptions", "manager"));
+    const list = await json<Items<{ code: string; paidByCompany: boolean }>>(
+      await call("/v1/subscriptions", "manager"),
+    );
+    // Codex de terminal es la única que no paga Hiberus (D213).
+    expect(list.items.filter((s) => !s.paidByCompany)).toEqual([
+      expect.objectContaining({ code: "codex", name: "Codex", unit: "usd", unitPrices: [] }),
+    ]);
     const copilot = list.items.find((s) => s.code === "copilot");
     expect(copilot).toMatchObject({
       unit: "credits",

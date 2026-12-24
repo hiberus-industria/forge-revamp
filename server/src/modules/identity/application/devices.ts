@@ -8,9 +8,7 @@ import {
   type WorkCalendar,
 } from "../../../shared/kernel/index.ts";
 import {
-  type Backfill,
   belongsTo,
-  type CollectorStatus,
   type Connection,
   connectionOf,
   type Device,
@@ -18,8 +16,10 @@ import {
   type DeviceOs,
   type DiscardedChannel,
   deviceToReuse,
+  diaryDaysLeft,
   type RejectedUsage,
   type ResyncRequest,
+  type ToolStatus,
 } from "../domain/device.ts";
 import type { PersonId } from "../domain/person.ts";
 import type { DeviceRepository, DeviceWithStatus } from "./ports.ts";
@@ -36,15 +36,14 @@ export interface DeviceRegistration {
 export interface Heartbeat {
   readonly deviceId: DeviceId;
   readonly cliVersion: string;
-  readonly collectors: readonly CollectorStatus[];
+  /** Vacío con un CLI anterior. */
+  readonly tools: readonly ToolStatus[];
   readonly discardedChannels: readonly DiscardedChannel[];
   /** Nulo con un CLI anterior a D218. */
   readonly rejected: readonly RejectedUsage[] | null;
   readonly doctor: Readonly<Record<string, unknown>> | null;
   /** Relecturas que el dispositivo ya ha hecho (D104). */
   readonly resyncDone: readonly string[];
-  /** Nulo con un CLI anterior a D168. */
-  readonly backfill: Backfill | null;
 }
 
 export interface HeartbeatReply {
@@ -52,9 +51,11 @@ export interface HeartbeatReply {
   readonly resyncRequests: readonly ResyncRequest[];
 }
 
-/** Un dispositivo de la persona con su conexión (D172): la calcula el servidor, no la SPA. */
+/** Un dispositivo de la persona con lo que calcula el servidor, no la SPA. */
 export interface DeviceView extends DeviceWithStatus {
   readonly connection: Connection;
+  /** Las de su último heartbeat, con los días que quedan de diario (D104). */
+  readonly tools: readonly (ToolStatus & { readonly diaryDaysLeft: number | null })[];
 }
 
 /** El dispositivo no existe, es de otra persona o está revocado. */
@@ -108,11 +109,10 @@ export const devices = (deps: {
         deviceId: device.id,
         at,
         cliVersion: h.cliVersion,
-        collectors: h.collectors,
+        tools: h.tools,
         discardedChannels: h.discardedChannels,
         rejected: h.rejected,
         doctor: h.doctor,
-        backfill: h.backfill,
       });
       const resyncRequests = await repository.syncResyncs(device.id, h.resyncDone, at);
       return ok({ minCliVersion: deps.minCliVersion, resyncRequests });
@@ -124,6 +124,10 @@ export const devices = (deps: {
       return list.map((entry) => ({
         ...entry,
         connection: connectionOf(entry, list, now, deps.calendar),
+        tools: (entry.status?.tools ?? []).map((tool) => ({
+          ...tool,
+          diaryDaysLeft: diaryDaysLeft(tool, now),
+        })),
       }));
     },
 

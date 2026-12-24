@@ -163,7 +163,6 @@ const MEASURE_FORMAT: Record<keyof WorkUnitSheet["measures"], (v: number) => str
   durationDays: days,
   reviewRounds: (v) => formatNumber(Math.round(v * 10) / 10),
   peakContextPct: pct,
-  userTurns: (v) => formatNumber(Math.round(v)),
   cacheRate: (v) => pct(v * 100),
   subagentShare: (v) => pct(v * 100),
   readyToMergeHours: hours,
@@ -185,7 +184,6 @@ const MEASURES: readonly [keyof WorkUnitSheet["measures"], string][] = [
   ["reviewRounds", "Rondas"],
   ["readyToMergeHours", "Lista a merge"],
   ["peakContextPct", "Contexto máx."],
-  ["userTurns", "Turnos"],
   ["cacheRate", "Caché"],
   ["subagentShare", "Subagentes"],
 ];

@@ -483,7 +483,6 @@ export const typeMatrix = (d: TeamDashboard): Matrix => {
           row("Compactaciones", "Veces que hubo que resumir la conversación.", (t) =>
             of(t.compactions, figure),
           ),
-          row("Turnos", "Mensajes de la persona.", (t) => of(t.userTurns, figure)),
           row("Coste en subagentes", "Parte del coste que no es del hilo principal.", (t) =>
             of(t.subagentShare, pct),
           ),

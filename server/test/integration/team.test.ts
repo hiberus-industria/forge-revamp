@@ -206,7 +206,7 @@ const deliver = async (o: {
         tool,
         at: new Date(before(24 - i).getTime() + call * 60_000),
         input: p.full ? 150_000 : 20_000,
-        initiator: call === 0 ? "user" : "agent",
+        initiator: "agent",
         cost: call === 0 ? p.cost : 0,
         issue: { id, chargeCode },
       });
@@ -315,7 +315,7 @@ beforeAll(async () => {
     tool: "opencode",
     at: new Date("2027-01-19T09:00:00Z"),
     input: 1_000,
-    initiator: "user",
+    initiator: "agent",
     cost: 1,
     issue: { id: ongoing, chargeCode: nexoTask },
   });
@@ -325,7 +325,7 @@ beforeAll(async () => {
     tool: "claude_code",
     at: new Date("2026-12-31T22:59:00Z"),
     input: 1_000,
-    initiator: "user",
+    initiator: "agent",
   });
   await createReadModelRefresh({
     db: app.db,

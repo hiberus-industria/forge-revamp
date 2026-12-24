@@ -42,11 +42,7 @@ const viewerOf = (c: { var: Env["Variables"] }) => ({
 });
 
 export const noteView = (note: Note | null) =>
-  note === null
-    ? null
-    : note.rule === "short_high_effort"
-      ? { rule: note.rule, facts: { ...note.facts, costEur: eur(note.facts.costEur) } }
-      : { rule: note.rule, facts: note.facts };
+  note === null ? null : { rule: note.rule, facts: note.facts };
 
 const normalView = (n: Normal) => ({ median: fixed(n.median), sample: n.sample });
 
@@ -124,7 +120,6 @@ const sheetView = (s: WorkUnitSheet) => {
       sessions: u.sessions,
       highContextSessions: u.highContextSessions,
       compactions: u.compactions,
-      userTurns: u.hasInitiator ? u.userTurns : null,
       effortDominant: u.effortDominant,
       firstUseAt: iso(u.firstUseAt),
       lastUseAt: iso(u.lastUseAt),
@@ -172,7 +167,6 @@ const sheetView = (s: WorkUnitSheet) => {
       highContext: x.highContext,
       compactions: x.compactions,
       cacheRate: fixed(x.cacheRate),
-      userTurns: x.userTurns,
     })),
     models: s.models.map((m) => ({ ...m, costEur: eur(m.costEur) })),
     persons: s.persons.map(personView),

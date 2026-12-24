@@ -52,7 +52,7 @@ import { type Clock, periodOf, type WorkCalendar } from "../shared/kernel/index.
 import type { Logger } from "../shared/logging/logger.ts";
 import { postgresSweepRecorder } from "../shared/sweeps/postgres.ts";
 import { buildApp, type OidcClientConfig } from "./app.ts";
-import { harnesses, SWEEP_RULES } from "./health.ts";
+import { KNOWN_TOOLS, SWEEP_RULES } from "./health.ts";
 
 /** Lo que forge-api encola para el worker (pg-boss en producción). */
 export interface ApiSignals {
@@ -145,7 +145,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     clock,
     calendar,
     minCliVersion: ports.minCliVersion,
-    harnesses,
+    knownTools: KNOWN_TOOLS,
     // reporting se crea después (necesita identity): se lee al llamar.
     serverProblems: () => reporting.health.serverProblems(),
     catalogPending: async () =>
@@ -220,7 +220,8 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     launch: ports.launch,
     closedPeriods: () => periods.closedPeriods(),
   });
-  // Cierre de mes (P3.3a): avisos de dispositivos sin conexión y recolectores en pausa (D55, D104).
+  // Cierre de mes (P3.3a): avisos de dispositivos sin conexión y de herramientas sin telemetría o
+  // con llamadas que faltan (D55, D104).
   const periodClose = createPeriodClose({
     db,
     periods,
@@ -246,19 +247,21 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
             : [],
         ),
       );
-      const paused: CloseWarning[] = team.versions.flatMap((v) =>
-        v.paused
-          .filter((p) => p.since < before)
-          .map((p) => ({
-            kind: "paused" as const,
-            personId: p.personId,
-            personName: p.personName,
-            deviceLabel: p.deviceLabel,
-            toolKind: v.toolKind,
-            since: p.since,
-          })),
+      const tools: CloseWarning[] = team.tools.flatMap(({ state, problem, toolKind, affected }) =>
+        state === "ok" || !problem
+          ? []
+          : affected
+              .filter((d) => d.since < before)
+              .map((d) => ({
+                kind: state,
+                personId: d.personId,
+                personName: d.personName,
+                deviceLabel: d.deviceLabel,
+                toolKind,
+                since: d.since,
+              })),
       );
-      return [...offline, ...paused];
+      return [...offline, ...tools];
     },
   });
   const githubWebhooks = ports.githubWebhookSecret

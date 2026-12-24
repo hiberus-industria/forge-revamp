@@ -173,7 +173,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
 - **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura. Quitar la clave se confirma en un diálogo: «Las horas que confirmes esperarán a que pongas otra.»
-- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € con su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172). Quitar uno se confirma en un diálogo que dice que lo pendiente se envía si se vuelve a entrar en él con `forge login`.
+- **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € y con dónde ver su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172). Quitar uno se confirma en un diálogo que dice que lo pendiente se envía si se vuelve a entrar en él con `forge login`.
 - **Instalar Forge**: la misma guía que en Primeros pasos (`InstallGuide`), en «Añadir dispositivo» y, sin ninguno, en la propia pestaña.
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 
@@ -191,7 +191,7 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 
 ## Statusline y comentario de la PR
 
-- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104); con una recién activada, `◇ reinicia Codex para que Forge la cuente` (D211). Con el envío parado, `◇ Forge: sesión caducada, forge login`, `◇ Forge: dispositivo revocado, forge login` o `◇ Forge: tu cuenta no tiene acceso` (D216). Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
+- **Statusline**: el segmento de Forge al final de la del usuario: `◆ #4821 hoy 11,30 €`, `◇ sin tarea`, `◇ ayer sin confirmar` y, desde el 70 % de contexto, `▲ contexto 78 %` (D33, D91). Con una herramienta del equipo sin telemetría, `◇ Forge no recibe opencode`, y si faltan llamadas, `◇ faltan llamadas de opencode` (D104); con una recién activada, `◇ reinicia Claude Code para que Forge la cuente` (D211). Con el envío parado, `◇ Forge: sesión caducada, forge login`, `◇ Forge: dispositivo revocado, forge login` o `◇ Forge: tu cuenta no tiene acceso` (D216). Es texto plano, sin color; el toast de opencode dice lo mismo, salvo el contexto.
 - **Comentario de la PR**: el total, el desglose por herramienta, la tarea Redmine y, con referencia, cuántas veces lo normal de su tipo, con «Ver en Forge», que abre la ficha. Sin nombres (D37, D59).
 
 ## Reglas de detalle

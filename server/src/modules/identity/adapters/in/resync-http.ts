@@ -49,14 +49,12 @@ export const resyncRoutes = (team: TeamHealthService): Hono<AuthenticatedEnv> =>
     const { person } = c.var.current;
     const created = await team.requestResync({ id: person.id, name: person.name }, body.value);
     if (!created.ok) {
-      return created.error === "not_rereadable"
-        ? problem(c, 422, "No se puede releer", "Esta herramienta no guarda lo ya leído.")
-        : problem(
-            c,
-            422,
-            "Sin dispositivos",
-            "Ningún dispositivo tiene esa herramienta y versión.",
-          );
+      return problem(
+        c,
+        422,
+        "Sin dispositivos",
+        "Ningún dispositivo tiene esa herramienta y versión.",
+      );
     }
     return c.json(resyncView(created.value), 201);
   });

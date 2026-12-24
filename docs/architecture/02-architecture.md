@@ -53,8 +53,10 @@ forge/
 ├─ cli/                               # módulo Go
 │  ├─ cmd/{forge,forge-daemon}/       # main del CLI y del guardián de Windows
 │  └─ internal/
-│     ├─ receiver/                    # receptor OTLP/HTTP local y diario de señales (12)
+│     ├─ receiver/                    # receptor OTLP/HTTP local (12)
+│     ├─ journal/                     # diario de señales (12)
 │     ├─ translate/                   # ACL de harnesses: un traductor por herramienta (04)
+│     │  └─ signals/                  # lista blanca de cada herramienta y su filtro (12)
 │     ├─ event/                       # tipos del contrato UsageEvent v1 (generados), Validate con el schema embebido, ID (D110)
 │     ├─ queue/                       # cola local SQLite + envío con reintentos
 │     ├─ gitctx/                      # cwd → repo canónico, rama

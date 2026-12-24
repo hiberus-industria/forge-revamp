@@ -11,6 +11,7 @@ import { buildTestApp, type TestApp } from "../support/app.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 const CLAUDE = "01938000-0000-7000-8000-000000000002";
+const CODEX = "01938000-0000-7000-8000-000000000004";
 const LAUNCH = new Date("2026-11-01T00:00:00+01:00");
 
 let testDb: TestDb | undefined;
@@ -39,7 +40,13 @@ const managerToken = (app: TestApp) =>
 const use = async (
   at: string,
   costUsd: string,
-  opts: { chargeCode?: string | null; workItem?: string | null; unpriced?: boolean } = {},
+  opts: {
+    chargeCode?: string | null;
+    workItem?: string | null;
+    unpriced?: boolean;
+    /** De Codex de terminal (D213): coste 0; `costUsd` es su tarifa API. */
+    codex?: boolean;
+  } = {},
 ): Promise<string> => {
   const id = randomUUID();
   const instant = new Date(at);
@@ -55,15 +62,32 @@ const use = async (
        provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
        tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, speed, parser_rev, estimated,
        ingested_at)
-     VALUES ($1, $2, $3, $4, $5, 'claude_code', 'anthropic', 'claude-sonnet', $6, $7, 1, 1, 0, 0,
+     VALUES ($1, $2, $3, $4, $5, $8, $9, 'model', $6, $7, 1, 1, 0, 0,
        0, 0, 'standard', 1, false, now())`,
-    [id, `evt-${id}`, ana, device, session, instant, period],
+    [
+      id,
+      `evt-${id}`,
+      ana,
+      device,
+      session,
+      instant,
+      period,
+      opts.codex ? "codex" : "claude_code",
+      opts.codex ? "openai" : "anthropic",
+    ],
   );
   await pool.query(
     `INSERT INTO valuation.valuations (usage_event_id, subscription_id, model_id, units, unit,
        cost_usd, api_cost_usd, units_method, fx_rate_date, valued_at)
-     VALUES ($1, $2, 'anthropic/claude-sonnet-5.5', $3, 'usd', $3, $3, $4, '2026-11-02', now())`,
-    [id, CLAUDE, opts.unpriced ? "0" : costUsd, opts.unpriced ? "unpriced" : "reported"],
+     VALUES ($1, $2, $6, $3, 'usd', $5, $3, $4, '2026-11-02', now())`,
+    [
+      id,
+      opts.codex ? CODEX : CLAUDE,
+      opts.unpriced ? "0" : costUsd,
+      opts.unpriced ? "unpriced" : "reported",
+      opts.unpriced || opts.codex ? "0" : costUsd,
+      opts.codex ? "openai/gpt-5.3-codex" : "anthropic/claude-sonnet-5.5",
+    ],
   );
   const chargeCode = opts.chargeCode === undefined ? tarea : opts.chargeCode;
   await pool.query(
@@ -208,7 +232,7 @@ afterEach(async () => {
 
 describe("cierre de mes (P3.3a)", () => {
   it("lista los meses desde el lanzamiento y aplica el orden y las guardas (D192)", async () => {
-    await use("2026-10-15T09:00:00Z", "1"); // backfill anterior al lanzamiento
+    await use("2026-10-15T09:00:00Z", "1"); // anterior al lanzamiento
     const app = await appAt();
     const token = await managerToken(app);
     const list = await json<{ items: Summary[] }>(await app.call(token, "GET", "/v1/periods"));
@@ -468,6 +492,105 @@ describe("cierre de mes (P3.3a)", () => {
       if (i > 1) sum += Number(row.getCell(6).value ?? 0);
     });
     expect(sum.toFixed(6)).toBe(await snapshotSum("2026-11"));
+  });
+
+  it("Codex de terminal no va en el informe de cliente: borrador, mes cerrado, ajustes y Excel (D213)", async () => {
+    const app = await appAt();
+    const token = await managerToken(app);
+    const path = (period: string) => `/v1/reports/clients/${client}?period=${period}`;
+    const report = async (period: string) =>
+      json<Report>(await app.call(token, "GET", path(period)));
+    /** Todas las celdas del Excel. */
+    const cells = async (period: string) => {
+      const res = await app.call(token, "GET", `${path(period)}&format=xlsx`);
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.load(await res.arrayBuffer());
+      const rows: unknown[] = [];
+      for (const sheet of book.worksheets) sheet.eachRow((r) => rows.push(r.values));
+      return rows;
+    };
+    const codexRows = async (period: string) =>
+      (
+        await pool.query(
+          `SELECT adjusts_period, sum(cost_eur)::text AS cost, sum(api_cost_eur)::text AS api,
+             sum(events)::int AS events
+           FROM valuation.period_snapshots WHERE period = $1 AND subscription_id = $2
+           GROUP BY adjusts_period`,
+          [period, CODEX],
+        )
+      ).rows;
+
+    // El borrador no cambia: ni coste, ni tarifa API, ni usos, ni usos sin precio, ni modelos.
+    const draft = await report("2026-11");
+    const draftCells = await cells("2026-11");
+    await use("2026-11-05T09:00:00Z", "40", { workItem: issue, codex: true });
+    await use("2026-11-05T10:00:00Z", "0", { unpriced: true, codex: true });
+    expect(await report("2026-11")).toEqual(draft);
+    expect(await cells("2026-11")).toEqual(draftCells);
+
+    // El snapshot sí lo guarda, con su tarifa API; el informe del mes cerrado no lo lee.
+    await json(await app.call(token, "POST", "/v1/periods/2026-11/close"));
+    expect(await codexRows("2026-11")).toEqual([
+      { adjusts_period: null, cost: "0.000000", api: "36.000000", events: 2 },
+    ]);
+    const closed = await report("2026-11");
+    expect(closed.totals).toEqual(draft.totals);
+    expect(closed.projects).toEqual(draft.projects);
+    expect(JSON.stringify(closed)).not.toContain("codex");
+    expect(JSON.stringify(await cells("2026-11"))).not.toContain("codex");
+
+    // Un uso tardío: se publica como ajuste en diciembre y el informe tampoco lo enseña.
+    await use("2026-11-20T09:00:00Z", "8", { codex: true });
+    await use("2026-12-02T09:00:00Z", "1");
+    now = new Date("2027-01-10T10:00:00Z");
+    await json(await app.call(token, "POST", "/v1/periods/2026-12/close"));
+    expect(await codexRows("2026-12")).toEqual([
+      { adjusts_period: "2026-11", cost: "0.000000", api: "7.200000", events: 1 },
+    ]);
+    expect((await report("2026-12")).adjustments).toEqual([]);
+  });
+
+  it("avisa de lo que no llega desde antes de fin de mes, salvo si va a otro sitio (D55, D104)", async () => {
+    const app = await appAt();
+    const token = await managerToken(app);
+    const status = async (label: string, tools: unknown[]) => {
+      const id = randomUUID();
+      await pool.query(
+        `INSERT INTO identity.devices (id, person_id, label, os, arch, machine_hash, created_at)
+         VALUES ($1, $2, $3, 'linux', 'amd64', $3, now())`,
+        [id, ana, label],
+      );
+      await pool.query(
+        `INSERT INTO identity.device_status (device_id, at, cli_version, tools)
+         VALUES ($1, $2, '0.6.0', $3)`,
+        [id, now, JSON.stringify(tools)],
+      );
+    };
+    const tool = (toolKind: string, state: string, reason: string, since: string) => ({
+      toolKind,
+      detected: true,
+      version: "1.0.0",
+      state,
+      reason,
+      since,
+      malformed: {},
+      lastUseAt: null,
+    });
+    await status("ana-pc", [
+      tool("claude_code", "missing_calls", "no_tokens", "2026-11-28T09:00:00Z"),
+      tool("opencode", "no_telemetry", "port_closed", "2026-11-20T09:00:00Z"),
+      tool("codex", "no_telemetry", "managed", "2026-11-20T09:00:00Z"),
+      tool("copilot_cli", "no_telemetry", "other_destination", "2026-11-20T09:00:00Z"),
+      // Desde diciembre: no afecta a noviembre.
+      tool("copilot_vscode", "no_telemetry", "config_missing", "2026-12-02T09:00:00Z"),
+    ]);
+    const { warnings } = await json<{ warnings: { kind: string; toolKind: string }[] }>(
+      await app.call(token, "GET", "/v1/periods/2026-11/checklist"),
+    );
+    expect(warnings.map((w) => [w.kind, w.toolKind])).toEqual([
+      ["no_telemetry", "opencode"],
+      ["missing_calls", "claude_code"],
+    ]);
   });
 
   it("la revaloración y el recálculo no escriben en un mes cerrado (D193)", async () => {

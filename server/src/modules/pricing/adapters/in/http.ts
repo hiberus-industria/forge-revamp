@@ -82,6 +82,7 @@ const subscriptionView = ({ subscription, unitPrices, currentUnitPrice }: Subscr
   code: subscription.code,
   name: subscription.name,
   unit: subscription.unit,
+  paidByCompany: subscription.paidByCompany,
   fallbackPriceProvider: subscription.fallbackPriceProvider,
   currentUnitPriceUsd: currentUnitPrice?.unitPriceUsd ?? null,
   unitPrices: unitPrices.map((p) => ({ validFrom: p.validFrom, unitPriceUsd: p.unitPriceUsd })),

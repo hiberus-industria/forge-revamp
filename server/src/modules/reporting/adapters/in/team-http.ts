@@ -110,7 +110,6 @@ const teamView = (d: TeamDashboard) => {
     peakContextPct: normalView(t.peakContextPct),
     highContextSessions: t.highContextSessions,
     compactions: normalView(t.compactions),
-    userTurns: normalView(t.userTurns),
     subagentShare: normalView(t.subagentShare),
     cacheRate: normalView(t.cacheRate),
     mix: t.mix.map((m) => ({ ...m, share: fixed(m.share) })),

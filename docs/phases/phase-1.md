@@ -84,7 +84,7 @@ Resultado: `curl … | bash` / `irm … | iex` instala Forge sin admin; el daemo
 ## P1.4a, P1.4b, P1.4c y P1.5 · Uso de cada herramienta
 
 **Objetivo:** que el uso de Claude Code (P1.4b), opencode (P1.4c) y Copilot en la terminal y en VS Code (P1.5) llegue como `UsageEvent v1`, con `forge resync` y el estado de cada herramienta (P1.4a).
-**Diseño y plan:** `12-telemetry.md`, `04-acl.md` § ACL de harnesses y F4 (`phase-4.md`, P4.1a a P4.3).
+**Diseño y plan:** `12-telemetry.md`, `04-acl.md` § ACL de harnesses y F4 (`phase-4.md`, P4.1a a P4.3c).
 
 ## P1.6a · Daemon y servicio en los cuatro SO
 

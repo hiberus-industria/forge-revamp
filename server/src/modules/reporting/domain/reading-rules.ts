@@ -2,7 +2,6 @@ import {
   addDecimal,
   DECIMAL_ZERO,
   type Decimal,
-  isPositive,
   plainDecimal,
 } from "../../../shared/kernel/index.ts";
 
@@ -16,10 +15,6 @@ export interface ReadingThresholds {
   readonly highContextRatio: number;
   /** R2: compactaciones de la issue en la semana; H4: en total en la issue. */
   readonly manyCompactions: number;
-  /** R3: turno corto, en llamadas. */
-  readonly shortTurnCalls: number;
-  /** R3: parte del coste de la issue en la semana (estrictamente mayor). */
-  readonly shortTurnsShare: number;
   /** R4: tasa de caché baja (estrictamente menor) en sesiones de al menos `lowCacheMinCalls`. */
   readonly lowCacheRate: number;
   readonly lowCacheMinCalls: number;
@@ -52,8 +47,6 @@ export interface ReadingThresholds {
 export const DEFAULT_THRESHOLDS: ReadingThresholds = {
   highContextRatio: 0.7,
   manyCompactions: 3,
-  shortTurnCalls: 3,
-  shortTurnsShare: 0.3,
   lowCacheRate: 0.5,
   lowCacheMinCalls: 10,
   outlierFactor: 2,
@@ -159,29 +152,16 @@ export interface WeekSession {
   readonly compactions: number;
 }
 
-/** Un turno de la semana con llamadas de la issue. */
-export interface WeekTurn {
-  readonly calls: number;
-  readonly effort: string | null;
-  readonly issueCostEur: Decimal;
-}
-
 export interface WeekIssueFacts {
   /** Coste de la issue en la semana (de quien se evalúa). */
   readonly costEur: Decimal;
   readonly sessions: readonly WeekSession[];
-  readonly turns: readonly WeekTurn[];
 }
 
-export type NoteRule = "high_context" | "many_compactions" | "short_high_effort" | "low_cache";
+export type NoteRule = "high_context" | "many_compactions" | "low_cache";
 
 /** Orden de 11 § 4: ante un empate en el peso, va primero la que aparece antes. */
-const RULE_ORDER: readonly NoteRule[] = [
-  "high_context",
-  "many_compactions",
-  "short_high_effort",
-  "low_cache",
-];
+const RULE_ORDER: readonly NoteRule[] = ["high_context", "many_compactions", "low_cache"];
 
 /** Nota de la semana: regla y cifras (`{rule, facts}`); la SPA rellena la plantilla (11 § 10). */
 export type Note =
@@ -199,15 +179,6 @@ export type Note =
   | {
       readonly rule: "many_compactions";
       readonly facts: { readonly compactions: number; readonly sessions: number };
-    }
-  | {
-      readonly rule: "short_high_effort";
-      readonly facts: {
-        readonly effort: "high" | "max";
-        readonly turns: number;
-        readonly costEur: Decimal;
-        readonly weightPct: number;
-      };
     }
   | {
       readonly rule: "low_cache";
@@ -236,14 +207,14 @@ const share = (part: Decimal, total: Decimal): number => {
 const pct = (ratio: number): number => Math.round(ratio * 100);
 
 /**
- * Las cuatro reglas que van al margen (R1–R4) sobre la semana de una issue; R5 no es nota: es el
- * «X veces lo normal» en rojo. Sin coste en la semana (denominador 0) no se evalúa ninguna.
+ * Las tres reglas que dan una nota (R1, R2 y R4) sobre la semana de una issue; R5 no es nota: es el
+ * «X veces lo normal» en rojo. Con coste 0 en la semana (solo usos que no paga Hiberus, D213, o
+ * modelos sin precio) se evalúan igual: su peso es 0 y no se dice.
  */
 export const weekNotes = (facts: WeekIssueFacts, t: ReadingThresholds): Note[] =>
   candidates(facts, t).map((c) => c.note);
 
 const candidates = (facts: WeekIssueFacts, t: ReadingThresholds): Candidate[] => {
-  if (!isPositive(facts.costEur)) return [];
   const out: Candidate[] = [];
 
   const high = facts.sessions.filter((s) => s.highContext);
@@ -269,26 +240,6 @@ const candidates = (facts: WeekIssueFacts, t: ReadingThresholds): Candidate[] =>
     out.push({
       weight: share(sum(compacted.map((s) => s.issueCostEur)), facts.costEur),
       note: { rule: "many_compactions", facts: { compactions, sessions: compacted.length } },
-    });
-  }
-
-  const short = facts.turns.filter(
-    (turn) => turn.calls <= t.shortTurnCalls && (turn.effort === "high" || turn.effort === "max"),
-  );
-  const shortCost = sum(short.map((turn) => turn.issueCostEur));
-  const shortWeight = share(shortCost, facts.costEur);
-  if (shortWeight > t.shortTurnsShare) {
-    out.push({
-      weight: shortWeight,
-      note: {
-        rule: "short_high_effort",
-        facts: {
-          effort: short.some((turn) => turn.effort === "max") ? "max" : "high",
-          turns: short.length,
-          costEur: shortCost,
-          weightPct: pct(shortWeight),
-        },
-      },
     });
   }
 

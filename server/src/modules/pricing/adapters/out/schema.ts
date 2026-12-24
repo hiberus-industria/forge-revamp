@@ -28,6 +28,8 @@ export const subscriptions = pricingSchema.table(
     unit: text("unit").notNull(),
     /** Proveedor de models.dev con el que se valora si no hay coste reportado. */
     fallbackPriceProvider: text("fallback_price_provider"),
+    /** Falso: la paga cada persona y su uso cuesta 0 € (D213). */
+    paidByCompany: boolean("paid_by_company").notNull().default(true),
   },
   (t) => [check("subscriptions_unit_check", sql`${t.unit} IN ('credits', 'usd')`)],
 );

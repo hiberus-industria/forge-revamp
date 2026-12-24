@@ -3,14 +3,13 @@ import type { Database } from "../../../../shared/db/client.ts";
 import type { Id } from "../../../../shared/kernel/index.ts";
 import type { DeviceRepository, NewDevice } from "../../application/ports.ts";
 import type {
-  Backfill,
-  CollectorStatus,
   Device,
   DeviceId,
   DeviceOs,
   DeviceStatus,
   DiscardedChannel,
   RejectedUsage,
+  ToolStatus,
 } from "../../domain/device.ts";
 import type { PersonId } from "../../domain/person.ts";
 import { deviceStatus, devices, persons, resyncRequestDevices, resyncRequests } from "./schema.ts";
@@ -34,11 +33,10 @@ const toStatus = (row: StatusRow): DeviceStatus => ({
   deviceId: row.deviceId as DeviceId,
   at: row.at,
   cliVersion: row.cliVersion,
-  collectors: row.collectors as CollectorStatus[],
+  tools: row.tools as ToolStatus[],
   discardedChannels: row.discardedChannels as DiscardedChannel[],
   rejected: row.rejected as RejectedUsage[] | null,
   doctor: row.doctor as Record<string, unknown> | null,
-  backfill: row.backfill as Backfill | null,
 });
 
 const one = (rows: DeviceRow[]): Device => {
@@ -133,11 +131,10 @@ export const postgresDeviceRepository = (db: Database): DeviceRepository => ({
     const values = {
       at: status.at,
       cliVersion: status.cliVersion,
-      collectors: status.collectors,
+      tools: status.tools,
       discardedChannels: status.discardedChannels,
       rejected: status.rejected,
       doctor: status.doctor,
-      backfill: status.backfill,
     };
     await db
       .insert(deviceStatus)

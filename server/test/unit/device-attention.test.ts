@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  type CollectorStatus,
   connectionOf,
   type Device,
   type DeviceEntry,
   type DeviceId,
   type DeviceStatus,
+  diaryDaysLeft,
   isOffline,
   isOlderVersion,
   needsAttention,
+  type ToolReason,
+  type ToolStatus,
 } from "../../src/modules/identity/domain/device.ts";
 import { resyncDeviceState, resyncTargets } from "../../src/modules/identity/domain/resync.ts";
 import {
@@ -41,30 +43,25 @@ const device: Device = {
   createdAt: at("2026-11-01T10:00:00Z"),
   revokedAt: null,
 };
-const collector = (
-  state: CollectorStatus["state"],
-  extra: Partial<CollectorStatus> = {},
-): CollectorStatus => ({
+const tool = (state: ToolStatus["state"], extra: Partial<ToolStatus> = {}): ToolStatus => ({
   toolKind: "claude_code",
   detected: true,
-  harnessVersion: "2.1.341",
-  testedRange: null,
+  version: "2.1.341",
   state,
   reason: null,
   since: null,
   malformed: {},
-  lastEventAt: null,
+  lastUseAt: null,
   ...extra,
 });
-const status = (when: Date, ...collectors: CollectorStatus[]): DeviceStatus => ({
+const status = (when: Date, ...tools: ToolStatus[]): DeviceStatus => ({
   deviceId: device.id,
   at: when,
   cliVersion: "0.3.0",
-  collectors,
+  tools,
   discardedChannels: [],
   rejected: null,
   doctor: null,
-  backfill: null,
 });
 
 describe("«Sin conexión» en días laborables (D172)", () => {
@@ -103,23 +100,57 @@ describe("«Sin conexión» en días laborables (D172)", () => {
     expect(connectionOf(windows, [wsl, windows], NOW, calendar)).toBe("online");
   });
 
-  it("una herramienta en pausa cuenta; una versión no probada no", () => {
-    const entry = (c: CollectorStatus): DeviceEntry => ({ device, status: status(NOW, c) });
-    expect(needsAttention(entry(collector("paused")), [], NOW, calendar)).toBe(true);
-    expect(needsAttention(entry(collector("untested")), [], NOW, calendar)).toBe(false);
-    expect(needsAttention(entry(collector("ok")), [], NOW, calendar)).toBe(false);
+  it("una herramienta sin telemetría o con llamadas que faltan cuenta, salvo si va a otro sitio", () => {
+    const counts = (t: ToolStatus) =>
+      needsAttention({ device, status: status(NOW, tool("ok"), t) }, [], NOW, calendar);
+    const problems: [ToolStatus["state"], ToolReason][] = [
+      ["no_telemetry", "port_closed"],
+      ["no_telemetry", "config_missing"],
+      ["no_telemetry", "sessions_without_signals"],
+      ["missing_calls", "no_tokens"],
+      ["missing_calls", "sequence_gaps"],
+    ];
+    for (const [state, reason] of problems) expect(counts(tool(state, { reason }))).toBe(true);
+    expect(counts(tool("no_telemetry", { reason: "managed" }))).toBe(false);
+    expect(counts(tool("no_telemetry", { reason: "other_destination" }))).toBe(false);
+    expect(counts(tool("ok"))).toBe(false);
+    expect(counts(tool("no_telemetry", { reason: "port_closed", detected: false }))).toBe(false);
+    // Combinaciones que el CLI no debería mandar: manda el estado.
+    expect(counts(tool("no_telemetry"))).toBe(true);
+    expect(counts(tool("ok", { reason: "no_tokens" }))).toBe(false);
+  });
+});
+
+describe("Días que quedan de diario (D104)", () => {
+  const left = (state: ToolStatus["state"], extra: Partial<ToolStatus>) =>
+    diaryDaysLeft(tool(state, extra), NOW);
+
+  it("30 menos los días enteros desde que llegan llamadas sin tokens", () => {
+    const since = (iso: string) => left("missing_calls", { reason: "no_tokens", since: iso });
+    expect(since("2026-12-10T08:00:00Z")).toBe(30);
+    expect(since("2026-12-06T09:00:00Z")).toBe(26);
+    expect(since("2026-10-01T09:00:00Z")).toBe(0);
+    // Un reloj adelantado no da más días de los que guarda el diario.
+    expect(since("2026-12-12T09:00:00Z")).toBe(30);
+  });
+
+  it("nada en lo que no se recupera del diario, o sin fecha", () => {
+    const since = "2026-12-06T09:00:00Z";
+    expect(left("missing_calls", { reason: "sequence_gaps", since })).toBeNull();
+    expect(left("no_telemetry", { reason: "config_missing", since })).toBeNull();
+    expect(left("missing_calls", { reason: "no_tokens" })).toBeNull();
   });
 });
 
 describe("Relecturas (D104, D170)", () => {
   const withOpencode: DeviceEntry = {
     device: { ...device, id: "d-oc" as DeviceId },
-    status: status(NOW, collector("ok", { toolKind: "opencode", harnessVersion: "2.4.3" })),
+    status: status(NOW, tool("ok", { toolKind: "opencode", version: "2.4.3" })),
   };
-  const claudeOnly: DeviceEntry = { device, status: status(NOW, collector("ok")) };
+  const claudeOnly: DeviceEntry = { device, status: status(NOW, tool("ok")) };
   const notDetected: DeviceEntry = {
     device: { ...device, id: "d-nd" as DeviceId },
-    status: status(NOW, collector("ok", { toolKind: "opencode", detected: false })),
+    status: status(NOW, tool("ok", { toolKind: "opencode", detected: false })),
   };
 
   it("solo a los dispositivos con esa herramienta (y versión) en su último heartbeat", () => {

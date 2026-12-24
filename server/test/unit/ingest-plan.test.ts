@@ -35,7 +35,7 @@ const usage = (over: Partial<IncomingUsage> = {}, eventId = "sha256:a"): Incomin
     reportedCredits: null,
     speed: "standard",
     durationMs: 100,
-    initiator: "user",
+    initiator: "agent",
     effort: null,
     contextLimit: null,
     estimated: false,

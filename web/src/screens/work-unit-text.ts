@@ -1,7 +1,7 @@
 // Textos de la unidad de trabajo (11 § 4 y § 5): la API da cada regla con sus cifras (`{rule,
 // facts}`) y lo normal ya calculado; aquí solo se rellenan las plantillas, sin decidir nada.
 import type { components } from "../api/schema.gen.ts";
-import { formatEuros, roundEuros } from "../locale.ts";
+import { roundEuros } from "../locale.ts";
 
 export type Note = components["schemas"]["Note"];
 export type UnitPerson = components["schemas"]["UnitPerson"];
@@ -50,11 +50,6 @@ export const noteFact = (note: Note): string => {
       const f = note.facts;
       return `${f.compactions} compactaciones en ${count(f.sessions, "una sesión", "sesiones")}.`;
     }
-    case "short_high_effort": {
-      const f = note.facts;
-      const level = f.effort === "max" ? "máximo" : "alto";
-      return `Esfuerzo ${level} en ${count(f.turns, "un turno", "turnos")} de una a tres llamadas: ${formatEuros(f.costEur)}, el ${pct(f.weightPct)} de su coste esta semana.`;
-    }
     case "low_cache": {
       const f = note.facts;
       return `${f.sessions === 1 ? "Una sesión" : `${f.sessions} sesiones`} con el ${pct(f.cacheRatePct)} de caché.`;
@@ -65,7 +60,6 @@ export const noteFact = (note: Note): string => {
 const ADVICE: Record<Note["rule"], string> = {
   high_context: "Una sesión nueva con un resumen sale más barata.",
   many_compactions: "Partir el trabajo en sesiones más cortas evita resumir tantas veces.",
-  short_high_effort: "Para preguntas cortas, con el esfuerzo medio basta.",
   low_cache: "Cambiar de modelo o de instrucciones a mitad de sesión rompe la caché.",
 };
 

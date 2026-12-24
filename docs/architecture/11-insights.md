@@ -21,7 +21,7 @@ Reglas de redacción: cifras exactas («3,8 veces lo normal», «el 46 % del cos
 | **Sesión con contexto alto** | Sesión con **3 o más llamadas con el contexto ≥ 70 %** (el mismo umbral que la statusline) sin compactar ni empezar sesión nueva entre ellas. Para esto y para el pico solo cuentan las llamadas del hilo principal: ni las de subagentes ni las de compactación (D185). Es lo que sale en rojo en el trazo, en la tabla de la ficha, en Equipo y en la regla | — |
 | Compactación | Llamada `initiator = compaction`. No se deduce del contexto: una herramienta que no la marca no cuenta compactaciones | `initiator` |
 | Tasa de caché | `cacheRead / contexto`, sumado en la sesión | tokens |
-| Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra una raya (en las tablas de Equipo, «sin referencia» para un lector de pantalla) o «sin horas», y la regla no se evalúa | — |
+| Denominador 0 | Si el denominador de una cifra es 0 (mediana, horas, periodo anterior, contexto), no hay cifra ni color: se muestra una raya (en las tablas de Equipo, «sin referencia» para un lector de pantalla) o «sin horas», y la regla no se evalúa. El peso en el coste no cuenta para esto (§ 4) | — |
 | Umbral frente a cifra mostrada | Los umbrales se comparan con el **valor exacto**; la cifra se muestra redondeada (un decimal en «veces», % entero). Puede verse «2,0 veces» en rojo si el valor es 2,04 | — |
 | Coste de una issue | Suma de lo valorado de los usos imputados a la issue (D98), en € a coste para Hiberus | `valuation` |
 | Issue entregada | D99 | GitHub |
@@ -69,7 +69,7 @@ Dónde se ve: trazo (banda gris), columna «Normal» de Tu trabajo e Issues, fic
 
 ## 4. Grupo B · Notas de la semana (cuatro reglas)
 
-En Tu trabajo se evalúan sobre los usos de la persona en la semana (lunes a domingo); en Issues y en la ficha, sobre la última semana con usos de la issue: en «Mías», con los de la persona; en «Todo el equipo» y en la ficha, con los de todos (D186). R1, R2 y R4 producen como mucho una nota cada una por issue y la issue muestra **una**: la de mayor peso en el coste; si empatan, va primero la que aparece antes en la tabla. En la ficha, la nota va en grafito y a lápiz aunque comente algo marcado en rojo.
+En Tu trabajo se evalúan sobre los usos de la persona en la semana (lunes a domingo); en Issues y en la ficha, sobre la última semana con usos de la issue: en «Mías», con los de la persona; en «Todo el equipo» y en la ficha, con los de todos (D186). R1, R2 y R4 producen como mucho una nota cada una por issue y la issue muestra **una**: la de mayor peso en el coste; si empatan, va primero la que aparece antes en la tabla. Con coste 0 en la semana (p. ej. solo Codex de terminal, o modelos sin precio), R1, R2 y R4 se evalúan igual: su peso es 0 y no se dice. En la ficha, la nota va en grafito y a lápiz aunque comente algo marcado en rojo.
 
 Los identificadores de las reglas (R1, R2, R4 y R5) son estables y no son correlativos.
 
@@ -185,7 +185,7 @@ Salud además lista, en este orden (D105): herramientas por revisar, una fila po
 
 ## 9. Todos los umbrales
 
-Configuración de `reporting` (servidor), salvo los del CLI; el 70 % y las 3 llamadas del contexto alto, que están en `mv_session_stats`; el dispositivo sin conexión, en `identity`; los plazos de los jobs, en `server/src/main/health.ts`; y las 48 h sin uso, en la SPA. Revisables tras el primer mes.
+Configuración de `reporting` (servidor), salvo los del CLI; el 70 % y las 3 llamadas del contexto alto, que están en `mv_session_stats`; el dispositivo sin conexión y los días del diario, en `identity`; los plazos de los jobs, en `server/src/main/health.ts`; y las 48 h sin uso, en la SPA. Revisables tras el primer mes.
 
 | Umbral | Valor | Usado en |
 |---|---|---|
@@ -211,6 +211,7 @@ Configuración de `reporting` (servidor), salvo los del CLI; el 70 % y las 3 lla
 | Job periódico atrasado (D171) | Sin terminar bien en 15 min (valoración e imputación), 30 min (GitHub y el comentario de las PRs), 2 h (Redmine y el envío pendiente), 24 h (las vistas) o 26 h (los precios); o con usos sin motivo conocido de más de 1 h | Salud |
 | Calendario del año siguiente sin cargar | desde el 1 de noviembre | Salud (D108) |
 | Faltan llamadas (CLI) | 24 h; la regla, en `12-telemetry.md` § Cuando no llega algo | D104 |
+| Días que guarda el diario | 30 | «Faltan llamadas» (§ 7) |
 | Aviso de reiniciar una herramienta (CLI) | hasta su primera señal, 7 días como mucho | Statusline, toast y `forge status` (D211) |
 
 ## 10. Read models
@@ -280,9 +281,10 @@ Textos que salen de un estado o de una resta, sin umbral estadístico. Los rótu
 | Catálogo · modelos | Alias pendiente o recién decidido; {mes}, el más antiguo que no se puede cerrar por ellos o, si no hay ninguno, el mes en curso | «Impiden cerrar {mes}», en rojo · la herramienta del alias o «En cualquier herramienta» · «Parece {modelo}» · «{N} usos» · decidido: «{modelo}», «Se valora a su precio.» o «Sin precio», «Sin tarifa API; sin coste si la herramienta no lo reporta.» |
 | Catálogo · proyectos de Redmine | Últimas horas | «Redmine #{n}», con «horas el {día}», «sin horas recientes» o «descartado» |
 | Catálogo · clientes y proyectos | Estado | «interno», «archivado» o «recién añadido» · «archivado», «recién dado de alta» o «cerrado en Redmine» |
-| Catálogo · suscripciones | Precio vigente y su origen | «{X} $ por crédito» o «Sin precio por crédito» · «Tarifa API del modelo» · «Lo que reporta la herramienta o la tarifa de {proveedor}» · «manual, desde el {fecha}» o «models.dev, cada día» · en su diálogo, «{X} $ desde el {fecha}» |
+| Catálogo · suscripciones | Precio vigente y su origen | «{X} $ por crédito» o «Sin precio por crédito» · «Tarifa API del modelo» · «0 €: la paga cada persona», si no la paga Hiberus · «Lo que reporta la herramienta o la tarifa de {proveedor}» · «manual, desde el {fecha}» o «models.dev, cada día» · en su diálogo, «{X} $ desde el {fecha}» |
 | Ajustes · clave no válida | 401 de Redmine | «Redmine ya no la acepta. Al cambiarla se envían las horas pendientes.», en rojo |
 | Ajustes · dispositivo | § 7 | «Al día» · «Sin conexión desde el {día}» · «Sin uso desde el {día}» |
+| Ajustes · Codex | Fijo, en su fila, si está detectado (D213) | «En la terminal va con tu cuenta: 0 € para Hiberus. Su tarifa API se ve en Proyectos.» |
 | Ajustes · titular | El primer problema: clave, dispositivo, herramienta (§ 7) | «Forge no puede enviar tus horas a Redmine.» (clave sin poner o no válida) · «Aún no tienes dispositivos.», con «Añade uno para que Forge recoja tu uso de IA.» · «Todo al día.», con «Tus dispositivos se conectan y Redmine recibe tus horas.» («Tus dispositivos se conectan.» si el servidor no tiene Redmine o no se pudo leer la clave; «Tu {dispositivo} aún no ha enviado su primera señal.» si alguno la espera) |
 | Ajustes · última señal y último envío | Último heartbeat y último envío a Redmine | «{SO}, Forge {versión}, última señal {hace cuánto}» · «{día}, a las {hora}» o «Ninguno todavía» |
 | Ajustes · calendario laboral | Jornada, festivos y jornada reducida del año (D108) | «{h} de {día} a {día}, {h} los {día}» · «{d}, {d} y {d} de {mes}» · «Del {d} de {mes} al {d} de {mes}, {h}» · «Ninguno», «Ninguna» o «Aún sin cargar» |

@@ -5,15 +5,28 @@ import { PROBLEM_TYPES, problem } from "../../../../shared/http/problem.ts";
 import { parseId } from "../../../../shared/kernel/index.ts";
 import type { Devices, DeviceView } from "../../application/devices.ts";
 import type { DeviceWithStatus } from "../../application/ports.ts";
-import type { DeviceId } from "../../domain/device.ts";
+import { type DeviceId, TOOL_REASONS, TOOL_STATES } from "../../domain/device.ts";
 import type { AuthenticatedEnv } from "./http.ts";
 
-/** `collectors` y `doctor` del heartbeat ≤ 64 KB (10 § Seguridad). */
+/** `tools` y `doctor` del heartbeat ≤ 64 KB (10 § Seguridad). */
 const MAX_STATUS_BYTES = 64 * 1024;
 
 const deviceId = z.uuid().transform((v) => v.toLowerCase() as DeviceId);
 const timestamp = z.iso.datetime({ offset: true });
 const text = (max: number) => z.string().trim().min(1).max(max);
+
+/**
+ * Un texto tal como lo publica la herramienta, que Forge no controla: se recorta y se limpia, sin
+ * rechazarlo. Se quitan los caracteres de control y los sustitutos sueltos (también el que deja el
+ * corte), que `jsonb` no admite.
+ */
+const toolText = (max: number) =>
+  z.string().transform((v) =>
+    v
+      .slice(0, max)
+      .replace(/[\p{Cc}\p{Cs}]/gu, "")
+      .trim(),
+  );
 
 const registration = z.object({
   deviceId: deviceId.nullish().transform((v) => v ?? null),
@@ -23,27 +36,36 @@ const registration = z.object({
   machineHash: z.string().regex(/^[0-9a-f]{64}$/, "sha256 en hex (minúsculas)"),
 });
 
-const collector = z.object({
+// Tipos y listas cerradas, nada más: si `state`, `reason` y `since` no casan entre sí se guarda igual,
+// porque un 400 dejaría al dispositivo sin la `minCliVersion` que lo arregla (D104).
+const tool = z.object({
   toolKind: z.string().regex(/^[a-z][a-z0-9_]*$/),
   detected: z.boolean(),
-  harnessVersion: text(100).nullable(),
-  testedRange: z.object({ min: text(100).nullable(), max: text(100).nullable() }).nullable(),
-  state: z.enum(["ok", "untested", "paused"]),
-  reason: text(500).nullable(),
+  version: toolText(100)
+    .nullable()
+    .transform((v) => v || null),
+  state: z.enum(TOOL_STATES),
+  reason: z.enum(TOOL_REASONS).nullable(),
   since: timestamp.nullable(),
   malformed: z.record(z.string().max(100), z.number().int().nonnegative()),
-  lastEventAt: timestamp.nullable(),
+  lastUseAt: timestamp.nullable(),
 });
 
+// Zod descarta los campos que no conoce, también mal formados: así entra el de un CLI anterior.
 const heartbeat = z.object({
   deviceId,
   cliVersion: text(50),
-  collectors: z.array(collector).max(50),
+  // Opcional: los CLI anteriores no lo mandan.
+  tools: z
+    .array(tool)
+    .max(50)
+    .nullish()
+    .transform((v) => v ?? []),
   discardedChannels: z
     .array(
       z.object({
         toolKind: z.string().regex(/^[a-z][a-z0-9_]*$/),
-        providerRaw: text(200),
+        providerRaw: toolText(200),
         count: z.number().int().nonnegative(),
       }),
     )
@@ -65,14 +87,14 @@ const heartbeat = z.object({
     .transform((v) => v ?? null),
   doctor: z.record(z.string(), z.unknown()).nullable(),
   resyncDone: z.array(z.uuid()).max(100).default([]),
-  // Opcional: los CLI anteriores a D168 no lo mandan.
-  backfill: z
-    .object({ since: z.iso.date(), doneAt: timestamp.nullable() })
-    .nullish()
-    .transform((v) => v ?? null),
 });
 
-const deviceView = ({ device, status, connection }: DeviceWithStatus & Partial<DeviceView>) => ({
+const deviceView = ({
+  device,
+  status,
+  connection,
+  tools,
+}: DeviceWithStatus & Partial<DeviceView>) => ({
   id: device.id,
   label: device.label,
   os: device.os,
@@ -81,9 +103,8 @@ const deviceView = ({ device, status, connection }: DeviceWithStatus & Partial<D
   status: status && {
     at: status.at.toISOString(),
     cliVersion: status.cliVersion,
-    collectors: status.collectors,
+    tools: tools ?? [],
     discardedChannels: status.discardedChannels,
-    backfill: status.backfill,
   },
   // Un dispositivo recién registrado aún no tiene señal: cuenta desde su alta (D172).
   connection: connection ?? "online",
@@ -113,9 +134,9 @@ export const deviceRoutes = (devices: Devices): Hono<AuthenticatedEnv> =>
     .post("/heartbeat", async (c) => {
       const body = await parseJsonBody(c, heartbeat);
       if (!body.ok) return invalid(c, body.error.issues);
-      const { collectors, doctor } = body.value;
-      if (JSON.stringify({ collectors, doctor }).length > MAX_STATUS_BYTES) {
-        return problem(c, 413, "Heartbeat demasiado grande", "collectors y doctor ≤ 64 KB.");
+      const { tools, doctor } = body.value;
+      if (JSON.stringify({ tools, doctor }).length > MAX_STATUS_BYTES) {
+        return problem(c, 413, "Heartbeat demasiado grande", "tools y doctor ≤ 64 KB.");
       }
       const reply = await devices.heartbeat(c.var.current.person.id, body.value);
       if (!reply.ok) return forbidden(c);

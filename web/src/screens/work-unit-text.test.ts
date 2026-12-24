@@ -26,17 +26,9 @@ describe("notas de la semana (11 § 4)", () => {
     ).toBe("Una sesión de 1 h por encima del 70 % de contexto, hasta el 84 %.");
   });
 
-  it("compactaciones, esfuerzo alto en turnos cortos y caché baja", () => {
+  it("compactaciones y caché baja", () => {
     expect(noteFact({ rule: "many_compactions", facts: { compactions: 3, sessions: 1 } })).toBe(
       "3 compactaciones en una sesión.",
-    );
-    expect(
-      noteText({
-        rule: "short_high_effort",
-        facts: { effort: "max", turns: 6, costEur: "1.104000", weightPct: 46 },
-      }),
-    ).toBe(
-      "Esfuerzo máximo en 6 turnos de una a tres llamadas: 1,10 €, el 46 % de su coste esta semana. Para preguntas cortas, con el esfuerzo medio basta.",
     );
     expect(noteFact({ rule: "low_cache", facts: { sessions: 2, cacheRatePct: 31 } })).toBe(
       "2 sesiones con el 31 % de caché.",

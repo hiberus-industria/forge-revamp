@@ -30,8 +30,8 @@ export interface ResyncDeviceRow {
 }
 
 /**
- * Los dispositivos vivos que tienen esa herramienta (y versión) en su último heartbeat. Un
- * recolector que no detecta su harness no tiene nada que releer.
+ * Los dispositivos vivos que tienen esa herramienta (y versión) en su último heartbeat. Una
+ * herramienta que no se detecta no tiene nada que releer.
  */
 export const resyncTargets = (
   spec: Pick<ResyncSpec, "toolKind" | "toolVersion">,
@@ -41,11 +41,11 @@ export const resyncTargets = (
     .filter(
       ({ device, status }) =>
         isActive(device) &&
-        (status?.collectors.some(
-          (c) =>
-            c.toolKind === spec.toolKind &&
-            c.detected &&
-            (spec.toolVersion === null || c.harnessVersion === spec.toolVersion),
+        (status?.tools.some(
+          (t) =>
+            t.toolKind === spec.toolKind &&
+            t.detected &&
+            (spec.toolVersion === null || t.version === spec.toolVersion),
         ) ??
           false),
     )

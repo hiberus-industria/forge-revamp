@@ -335,7 +335,7 @@ export interface paths {
     /**
      * Marca «Antes de empezar» o «Terminar más tarde» en Primeros pasos
      * @description Lo único de Primeros pasos que no se deduce (D169). Devuelve el estado
-     *     de los cuatro pasos, como `GET /v1/me`.
+     *     de los tres pasos, como `GET /v1/me`.
      */
     patch: operations["markOnboarding"];
     trace?: never;
@@ -421,11 +421,13 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Estado del dispositivo y de sus recolectores
-     * @description Guarda el último estado (D104): versión del CLI, recolectores y
+     * Estado del dispositivo y de sus herramientas
+     * @description Guarda el último estado (D104): versión del CLI, herramientas y
      *     canales descartados (D58). Responde la versión mínima del CLI y las
      *     relecturas pendientes del dispositivo, que confirma en `resyncDone`
-     *     del siguiente heartbeat. `collectors` y `doctor` ≤ 64 KB.
+     *     del siguiente heartbeat. `tools` y `doctor` ≤ 64 KB. Los campos que
+     *     no conoce, como los de un CLI anterior, se ignoran: ese CLI también
+     *     recibe `minCliVersion`, que es lo que hace que se actualice.
      */
     post: operations["deviceHeartbeat"];
     delete?: never;
@@ -763,12 +765,12 @@ export interface paths {
     };
     /**
      * Salud de Forge (manager)
-     * @description ¿Estamos perdiendo datos? (D105). Versiones de cada harness en uso con
-     *     los recolectores en pausa y los días que quedan antes de perder datos,
-     *     relecturas y su avance (D170), dispositivos con problemas (D172),
-     *     issues con un campo «Redmine» que no vale y servidor: última pasada de
-     *     cada job periódico, trabajos fallidos, pendientes de valoración por
-     *     motivo y avisos de integraciones (D171).
+     * @description ¿Estamos perdiendo datos? (D105). Herramientas en uso por versión,
+     *     estado y motivo, con los días que quedan de diario si llegan llamadas
+     *     sin tokens (D104), relecturas y su avance (D170), dispositivos con
+     *     problemas (D172), issues con un campo «Redmine» que no vale y servidor:
+     *     última pasada de cada job periódico, trabajos fallidos, pendientes de
+     *     valoración por motivo y avisos de integraciones (D171).
      */
     get: operations["getHealth"];
     put?: never;
@@ -792,8 +794,7 @@ export interface paths {
      * Pide una relectura (manager)
      * @description Crea una petición para cada dispositivo vivo con esa herramienta (y
      *     versión) en su último heartbeat (D104); el heartbeat la entrega y
-     *     registra cuándo se hizo. 422 si la herramienta no se puede releer
-     *     (Copilot en VS Code) o si ningún dispositivo la tiene (D170).
+     *     registra cuándo se hizo. 422 si ningún dispositivo la tiene (D170).
      */
     post: operations["createResyncRequest"];
     delete?: never;
@@ -1054,10 +1055,11 @@ export interface paths {
     /**
      * Checklist de cierre de un mes (manager)
      * @description Lo que bloquea (modelos sin decidir y usos sin valorar del mes), los días con uso de cada
-     *     persona (confirmados o no, no bloquean, D50), avisos de dispositivos sin conexión y
-     *     recolectores en pausa desde antes de fin de mes (D55, D104), el total por suscripción
-     *     (del snapshot si está cerrado; si no, provisional) y los ajustes de meses anteriores que
-     *     publica este cierre (D194).
+     *     persona (confirmados o no, no bloquean, D50), avisos de dispositivos sin conexión y de
+     *     herramientas sin telemetría o con llamadas que faltan desde antes de fin de mes, salvo si
+     *     la telemetría va a otro sitio por decisión de la persona o de su empresa (D55, D104), el
+     *     total por suscripción (del snapshot si está cerrado; si no, provisional) y los ajustes de
+     *     meses anteriores que publica este cierre (D194).
      */
     get: operations["getPeriodChecklist"];
     put?: never;
@@ -1268,6 +1270,11 @@ export interface components {
       /** @enum {string} */
       unit: "credits" | "usd";
       /**
+       * @description Falso si la paga cada persona (D213): sus usos cuestan 0 €, con su tarifa API a la
+       *     vista, y no salen en el informe de cliente.
+       */
+      paidByCompany: boolean;
+      /**
        * @description Proveedor de la fuente de precios con el que se valora si la herramienta no
        *     reporta coste (06 § Datos de referencia).
        * @example tensorx
@@ -1395,7 +1402,7 @@ export interface components {
       }[];
       warnings: {
         /** @enum {string} */
-        kind: "offline" | "paused";
+        kind: "offline" | "no_telemetry" | "missing_calls";
         /** Format: uuid */
         personId: string;
         personName: string;
@@ -1646,17 +1653,6 @@ export interface components {
         }
       | {
           /** @constant */
-          rule: "short_high_effort";
-          facts: {
-            /** @enum {string} */
-            effort: "high" | "max";
-            turns: number;
-            costEur: components["schemas"]["Euros"];
-            weightPct: number;
-          };
-        }
-      | {
-          /** @constant */
           rule: "low_cache";
           facts: {
             sessions: number;
@@ -1896,7 +1892,6 @@ export interface components {
       /** @description Total del periodo, cada sesión una vez; nulo sin referencia. */
       highContextSessions: number | null;
       compactions: components["schemas"]["Normal"];
-      userTurns: components["schemas"]["Normal"];
       subagentShare: components["schemas"]["Normal"];
       cacheRate: components["schemas"]["Normal"];
       /** @description Reparto del coste por modelo y esfuerzo, de más a menos; vacío sin referencia. */
@@ -2122,7 +2117,6 @@ export interface components {
         durationDays: components["schemas"]["Measured"];
         reviewRounds: components["schemas"]["Measured"];
         peakContextPct: components["schemas"]["Measured"];
-        userTurns: components["schemas"]["Measured"];
         cacheRate: components["schemas"]["Measured"];
         subagentShare: components["schemas"]["Measured"];
         readyToMergeHours: components["schemas"]["Measured"];
@@ -2133,8 +2127,6 @@ export interface components {
         sessions: number;
         highContextSessions: number;
         compactions: number;
-        /** @description Nulo si ningún uso trae `initiator`. */
-        userTurns: number | null;
         effortDominant: string | null;
         /** Format: date-time */
         firstUseAt: string | null;
@@ -2229,7 +2221,6 @@ export interface components {
         highContext: boolean;
         compactions: number;
         cacheRate: number | null;
-        userTurns: number;
       }[];
       /** @description Coste por modelo y esfuerzo, de más a menos. */
       models: {
@@ -2291,15 +2282,13 @@ export interface components {
      * @description Primeros pasos (D168, D169). Los pasos se deducen: «Antes de empezar»
      *     está hecho si se marcó o ya hay un dispositivo con heartbeat; «Instala
      *     Forge», con un heartbeat de algún dispositivo vivo; «Conecta Redmine»,
-     *     con una clave válida (venga de `forge setup` o de la SPA); «Tu mes»,
-     *     cuando algún dispositivo terminó la recuperación del mes.
+     *     con una clave válida (venga de `forge setup` o de la SPA).
      */
     Onboarding: {
       steps: {
         intro: boolean;
         install: boolean;
         redmine: boolean;
-        month: boolean;
       };
       /** @description Pasos sin hacer (el recordatorio de Tu trabajo). */
       pending: number;
@@ -2326,9 +2315,10 @@ export interface components {
       timesheet: number;
       /**
        * @description Dispositivos de la persona sin conexión (dos días laborables sin
-       *     heartbeat y ningún otro suyo conectado, D172) o con algún recolector
-       *     en pausa (D104), más uno si falta la clave de Redmine o es inválida
-       *     (D162).
+       *     heartbeat y ningún otro suyo conectado, D172) o con alguna herramienta
+       *     sin telemetría o con llamadas que faltan (D104; no cuenta si la
+       *     telemetría va a otro sitio por decisión de la persona o de su
+       *     empresa), más uno si falta la clave de Redmine o es inválida (D162).
        */
       settings: number;
       /**
@@ -2338,7 +2328,8 @@ export interface components {
       catalog?: number;
       /**
        * @description Lo que falla en Salud (D105): dispositivos del equipo sin conexión
-       *     (D172) o con algún recolector en pausa, trabajos fallidos y jobs
+       *     (D172) o con alguna herramienta sin telemetría o con llamadas que
+       *     faltan (D104, igual que en `settings`), trabajos fallidos y jobs
        *     periódicos atrasados (D171).
        */
       health?: number;
@@ -2390,37 +2381,75 @@ export interface components {
       source: "command" | "daemon";
       cliVersion: string;
       checks: {
-        /** @description Comprobación: `forge.service`, `forge.session`, `forge.server`, `forge.version`, `forge.queue`, `collector.<toolKind>` o la de un harness (`vscode.settings`, `vscode.server_env`, `vscode.agent_host`, `vscode.telemetry_file`, `vscode.telemetry_size`, `vscode.ssh_remote`, `claude_code.transcripts`, `opencode.litellm_prices`). */
+        /** @description Comprobación: `forge.service`, `forge.session`, `forge.server`, `forge.version`, `forge.queue`, `tool.<toolKind>` (el estado de la herramienta, D104; Salud no la repite si esa herramienta ya sale por revisar), `collector.<toolKind>` (de un CLI anterior) o la de un harness (`vscode.settings`, `vscode.server_env`, `vscode.agent_host`, `vscode.telemetry_file`, `vscode.telemetry_size`, `vscode.ssh_remote`, `claude_code.transcripts`, `opencode.litellm_prices`). */
         id: string;
         /** @enum {string} */
         status: "warn" | "fail";
-        /** @description Motivo, p. ej. `service_not_installed`, `settings_missing`, `paused_format_unrecognized`. */
+        /** @description Motivo, p. ej. `service_not_installed`, `settings_missing` o un `ToolReason`. */
         code: string;
       }[];
     };
-    CollectorStatus: {
+    /**
+     * @description Lo que llega de una herramienta (D104, 12 § Cuando no llega algo).
+     * @enum {string}
+     */
+    ToolState: "ok" | "no_telemetry" | "missing_calls";
+    /**
+     * @description Por qué no está en `ok` (12 § Cuando no llega algo). Si se cumplen varios, va el primero
+     *     de esta lista. `managed` y `other_destination` no cuentan como problema.
+     * @enum {string}
+     */
+    ToolReason:
+      | "managed"
+      | "other_destination"
+      | "port_closed"
+      | "config_missing"
+      | "sessions_without_signals"
+      | "no_tokens"
+      | "sequence_gaps";
+    /**
+     * @description Una herramienta en el último heartbeat (D104). El servidor comprueba los valores de cada
+     *     campo, no que `state`, `reason` y `since` casen entre sí: rechazar el heartbeat dejaría al
+     *     dispositivo sin `minCliVersion`.
+     */
+    ToolStatus: {
       toolKind: string;
       detected: boolean;
-      harnessVersion: string | null;
-      /** @description Versiones del harness cubiertas por las fixtures del recolector. */
-      testedRange: {
-        min: string | null;
-        max: string | null;
-      } | null;
-      /** @enum {string} */
-      state: "ok" | "untested" | "paused";
-      reason: string | null;
-      /** Format: date-time */
+      /**
+       * @description La que publica la herramienta. No se rechaza por su forma: se guardan sus 100 primeros
+       *     caracteres, y una vacía como nula.
+       */
+      version: string | null;
+      state: components["schemas"]["ToolState"];
+      /** @description Nulo si está en `ok`. */
+      reason: components["schemas"]["ToolReason"] | null;
+      /**
+       * Format: date-time
+       * @description Desde cuándo está en ese estado; nulo si está en `ok`.
+       */
       since: string | null;
       /** @description Registros malformados por motivo. */
       malformed: {
         [key: string]: number;
       };
-      /** Format: date-time */
-      lastEventAt: string | null;
+      /**
+       * Format: date-time
+       * @description Hora del último uso; nula si aún no hay ninguno.
+       */
+      lastUseAt: string | null;
     };
+    /** @description Una herramienta de un dispositivo, con lo que calcula el servidor. */
+    DeviceTool: components["schemas"]["ToolStatus"] & {
+      diaryDaysLeft: components["schemas"]["DiaryDaysLeft"];
+    };
+    /**
+     * @description Días que el diario del dispositivo (30 días, D104) aún guarda las señales de `since`. Solo
+     *     con `no_tokens`, lo único que se recupera al corregir la tabla; si no, nulo.
+     */
+    DiaryDaysLeft: number | null;
     DiscardedChannel: {
       toolKind: string;
+      /** @description El que publica la herramienta. Se guardan sus 200 primeros caracteres. */
       providerRaw: string;
       count: number;
     };
@@ -2435,7 +2464,8 @@ export interface components {
       /** Format: uuid */
       deviceId: string;
       cliVersion: string;
-      collectors: components["schemas"]["CollectorStatus"][];
+      /** @description Cada herramienta que Forge conoce, detectada o no (D104). Opcional: los CLI anteriores no lo mandan. */
+      tools?: components["schemas"]["ToolStatus"][];
       discardedChannels: components["schemas"]["DiscardedChannel"][];
       /** @description Usos rechazados por el servidor en los últimos 30 días (D218). Opcional: los CLI anteriores no lo mandan. */
       rejected?: components["schemas"]["RejectedUsage"][];
@@ -2443,19 +2473,6 @@ export interface components {
       doctor: components["schemas"]["DoctorReport"] | null;
       /** @description Relecturas ya hechas por el dispositivo. */
       resyncDone?: string[];
-      /** @description Recuperación del mes (D168). Opcional: los CLI anteriores no lo mandan. */
-      backfill?: components["schemas"]["Backfill"] | null;
-    };
-    /**
-     * @description Recuperación del mes en la primera pasada del daemon (D168): lee desde
-     *     el día 1 del mes en que se instaló y termina con una pasada completa y
-     *     la cola vacía (el mismo criterio que sigue `forge setup`).
-     */
-    Backfill: {
-      /** Format: date */
-      since: string;
-      /** Format: date-time */
-      doneAt: string | null;
     };
     ResyncRequest: {
       /** Format: uuid */
@@ -2485,10 +2502,9 @@ export interface components {
         /** Format: date-time */
         at: string;
         cliVersion: string;
-        collectors: components["schemas"]["CollectorStatus"][];
+        /** @description Vacío con un CLI anterior. */
+        tools: components["schemas"]["DeviceTool"][];
         discardedChannels: components["schemas"]["DiscardedChannel"][];
-        /** @description Nulo con un CLI anterior a D168. */
-        backfill: components["schemas"]["Backfill"] | null;
       } | null;
       connection: components["schemas"]["Connection"];
     };
@@ -2548,34 +2564,33 @@ export interface components {
       /** @description Lo mismo que `counters.health` de `GET /me`. */
       counter: number;
       /**
-       * @description Cada versión de cada harness en uso (recolector que lo detecta), de la
-       *     peor a la mejor: en pausa, sin probar, al día.
+       * @description Herramientas detectadas, una fila por herramienta, versión, estado y motivo (11 § 7):
+       *     primero las que no envían telemetría, después las que tienen llamadas que faltan (antes
+       *     las que tienen menos días de diario), las que la envían a otro sitio y las que están al
+       *     día.
        */
-      versions: {
+      tools: {
         toolKind: string;
-        harnessVersion: string | null;
+        version: string | null;
+        state: components["schemas"]["ToolState"];
+        reason: components["schemas"]["ToolReason"] | null;
         devices: number;
-        /** @enum {string} */
-        state: "ok" | "untested" | "paused";
-        testedMax: string | null;
         /** @description Registros malformados descartados. */
         malformed: number;
-        /** @description Días que el harness guarda lo no leído; nulo si no borra. */
-        retentionDays: number | null;
-        paused: {
+        /** @description Los dispositivos de la fila, si no está al día; vacío en `ok`. */
+        affected: {
           /** Format: uuid */
           deviceId: string;
           deviceLabel: string;
           personName: string;
           /** Format: date-time */
           since: string;
-          /** @description Días antes de perder datos; nulo si el harness no borra. */
-          daysLeft: number | null;
+          diaryDaysLeft: components["schemas"]["DiaryDaysLeft"];
         }[];
       }[];
       /** @description Las 20 últimas peticiones, de la más reciente a la más antigua. */
       resyncs: components["schemas"]["ResyncRequestProgress"][];
-      /** @description Herramientas que se pueden releer (no Copilot en VS Code, D104). */
+      /** @description Herramientas que se pueden releer (D104): las que Forge conoce y las que hay en uso. */
       rereadableTools: string[];
       /** @description `FORGE_MIN_CLI_VERSION`: la que se propone al pedir una relectura. */
       minCliVersion: string;

@@ -8,20 +8,19 @@ const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 const healthView = ({ generatedAt, team, chargeCodeIssues, server, counter }: HealthReport) => ({
   generatedAt: generatedAt.toISOString(),
   counter,
-  versions: team.versions.map((v) => ({
-    toolKind: v.toolKind,
-    harnessVersion: v.harnessVersion,
-    devices: v.devices,
-    state: v.state,
-    testedMax: v.testedMax,
-    malformed: v.malformed,
-    retentionDays: v.retentionDays,
-    paused: v.paused.map((p) => ({
-      deviceId: p.deviceId,
-      deviceLabel: p.deviceLabel,
-      personName: p.personName,
-      since: p.since.toISOString(),
-      daysLeft: p.daysLeft,
+  tools: team.tools.map((t) => ({
+    toolKind: t.toolKind,
+    version: t.version,
+    state: t.state,
+    reason: t.reason,
+    devices: t.devices,
+    malformed: t.malformed,
+    affected: t.affected.map((d) => ({
+      deviceId: d.deviceId,
+      deviceLabel: d.deviceLabel,
+      personName: d.personName,
+      since: d.since.toISOString(),
+      diaryDaysLeft: d.diaryDaysLeft,
     })),
   })),
   resyncs: team.resyncs.map(resyncView),

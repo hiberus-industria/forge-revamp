@@ -15,7 +15,7 @@ import {
 import { type KeyState, toolName } from "./timesheet-model.ts";
 
 export type Device = components["schemas"]["Device"];
-export type Collector = components["schemas"]["CollectorStatus"];
+export type DeviceTool = components["schemas"]["DeviceTool"];
 export type WorkCalendarYear = components["schemas"]["WorkCalendarYear"];
 
 /** Sin usos en 48 h con heartbeat al día: «Sin uso» (11 § 7), no es un problema. */
@@ -37,7 +37,7 @@ const SOURCES: Record<string, string> = {
   opencode: "Base de datos local",
 };
 
-export const collectorSource = (kind: string): string => SOURCES[kind] ?? "Datos locales";
+export const toolSource = (kind: string): string => SOURCES[kind] ?? "Datos locales";
 
 const dayOf = (iso: string): IsoDay => isoDay(madridDate(new Date(iso)));
 
@@ -50,16 +50,24 @@ export type DeviceState =
   | { readonly kind: "offline"; readonly since: string }
   /** Sin conexión, pero otro dispositivo de la persona sí envía (D172): no es un problema. */
   | { readonly kind: "covered"; readonly since: string }
-  | { readonly kind: "paused"; readonly collectors: readonly Collector[] }
+  /** Alguna herramienta sin telemetría o con llamadas que faltan (D104); la primera se dice. */
+  | { readonly kind: "tool"; readonly tool: DeviceTool }
   | { readonly kind: "idle"; readonly since: string }
   | { readonly kind: "ok" };
 
 const lastUse = (d: Device): string | null =>
-  (d.status?.collectors ?? [])
-    .map((c) => c.lastEventAt)
+  (d.status?.tools ?? [])
+    .map((t) => t.lastUseAt)
     .filter((at): at is string => at !== null)
     .sort()
     .at(-1) ?? null;
+
+/**
+ * Cuenta como problema (D104): no, si la telemetría va a otro sitio porque la persona o su empresa
+ * lo decidió.
+ */
+export const isToolProblem = (t: Pick<DeviceTool, "state" | "reason">): boolean =>
+  t.state !== "ok" && t.reason !== "managed" && t.reason !== "other_destination";
 
 /**
  * El estado de un dispositivo sale de su último heartbeat y su último uso (11 § 7). La conexión la
@@ -71,16 +79,25 @@ export const deviceState = (d: Device, now: Date): DeviceState => {
   if (d.connection === "offline") return { kind: "offline", since };
   if (d.connection === "covered") return { kind: "covered", since };
   if (!d.status) return { kind: "waiting" };
-  const paused = d.status.collectors.filter((c) => c.state === "paused");
-  if (paused.length > 0) return { kind: "paused", collectors: paused };
+  const tool = d.status.tools.find((t) => t.detected && isToolProblem(t));
+  if (tool) return { kind: "tool", tool };
   const used = lastUse(d);
   if (used && now.getTime() - new Date(used).getTime() > IDLE_MS)
     return { kind: "idle", since: used };
   return { kind: "ok" };
 };
 
-/** Cuenta como problema (contador de Ajustes, D104): sin conexión o con una herramienta en pausa. */
-export const isProblem = (s: DeviceState): boolean => s.kind === "offline" || s.kind === "paused";
+/** Cuenta como problema (contador de Ajustes, D104): sin conexión o con una herramienta que no llega. */
+export const isProblem = (s: DeviceState): boolean => s.kind === "offline" || s.kind === "tool";
+
+/** «No llega la telemetría de Claude Code en tu portátil desde el martes 15», sin punto (11 § 7). */
+export const toolProblemText = (
+  t: Pick<DeviceTool, "toolKind" | "state"> & { readonly since: string | null },
+  where = "",
+): string => {
+  const what = t.state === "missing_calls" ? "Faltan llamadas de" : "No llega la telemetría de";
+  return `${what} ${toolName(t.toolKind)}${where}${t.since ? ` desde el ${shortDay(t.since)}` : ""}`;
+};
 
 /** El cuadro de su estado: hueco si no se conecta pero no es un problema, o si aún se le espera. */
 export const deviceTone = (s: DeviceState): "bad" | "good" | "quiet" =>
@@ -94,8 +111,8 @@ export const deviceStateText = (s: DeviceState): string => {
     case "offline":
     case "covered":
       return `Sin conexión desde el ${shortDay(s.since)}`;
-    case "paused":
-      return `${s.collectors.map((c) => toolName(c.toolKind)).join(" y ")} en pausa`;
+    case "tool":
+      return toolProblemText(s.tool);
     case "idle":
       return `Sin uso desde el ${shortDay(s.since)}`;
     case "ok":
@@ -116,30 +133,18 @@ export const ago = (iso: string, now: Date): string => {
   return `el ${shortDay(iso)}`;
 };
 
-/** Estado de una herramienta: «Leyendo», «Versión no probada» o «En pausa desde el 14». */
-export const collectorState = (c: Collector): { text: string; problem: boolean } => {
-  switch (c.state) {
-    case "ok":
-      return { text: "Leyendo", problem: false };
-    case "untested":
-      return { text: "Versión no probada", problem: false };
-    case "paused":
-      return {
-        text: c.since ? `En pausa desde el ${parseIsoDay(dayOf(c.since)).day}` : "En pausa",
-        problem: true,
-      };
-  }
+/** Estado de una herramienta: «Leyendo», «No llega telemetría desde el 14» o «Faltan llamadas…». */
+export const toolState = (
+  t: Pick<DeviceTool, "state" | "reason" | "since">,
+): { text: string; problem: boolean } => {
+  if (t.state === "ok") return { text: "Leyendo", problem: false };
+  const what = t.state === "missing_calls" ? "Faltan llamadas" : "No llega telemetría";
+  const since = t.since ? ` desde el ${parseIsoDay(dayOf(t.since)).day}` : "";
+  return { text: `${what}${since}`, problem: isToolProblem(t) };
 };
 
-export const collectorName = (c: Collector): string =>
-  c.harnessVersion ? `${toolName(c.toolKind)} ${c.harnessVersion}` : toolName(c.toolKind);
-
-/** D104: qué pasa con los datos de una herramienta en pausa. */
-export const pausedNote = (c: Collector): string => {
-  const tool = toolName(c.toolKind);
-  const version = c.harnessVersion ? ` ${c.harnessVersion}` : "";
-  return `Forge aún no entiende ${tool}${version}. Lo que uses se queda guardado y se enviará al actualizar Forge.`;
-};
+export const toolLabel = (t: { toolKind: string; version: string | null }): string =>
+  t.version ? `${toolName(t.toolKind)} ${t.version}` : toolName(t.toolKind);
 
 /** Usos descartados por canales que no paga Hiberus (D58). */
 export const discardedNote = (d: Device): string => {
@@ -181,13 +186,11 @@ export const settingsHeadline = (
       tab: "devices",
     };
   }
-  const paused = states.find((x) => x.s.kind === "paused");
-  if (paused && paused.s.kind === "paused") {
-    const c = paused.s.collectors[0];
-    const tool = c ? toolName(c.toolKind) : "una herramienta";
+  const silent = states.find((x) => x.s.kind === "tool");
+  if (silent && silent.s.kind === "tool") {
     return {
-      title: `Forge no lee ${tool} en tu ${paused.d.label}.`,
-      lead: `${c?.since ? `Desde el ${shortDay(c.since)}. ` : ""}Lo que uses se queda guardado en ${tool} y llegará cuando actualices Forge.`,
+      title: `${toolProblemText(silent.s.tool, ` en tu ${silent.d.label}`)}.`,
+      lead: null,
       tab: "devices",
     };
   }

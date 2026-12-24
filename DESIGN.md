@@ -173,7 +173,7 @@ Según cuánto haya que contar, no siempre igual:
 
 | Componente | Reglas |
 |---|---|
-| `Button` | `primary` (tinta, **uno por hoja**; en Primeros pasos, «Continuar» sigue desactivado mientras se pide la clave), `secondary` (borde), `ghost` (iconos y salidas: «Cancelar»), `link` (dentro de un texto), `danger` (siempre dentro de un diálogo que dice la consecuencia). El texto dice la acción: «Confirmar el jueves 17» |
+| `Button` | `primary` (tinta, **uno por hoja**; en Primeros pasos, «Ir a Tu trabajo» sigue desactivado mientras se pide la clave), `secondary` (borde), `ghost` (iconos y salidas: «Cancelar»), `link` (dentro de un texto), `danger` (siempre dentro de un diálogo que dice la consecuencia). El texto dice la acción: «Confirmar el jueves 17» |
 | Botón desactivado | Mantiene su nombre, salvo mientras espera («Confirmando…», «Comprobando…», «Esperando a tu dispositivo…»); el motivo, al lado, en una línea (en Horas, la cabecera «Sin tarea» en rojo) |
 | `ButtonGroup` | Lo mismo en varias direcciones: anterior, hoy, siguiente |
 | `Badge` | Una condición de lo que nombra («interno», «archivado»), sin color |

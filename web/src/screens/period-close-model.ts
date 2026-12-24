@@ -301,13 +301,18 @@ export interface PersonRow {
   readonly notes: readonly { text: string; tone: "red" | "graphite" | "ink"; health?: boolean }[];
 }
 
-/** «Portátil de Ana sin conexión desde el 15.» o «opencode en pausa desde el 28: llegará como ajuste.» */
+/** «Portátil de Ana sin conexión desde el 15.» o «No llega la telemetría de opencode desde el 28.» */
 export const warningText = (w: Warning, period: string): string => {
   const when = sinceDay(w.since, period);
   return w.kind === "offline"
     ? `${w.deviceLabel} sin conexión desde ${when}.`
-    : `${w.toolKind ? toolName(w.toolKind) : "Una herramienta"} en pausa desde ${when}: llegará como ajuste.`;
+    : toolWarning(w.kind, w.toolKind ? toolName(w.toolKind) : "una herramienta", when);
 };
+
+const toolWarning = (kind: "no_telemetry" | "missing_calls", of: string, when: string): string =>
+  kind === "missing_calls"
+    ? `Faltan llamadas de ${of} desde ${when}.`
+    : `No llega la telemetría de ${of} desde ${when}.`;
 
 /** «el 15» dentro del mes; «el 28 de noviembre» si es de antes. */
 const sinceDay = (instant: string, period: string): string => {
@@ -321,7 +326,7 @@ const sinceDay = (instant: string, period: string): string => {
  * conexión desde el 10.» (el detalle está en Salud).
  */
 export const warningLines = (warnings: readonly Warning[], period: string): string[] =>
-  (["offline", "paused"] as const).flatMap((kind) => {
+  (["offline", "no_telemetry", "missing_calls"] as const).flatMap((kind) => {
     const list = warnings.filter((w) => w.kind === kind);
     const first = list[0];
     if (!first) return [];
@@ -330,7 +335,7 @@ export const warningLines = (warnings: readonly Warning[], period: string): stri
     const when = sinceDay(earliest, period);
     return kind === "offline"
       ? [`${list.length} dispositivos sin conexión desde ${when}.`]
-      : [`${list.length} herramientas en pausa desde ${when}: llegarán como ajuste.`];
+      : [toolWarning(kind, `${list.length} herramientas`, when)];
   });
 
 /**

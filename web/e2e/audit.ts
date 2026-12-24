@@ -71,7 +71,7 @@ const NEW_DEVICES = [
 const onlyRejected = (health: { server: { sweeps: object[] } }) => ({
   ...health,
   counter: 0,
-  versions: [],
+  tools: [],
   chargeCodeIssues: [],
   server: {
     ...health.server,

@@ -1,0 +1,38 @@
+{
+  "deviceId": "",
+  "cliVersion": "0.5.1",
+  "collectors": [
+    {
+      "toolKind": "claude_code",
+      "detected": true,
+      "harnessVersion": "2.2.0",
+      "testedRange": { "min": "2.1.300", "max": "2.1.341" },
+      "state": "paused",
+      "reason": "format_unrecognized",
+      "since": "2026-12-08T07:41:12.500Z",
+      "malformed": { "bad_json": 2 },
+      "lastEventAt": "2026-12-08T07:39:55Z"
+    },
+    {
+      "toolKind": "opencode",
+      "detected": true,
+      "harnessVersion": "2.5.0",
+      "testedRange": { "min": "2.4.0", "max": "2.4.3" },
+      "state": "untested",
+      "reason": null,
+      "since": null,
+      "malformed": {},
+      "lastEventAt": null
+    }
+  ],
+  "discardedChannels": [{ "toolKind": "opencode", "providerRaw": "opencode-go", "count": 7 }],
+  "doctor": {
+    "checkedAt": "2026-12-10T08:00:00Z",
+    "source": "daemon",
+    "cliVersion": "0.5.1",
+    "checks": [
+      { "id": "collector.claude_code", "status": "fail", "code": "paused_format_unrecognized" }
+    ]
+  },
+  "backfill": { "since": "2026-12-01", "doneAt": "2026-12-01T09:30:00Z" }
+}

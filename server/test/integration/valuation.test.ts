@@ -59,7 +59,8 @@ interface EventInput {
  * nuevos: los alias se deciden por nombre, y un alias de un test no debe verse en otro.
  */
 const world = async () => {
-  const suffix = randomUUID().slice(0, 8);
+  // Con una letra delante: ocho dígitos seguidos se leerían como la fecha de un modelo (D139).
+  const suffix = `x${randomUUID().slice(0, 8)}`;
   const person = randomUUID();
   const device = randomUUID();
   const session = randomUUID();

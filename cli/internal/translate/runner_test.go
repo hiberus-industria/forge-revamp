@@ -342,20 +342,34 @@ func TestToolsShareTheJournal(t *testing.T) {
 		claudeFolder("SessionStart", "s", "", "/home/ana/a", h.now), codexCall("c", h.now, nil), claudeCall("s", "r", h.now, nil),
 		codexSpan("run_sampling_request", "", "t", "/home/ana/b", h.now, h.now), codexSpan("codex.sampling", "c", "t", "", h.now, h.now),
 		claudeCall("s", "r2", h.now, nil),
+		vscodeChat("v", "1", h.now, nil), copilotNotice("agentStop", "v", h.now),
 	)
+	oc := newFakeOpencode(h)
+	oc.add("o", "")
+	oc.spend("o", some, h.now)
+	h.receive(attemptSpan("o", "1", h.now, some, nil))
+	opencode := openCode(oc, oc.clock)
 	for _, tc := range []struct {
 		tool  Tool
+		kind  string
 		calls int
 		path  string
-	}{{claudeCode, 2, "~/a"}, {codex, 1, "~/b"}} {
-		r := h.pass(tc.tool)[0]
+	}{{claudeCode, "claude_code", 2, "~/a"}, {codex, "codex", 1, "~/b"}, {copilot, "copilot_vscode", 1, "~/a"}, {opencode, "opencode", 1, "~/o"}} {
+		// Dos pasadas: la primera llamada de una sesión de opencode sale en la segunda.
+		calls, queued, waiting, odd := 0, 0, 0, 0
+		for range 2 {
+			waiting = 0
+			for _, r := range h.pass(tc.tool) {
+				calls, queued, waiting, odd = calls+r.Calls, queued+r.Queued, waiting+r.Waiting, odd+len(r.Malformed)+len(r.Unknown)
+			}
+		}
 		uses := h.send()
-		if r.Calls != tc.calls || r.Queued != tc.calls || r.Waiting != 0 || len(r.Malformed)+len(r.Unknown) != 0 || len(uses) != tc.calls {
-			t.Errorf("%s: report = %+v, %d uses", tc.tool.Source, r, len(uses))
+		if calls != tc.calls || queued != tc.calls || waiting != 0 || odd != 0 || len(uses) != tc.calls {
+			t.Errorf("%s: %d calls, %d queued, %d waiting, %d odd, %d uses", tc.kind, calls, queued, waiting, odd, len(uses))
 		}
 		for _, e := range uses {
-			if e.Tool.Kind != tc.tool.Source || value(e.Context.Path) != tc.path {
-				t.Errorf("%s: %s in %s", tc.tool.Source, e.Tool.Kind, value(e.Context.Path))
+			if e.Tool.Kind != tc.kind || value(e.Context.Path) != tc.path {
+				t.Errorf("%s: %s in %s", tc.kind, e.Tool.Kind, value(e.Context.Path))
 			}
 		}
 	}
@@ -458,7 +472,7 @@ func TestRereadRequests(t *testing.T) {
 	if pending, err := h.runner.Rereads(context.Background()); err != nil || pending || done() != "one two" {
 		t.Fatalf("Rereads = %v, %v; done = %q", pending, err, done())
 	}
-	if !h.runner.Knows("codex") || h.runner.Knows("opencode") {
+	if !h.runner.Knows("codex") || h.runner.Knows("kiro") {
 		t.Error("Knows")
 	}
 }

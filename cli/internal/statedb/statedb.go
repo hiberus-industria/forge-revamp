@@ -123,6 +123,39 @@ var migrations = []string{
 		branch      TEXT,
 		PRIMARY KEY (source, session_id, agent_id, at)
 	);`,
+	// 6 · P4.2c: la cuenta de cada sesión de opencode. Las medidas van como en el contrato:
+	// la entrada sin la caché y la salida con el razonamiento. En session_totals son las de
+	// la línea base.
+	`CREATE TABLE session_totals (
+		session_id   TEXT PRIMARY KEY,
+		created_at   TEXT NOT NULL,
+		parent_id    TEXT,
+		provider     TEXT NOT NULL,
+		model        TEXT NOT NULL,
+		effort       TEXT NOT NULL,
+		input        INTEGER NOT NULL DEFAULT 0,
+		output       INTEGER NOT NULL DEFAULT 0,
+		cache_read   INTEGER NOT NULL DEFAULT 0,
+		cache_write  INTEGER NOT NULL DEFAULT 0,
+		cost_usd     REAL    NOT NULL DEFAULT 0,
+		baseline_at  TEXT,
+		settled_at   TEXT,
+		compacted    INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE session_calls (
+		event_id     TEXT PRIMARY KEY,
+		session_id   TEXT    NOT NULL,
+		occurred_at  TEXT    NOT NULL,
+		parser_rev   INTEGER NOT NULL,
+		provider     TEXT    NOT NULL,
+		model        TEXT    NOT NULL,
+		input        INTEGER NOT NULL,
+		output       INTEGER NOT NULL,
+		cache_read   INTEGER NOT NULL,
+		cache_write  INTEGER NOT NULL,
+		cost_usd     REAL    NOT NULL
+	);
+	CREATE INDEX session_calls_session ON session_calls (session_id, occurred_at);`,
 }
 
 // Open abre (o crea) la base y la deja en la última versión. Varios procesos

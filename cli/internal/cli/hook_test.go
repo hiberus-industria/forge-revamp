@@ -206,7 +206,7 @@ func TestTranslatorsRunOnlyInDevelopment(t *testing.T) {
 	if k, err := resyncKind("codex"); err != nil || k != "codex" {
 		t.Errorf("resyncKind = %q, %v", k, err)
 	}
-	if _, err := resyncKind("opencode"); err == nil {
-		t.Error("nobody translates opencode yet")
+	if _, err := resyncKind("kiro"); err == nil {
+		t.Error("nobody translates kiro")
 	}
 }

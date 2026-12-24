@@ -11,7 +11,7 @@ import (
 )
 
 // Motivos por los que un registro no se puede traducir. Se suman a los de las
-// comprobaciones comunes (collect.Check).
+// comprobaciones comunes (Check).
 const (
 	malformedKey    = "missing_key"         // le falta algo de lo que forma su clave
 	malformedTokens = "missing_tokens"      // no trae la entrada o la salida

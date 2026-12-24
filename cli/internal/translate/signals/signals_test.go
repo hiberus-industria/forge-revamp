@@ -59,6 +59,7 @@ func TestWhitelist(t *testing.T) {
 		{"opencode", "LLM.compile", journal.Work, Span, "session.id"},
 		{"opencode", "SessionCompaction.compact", journal.Event, Span, "session.id"},
 		{"opencode", "SessionCompaction.background", journal.Event, Span, "session.id"},
+		{"opencode", "SessionMove.move", journal.Event, Span, ""},
 	}
 	names := func(list []Attr) []string {
 		var out []string

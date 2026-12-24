@@ -127,6 +127,7 @@ func TestUpgradeKeepsTheCollectorsPosition(t *testing.T) {
 		"SELECT tool_kind || cursor || since FROM collector_cursors":                                                            `claude_code{"files":{}}2026-12-01T00:00:00Z`,
 		"SELECT (SELECT COUNT(*) FROM outbox) || ' ' || (SELECT COUNT(*) FROM resync_requests)":                                 "1 1",
 		"SELECT (SELECT COUNT(*) FROM cursors) + (SELECT COUNT(*) FROM waiting_calls) + (SELECT COUNT(*) FROM session_folders)": "0",
+		"SELECT (SELECT COUNT(*) FROM session_totals) + (SELECT COUNT(*) FROM session_calls)":                                   "0",
 	} {
 		var got string
 		if err := db.QueryRow(q).Scan(&got); err != nil || got != want {

@@ -144,8 +144,10 @@ func (r *realMachine) command(ctx context.Context, name string, args ...string) 
 }
 
 // opencode ejecuta el de verdad, en lugar del de mentira de machine.
-func (r *realMachine) opencode(ctx context.Context, args ...string) ([]byte, error) {
-	out, err := r.command(ctx, "opencode", args...).Output()
+func (r *realMachine) opencode(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	cmd := r.command(ctx, "opencode", args...)
+	cmd.Env = append(cmd.Env, env...)
+	out, err := cmd.Output()
 	if e, ok := errors.AsType[*exec.ExitError](err); ok {
 		err = fmt.Errorf("%w: %s", err, e.Stderr)
 	}

@@ -1,0 +1,4 @@
+{"id":"req_probe00001","what":"answer","code":200,"total":1001,"read":301,"write":51,"out":11,"reasoning":5,"model":"m"}
+{"id":"req_probe00002","what":"answer","code":200,"total":1002,"read":302,"write":52,"out":12,"reasoning":5,"model":"m"}
+{"id":"req_probe00003","what":"tool","code":200,"total":1003,"read":303,"write":53,"out":13,"reasoning":5,"model":"m"}
+{"id":"req_probe00004","what":"answer","code":200,"total":1004,"read":304,"write":54,"out":14,"reasoning":5,"model":"m"}

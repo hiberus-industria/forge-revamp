@@ -9,10 +9,12 @@ receptor de Forge, y sus hooks de carpeta ejecutan `forge hook`. Con ellas prueb
   cd cli && FORGE_FIXTURES=<destino> go test ./internal/translate    # la tabla, con lo que ha salido
 
 Deja <destino>/<herramienta>/<caso>/: journal.jsonl, served.jsonl y lo que lee el recolector, para comparar con él, sin textos (lo
-saca `forge debug fixtures`): transcripts/ de Claude Code y session-store.sql de Copilot CLI. Las rutas quedan bajo /home/ana.
+saca `forge debug fixtures`): transcripts/ de Claude Code y session-store.sql de Copilot CLI. De opencode, sessions.jsonl: lo que
+contestaba su servicio en cada momento, sin el título. Las rutas quedan bajo /home/ana.
 VS Code no se puede lanzar aquí: `port-like-vscode` es Copilot CLI, que comparte motor con su agente Copilot, enviando por el puerto.
 Los casos van en serie y necesitan un pty: Linux o macOS.
 """
+import datetime
 import json
 import os
 import pty
@@ -51,6 +53,7 @@ class Case:
         git("commit", "-q", "--allow-empty", "-m", "x")
         self.rx = s.ForgeReceiver(self.key, "own")
         self.env = {**s.clean_env(), "HOME": self.dir, "FORGE_HOME": self.rx.home}
+        self.sessions = []
         time.sleep(1)
 
     def lines(self):
@@ -67,6 +70,8 @@ class Case:
         shutil.rmtree(dst, ignore_errors=True)
         os.makedirs(dst)
         rows = {"journal.jsonl": self.lines(), "served.jsonl": [{k: v for k, v in c.items() if k != "key"} for c in map(json.loads, open(s.CALLS, encoding="utf-8")) if c["key"] == self.key]}
+        if self.sessions:
+            rows["sessions.jsonl"] = self.sessions
         for name, lines in rows.items():
             with open(os.path.join(dst, name), "w", encoding="utf-8") as f:
                 f.writelines(self.anonymous(json.dumps(l, ensure_ascii=False, separators=(",", ":"))) + "\n" for l in lines)
@@ -291,7 +296,82 @@ def copilot(c):
     s.translate(c.rx.home)  # pasa el fichero al diario
 
 
-CASES = {"copilot": (copilot, tuple(COPILOT)), "claude": (claude, tuple(CLAUDE)), "codex": (codex, ("tool", "subagent", "two-sessions", "resume", "compact-manual", "compact-auto", "cancel", "title"))}
+# ---------------------------------------------------------------- opencode
+FILL = " y relleno" * 8500  # dos mensajes así dejan atrás un resumen ya preparado
+LOOK = None  # preguntar al servicio, como haría Forge
+OPENCODE = {
+    "tool": ["HERRAMIENTA", LOOK],
+    "subagent": ["SUBAGENTE", LOOK],
+    "resume": ["1", LOOK, "2", LOOK],
+    "title": ["1", LOOK],
+    "failed": ["ERR500x2", "ERR400", LOOK],
+    "cancel": ["1", "LARGO", "GOTEO", "HERRAMIENTA DORMIR", "2", LOOK],
+    "move": ["1", LOOK, "/move", "2", "HERRAMIENTA", LOOK],
+    "compact-manual": ["1", "HERRAMIENTA", LOOK, "/compact", LOOK, "2", "/compact", LOOK, "3", LOOK],
+    # Sin elegir modelo, con el de la configuración: el servicio no dice cuál es.
+    "compact-default": ["1", LOOK, "/compact", LOOK, "2", LOOK],
+    "compact-auto": ["1", "TOKENS=95000", LOOK, "2", LOOK, "3", LOOK],
+    # En segundo plano: el resumen se aprovecha, se queda sin usar, se sustituye por otro, se corta a mitad para sustituirlo,
+    # se corta al parar el servicio, el modelo falla, y no vale (gasta dos llamadas y falla).
+    "compact-background": ["1", "TOKENS=70000", LOOK, "TOKENS=95000", LOOK, "2", LOOK],
+    "compact-unused": ["1", "RESUMENLENTO TOKENS=70000", LOOK, "2", 9, LOOK],
+    "compact-replaced": ["1", "TOKENS=44000", LOOK, "TOKENS=45000" + FILL, "TOKENS=46000" + FILL, LOOK, "2", LOOK],
+    "compact-overtaken": ["1", "RESUMENLENTO TOKENS=44000", "TOKENS=45000" + FILL, "TOKENS=46000" + FILL, LOOK, 9, LOOK],
+    "compact-stopped": ["1", "RESUMENLENTO TOKENS=70000", "/stop", LOOK],
+    "compact-failed": ["1", "RESUMENERR400 TOKENS=70000", LOOK, "2", LOOK],
+    "compact-broken": ["1", "RESUMENROTO TOKENS=70000", LOOK, "2", LOOK],
+}
+
+
+def opencode(c):
+    c.env.update({**{f"XDG_{k}_HOME": f"{c.dir}/{k.lower()}" for k in ("CONFIG", "STATE", "DATA", "CACHE")}, "OPENCODE_DISABLE_AUTOUPDATE": "1"})
+    os.makedirs(c.dir + "/config/opencode")
+    default = c.name == "compact-default"
+    with open(c.dir + "/config/opencode/opencode.json", "w") as f:
+        json.dump({**({"model": "mock/m"} if default else {}), "compaction": {"background": c.name != "compact-auto"},
+                   "provider": {"mock": {"npm": "@ai-sdk/openai-compatible", "name": "mock", "options": {"baseURL": s.MODEL + "/v1", "apiKey": c.key},
+                                         "models": {"m": {"name": "m", "limit": {"context": 100000, "output": 1000}, "cost": {"input": 1, "output": 2, "cache_read": .1, "cache_write": 1.25}}}}}}, f)
+    oc = lambda *a: s.run(["opencode", *a], c.env, c.w)
+    api = lambda *a: json.loads(oc("api", *a).stdout)["data"]
+    oc("service", "set", "env", "OTEL_EXPORTER_OTLP_ENDPOINT", c.rx.url)
+    oc("service", "start")
+    sid = None
+
+    def look():
+        time.sleep(1.5)  # libre del todo
+        at, active = time.time(), api("session.active")
+        for i in [x["id"] for x in api("session.list")]:
+            d = api("session.get", "--param", f"sessionID={i}")
+            d.pop("title", None)
+            c.sessions.append({"at": datetime.datetime.fromtimestamp(at, datetime.timezone.utc).isoformat(), "active": i in active, "data": d})
+
+    try:
+        for step in OPENCODE[c.name]:
+            if step is LOOK:
+                look()
+            elif step == "/compact":
+                oc("api", "session.compact", "--param", f"sessionID={sid}", "-d", "{}")
+                oc("api", "POST", f"/api/experimental/session/{sid}/wait")
+            elif step == "/move":
+                oc("api", "session.move", "--param", f"sessionID={sid}", "-d", json.dumps({"directory": c.w + "/sub"}))
+            elif step == "/stop":
+                time.sleep(2)
+                oc("service", "stop")
+                oc("service", "start")
+            elif isinstance(step, int):
+                time.sleep(step)
+            else:
+                if any(k in step for k in ("LARGO", "GOTEO", "DORMIR")):
+                    threading.Timer(4, oc, ["api", "session.interrupt", "--param", f"sessionID={sid}"]).start()
+                oc("run", *([] if default else ["-m", "mock/m"]), "--auto", *(["-s", sid] if sid else [] if c.name == "title" else ["--title", "TEXTO-CENTINELA-TITULO"]), f"{ASK} {step}")
+                sid = sid or next(x["id"] for x in api("session.list") if not x.get("parentID"))
+        time.sleep(7)  # lo que tarda en enviar lo último
+    finally:
+        oc("service", "stop")
+
+
+CASES = {"copilot": (copilot, tuple(COPILOT)), "claude": (claude, tuple(CLAUDE)), "codex": (codex, ("tool", "subagent", "two-sessions", "resume", "compact-manual", "compact-auto", "cancel", "title")),
+         "opencode": (opencode, tuple(OPENCODE))}
 
 
 def main(argv):

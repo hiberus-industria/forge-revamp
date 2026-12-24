@@ -1,0 +1,3 @@
+{"id":"req_probe00005","what":"answer","code":200,"total":1005,"read":305,"write":55,"out":15,"reasoning":5,"model":"m"}
+{"id":"req_probe00006","what":"summary","code":200,"total":1006,"read":306,"write":56,"out":16,"reasoning":5,"model":"m"}
+{"id":"req_probe00007","what":"answer","code":200,"total":1007,"read":307,"write":57,"out":17,"reasoning":5,"model":"m"}

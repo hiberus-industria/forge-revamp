@@ -1,0 +1,7 @@
+{"id":"req_probe00021","what":"answer","code":200,"total":1021,"read":321,"write":71,"out":31,"reasoning":5,"model":"m"}
+{"id":"req_probe00022","what":"tool","code":200,"total":1022,"read":322,"write":72,"out":32,"reasoning":5,"model":"m"}
+{"id":"req_probe00023","what":"answer","code":200,"total":1023,"read":323,"write":73,"out":33,"reasoning":5,"model":"m"}
+{"id":"req_probe00024","what":"summary","code":200,"total":1024,"read":324,"write":74,"out":34,"reasoning":5,"model":"m"}
+{"id":"req_probe00025","what":"answer","code":200,"total":1025,"read":325,"write":75,"out":35,"reasoning":5,"model":"m"}
+{"id":"req_probe00026","what":"summary","code":200,"total":1026,"read":326,"write":76,"out":36,"reasoning":5,"model":"m"}
+{"id":"req_probe00027","what":"answer","code":200,"total":1027,"read":327,"write":77,"out":37,"reasoning":5,"model":"m"}

@@ -100,7 +100,7 @@ func (m *machine) read(name string) string {
 
 // opencode hace lo que el de verdad con su servicio: la variable va en service.json, y
 // cambiarla lo para.
-func (m *machine) opencode(_ context.Context, args ...string) ([]byte, error) {
+func (m *machine) opencode(_ context.Context, _ []string, args ...string) ([]byte, error) {
 	conf, env := map[string]any{}, map[string]any{}
 	if raw, err := os.ReadFile(m.path(serviceFile)); err == nil {
 		m.must(json.Unmarshal(raw, &conf))
@@ -118,7 +118,9 @@ func (m *machine) opencode(_ context.Context, args ...string) ([]byte, error) {
 		delete(env, args[3])
 	case "service status":
 		return []byte("http://127.0.0.1:4096\n"), nil
-	case "api session.active":
+	case "service get password":
+		return []byte("x\n"), nil
+	case "api session.active --server":
 		if m.busy {
 			return []byte(`{"data":{"ses_1":{}}}`), nil
 		}
@@ -994,7 +996,7 @@ func TestVSCodeNeedsTheFolderHooks(t *testing.T) {
 	}
 }
 
-// opencode no está en el PATH de quien desinstala: su variable no se puede quitar, y se dice.
+// No se encuentra el binario de opencode al desinstalar: su variable no se puede quitar, y se dice.
 func TestRemoveWithoutOpencode(t *testing.T) {
 	m := newMachine(t, nil)
 	m.install()
@@ -1144,7 +1146,7 @@ func TestNothingIsWrittenWithoutAHome(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Chdir(home)
-	run := func(context.Context, ...string) ([]byte, error) {
+	run := func(context.Context, []string, ...string) ([]byte, error) {
 		t.Error("opencode executed")
 		return nil, nil
 	}

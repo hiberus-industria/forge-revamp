@@ -21,7 +21,7 @@ func TestUninstallQuestion(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Dir(service), 0o755))
 	must(t, os.WriteFile(service, []byte("{}"), 0o600))
 	active := `{"data":{"ses_1":{}}}`
-	oc := opencode.Tool{Run: func(_ context.Context, args ...string) ([]byte, error) {
+	oc := opencode.Tool{Run: func(_ context.Context, _ []string, args ...string) ([]byte, error) {
 		return []byte(map[string]string{"get": e.URL(""), "status": "http://127.0.0.1:4096", "session.active": active}[args[1]]), nil
 	}}
 	ask := func(oc opencode.Tool, purge bool) string {

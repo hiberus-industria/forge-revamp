@@ -260,7 +260,7 @@ Señales de las cuatro herramientas de terminal, enteras, con y sin fallos, en W
 | Codex 0.169.0 | `input_token_count` incluye la escritura de caché: copia el `input_tokens` de la API, y la guía de OpenAI resta de ahí la lectura y la escritura. Los números llegan unos como texto y otros como entero | ✅ visto lo primero; leída la guía |
 | Codex 0.169.0 | Con `log_user_prompt` apagado, `codex.tool_result` trae el comando y su salida; con `tool_result = { max_bytes = 0 }`, solo el comando. El recurso trae el nombre del equipo | ⚠️ se filtra |
 | Codex 0.169.0 | La interfaz pide un título con otra `conversation.id` | ✅ |
-| opencode 2.5.0 y 2.6.7 | Compacta en segundo plano: `LLM.compile` cuelga de `SessionCompaction.background` y puede llegar en un envío anterior. El gasto entra en el total al generar el resumen, aunque el siguiente mensaje no lo use; el `SessionCompaction.compact` que lo aprovecha sale sin `LLM.compile`. Mientras tanto, la sesión no sale en `session.active`. Sin comprobar: una que se corta o falla a mitad, y una cuyo resumen opencode sustituye por otro | ✅ |
+| opencode 2.5.0 y 2.6.7 | Compacta en segundo plano: `LLM.compile` cuelga de `SessionCompaction.background` y puede llegar en un envío anterior. El gasto entra en el total al generar el resumen, aunque el siguiente mensaje no lo use; el `SessionCompaction.compact` que lo aprovecha sale sin `LLM.compile`. Mientras tanto, la sesión no sale en `session.active` | ✅ |
 | opencode 2.5.0 y 2.6.7 | Total − llamadas = lo servido en las cuatro formas de compactar, sumando a la entrada de `session.get` la caché y a la salida el razonamiento | ✅ |
 | opencode 2.5.0 | `SessionStep.attempt` dura hasta que acaban las herramientas de la llamada: 5,1 s con 0,02 s de modelo | ⚠️ |
 | Claude Code 2.1.345 | En una sesión interactiva hay llamadas de título (`generate_session_title`), con tokens y coste | ✅ |
@@ -277,7 +277,7 @@ Señales de las cuatro herramientas de terminal, enteras, con y sin fallos, en W
 
 ### Traducidas por Forge
 
-Claude Code, Codex y Copilot CLI contra el modelo simulado, con el receptor de Forge y `forge hook` en sus hooks, en WSL2 el 2026-12-24: `python3 tools/otlp-viability/fixtures.py <destino>`. Las versiones fijadas son los fixtures de `cli/internal/translate`; las últimas pasan los mismos tests (`FORGE_FIXTURES`).
+Claude Code, Codex, Copilot CLI y opencode contra el modelo simulado, con el receptor de Forge y `forge hook` en sus hooks, en WSL2 el 2026-12-24: `python3 tools/otlp-viability/fixtures.py <destino>`. Las versiones fijadas son los fixtures de `cli/internal/translate`; las últimas pasan los mismos tests (`FORGE_FIXTURES`).
 
 | Harness | Comprobación | Resultado |
 |---|---|---|
@@ -296,6 +296,17 @@ Claude Code, Codex y Copilot CLI contra el modelo simulado, con el receptor de F
 | Copilot CLI 1.0.124 | Lo mismo en una sesión interactiva, con los 5 min de verdad y una pasada cada 30 s | ✅ vaciado a los 330 s, tras 5 tandas de métricas, y otra vez cada vez que llegan más; 2 de 2 en Linux |
 | VS Code, agente Copilot | Imitado con Copilot CLI, que comparte motor, enviando por el puerto con `service.namespace = vscode.agent-host`. No es una captura de VS Code | ✅ 4 de 4 |
 | Claude Code 2.1.358 y Codex 0.180.0 | De lo que usa Forge, lo único distinto es `request_status` en la llamada cortada | ✅ |
+| opencode 2.5.0 y 2.6.7 | Los usos de cada sesión suman su total de `session.get`, en tokens y coste: herramienta, subagente, reanudar, fallos, cancelar, cambiar de carpeta y compactar a mano dos veces, sin haber elegido modelo, automática y en segundo plano. Sin compactar solo falta el título | ✅ 17 casos |
+| opencode 2.5.0 y 2.6.7 | En segundo plano, un resumen ya preparado que se sustituye por otro cuenta, y el nuevo es otra compactación. Sustituye si detrás de él hay más texto que el 40 % del contexto útil, o si el anterior falló (leído en el código de 2.5.0) | ✅ |
+| opencode 2.5.0 y 2.6.7 | Una que se corta a mitad, para sustituirla o porque se para el servicio, trae su `LLM.compile` (y `effect.fiber.interrupted`, visto en 2.5.0), y no suma al total. Una cuya llamada falla (400), tampoco | ✅ |
+| opencode 2.5.0 y 2.6.7 | Si el resumen no sigue la plantilla, opencode lo pide otra vez en el mismo span; si tampoco vale, la compactación falla, y las dos llamadas suman al total | ✅ |
+| opencode 2.5.0 y 2.6.7 | Los spans llegan como mucho 5 s después de acabar | ✅ |
+| opencode 2.5.0 | `opencode api` arranca el servicio si está parado, y si está en marcha pero no contesta en unos segundos, lo mata y arranca otro (una respuesta en curso muere con `ECONNRESET`). Con `--server <dirección>` y `OPENCODE_PASSWORD` no arranca ni reinicia nada: falla, a los 6 s si nadie contesta. La contraseña la da `opencode service get password`; `service status` y `service get` no arrancan nada | ✅ |
+| opencode 2.5.0 y 2.6.7 | `session.get` no trae `model` si la sesión se creó sin elegirlo (`opencode run` sin `-m`), ni en las de sus subagentes: responde el de `opencode.json`. El span de cada llamada sí dice cuál fue | ✅ |
+| opencode 2.5.0 y 2.6.7 | `session.move` cambia `location.directory` y deja un span `SessionMove.move` sin `session.id`. Con la sesión libre se mueve al momento; con una respuesta en marcha, al acabar el paso (3 s después del span en la prueba, en 2.5.0), y hasta entonces `session.get` da la carpeta anterior | ✅ |
+| opencode 2.5.0 | Con una sesión borrada, `session.get` contesta `SessionNotFoundError` y acaba con código 1. `time.busy` y `time.idle` dicen cuándo empezó y acabó de responder; compactar en segundo plano no los mueve | ✅ |
+| opencode 2.5.0 | El traductor contra el servicio de verdad, con el `PATH` mínimo de launchd: una sesión con herramienta, subagente y tres compactaciones, con el servicio parado a mitad (Forge no lo arranca); otra automática, y una empezada antes de activar la telemetría | ✅ suman el total; la última, menos lo anterior |
+| opencode 2.5.0 | Lo mismo sin elegir modelo, cambiando de carpeta y con el servicio parado por la persona justo entre dos preguntas de Forge | ✅ suman el total, y el servicio sigue parado |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

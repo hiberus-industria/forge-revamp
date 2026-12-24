@@ -1737,6 +1737,11 @@ export interface components {
         delivered: boolean;
         /** Format: date-time */
         closedAt: string | null;
+        /**
+         * Format: date-time
+         * @description Último uso de la issue; en `mine`, el de quien mira.
+         */
+        lastUseAt: string;
         costEur: components["schemas"]["Euros"];
         /** @description Parte de quien mira, solo en `mine`. */
         myCostEur: null | components["schemas"]["Euros"];
@@ -1836,7 +1841,11 @@ export interface components {
       types: components["schemas"]["TeamType"][];
       /** @description Por herramienta (D202, D206), de más a menos issues. */
       tools: components["schemas"]["TeamTool"][];
-      /** @description Tabla por persona (11 § 5.4), solo para managers (D92); nula para el resto. */
+      /**
+       * @description Tabla por persona (11 § 5.4), solo para managers (D92); nula para el resto. Están todas
+       *     las personas con uso en el periodo que cumple los filtros de cliente y herramienta,
+       *     también con 0 entregadas (D191).
+       */
       persons: {
         /** @description Tipo de issue que compara la tabla. */
         type: string;

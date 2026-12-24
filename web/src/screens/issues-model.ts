@@ -45,7 +45,7 @@ export const traceItem = (row: WorkItemRow): TraceItem => ({
   },
 });
 
-/** El orden dentro de cada grupo; sin elegir, como llega: lo último que se tocó, primero. */
+/** El orden dentro de cada grupo; sin elegir, lo más reciente primero. */
 export type IssueSort = "recent" | "cost" | "normal" | "sessions";
 
 export const SORTS: readonly { id: IssueSort; label: string }[] = [
@@ -60,8 +60,9 @@ const sorted = (
   sort: IssueSort,
   scope: Scope,
 ): readonly WorkItemRow[] => {
-  if (sort === "recent") return items;
-  const by: Record<Exclude<IssueSort, "recent">, (i: WorkItemRow) => number> = {
+  const by: Record<IssueSort, (i: WorkItemRow) => number> = {
+    // Las entregadas, por su fecha de entrega; las que están en curso, por su último uso.
+    recent: (i) => Date.parse((i.delivered ? i.closedAt : null) ?? i.lastUseAt),
     cost: (i) => Number(cost(i, scope)),
     normal: (i) => i.timesNormal ?? -1,
     sessions: (i) => i.trace.length,

@@ -1,6 +1,11 @@
 import { type SQL, sql } from "drizzle-orm";
 import type { Database } from "../../../../shared/db/client.ts";
-import { DECIMAL_ZERO, type Decimal, parseDecimal } from "../../../../shared/kernel/index.ts";
+import {
+  DECIMAL_ZERO,
+  type Decimal,
+  type Id,
+  parseDecimal,
+} from "../../../../shared/kernel/index.ts";
 import type { TeamRepository } from "../../application/ports.ts";
 import type { TeamChangeRequest, TeamSession, TeamUse } from "../../domain/team.ts";
 
@@ -108,5 +113,22 @@ export const postgresTeamRepository = (db: Database): TeamRepository => ({
     const { rows } = await db.execute<{ id: string; name: string }>(sql`
       SELECT id, name FROM catalog.clients WHERE id IN (${uuids(ids)})`);
     return new Map(rows.map((r) => [r.id, r.name]));
+  },
+
+  async personsWithUse(window, { clientId, toolKind }) {
+    // El cliente es el de la tarea a la que va cada uso, como en Proyectos.
+    const ofClient = sql`AND EXISTS (
+      SELECT 1 FROM attribution.attributions a
+      JOIN catalog.charge_codes cc ON cc.id = a.charge_code_id
+      JOIN catalog.projects p ON p.id = cc.project_id
+      WHERE a.usage_event_id = c.usage_event_id AND p.client_id = ${clientId}::uuid)`;
+    const { rows } = await db.execute<{ person_id: string }>(sql`
+      SELECT DISTINCT c.person_id
+      FROM reporting.mv_call_stats c
+      WHERE c.occurred_at >= ${window.startsAt.toISOString()}::timestamptz
+        AND c.occurred_at < ${window.endsAt.toISOString()}::timestamptz
+        ${toolKind === null ? sql`` : sql`AND c.tool_kind = ${toolKind}`}
+        ${clientId === null ? sql`` : ofClient}`);
+    return rows.map((r) => r.person_id as Id<"Person">);
   },
 });

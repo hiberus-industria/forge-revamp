@@ -162,9 +162,9 @@ function Results(props: { groups: readonly NavGroup[]; onDone: () => void }) {
             )}
           </CommandGroup>
         ) : null}
-        {typing && team.data?.facets.persons?.length ? (
+        {typing && team.data?.persons?.rows.length ? (
           <CommandGroup heading="La semana de">
-            {team.data.facets.persons.map((p) =>
+            {team.data.persons.rows.map((p) =>
               item(`person:${p.id}`, p.name, null, () =>
                 navigate({ to: "/", search: { person: p.id } }),
               ),

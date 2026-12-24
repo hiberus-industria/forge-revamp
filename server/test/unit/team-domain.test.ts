@@ -120,6 +120,7 @@ const team = (
     sessions?: TeamSession[];
     changeRequests?: TeamChangeRequest[];
     personType?: string | null;
+    activePersonIds?: string[];
   } = {},
 ) =>
   teamSummary({
@@ -134,6 +135,7 @@ const team = (
     previous: o.previous ?? null,
     filters: { ...NO_FILTERS, ...o.filters },
     personType: o.personType === undefined ? "Feature" : o.personType,
+    activePersonIds: o.activePersonIds ?? [],
   });
 
 /** PR de cada issue, en rojo las primeras `red`. */
@@ -502,6 +504,24 @@ describe("por persona (11 § 5.4, D203)", () => {
     // La tabla no se recorta con el filtro por persona.
     expect(team(issues, { filters: { personId: "bea" } }).persons).toHaveLength(2);
     expect(team(issues, { personType: null }).persons).toEqual([]);
+  });
+
+  it("quien ha usado IA sin entregar ninguna sale con 0 y sin cifras (D191)", () => {
+    const active = ["ana", "carla"];
+    const rows = (issues: Issue[], personType?: null) =>
+      team(issues, { activePersonIds: active, ...(personType === null ? { personType } : {}) });
+    expect(rows(many(10)).persons.map((p) => [p.personId, p.delivered, p.reference])).toEqual([
+      ["ana", 10, true],
+      ["carla", 0, false],
+    ]);
+    // También si nadie ha entregado nada, o si lo entregado es de otro tipo.
+    for (const issues of [[], many(3, { type: "Bug" })]) {
+      expect(rows(issues).persons).toMatchObject([
+        { personId: "ana", delivered: 0, medianCostEur: null, highContextSessions: null },
+        { personId: "carla", delivered: 0, medianCostEur: null, highContextSessions: null },
+      ]);
+    }
+    expect(rows(many(10), null).persons).toEqual([]);
   });
 
   it("en rojo por encima de 1,25× el del equipo; justo en 1,25×, no", () => {

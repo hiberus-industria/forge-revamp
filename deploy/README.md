@@ -55,7 +55,7 @@ Si falta o no es válida alguna variable, el contenedor sale con código 1 y un 
 
 `git tag server-vX.Y.Z && git push origin server-vX.Y.Z`. El workflow publica `:X.Y.Z` y mueve `:latest`; el servidor comprueba `:latest` cada pocos minutos y, si ha cambiado, hace `docker compose pull && docker compose up -d` y espera a que `forge-api` esté sano (cada despliegue queda en sus logs). Para desplegar al momento, ese mismo comando a mano. Si el AppHost cambió el compose, copiar también el `docker-compose.yaml` nuevo (y las variables nuevas del `.env`). `forge-api` aplica las migraciones al arrancar; `forge-worker` espera a que estén.
 
-**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (volver a `latest` lo reanuda). Las migraciones son compatibles con la versión anterior, así que la BD no se toca. Excepción: hecho el borrado del corte de F4 (D214), no se vuelve a una imagen anterior a la suya, salvo si se restaura la copia antes de publicar el CLI (`docs/phases/phase-4.md` § P4.6c).
+**Volver atrás** (D125): fijar `FORGE_TAG=<versión anterior>` en el `.env` y `docker compose up -d`; mientras esté fijada, el servidor no se actualiza solo (quitarla y `docker compose pull && docker compose up -d` lo reanuda; sin el `pull`, arranca la `:latest` que ya estaba descargada). Las migraciones son compatibles con la versión anterior, así que la BD no se toca. Excepción: hecho el borrado del corte de F4 (D214), no se vuelve a una imagen anterior a la suya, salvo si se restaura la copia antes de publicar el CLI (`docs/phases/phase-4.md` § P4.6c).
 
 ## Publicar el CLI (D131, D134, D136)
 
@@ -114,7 +114,7 @@ Sin pantalla ni endpoint: con siete personas se hace a mano.
 Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/phases/phase-4.md` § P4.6c). Volver a cualquier otra imagen anterior no lo requiere.
 
 1. Parar `forge-worker` y `forge-api`.
-2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h) o, para deshacer el corte de F4, desde la que se hizo en su paso 1: las diarias posteriores no tienen los usos.
+2. Restaurar la BD `forge` desde la última copia diaria (RPO 24 h) o, para deshacer el corte de F4, desde `forge-before-cutover.dump` (§ El corte de F4, paso 3): las diarias posteriores no tienen los usos.
 3. Si es otro servidor de Postgres, **antes de arrancar**, poner al día los cursores de los barridos (D143). Sus transacciones se numeran desde el principio, por debajo del cursor de la copia, y Forge no imputaría ni valoraría ningún uso nuevo. En el mismo servidor no hace falta, pero no estorba:
 
    ```sql
@@ -130,13 +130,130 @@ Solo si la BD se ha perdido o corrompido, o para deshacer el corte de F4 (`docs/
    COMMIT;
    ```
 
-4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten. Para deshacer el corte de F4, primero el compose con la `FORGE_LAUNCH_DATE` anterior, porque con la del corte se rechazaría lo releído y no se podrían cerrar los meses restaurados; con el CLI del corte sin publicar, también la imagen anterior; ya publicado, la nueva (`docs/phases/phase-4.md` § P4.6c).
+4. Arrancar una imagen de la fecha de la copia o posterior: aplica las migraciones que falten. Para deshacer el corte de F4, primero el compose con la `FORGE_LAUNCH_DATE` anterior, porque con la del corte se rechazaría lo releído y no se podrían cerrar los meses restaurados; con el CLI del corte sin publicar, también la imagen anterior (`FORGE_TAG` con su versión: `:latest` es la del corte); ya publicado, la nueva (`docs/phases/phase-4.md` § P4.6c).
 5. Pedir relectura desde el día de la copia, una por herramienta (Salud › «Pedir relectura»): cada dispositivo vuelve a traducir su diario local, que guarda 30 días. Lo anterior se pierde y, al deshacer el corte de F4 con el CLI ya publicado, también lo anterior a que ese equipo se actualizara. Solo llega a los dispositivos que ya constan con esa herramienta en su último heartbeat: al deshacer el corte de F4 la copia no trae ese dato, así que se pide cuando lo hayan enviado. Se repite cuando vuelvan los que faltaban, también los del paso 8 (o `forge resync` en el propio equipo): repetir no duplica.
 6. La reconciliación `[Forge]` (D70) adopta las entradas de Redmine creadas después de la copia.
 7. Si la copia es anterior a una rotación de la clave de cifrado, volver a poner la versión antigua en el anillo, detrás de la activa, antes de arrancar (§ Rotar la clave de cifrado). Si no se conserva, cada persona vuelve a guardar su clave de Redmine.
 8. Avisar al equipo: un dispositivo dado de alta después de la copia recibe 403 hasta que ejecute `forge login`, y los días confirmados después de la copia hay que confirmarlos otra vez.
 
 **Prueba trimestral**: restaurar la última copia en una BD aparte (`forge_restore_test`), ejecutar el paso 3, arrancar `forge-api` contra ella en local y comprobar `GET /healthz` y una consulta de recuento. Anotar fecha y resultado en `docs/progress.md`.
+
+## El corte de F4
+
+Se hace una vez, a primera hora del día elegido, con `docs/phases/phase-4.md` § P4.6c delante (D214). Borra los usos, su valoración, su imputación y los días de «Horas»; lo demás se conserva. **`apply` no lo ejecuta nadie, tampoco un agente, sin el sí del usuario a lo que enseña `check` ese mismo día.** Las órdenes del día se lanzan en la carpeta de despliegue del servidor, nunca dentro de un clon del repositorio: `accepted.json` y la copia de la BD se guardan donde se lanzan.
+
+`accepted.json`, `rehearsal.json` (el del ensayo) y la pantalla de `check` llevan nombres de personas y horas de cada una: no se comparten, no se suben al repositorio ni a una PR, y se borran al terminar. `forge-before-cutover.dump` y la copia del ensayo llevan los datos de todo el equipo, con emails, horas y claves de Redmine cifradas: tampoco se comparten, y se guardan fuera del repositorio, en un sitio con acceso restringido.
+
+**Ensayo, antes del día.** Lo hace o lo autoriza el usuario, sobre una copia restaurada en un Postgres local, sin `REDMINE_URL` ni `GITHUB_APP_ID` y sin arrancar `forge-worker`. La imagen se construye en local, en la raíz del repositorio y en el commit del corte: no se etiqueta `server-v*` para ensayar, porque movería `:latest` y el servidor la desplegaría solo. La copia se restaura y se ponen al día sus cursores como en la prueba trimestral (§ Restaurar una copia). Después, en un terminal aparte, se arranca contra ella `forge-api`, que la migra. Construida la imagen, se sigue en una carpeta temporal, para que `rehearsal.json` no quede en el repositorio, que es público:
+
+```bash
+umask 077
+docker build -f server/Dockerfile -t forge-cutover .
+cd "$(mktemp -d)"
+export DATABASE_URL='postgres://<usuario>:<contraseña>@localhost:5432/forge_restore_test'
+export FORGE_LAUNCH_DATE=$(TZ=Europe/Madrid date +%F)
+docker run -d --name forge-rehearsal --network host -e PORT=3100 -e DATABASE_URL -e FORGE_LAUNCH_DATE -e KEYCLOAK_ISSUER='https://keycloak.devhi.com.es/realms/<realm>' forge-cutover
+docker logs -f forge-rehearsal
+```
+
+Cuando el log diga `forge-api listening`, Ctrl+C y, en el mismo terminal, se ejecuta el script:
+
+```bash
+cutover() { docker run --rm -i --network host -e DATABASE_URL -e FORGE_LAUNCH_DATE forge-cutover node src/main/cutover.ts "$@"; }
+cutover check > rehearsal.json
+cutover apply --events <usos> < rehearsal.json
+```
+
+Después se borran la BD restaurada y el fichero descargado de la copia y, con esto, `rehearsal.json`, el contenedor y la imagen:
+
+```bash
+rm rehearsal.json
+docker rm -f forge-rehearsal && docker image rm forge-cutover
+```
+
+**El día del corte:**
+
+1. Fijar en el `.env` la versión en uso, `FORGE_TAG=<X.Y.Z en uso, sin «server-v»>`, y aplicarlo. Desde aquí nada se despliega solo:
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. Publicar la imagen del corte, `X.Y.Z`: con la PR del corte fusionada, en otro terminal, desde el repositorio y sobre ese commit de `main`. Esperar al workflow. Con `FORGE_TAG` fijada, no se despliega:
+
+   ```bash
+   git tag server-vX.Y.Z && git push origin server-vX.Y.Z
+   ```
+
+3. Copia de la BD, y comprobar que se puede restaurar en una BD aparte:
+
+   ```bash
+   (umask 077 && pg_dump --format=custom --file=forge-before-cutover.dump '<DATABASE_URL>')
+   ```
+
+4. Comprobar. No escribe nada y vale con la versión anterior en marcha; aún avisará de la fecha, de las migraciones y de `forge-worker`:
+
+   ```bash
+   (umask 077 && FORGE_TAG=X.Y.Z docker compose run --rm -T --no-deps forge-worker node src/main/cutover.ts check > accepted.json)
+   ```
+
+   En pantalla sale a qué base se conecta, cuántas filas se borran y se conservan de cada cosa, y cuatro listas de lo que se pierde: meses anteriores sin cerrar, horas confirmadas que Redmine no tiene, días pasados sin confirmar y días de hoy ya confirmados o enviados a Redmine, aunque después se reabrieran. Una lista vacía también lo dice.
+
+5. El usuario lee esa salida entera y las consecuencias de `docs/phases/phase-4.md` § P4.6c, y dice que sí o que no. Si alguien confirma sus días o se cierra un mes para acortar las listas, se repite el paso 4 y se le vuelve a preguntar.
+6. Levantar la imagen y el compose del corte a la vez. Guardar el compose anterior, copiar el nuevo (`deploy/compose/docker-compose.yaml` del commit del paso 2, con la `FORGE_LAUNCH_DATE` de hoy), poner `FORGE_TAG=X.Y.Z` en el `.env` y:
+
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+
+   Los dos contenedores tienen que decir `X.Y.Z` y la fecha de hoy:
+
+   ```bash
+   docker compose exec -T forge-api printenv FORGE_VERSION FORGE_LAUNCH_DATE
+   docker compose exec -T forge-worker printenv FORGE_VERSION FORGE_LAUNCH_DATE
+   ```
+
+7. Parar `forge-worker` y borrar. `<usos>` es el número que enseñó `check` en la última línea, escrito a mano: es la última barrera contra hacerlo en otra base:
+
+   ```bash
+   docker compose stop forge-worker
+   ```
+
+   ```bash
+   docker compose run --rm -T --no-deps forge-worker node src/main/cutover.ts apply --events <usos> < accepted.json
+   ```
+
+   Es una sola transacción. Si algo no es como se aceptó, no borra nada y dice por qué (código de salida 1). Si dice que alguien está usando las tablas, se repite la orden. Con cualquier otro motivo, `docker compose start forge-worker` y se vuelve al paso 4. Si se cancela con Ctrl+C o se corta la conexión, se repite el `check` del paso 4 sin guardar el fichero: dice si el borrado ya se hizo.
+
+8. Arrancar `forge-worker` y ver que sus procesos acaban sin error:
+
+   ```bash
+   docker compose start forge-worker
+   ```
+
+   ```sql
+   SELECT job, last_succeeded_at, error FROM shared.sweep_runs ORDER BY job;
+   ```
+
+   Lo que enseñó `apply` en «Se ha conservado» tiene que coincidir con el paso 4, salvo:
+   - Lo que trae la imagen nueva: 1 suscripción más (Codex) y 2 canales más.
+   - Lo que cambia solo entre medias: auditoría, dispositivos y su estado, Redmine, GitHub, modelos, precios, tipos de cambio y últimas pasadas.
+
+9. Publicar el CLI (§ Publicar el CLI). Cuando `GET /v1/cli/versions` devuelva la versión nueva, subir `MIN_CLI_VERSION` en el `.env` y:
+
+   ```bash
+   docker compose up -d forge-api
+   ```
+
+10. Quitar `FORGE_TAG` del `.env` y volver a `:latest`. El `pull` no se puede saltar: sin él arrancaría la `:latest` descargada antes del corte:
+
+    ```bash
+    docker compose pull && docker compose up -d
+    ```
+
+    Repetir la comprobación del paso 6: los dos contenedores tienen que seguir diciendo `X.Y.Z` y la fecha de hoy. Borrar `accepted.json`. La copia del paso 3 se conserva: es la única con los usos.
+
+**Si se deja para otro día** antes de borrar: el compose anterior y `FORGE_TAG` con la versión del paso 1, `docker compose up -d` y borrar `accepted.json`. `FORGE_TAG` sigue fijada hasta el corte, porque `:latest` ya es la imagen del corte. Si se llegó al paso 6, además, pedir relectura desde la víspera, una por herramienta (Salud): lo rechazado mientras tanto no se reenvía solo. **Si hay que deshacerlo** después de borrar: § Restaurar una copia.
 
 ## Entorno local
 

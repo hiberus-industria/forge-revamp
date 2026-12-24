@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import type pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DELETED_TABLES } from "../../src/main/cutover/reset.ts";
 import { prCommentLabels } from "../../src/main/pr-comment.ts";
 import {
   createPrComments,
@@ -636,13 +637,7 @@ describe("corte de F4: se mueve el lanzamiento y se borran los usos (P4.6a, D214
   const CUT = startOfDay("2027-01-20" as Day);
 
   /** Lo que borra el corte (phase-4.md § P4.6c); lo demás se conserva. */
-  const wipe = () =>
-    pool.query(
-      `TRUNCATE valuation.pending_valuations, valuation.valuations, attribution.attributions,
-         attribution.manual_assignments, usage.usage_events, usage.sessions,
-         attribution.active_contexts, attribution.confirmed_days, timesheets.timesheet_lines,
-         timesheets.daily_timesheets`,
-    );
+  const wipe = () => pool.query(`TRUNCATE ${Object.keys(DELETED_TABLES).join(", ")}`);
 
   /** Comentarios de GitHub: los publicados y cuántas veces se escribe. */
   const github = () => {

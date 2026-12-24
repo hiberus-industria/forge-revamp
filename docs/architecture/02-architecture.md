@@ -86,7 +86,7 @@ forge/
 │     │  └─ reporting/                # read models, dashboards, informes
 │     │     cada módulo: domain/ application/ adapters/{in,out}/ index.ts (API pública)
 │     ├─ integrations/                # ACL externas: redmine/ github/ modelsdev/ ecb/ keycloak/
-│     └─ main/                        # api.ts, worker.ts, composición (DI manual), instrumentation.ts (OpenTelemetry, D130)
+│     └─ main/                        # api.ts, worker.ts, cutover.ts (corte de F4, a mano), composición (DI manual), instrumentation.ts (OpenTelemetry, D130)
 ├─ web/
 ├─ deploy/                            # compose/ (generado por Aspire), keycloak/, README (runbook)
 └─ docs/

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { metrics } from "@opentelemetry/api";
+import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
@@ -35,8 +36,9 @@ export interface PoolErrorReport {
  * Pool con la sesión en UTC: nada depende de la zona del Postgres compartido (10 § Despliegue).
  * Una conexión inactiva que se cae (reinicio o `pg_terminate_backend`) emite `error` en el pool;
  * sin listener, Node lo trata como excepción no capturada y el proceso cae. Aquí se informa y el
- * pool la descarta: la siguiente consulta abre otra. `applicationName` es el servicio que se conecta,
- * para saber en `pg_stat_activity` si sigue en marcha.
+ * pool la descarta: la siguiente consulta abre otra. La que se cae dentro de una transacción emite
+ * `error` en la propia conexión, que entonces no escucha el pool. `applicationName` es el servicio que
+ * se conecta, para saber en `pg_stat_activity` si sigue en marcha.
  */
 export const createPool = (
   connectionString: string,
@@ -54,6 +56,8 @@ export const createPool = (
     poolErrors.add(1, { "db.response.status_code": code ?? "unknown" });
     onIdleError({ code, message: error.message });
   });
+  // Aquí no hay nada que hacer: la consulta en curso, o la siguiente, ya se rechaza con el fallo.
+  pool.on("connect", (client) => client.on("error", () => {}));
   return pool;
 };
 
@@ -103,13 +107,14 @@ export const expectedMigrations = (folder = MIGRATIONS_FOLDER): number => {
   return journal.entries.length;
 };
 
-const appliedMigrations = async (pool: pg.Pool): Promise<number> => {
-  const { rows } = await pool.query<{ n: string | null }>(
-    "SELECT to_regclass('drizzle.__drizzle_migrations')::text AS n",
+/** Migraciones aplicadas en la base; 0 si aún no tiene ninguna. */
+export const appliedMigrations = async (ex: Database | Transaction): Promise<number> => {
+  const { rows } = await ex.execute<{ n: string | null }>(
+    sql`SELECT to_regclass('drizzle.__drizzle_migrations')::text AS n`,
   );
   if (!rows[0]?.n) return 0;
-  const count = await pool.query<{ c: string }>(
-    "SELECT count(*)::text AS c FROM drizzle.__drizzle_migrations",
+  const count = await ex.execute<{ c: string }>(
+    sql`SELECT count(*)::text AS c FROM drizzle.__drizzle_migrations`,
   );
   return Number(count.rows[0]?.c ?? 0);
 };
@@ -134,9 +139,10 @@ export const waitForSchema = async (
   }: { timeoutMs: number; pollMs?: number; folder?: string },
 ): AsyncResult<void, SchemaNotReady> => {
   const expected = expectedMigrations(folder);
+  const db = createDatabase(pool);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const applied = await appliedMigrations(pool);
+    const applied = await appliedMigrations(db);
     if (applied >= expected) return ok(undefined);
     if (Date.now() >= deadline) {
       return err({ kind: "schema_not_ready", applied, expected, waitedMs: timeoutMs });

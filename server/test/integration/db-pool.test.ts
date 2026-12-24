@@ -1,8 +1,9 @@
 // Un reinicio de Postgres no tumba forge-api ni forge-worker: el pool informa y sigue (issue #3).
+import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createBoss } from "../../src/main/boss.ts";
-import { createPool, type PoolErrorReport } from "../../src/shared/db/client.ts";
+import { createDatabase, createPool, type PoolErrorReport } from "../../src/shared/db/client.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
 
 let testDb: TestDb | undefined;
@@ -42,6 +43,21 @@ it("una conexión inactiva terminada por el servidor se informa y la siguiente c
   expect(reports).toEqual([{ code: "57P01", message: expect.any(String) }]);
   const after = await pool.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
   expect(after.rows[0]?.pid).not.toBe(pid);
+  await pool.end();
+});
+
+it("una conexión terminada dentro de una transacción rechaza la consulta, y el pool sigue", async () => {
+  const { url, pool: admin } = testDb as TestDb;
+  const pool = createPool(url, "forge-worker", () => {});
+  const failed = createDatabase(pool).transaction(async (tx) => {
+    const { rows } = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+    const waiting = tx.execute(sql`SELECT pg_sleep(60)`);
+    await admin.query("SELECT pg_terminate_backend($1)", [rows[0]?.pid]);
+    await waiting;
+  });
+  // Sin listener en la conexión, además de este rechazo habría una excepción no capturada.
+  await expect(failed).rejects.toThrow();
+  expect((await pool.query("SELECT 1 AS one")).rows).toEqual([{ one: 1 }]);
   await pool.end();
 });
 

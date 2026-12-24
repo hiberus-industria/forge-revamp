@@ -128,6 +128,7 @@ ALLOW: list[tuple[str, str, str]] = [
 EXTERNAL = {
     "librerías y pruebas": "toThrow beforeAll globalSetup parentbased_always_on",
     "GitHub": "pull_requests display_title",
+    "Postgres": "pg_dump",
     "Claude Code": "CLAUDE_CODE_ENABLE_TELEMETRY CLAUDE_AUTOCOMPACT_PCT_OVERRIDE api_request "
     "prompt_suggestion generate_session_title assistant_response cache_creation_5m_tokens cache_creation_1h_tokens "
     "query_source request_status",

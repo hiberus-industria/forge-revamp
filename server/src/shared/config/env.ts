@@ -137,11 +137,37 @@ export interface InvalidConfig {
   readonly issues: readonly string[];
 }
 
-export const loadEnv = (source: NodeJS.ProcessEnv = process.env): Result<Env, InvalidConfig> => {
-  const parsed = schema.safeParse(source);
+const parseEnv = <T>(shape: z.ZodType<T>, source: NodeJS.ProcessEnv): Result<T, InvalidConfig> => {
+  const parsed = shape.safeParse(source);
   if (parsed.success) return ok(parsed.data);
   return err({
     kind: "invalid_config",
     issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
   });
 };
+
+export const loadEnv = (source: NodeJS.ProcessEnv = process.env): Result<Env, InvalidConfig> =>
+  parseEnv(schema, source);
+
+/**
+ * Una URL de Postgres bien entendida. El script del corte enseña servidor y base: con el formato
+ * `clave=valor` de libpq, o con `#`, `/` o `?` sin escapar en la contraseña, saldría parte de ella. En
+ * esos casos la `@` de las credenciales queda fuera del servidor.
+ */
+const isPostgresUrl = (value: string): boolean => {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  return (
+    url !== null &&
+    /^postgres(ql)?:$/.test(url.protocol) &&
+    !`${url.pathname}${url.search}${url.hash}`.includes("@")
+  );
+};
+
+/** Lo único que necesita el script del corte de F4 (`main/cutover.ts`). */
+const cutoverSchema = schema.pick({ FORGE_LAUNCH_DATE: true }).extend({
+  DATABASE_URL: z.string().refine(isPostgresUrl, "no es una URL de Postgres válida"),
+});
+
+export const loadCutoverEnv = (
+  source: NodeJS.ProcessEnv,
+): Result<z.infer<typeof cutoverSchema>, InvalidConfig> => parseEnv(cutoverSchema, source);

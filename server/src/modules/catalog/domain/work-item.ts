@@ -13,7 +13,7 @@ export interface UpstreamRepository {
   readonly externalId: number;
   /** `github.com/org/repo`, como lo escribe `gitctx` en los usos. */
   readonly canonical: string;
-  /** Rama por defecto (rama de integración, D75); nula si el repo está vacío. */
+  /** Rama por defecto (rama de integración, D75); nula si no viene: se conserva la guardada. */
   readonly defaultBranch: string | null;
   /** Visibilidad (D177); sin ella (avisos que no la traen) se conserva la guardada. */
   readonly visibility?: RepositoryVisibility | null;
@@ -44,6 +44,15 @@ export interface UpstreamIssue {
   /** Reaperturas de la *timeline* (D121). */
   readonly reopened: readonly { readonly externalId: string; readonly at: Date }[];
 }
+
+/**
+ * Una issue pedida por su número: leída (quizá ya en otro repo, si se transfirió), inexistente en un
+ * repo que sí se ve, o de un repo que no se ve, y entonces no se sabe nada de ella.
+ */
+export type IssueLookup =
+  | { readonly kind: "found"; readonly issue: UpstreamIssue }
+  | { readonly kind: "gone" }
+  | { readonly kind: "hidden" };
 
 /**
  * Qué dice el campo «Redmine» de una issue (D67): vacío, un id, o valores distintos en varios

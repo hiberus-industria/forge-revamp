@@ -79,13 +79,17 @@ const gh = {
   /** Issues por `canonical#número`. */
   issues: new Map<string, UpstreamIssue>(),
   nodes: new Map<string, string>(),
-  reads: 0,
+  /** Issues transferidas: `canonical#número` de antes → el de ahora. */
+  moved: new Map<string, string>(),
+  /** Repos de la instalación cuyo contenido la App no ve. */
+  hidden: new Set<string>(),
 };
 const resetGitHub = () => {
   gh.repos = [PICKING, OSIRIS];
   gh.issues.clear();
   gh.nodes.clear();
-  gh.reads = 0;
+  gh.moved.clear();
+  gh.hidden.clear();
 };
 
 const issue = (
@@ -113,13 +117,18 @@ const fakeHost: CodeHost = {
   repositories: async () => ok([...gh.repos]),
   repository: async (id) => ok(gh.repos.find((r) => r.externalId === id) ?? null),
   issues: async (canonical, filter) => {
-    gh.reads += 1;
+    if (gh.hidden.has(canonical)) return ok(null);
     const all = [...gh.issues.values()].filter((i) => i.repository.canonical === canonical);
     if ("state" in filter) return ok(all.filter((i) => i.state === "open"));
     const { since } = filter;
     return ok(since === null ? all : all.filter((i) => i.updatedAt >= since));
   },
-  issue: async (canonical, number) => ok(gh.issues.get(`${canonical}#${number}`) ?? null),
+  issue: async (canonical, number) => {
+    if (gh.hidden.has(canonical)) return ok({ kind: "hidden" });
+    const key = `${canonical}#${number}`;
+    const found = gh.issues.get(gh.moved.get(key) ?? key);
+    return ok(found ? { kind: "found", issue: found } : { kind: "gone" });
+  },
   issueByNodeId: async (nodeId) => ok(gh.issues.get(gh.nodes.get(nodeId) ?? "") ?? null),
   // Las PRs se prueban en change-requests.test.ts.
   installedAt: async () => ok(new Date("2026-12-01T00:00:00Z")),
@@ -493,6 +502,75 @@ describe("catalog.syncGithub", () => {
       status: "resolved",
       charge_code_id: T["7000"],
     });
+  });
+});
+
+describe("issues que dejan de estar abiertas sin que llegue su webhook (D118, D121)", () => {
+  it("una borrada se marca en la siguiente pasada, conserva sus usos y no se vuelve a pedir", async () => {
+    await baseline();
+    const i62 = await workItem(PICKING, 62);
+    gh.issues.delete("github.com/acme/picking#62");
+    expect(await sync()).toMatchObject({ missing: 1 });
+    expect((await workItem(PICKING, 62))?.deleted_at).toEqual(now);
+    expect(await attributionOf(E.i62 as string)).toMatchObject({ work_item_id: i62?.id });
+    expect(await sync()).toMatchObject({ missing: 0 });
+  });
+
+  // La API real no la da por su número en GraphQL; el cliente la encuentra por REST
+  // (github-acl.test.ts). OSIRIS primero: su lista trae la issue antes de que toque leer PICKING.
+  it("una transferida sigue siendo la misma, aunque el destino se lea antes que el origen", async () => {
+    gh.repos = [OSIRIS, PICKING];
+    await baseline();
+    const before = await workItem(PICKING, 56);
+    const old = gh.issues.get("github.com/acme/picking#56") as UpstreamIssue;
+    gh.issues.delete("github.com/acme/picking#56");
+    gh.moved.set("github.com/acme/picking#56", "github.com/acme/osiris#12");
+    put({ ...old, repository: OSIRIS, number: 12 });
+    expect(await sync()).toMatchObject({ missing: 1, created: 0 });
+    expect(await workItem(OSIRIS, 12)).toMatchObject({ id: before?.id, deleted_at: null });
+    expect(await workItem(PICKING, 56)).toBeUndefined();
+    expect(await attributionOf(E.linked as string)).toMatchObject({
+      work_item_id: before?.id,
+      charge_code_id: T["4521"],
+    });
+    expect(await sync()).toMatchObject({ missing: 0, created: 0 });
+  });
+
+  it("un repo que la App no ve no cambia, y al volver a verlo se lee lo que cambió", async () => {
+    await baseline();
+    const stored = async () =>
+      (
+        await pool.query(
+          `SELECT w.number, w.state, w.deleted_at, r.issues_synced_at, r.change_requests_synced_at
+           FROM catalog.work_items w JOIN catalog.repositories r ON r.id = w.repository_id
+           ORDER BY w.number`,
+        )
+      ).rows;
+    const before = await stored();
+    gh.hidden.add(PICKING.canonical);
+    now = new Date("2026-12-14T12:00:00Z");
+    expect(await sync()).toMatchObject({ hiddenRepositories: 1, missing: 0 });
+    // El aviso de una de sus issues tampoco la da por borrada.
+    await post("issues", {
+      action: "edited",
+      issue: { number: 60 },
+      repository: ghRepo(PICKING),
+    });
+    expect(await stored()).toEqual(before);
+
+    put(issue(PICKING, 60, { state: "closed", closedAt: now }));
+    gh.hidden.clear();
+    now = new Date("2026-12-14T15:00:00Z");
+    expect(await sync()).toMatchObject({ hiddenRepositories: 0 });
+    expect((await stored()).find((w) => w.number === 60)).toMatchObject({ state: "closed" });
+  });
+
+  it("un repo que se ve y no tiene issues abiertas sí las da por borradas", async () => {
+    await baseline();
+    gh.issues.clear();
+    expect(await sync()).toMatchObject({ missing: 7, hiddenRepositories: 0 });
+    const alive = await pool.query("SELECT 1 FROM catalog.work_items WHERE deleted_at IS NULL");
+    expect(alive.rowCount).toBe(0);
   });
 });
 

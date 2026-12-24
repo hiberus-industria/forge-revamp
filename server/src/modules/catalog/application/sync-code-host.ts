@@ -50,11 +50,15 @@ const IDS_PER_JOB = 500;
 
 export interface CodeSyncResult {
   readonly repositories: number;
+  /** Repos de la instalación cuyo contenido no se puede leer: no se toca nada suyo. */
+  readonly hiddenRepositories: number;
   readonly issues: number;
+  /** Issues guardadas como abiertas que no venían entre las abiertas y se pidieron una a una. */
+  readonly missing: number;
   readonly created: number;
   readonly relinked: number;
   readonly recomputes: number;
-  /** PRs leídas (creadas tras instalar la App, D75). */
+  /** PRs leídas y guardadas. */
   readonly changeRequests: number;
   /** PRs cuyo CI no se pudo leer (p. ej. sin *Checks* o *Actions: read*); se reintenta en la siguiente lectura. */
   readonly checksFailed: number;
@@ -86,6 +90,7 @@ class Changes {
   readonly repositories = new Set<RepositoryId>();
   readonly merged = new Set<ChangeRequestId>();
   created = 0;
+  missing = 0;
   relinked = 0;
   changeRequests = 0;
   checksFailed = 0;
@@ -228,9 +233,28 @@ const applyIssue = async (
 };
 
 /**
- * Guarda una PR creada tras instalar la App (D75) con sus issues de cierre (las que aún no están se
- * leen ya) y el CI de su head. Un CI que no se puede leer no corta la pasada: se cuenta y la
- * siguiente lectura de la PR lo vuelve a intentar.
+ * Relee una issue por su número y aplica lo que haya pasado: cambios, transferencia o borrado (D118).
+ * De un repo que no se ve no se sabe nada, y no se toca.
+ */
+const rereadIssue = async (
+  deps: Deps,
+  changes: Changes,
+  repository: StoredRepository,
+  number: number,
+): AsyncResult<void, CodeHostError> => {
+  const read = await deps.host.issue(repository.canonical, number);
+  if (!read.ok) return read;
+  const expected = { repositoryId: repository.id, number };
+  if (read.value.kind === "found") await applyIssue(deps, changes, read.value.issue, expected);
+  if (read.value.kind === "gone") await markDeleted(deps, expected);
+  return ok(undefined);
+};
+
+/**
+ * Guarda una PR con sus issues de cierre (las que aún no están se leen ya) y el CI de su head. Una
+ * que Forge no conoce solo entra si se creó tras instalar la App (D75); una guardada se actualiza
+ * siempre, aunque la App se haya reinstalado después. Un CI que no se puede leer no corta la pasada:
+ * se cuenta y la siguiente lectura de la PR lo vuelve a intentar.
  */
 const applyChangeRequest = async (
   deps: Deps,
@@ -238,9 +262,11 @@ const applyChangeRequest = async (
   cr: UpstreamChangeRequest,
   installedAt: Date,
 ): AsyncResult<void, CodeHostError> => {
-  if (cr.createdAt < installedAt) return ok(undefined);
   const { code, host } = deps;
   const repository = await code.upsertRepository(cr.repository);
+  if (cr.createdAt < installedAt && !(await code.hasChangeRequest(repository.id, cr.number))) {
+    return ok(undefined);
+  }
   const closing: WorkItemId[] = [];
   for (const ref of cr.closingIssues) {
     const repo = await code.upsertRepository(ref.repository);
@@ -248,7 +274,7 @@ const applyChangeRequest = async (
     if (!item) {
       const read = await host.issue(repo.canonical, ref.number);
       if (!read.ok) return read;
-      if (read.value) await applyIssue(deps, changes, read.value);
+      if (read.value.kind === "found") await applyIssue(deps, changes, read.value.issue);
       item = await code.findWorkItem(repo.id, ref.number);
     }
     if (item) closing.push(item.id);
@@ -308,11 +334,41 @@ const refreshOpenIssues = async (
   deps: Deps,
   changes: Changes,
   repository: StoredRepository,
-): AsyncResult<number, CodeHostError> => {
+): AsyncResult<void, CodeHostError> => {
   const open = await deps.host.issues(repository.canonical, { state: "open" });
   if (!open.ok) return open;
-  for (const issue of open.value) await applyIssue(deps, changes, issue);
-  return ok(open.value.length);
+  for (const issue of open.value ?? []) await applyIssue(deps, changes, issue);
+  return ok(undefined);
+};
+
+/**
+ * Lee las issues abiertas de cada repo ya leído alguna vez y pide una a una las que Forge tiene
+ * abiertas y no vienen: cerradas, transferidas o borradas sin que llegara su webhook (D118, D121).
+ * Va antes de guardar las listas: si el destino de una transferida se guardara primero, sería otra
+ * issue y la de origen perdería la suya. `null` en un repo: la App no lo ve.
+ */
+const readOpenIssues = async (
+  deps: Deps,
+  changes: Changes,
+  repositories: readonly StoredRepository[],
+): AsyncResult<Map<RepositoryId, UpstreamIssue[] | null>, CodeHostError> => {
+  const out = new Map<RepositoryId, UpstreamIssue[] | null>();
+  for (const repository of repositories) {
+    // La primera lectura de un repo ya las trae todas.
+    if (repository.issuesSyncedAt === null) continue;
+    const open = await deps.host.issues(repository.canonical, { state: "open" });
+    if (!open.ok) return open;
+    out.set(repository.id, open.value);
+    if (open.value === null) continue;
+    const listed = new Set(open.value.map((i) => i.number));
+    for (const number of await deps.code.openIssueNumbers(repository.id)) {
+      if (listed.has(number)) continue;
+      const reread = await rereadIssue(deps, changes, repository, number);
+      if (!reread.ok) return reread;
+      changes.missing += 1;
+    }
+  }
+  return ok(out);
 };
 
 /**
@@ -333,7 +389,8 @@ const relinkPending = async (deps: Deps, changes: Changes): Promise<void> => {
 /**
  * Job `catalog.syncGithub`, respaldo de los webhooks (D121, D151): repos de la instalación, issues
  * cambiadas desde la última pasada de cada repo (todas la primera vez) y, siempre, las abiertas
- * (ramas vinculadas y campo «Redmine», que no cambian la fecha de la issue). Repetirla no duplica.
+ * (ramas vinculadas y campo «Redmine», que no cambian la fecha de la issue) y las que han dejado de
+ * estarlo. Repetirla no duplica.
  */
 export const syncCodeHost =
   (deps: Deps) => async (): AsyncResult<CodeSyncResult, CodeSyncError> => {
@@ -359,21 +416,25 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
   for (const upstream of listed.value) {
     repositories.push(await deps.code.upsertRepository(upstream));
   }
+  const openIssues = await readOpenIssues(deps, changes, repositories);
+  if (!openIssues.ok) return openIssues;
   let issues = 0;
+  let hiddenRepositories = 0;
   for (const repository of repositories) {
+    const open = openIssues.value.get(repository.id) ?? [];
     const since = repository.issuesSyncedAt
       ? new Date(repository.issuesSyncedAt.getTime() - SINCE_MARGIN_MS)
       : null;
     const changed = await deps.host.issues(repository.canonical, { since });
     if (!changed.ok) return changed;
-    for (const issue of changed.value) await applyIssue(deps, changes, issue);
-    issues += changed.value.length;
-    // La primera lectura ya trae las abiertas.
-    if (since !== null) {
-      const open = await refreshOpenIssues(deps, changes, repository);
-      if (!open.ok) return open;
-      issues += open.value;
+    // Sin verlo no se da nada por leído: cuando se vuelva a ver, se lee desde la última vez.
+    if (changed.value === null) {
+      hiddenRepositories += 1;
+      continue;
     }
+    // Las cambiadas se leyeron después: su estado es el último.
+    for (const issue of [...open, ...changed.value]) await applyIssue(deps, changes, issue);
+    issues += open.length + changed.value.length;
     await deps.code.setIssuesSyncedAt(
       repository.id,
       changes.issuesReadUntil(repository.id, startedAt),
@@ -396,7 +457,9 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
   const recomputes = await dispatch(deps, changes);
   return ok({
     repositories: repositories.length,
+    hiddenRepositories,
     issues,
+    missing: changes.missing,
     created: changes.created,
     relinked: changes.relinked,
     recomputes,
@@ -424,12 +487,7 @@ const handle = async (
   switch (signal.kind) {
     case "issue": {
       const repository = await code.upsertRepository(signal.repository);
-      const read = await host.issue(repository.canonical, signal.number);
-      if (!read.ok) return read;
-      const expected = { repositoryId: repository.id, number: signal.number };
-      if (read.value) await applyIssue(deps, changes, read.value, expected);
-      else await markDeleted(deps, expected);
-      return ok(undefined);
+      return rereadIssue(deps, changes, repository, signal.number);
     }
     case "issue_deleted": {
       const repository = await code.upsertRepository(signal.repository);
@@ -442,15 +500,14 @@ const handle = async (
       const read = await host.issue(signal.to.repository.canonical, signal.to.number);
       if (!read.ok) return read;
       // Fuera del alcance de la App (otra organización): como borrada; sus usos se conservan.
-      if (read.value) await applyIssue(deps, changes, read.value, expected);
+      if (read.value.kind === "found") await applyIssue(deps, changes, read.value.issue, expected);
       else await markDeleted(deps, expected);
       return ok(undefined);
     }
     case "branch_created": {
       const repository = await code.upsertRepository(signal.repository);
       await code.insertBranch(repository.id, signal.branch, new Date(signal.at));
-      const open = await refreshOpenIssues(deps, changes, repository);
-      return open.ok ? ok(undefined) : open;
+      return refreshOpenIssues(deps, changes, repository);
     }
     case "repository": {
       const read = await host.repository(signal.externalId);

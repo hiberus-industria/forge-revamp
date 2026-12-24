@@ -152,6 +152,14 @@ export const translateIssue = (raw: unknown): Result<UpstreamIssue, TranslateErr
   return parsed.success ? ok(toIssue(parsed.data)) : err(malformed("issue", parsed.error));
 };
 
+const restIssue = z.object({ node_id: z.string().min(1) });
+
+/** Id global de una issue leída por REST. */
+export const translateIssueNodeId = (raw: unknown): Result<string, TranslateError> => {
+  const parsed = restIssue.safeParse(raw);
+  return parsed.success ? ok(parsed.data.node_id) : err(malformed("issue", parsed.error));
+};
+
 const issuePage = z.object({
   repository: z
     .object({

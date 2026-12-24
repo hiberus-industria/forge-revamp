@@ -52,6 +52,8 @@ const sessions: Record<string, string> = {};
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
 const PROJECT = randomUUID();
 const INSTALLED = new Date("2026-12-01T00:00:00Z");
+/** Reinstalar la App la adelanta. */
+let installedAt = INSTALLED;
 
 // ── GitHub falso ─────────────────────────────────────────────────────────────────────────────
 
@@ -130,9 +132,12 @@ const fakeHost: CodeHost = {
     const all = [...gh.issues.values()].filter((i) => i.repository.canonical === canonical);
     return ok("state" in filter ? all.filter((i) => i.state === "open") : all);
   },
-  issue: async (canonical, number) => ok(gh.issues.get(`${canonical}#${number}`) ?? null),
+  issue: async (canonical, number) => {
+    const found = gh.issues.get(`${canonical}#${number}`);
+    return ok(found ? { kind: "found", issue: found } : { kind: "gone" });
+  },
   issueByNodeId: async () => ok(null),
-  installedAt: async () => ok(INSTALLED),
+  installedAt: async () => ok(installedAt),
   changeRequests: async (canonical, since) =>
     ok(
       [...gh.prs.values()]
@@ -249,6 +254,7 @@ const merged: ChangeRequestId[] = [];
 // Cada test parte de una base y un GitHub falso propios: el catálogo de código y los comentarios
 // son de todo el repo, y cada test crea lo que necesita (`withPr100`, …).
 beforeEach(async () => {
+  installedAt = INSTALLED;
   gh.issues.clear();
   gh.prs.clear();
   gh.checks.clear();
@@ -415,6 +421,37 @@ describe("coste de una PR", () => {
     pr(90, "viejo", "main", { createdAt: new Date("2026-11-20T10:00:00Z") });
     await sync();
     expect(await prRow(90)).toBeUndefined();
+  });
+
+  it("con la App reinstalada, una PR que ya estaba sigue hasta el merge; las otras de antes no entran", async () => {
+    await withPr100();
+    installedAt = new Date("2026-12-14T00:00:00Z");
+    const mergedAt = new Date("2026-12-15T08:30:00Z");
+    pr(100, "56-login", "main", {
+      state: "merged",
+      mergedAt,
+      closedAt: mergedAt,
+      closingIssues: [{ repository: PICKING, number: 56 }],
+    });
+    pr(107, "otra", "main");
+    await sync();
+    expect(await prRow(100)).toMatchObject({ state: "merged", closed_at: mergedAt });
+    expect(merged).toEqual([(await prRow(100))?.id]);
+    expect(await costOf(100)).toBe("15.50");
+    expect(await prRow(107)).toBeUndefined();
+  });
+
+  it("las issues de cierre de una PR no traen la rama por defecto del repo: se queda la que era", async () => {
+    await withPr100();
+    pr(100, "56-login", "main", {
+      closingIssues: [{ repository: { ...PICKING, defaultBranch: null }, number: 56 }],
+    });
+    await handle({ kind: "change_request", repository: PICKING, number: 100 });
+    const repo = await pool.query(
+      "SELECT default_branch FROM catalog.repositories WHERE github_id = $1",
+      [PICKING.externalId],
+    );
+    expect(repo.rows).toEqual([{ default_branch: "main" }]);
   });
 });
 

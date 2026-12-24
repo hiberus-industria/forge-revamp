@@ -7,7 +7,11 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/journal"
 )
 
-const claudeKind = "claude_code"
+const (
+	claudeKind = "claude_code"
+	// anthropic es el proveedor de lo que va con la cuenta de Claude de la persona.
+	anthropic = "anthropic"
+)
 
 // claudeCode envía cada llamada en un log api_request, con la caché aparte de la
 // entrada y la escritura separada por duración (04-acl.md § Claude Code). La carpeta la
@@ -67,12 +71,16 @@ func (*claudeTranslator) Call(l journal.Line) (*Call, string) {
 	if text(a, "speed") == "fast" {
 		speed = event.UsageEventSpeedFast
 	}
+	provider := anthropic
+	if payer, ok := vscodePayer(l); ok {
+		provider = payer
+	}
 	return &Call{Agent: agent, Line: l, Event: event.UsageEvent{
 		EventID:    id,
 		OccurredAt: at,
 		Tool:       event.Tool{Kind: claudeKind, Version: optional(text(l.Res, "service.version"))},
 		Session:    event.Session{ExternalID: session},
-		Provider:   event.Provider{Raw: "anthropic"},
+		Provider:   event.Provider{Raw: provider},
 		Model:      event.Model{Raw: text(a, "model")},
 		Tokens:     event.Tokens{Input: input, Output: output, CacheRead: read, CacheWrite5M: write5m, CacheWrite1H: write1h},
 		Speed:      speed,

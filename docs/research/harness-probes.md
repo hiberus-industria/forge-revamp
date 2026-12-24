@@ -122,7 +122,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 
 ✅ = ninguna llamada perdida en los casos exigidos. CI de GitHub, 2026-12-23: 20 de 20 casos como se esperaba en cada sistema (17 sin pérdida y los 3 de control, que pierden como se espera); Windows, tres veces seguidas. El puerto lo guarda launchd en macOS, systemd en Linux y WSL con systemd, y el guardián en Windows y WSL sin systemd.
 
-Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada mensaje), `crash` (muerto justo tras el mensaje, mientras se cierra la sesión) y `long` (mensajes de 12 s con el receptor muriendo cada 1,5 s). Más allá de lo exigido: `slow` (45 s sin atender) y `exit` (lo mismo con la sesión ya cerrada). En Copilot CLI, fichero normal y fichero renombrado a mitad. `plain` es el control: puerto cerrado 15 s, y ahí **se espera** perder llamadas en todos los sistemas.
+Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada mensaje), `crash` (muerto justo tras el mensaje, mientras se cierra la sesión) y `long` (mensajes de 12 s con el receptor muriendo cada 1,5 s). Más allá de lo exigido: `slow` (45 s sin atender) y `exit` (lo mismo con la sesión ya cerrada). En Copilot CLI, fichero normal y fichero renombrado a mitad (`rotate`; desde el 2026-12-24, `truncate`: lo lee y lo vacía Forge). `plain` es el control: puerto cerrado 15 s, y ahí **se espera** perder llamadas en todos los sistemas.
 
 **Con el receptor de Forge** (`FORGE_RECEIVER=1`, 2026-12-24; las mismas versiones, y con las trazas de Codex activadas)
 
@@ -209,6 +209,14 @@ Lo que decide la lista blanca y las tablas de `architecture/12-telemetry.md`. **
 | Codex 0.169.0 | Con un subagente (`spawn_agent`), las dos conversaciones van en la misma traza y sus `run_sampling_request` se solapan. `turn_id` en ese span es igual a `turn.id` en su `codex.sampling`, y cada conversación tiene el suyo | Visto, 3 de 3 spans |
 | Codex 0.169.0 | Carpeta de cada llamada, por conversación y hora: 5 llamadas caen dentro de un `run_sampling_request`; las otras 4, tantas como spans `codex.compaction`, fuera, y la toman del anterior | Visto, 9 de 9 |
 | VS Code 1.151.1, agente Local (Copilot Chat 0.79.0) | Sus nombres no son los del agente Copilot: `copilot_chat.copilot_usage_nano_aiu` y `gen_ai.usage.cache_creation.input_tokens`; no tiene `initiator` ni tipo de petición. El esfuerzo va dentro de `copilot_chat.request.options`, un JSON que puede llevar código (`prediction`): `reasoning.effort`, `output_config.effort` o `reasoning_effort`. `gen_ai.agent.name` es el nombre interno de la petición: `summarizeConversationHistory…` al compactar y `tool/runSubagent-<nombre>` en un subagente | Leído; el esfuerzo en `reasoning.effort`, visto en ficheros de 0.78 |
+| VS Code 1.151.1, agente Local | Otros dos subagentes suyos se llaman `searchSubagentTool` y `executionSubagentTool`. Al repetir una petición le pone delante `retry-`, `retry-error-` o `retry-server-error-`. Una llamada cancelada trae `gen_ai.response.finish_reasons = ["cancelled"]`; una que falla, `error.type`; ninguna de las dos, tokens | Leído |
+| VS Code 1.151.1, agente Local | El span `chat` y su `invoke_agent` van en la misma traza, pero no siempre con la misma `gen_ai.conversation.id`: una forma de compactar no pasa la conversación, y entonces el `chat` lleva el id de la sesión de VS Code | Leído |
+| VS Code 1.151.1, agente Local | Ejecuta hooks: lee `~/.copilot/hooks` y, según `chat.useClaudeHooks`, `~/.claude/settings.json`; `chat.useHooks` los apaga. Convierte el `agentStop` de Copilot en `Stop` y lo lanza al acabar la respuesta, con `hook_event_name = Stop`, `session_id`, `transcript_path` y `cwd`. En un subagente lanza `SubagentStop`. No tiene equivalente de `sessionEnd` | Leído |
+| VS Code 1.151.1, agente Local | Sin conversación conocida, el span de una llamada con clave de Anthropic o de Gemini sale sin `gen_ai.conversation.id` | Leído |
+| VS Code 1.151.1, agente Local | Con el exportador a fichero, escribe todas sus métricas acumuladas cada 10 s, haya algo nuevo o no, en una línea con `scopeMetrics` | Leído |
+| VS Code 1.151.1, Agent Host | Quién paga. A Codex le pone siempre su proxy de Copilot (`model_providers`). A Claude, `ANTHROPIC_BASE_URL` hacia su proxy, salvo con un modelo del grupo Anthropic: entonces Claude hereda el entorno del proceso, con el `ANTHROPIC_BASE_URL` que hubiera. A los dos, y al motor de Copilot, `OTEL_RESOURCE_ATTRIBUTES` con `service.namespace = vscode.agent-host` | Leído |
+| Claude Code 2.1.345 | `anthropic.custom_base_url` es `true` con `ANTHROPIC_BASE_URL` y `false` sin ella; `anthropic.provider` es `firstParty` en los dos casos | Visto, sin salir a la red |
+| Codex 0.169.0 | El recurso de sus logs lleva el `service.namespace` de `OTEL_RESOURCE_ATTRIBUTES` | Visto |
 | VS Code 1.151.1, agente Local | El span `invoke_agent <nombre>` lleva en su nombre el del agente, que puede haber puesto la persona | Leído |
 | VS Code 1.151.1, agente Local | `github.copilot.git.repository` es la URL del remoto, no `owner/name`; una SSH llega como `https://<host o alias>/owner/name`. `gen_ai.provider.name` es `github` y, con una clave de Anthropic o de Gemini, `anthropic` o `gemini`. Con una de OpenAI, OpenRouter, xAI o Azure sigue siendo `github`, y se nota en que trae `server.address`: con un modelo de GitHub no lo pone | Leído |
 | Copilot CLI 1.0.117 y 1.0.124 | Con un proveedor propio (`COPILOT_PROVIDER_BASE_URL`), el span `chat` lleva en `gen_ai.provider.name` el de `COPILOT_PROVIDER_TYPE` (`openai`, `anthropic`). Solo trae `github.copilot.nano_aiu` si la respuesta del modelo incluye `copilot_usage` | Visto: 1.0.117, sin él, 2 de 2 no lo traen; 1.0.124, con él, 28 de 28 lo traen |
@@ -236,14 +244,18 @@ Señales de las cuatro herramientas de terminal, enteras, con y sin fallos, en W
 | Claude Code 2.1.345 | En una sesión interactiva hay llamadas de título (`generate_session_title`), con tokens y coste | ✅ |
 | Claude Code 2.1.358 | Una llamada cortada a mitad llega con `request_status = cancelled` y la salida estimada (1 token de 39); en 2.1.345 no llega. Cortada antes de responder, no llega en ninguna | ⚠️ |
 | Copilot CLI 1.0.124 | El `agentStop` de un subagente trae en `sessionId` un id que no sale en ningún span; el de la sesión va en `parentAgentId` (visto con un solo nivel). El `initiator` de sus llamadas es `sub-agent` | ✅ |
+| Copilot CLI 1.0.124 | Un subagente puede lanzar a otro. En el `agentStop` del segundo, `parentAgentId` es el id del primero, no el de la sesión; el de la sesión está en `transcriptPath` (`…/session-state/<sesión>/events.jsonl`). Los spans de los tres llevan la conversación de la sesión | ✅ |
+| Copilot CLI 1.0.124 | Un hook lleva `bash` (macOS y Linux) y `powershell` (Windows), y `timeoutSec` (texto de su ayuda). Con `& '<ruta>' hook <nombre>`, PowerShell 7.4.2 pasa la entrada al binario byte a byte, con tildes | ✅ en Linux; PowerShell 5.1, en la CI de Windows |
+| Copilot CLI 1.0.124 | Exporta a un solo sitio: al fichero si tiene su variable y no `COPILOT_OTEL_EXPORTER_TYPE`; si no, por OTLP (texto de su ayuda) | Leído |
 | Copilot CLI 1.0.124 | Una llamada sin tokens falló (`error.type`, 7) o se cortó (`gen_ai.response.finish_reasons = ["interrupted"]`, 2) | ✅ 9 de 9 |
 | opencode 2.5.0 | Un `SessionStep.attempt` sin tokens falló (`error.type`, 4) o se cortó (`effect.fiber.interrupted`, 2) | ✅ 6 de 6 |
 | Copilot CLI 1.0.124 | `copilot -p "/compact"` no lanza `agentStop` ni `sessionEnd`. En una sesión interactiva, sin comprobar | ⚠️ |
+| Copilot CLI 1.0.124 | Con la sesión abierta y quieta, escribe en su fichero 14 métricas (`"type":"metric"`) cada 60 s, siempre las mismas, y ningún span. `OTEL_METRIC_EXPORT_INTERVAL` no lo cambia | ⚠️ las métricas no cuentan como actividad |
 | Copilot CLI 1.0.124 | `subagentStop` trae la respuesta y `preCompact`, las instrucciones de la persona | ❌ no se usan |
 
 ### Traducidas por Forge
 
-Claude Code y Codex contra el modelo simulado, con el receptor de Forge y `forge hook` en sus hooks, en WSL2 el 2026-12-24: `python3 tools/otlp-viability/fixtures.py <destino>`. Las versiones fijadas son los fixtures de `cli/internal/translate`; las últimas pasan los mismos tests (`FORGE_FIXTURES`).
+Claude Code, Codex y Copilot CLI contra el modelo simulado, con el receptor de Forge y `forge hook` en sus hooks, en WSL2 el 2026-12-24: `python3 tools/otlp-viability/fixtures.py <destino>`. Las versiones fijadas son los fixtures de `cli/internal/translate`; las últimas pasan los mismos tests (`FORGE_FIXTURES`).
 
 | Harness | Comprobación | Resultado |
 |---|---|---|
@@ -254,6 +266,13 @@ Claude Code y Codex contra el modelo simulado, con el receptor de Forge y `forge
 | Claude Code 2.1.345 y 2.1.358 | Un hook con `args` lanza el binario sin shell, con espacios y `$` en su ruta: saltan `SessionStart`, `CwdChanged` y `SubagentStart`, y la carpeta llega | ✅ en Linux; sin probar en Windows |
 | Claude Code 2.1.355 | Sin `args`, la orden de un hook va a un shell, que en un Windows sin Git Bash es PowerShell (texto de su esquema de ajustes). Allí, una ruta entre comillas seguida de argumentos es un error de sintaxis (probado con `pwsh`) | ⚠️ Forge usa `args`, que existe desde la 2.1.139 |
 | Codex 0.169.0 y 0.180.0 | Cada llamada servida es un uso, con sus tokens y la carpeta de su conversación: herramienta, subagente, dos sesiones a la vez, reanudar, compactación a mano y automática, y el título. Solo falta la cortada | ✅ 34 de 35 |
+| Copilot CLI 1.0.124 y 1.0.129 | Cada llamada servida es un uso, con sus tokens y su carpeta: herramienta, subagente, uno lanzado por otro, compactación a mano y automática, y reanudar. Solo faltan las cortadas, que llegan sin tokens | ✅ 38 de 40; en 1.0.129, 37 de 39 |
+| Copilot CLI 1.0.124 y 1.0.129 | Los mismos tokens, esfuerzo e iniciador que en su base de datos, llamada a llamada, y los mismos créditos cuando el modelo simulado los da como la API de Copilot. En una compactación, la base de datos no guarda el esfuerzo | ✅ |
+| Copilot CLI 1.0.124 | Una respuesta de 80 s, con una pasada cada 15 s: sus 5 llamadas esperan y salen con su carpeta al acabar | ✅ 5 de 5 |
+| Copilot CLI 1.0.124 y 1.0.129 | Forge vacía el fichero con dos sesiones abiertas (`suite.py copilot truncate`) | ✅ 8 de 8 en Linux, vaciado 3 veces; sin probar en macOS, Windows y WSL |
+| Copilot CLI 1.0.124 | Forge vacía el fichero con una sesión abierta en la que nadie escribe, aunque lleguen métricas, y cuenta el mensaje siguiente (`suite.py copilot quiet`, con 70 s de espera) | ✅ 2 de 2 en Linux; sin probar en macOS, Windows y WSL |
+| Copilot CLI 1.0.124 | Lo mismo en una sesión interactiva, con los 5 min de verdad y una pasada cada 30 s | ✅ vaciado a los 330 s, tras 5 tandas de métricas, y otra vez cada vez que llegan más; 2 de 2 en Linux |
+| VS Code, agente Copilot | Imitado con Copilot CLI, que comparte motor, enviando por el puerto con `service.namespace = vscode.agent-host`. No es una captura de VS Code | ✅ 4 de 4 |
 | Claude Code 2.1.358 y Codex 0.180.0 | De lo que usa Forge, lo único distinto es `request_status` en la llamada cortada | ✅ |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)

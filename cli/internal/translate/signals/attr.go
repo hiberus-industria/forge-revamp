@@ -101,12 +101,6 @@ func oneOf(name string, values ...string) []Attr {
 	return known(name, values, func(s, value string) bool { return s == value })
 }
 
-// startsWith es como oneOf, y vale también si empieza por uno de ellos: se guarda ese,
-// nunca lo que le siga.
-func startsWith(name string, values ...string) []Attr {
-	return known(name, values, strings.HasPrefix)
-}
-
 func known(name string, values []string, is func(s, value string) bool) []Attr {
 	return []Attr{{Name: name, clean: func(v any) (any, bool) {
 		list, ok := v.([]any)

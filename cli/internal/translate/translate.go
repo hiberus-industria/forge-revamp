@@ -19,6 +19,7 @@ func Tools() []Tool {
 	return []Tool{
 		claudeCode,
 		codex,
+		copilot,
 	}
 }
 

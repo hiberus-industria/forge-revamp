@@ -118,6 +118,45 @@ func TestDaemonSourceInvalidGrant(t *testing.T) {
 	}
 }
 
+// Un 401 a un token vigente lo renueva; si el servidor rechaza también el
+// nuevo, no se pide otro hasta pasado un rato.
+func TestDaemonSourceRenewsRejectedToken(t *testing.T) {
+	ctx := context.Background()
+	k := authtest.New("forge-cli")
+	defer k.Close()
+	k.TokenTTL = time.Hour
+	s := store(t.TempDir())
+	c := stale(k)
+	c.Expiry = time.Now().Add(time.Hour)
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	src := &credentials.DaemonSource{Store: s, Refresh: refresher, Now: func() time.Time { return now }}
+	if tok, err := src.Renew(ctx, "access-0"); err != nil || tok != "access-1" {
+		t.Fatalf("renovar: %q %v", tok, err)
+	}
+	if saved, _ := s.Load(); saved.AccessToken != "access-1" || saved.RefreshToken != "refresh-1" {
+		t.Fatalf("no guardó lo renovado: %+v", saved)
+	}
+	// Otra petición que salió con el viejo usa el que ya hay.
+	if tok, err := src.Renew(ctx, "access-0"); err != nil || tok != "access-1" || k.Refreshes.Load() != 1 {
+		t.Fatalf("con otro guardado: %q %v, %d refrescos", tok, err, k.Refreshes.Load())
+	}
+	if tok, err := src.Renew(ctx, "access-1"); err != nil || tok != "access-1" || k.Refreshes.Load() != 1 {
+		t.Fatalf("recién renovado: %q %v, %d refrescos", tok, err, k.Refreshes.Load())
+	}
+	now = now.Add(16 * time.Minute)
+	if tok, err := src.Renew(ctx, "access-1"); err != nil || tok != "access-2" {
+		t.Fatalf("pasado un rato: %q %v", tok, err)
+	}
+	k.InvalidGrant.Store(true)
+	now = now.Add(16 * time.Minute)
+	if _, err := src.Renew(ctx, "access-2"); !errors.Is(err, api.ErrSessionExpired) {
+		t.Fatalf("invalid_grant: %v", err)
+	}
+}
+
 // Dos procesos con el token a punto de caducar: solo uno llama a Keycloak; el
 // otro espera el lock, relee y usa el token nuevo.
 func TestTwoProcessesDoNotRefreshTogether(t *testing.T) {
@@ -164,4 +203,34 @@ func TestHelperProcessToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Println("token=" + tok)
+}
+
+// Entre un forge login en otro servidor y el reinicio del daemon, este sigue con
+// el anterior: el token nuevo no le llega, ni se renueva, ni para el envío (D217).
+func TestSourcesDoNotGiveATokenOfAnotherServer(t *testing.T) {
+	ctx := context.Background()
+	s := store(t.TempDir())
+	c := credentials.Credentials{ServerURL: "https://b", AccessToken: "token-b", Expiry: time.Now().Add(time.Hour)}
+	if err := s.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	refresh := func(context.Context, credentials.Credentials) (auth.Token, error) {
+		t.Error("no debe renovar la sesión de otro servidor")
+		return auth.Token{}, errors.New("unexpected")
+	}
+	a := &credentials.DaemonSource{Store: s, Server: "https://a", Refresh: refresh}
+	for name, get := range map[string]func() (string, error){
+		"Token":   func() (string, error) { return a.Token(ctx) },
+		"Renew":   func() (string, error) { return a.Renew(ctx, "token-a") },
+		"Current": func() (string, error) { return credentials.CurrentSource{Store: s, Server: "https://a"}.Token(ctx) },
+	} {
+		tok, err := get()
+		if tok != "" || !errors.Is(err, credentials.ErrOtherServer) || errors.Is(err, api.ErrSessionExpired) {
+			t.Errorf("%s = %q, %v", name, tok, err)
+		}
+	}
+	b := &credentials.DaemonSource{Store: s, Server: "https://b", Refresh: refresh}
+	if tok, err := b.Token(ctx); err != nil || tok != "token-b" {
+		t.Fatalf("su servidor: %q, %v", tok, err)
+	}
 }

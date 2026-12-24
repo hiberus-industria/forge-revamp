@@ -82,7 +82,7 @@ type Progress struct {
 	Pending int64
 	// Sent es lo enviado desde el arranque de setup, por herramienta.
 	Sent []queue.SentTotal
-	// Blocked: el envío está parado (sesión caducada, dispositivo revocado).
+	// Blocked: el envío está parado (sesión caducada, dispositivo revocado, cuenta sin acceso).
 	Blocked *queue.Blocked
 }
 

@@ -282,7 +282,7 @@ describe("cliente", () => {
   });
 
   it("firma el JWT de la App, saca el token de la instalación y lo reutiliza", async () => {
-    const fake = fakeGithub(() => json({ data: { repository: { issue: null } } }));
+    const fake = fakeGithub(() => json({ data: { repository: null } }));
     const h = host(fake);
     await h.issue("github.com/acme/picking", 1);
     await h.issue("github.com/acme/picking", 2);
@@ -304,7 +304,7 @@ describe("cliente", () => {
     const fake = fakeGithub(() => json(pages.shift()));
     const since = new Date("2026-12-01T00:00:00Z");
     const issues = await host(fake).issues("github.com/acme/picking", { since });
-    expect(issues.ok && issues.value.map((i) => i.number)).toEqual([56, 97, 63]);
+    expect(issues.ok && issues.value?.map((i) => i.number)).toEqual([56, 97, 63]);
     const vars = fake.calls.filter((c) => c.path === "/graphql").map((c) => c.body?.variables);
     expect(vars).toEqual([
       { owner: "acme", name: "picking", after: null, since: since.toISOString(), states: null },
@@ -324,11 +324,70 @@ describe("cliente", () => {
     });
   });
 
-  it("NOT_FOUND es `null`; FORBIDDEN (p. ej. sin permiso de Projects) corta", async () => {
-    const missing = await host(
-      fakeGithub(() => json(fixture("graphql-issue-not-found.json"))),
-    ).issue("github.com/acme/picking", 999);
-    expect(missing).toEqual({ ok: true, value: null });
+  it("un repo sin issues abiertas da la lista vacía; uno que la App no ve, `null`", async () => {
+    const empty = { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } };
+    const read = (repository: unknown) =>
+      host(fakeGithub(() => json({ data: { repository } }))).issues("github.com/acme/picking", {
+        state: "open",
+      });
+    expect(await read(empty)).toEqual({ ok: true, value: [] });
+    expect(await read(null)).toEqual({ ok: true, value: null });
+  });
+
+  // Comprobado con la API real el 2026-12-24 (repos públicos): por el número de antes de una issue
+  // transferida, GraphQL responde `NOT_FOUND`, igual que con una que no existe, y REST un 301 a
+  // `/repos/{org}/{repo nuevo}/issues/{n}`, que `fetch` sigue. Una borrada da 404 o 410 en REST
+  // (el 410, según la documentación de GitHub; no se ha visto).
+  it("issue transferida: GraphQL no la da por su número de antes y REST lleva a la de ahora", async () => {
+    const page = fixture("graphql-issues-page-1.json") as {
+      data: { repository: { issues: { nodes: Record<string, unknown>[] } } };
+    };
+    const node = {
+      __typename: "Issue",
+      ...page.data.repository.issues.nodes[0],
+      number: 12,
+      repository: { databaseId: 900002, nameWithOwner: "acme/osiris" },
+    };
+    const fake = fakeGithub(
+      (call) =>
+        call.body?.variables?.id === "I_moved"
+          ? json({ data: { node } })
+          : json(fixture("graphql-issue-not-found.json")),
+      (call) =>
+        call.path === "/repos/acme/picking/issues/56"
+          ? json({ node_id: "I_moved", number: 12 })
+          : null,
+    );
+    expect(await host(fake).issue("github.com/acme/picking", 56)).toMatchObject({
+      ok: true,
+      value: {
+        kind: "found",
+        issue: { number: 12, repository: { canonical: "github.com/acme/osiris" } },
+      },
+    });
+  });
+
+  it("issue que no existe: `gone` con 404 o 410; `hidden` si no se ve el repo; otro fallo corta", async () => {
+    const lookup = (status: number) =>
+      host(
+        fakeGithub(
+          () => json(fixture("graphql-issue-not-found.json")),
+          () => json({}, status),
+        ),
+      ).issue("github.com/acme/picking", 999);
+    expect(await lookup(404)).toEqual({ ok: true, value: { kind: "gone" } });
+    expect(await lookup(410)).toEqual({ ok: true, value: { kind: "gone" } });
+    expect((await lookup(403)).ok).toBe(false);
+    expect((await lookup(502)).ok).toBe(false);
+    const hidden = await host(
+      fakeGithub(() =>
+        json({ data: { repository: null }, errors: [{ type: "NOT_FOUND", message: "x" }] }),
+      ),
+    ).issue("github.com/acme/picking", 56);
+    expect(hidden).toEqual({ ok: true, value: { kind: "hidden" } });
+  });
+
+  it("FORBIDDEN (p. ej. sin permiso de Projects) corta", async () => {
     const forbidden = await host(fakeGithub(() => json(fixture("graphql-forbidden.json")))).issue(
       "github.com/acme/picking",
       56,
@@ -381,6 +440,78 @@ describe("cliente", () => {
     expect(r).toMatchObject({ ok: false, error: { kind: "unavailable" } });
     const down = await host(fakeGithub(() => json({}, 502))).issue("github.com/acme/picking", 1);
     expect(down.ok).toBe(false);
+  });
+});
+
+describe("cliente: App reinstalada (D75)", () => {
+  /** GitHub con la instalación `id` viva: las demás y sus tokens ya no valen. */
+  const reinstallable = () => {
+    const live = { id: 1, installedAt: "2026-12-01T09:00:00Z", rejectAll: false };
+    let at = AT;
+    const paths: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      paths.push(path);
+      if (path === "/orgs/acme/installation") {
+        return json({ id: live.id, created_at: live.installedAt });
+      }
+      const issued = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(path);
+      if (issued) {
+        if (Number(issued[1]) !== live.id) return json({ message: "Not Found" }, 404);
+        const expires_at = new Date(at.getTime() + 60 * 60 * 1000).toISOString();
+        return json({ token: `ghs_${live.id}`, expires_at }, 201);
+      }
+      const auth = new Headers(init?.headers).get("authorization");
+      if (live.rejectAll || auth !== `token ghs_${live.id}`) {
+        // Un token que ya no vale cuenta como sin autenticar, con su cupo por IP.
+        return json({ message: "Bad credentials" }, 401, { "x-ratelimit-remaining": "0" });
+      }
+      return json({ data: { repository: null } });
+    }) as typeof globalThis.fetch;
+    const h = githubCodeHost({
+      appId: "123456",
+      privateKey: PEM,
+      org: "acme",
+      fetch,
+      now: () => at,
+    });
+    if (!h) throw new Error("clave no válida");
+    return {
+      live,
+      paths,
+      read: () => h.issue("github.com/acme/picking", 1),
+      installedAt: () => h.installedAt(),
+      wait: (ms: number) => {
+        at = new Date(at.getTime() + ms);
+      },
+      reinstall: () => {
+        live.id = 2;
+        live.installedAt = "2026-12-14T08:00:00Z";
+      },
+    };
+  };
+
+  it("con el token aún guardado, el 401 busca la instalación nueva y repite la llamada", async () => {
+    const g = reinstallable();
+    expect((await g.read()).ok).toBe(true);
+    g.reinstall();
+    expect((await g.read()).ok).toBe(true);
+    expect(await g.installedAt()).toEqual({ ok: true, value: new Date("2026-12-14T08:00:00Z") });
+  });
+
+  it("con el token caducado, el 404 al pedir otro busca la instalación nueva", async () => {
+    const g = reinstallable();
+    await g.read();
+    g.reinstall();
+    g.wait(2 * 60 * 60 * 1000);
+    expect((await g.read()).ok).toBe(true);
+  });
+
+  it("si GitHub lo sigue rechazando, repite una sola vez y falla", async () => {
+    const g = reinstallable();
+    g.live.rejectAll = true;
+    expect(await g.read()).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+    expect(g.paths.filter((p) => p === "/graphql")).toHaveLength(2);
   });
 });
 

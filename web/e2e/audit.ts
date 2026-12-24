@@ -158,6 +158,18 @@ const states = async (): Promise<State[]> => {
         await page.getByRole("dialog", { name: "Añadir un dispositivo" }).waitFor();
       },
     },
+    {
+      name: "settings-devices-dialog",
+      path: "/settings?tab=devices",
+      act: async (page) => {
+        await page
+          .getByRole("button", { name: /^Acciones de/ })
+          .first()
+          .click();
+        await page.getByRole("menuitem", { name: "Quitar dispositivo…" }).click();
+        await page.getByRole("alertdialog").waitFor();
+      },
+    },
     { name: "settings-privacy", path: "/settings?tab=privacy" },
     { name: "onboarding", path: "/onboarding" },
     { name: "onboarding-intro", path: "/onboarding", act: step("Antes de empezar") },

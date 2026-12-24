@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 )
 
@@ -18,11 +19,30 @@ type Ingester interface {
 	Ingest(ctx context.Context, events []json.RawMessage) (api.IngestResult, error)
 }
 
-// Motivos de bloqueo del envío (08 § Daemon). La cola se conserva.
+// Motivos de bloqueo del envío: los tres únicos (D216). La cola se conserva.
 const (
-	BlockedSessionExpired = "session_expired" // 401 sin refresco posible: forge login
-	BlockedForbidden      = "forbidden"       // 403: dispositivo revocado o sin rol de Forge
+	BlockedSessionExpired = "session_expired" // invalid_grant o sin credenciales: forge login
+	BlockedDeviceRevoked  = "forbidden"       // dispositivo no autorizado: forge login da de alta otro
+	BlockedNoAccess       = "no_access"       // cuenta sin rol de Forge: pedirlo y, después, forge login
 )
+
+// NoAccessText dice qué pasa y qué hacer con una cuenta sin acceso; después de
+// tener el rol hace falta forge login. Lo usan el login, status, setup y doctor.
+const NoAccessText = "Tu cuenta no tiene acceso a Forge: pide el rol forge-user a quien gestiona Forge"
+
+// BlockReason dice si un fallo de la API para el envío y por qué; vacío si se
+// reintenta (red, 5xx, 401 tras renovar el token, 403 sin type conocido…).
+func BlockReason(err error) string {
+	switch {
+	case errors.Is(err, api.ErrSessionExpired):
+		return BlockedSessionExpired
+	case errors.Is(err, api.ErrDeviceNotAllowed):
+		return BlockedDeviceRevoked
+	case errors.Is(err, api.ErrNoAccess):
+		return BlockedNoAccess
+	}
+	return ""
+}
 
 // Errores esperados del envío (D128).
 var (
@@ -47,15 +67,39 @@ const (
 	backoffMax  = 15 * time.Minute
 )
 
-// Sender vacía la cola hacia la API. El estado de backoff vive en memoria: al
+// Backoff decide cuándo toca reintentar tras un fallo. Vive en memoria: al
 // reiniciar el daemon se reintenta enseguida.
-type Sender struct {
-	q        *Queue
-	db       *sql.DB
-	api      Ingester
-	now      func() time.Time
+type Backoff struct {
 	failures int
 	retryAt  time.Time
+}
+
+// Ready dice si ya toca intentarlo.
+func (b *Backoff) Ready(now time.Time) bool { return !now.Before(b.retryAt) }
+
+// Reset lo deja como nuevo, tras un intento que fue bien.
+func (b *Backoff) Reset() { *b = Backoff{} }
+
+// Fail programa el siguiente intento: Retry-After en un 429 y, si no, el
+// doble de espera que la vez anterior.
+func (b *Backoff) Fail(now time.Time, cause error) {
+	var he *api.HTTPError
+	if errors.As(cause, &he) && he.Status == http.StatusTooManyRequests {
+		b.retryAt = now.Add(he.RetryAfter)
+		return
+	}
+	b.failures++
+	d := backoffBase << min(b.failures-1, 10)
+	b.retryAt = now.Add(min(d, backoffMax))
+}
+
+// Sender vacía la cola hacia la API.
+type Sender struct {
+	q       *Queue
+	db      *sql.DB
+	api     Ingester
+	now     func() time.Time
+	backoff Backoff
 }
 
 // NewSender crea un emisor.
@@ -82,7 +126,7 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 	} else if b != nil {
 		return res, fmt.Errorf("%w: %s", ErrBlocked, b.Reason)
 	}
-	if s.now().Before(s.retryAt) {
+	if !s.backoff.Ready(s.now()) {
 		return res, ErrBackoff
 	}
 	for {
@@ -93,13 +137,21 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 		if len(batch) == 0 {
 			return res, nil
 		}
-		payloads := make([]json.RawMessage, len(batch))
-		for i, it := range batch {
-			payloads[i] = it.Payload
+		deviceID, err := device.ID(ctx, s.db)
+		if err != nil {
+			return res, err
+		}
+		payloads, err := stamp(batch, deviceID)
+		if err != nil {
+			return res, err
 		}
 		out, err := s.api.Ingest(ctx, payloads)
 		if err != nil {
-			return res, s.fail(ctx, batch, err)
+			replaced, err := s.fail(ctx, batch, deviceID, err)
+			if replaced {
+				continue // el mismo lote, con el dispositivo nuevo
+			}
+			return res, err
 		}
 		dead := make([]DeadLetter, len(out.Rejected))
 		for i, r := range out.Rejected {
@@ -108,7 +160,7 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 		if err := s.q.Settle(ctx, batch, dead); err != nil {
 			return res, err
 		}
-		s.failures, s.retryAt = 0, time.Time{}
+		s.backoff.Reset()
 		res.Batches++
 		res.Accepted += out.Accepted
 		res.Duplicated += out.Duplicated
@@ -117,40 +169,79 @@ func (s *Sender) Flush(ctx context.Context) (FlushResult, error) {
 	}
 }
 
-// fail decide qué hacer con un lote que no se ha podido enviar.
-func (s *Sender) fail(ctx context.Context, batch []Item, cause error) error {
+// stamp prepara el lote con el deviceId vigente, sea cual sea el que hubiera al
+// encolar: forge login puede dar de alta otro con usos pendientes (D123).
+func stamp(batch []Item, deviceID string) ([]json.RawMessage, error) {
+	id, err := json.Marshal(deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("encode device id: %w", err)
+	}
+	out := make([]json.RawMessage, len(batch))
+	for i, it := range batch {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(it.Payload, &fields); err != nil {
+			return nil, fmt.Errorf("decode queued event %s: %w", it.EventID, err)
+		}
+		fields["deviceId"] = id
+		if out[i], err = json.Marshal(fields); err != nil {
+			return nil, fmt.Errorf("encode queued event %s: %w", it.EventID, err)
+		}
+	}
+	return out, nil
+}
+
+// fail decide qué hacer con un lote que no se ha podido enviar (08 § Daemon).
+// replaced dice que el dispositivo rechazado ya no es el registrado: se puede
+// repetir enseguida.
+func (s *Sender) fail(ctx context.Context, batch []Item, deviceID string, cause error) (replaced bool, err error) {
+	if BlockReason(cause) != "" {
+		stopped, err := Stop(ctx, s.db, deviceID, cause, s.now())
+		return !stopped && err == nil, errors.Join(cause, err)
+	}
 	var he *api.HTTPError
-	switch {
-	case errors.Is(cause, api.ErrSessionExpired), errors.Is(cause, api.ErrUnauthorized):
-		// Sin sesión renovable (invalid_grant) o 401: el lote sigue en la cola.
-		return errors.Join(cause, s.block(ctx, BlockedSessionExpired, cause))
-	case errors.Is(cause, api.ErrForbidden):
-		return errors.Join(cause, s.block(ctx, BlockedForbidden, cause))
-	case errors.As(cause, &he) && he.Status == http.StatusTooManyRequests:
-		s.retryAt = s.now().Add(he.RetryAfter)
-		return cause
-	case errors.As(cause, &he) && he.Status >= 400 && he.Status < 500:
-		// El servidor rechaza el lote entero (400, 413, 415…): reintentarlo no
-		// cambia nada y bloquearía la cola. Se aparta con su motivo.
+	if errors.As(cause, &he) && rejectsBatch(he.Status) {
+		// Reintentar el lote entero no cambia nada y bloquearía la cola. Se
+		// aparta con su motivo.
 		dead := make([]DeadLetter, len(batch))
 		for i := range batch {
 			dead[i] = DeadLetter{Index: i, Reason: fmt.Sprintf("http_%d", he.Status), Detail: he.Problem.Detail}
 		}
-		return errors.Join(cause, s.q.Settle(ctx, batch, dead))
-	default:
-		// Sin red, timeout o 5xx: se reintenta con backoff exponencial.
-		s.failures++
-		d := backoffBase << min(s.failures-1, 10)
-		s.retryAt = s.now().Add(min(d, backoffMax))
-		return cause
+		return false, errors.Join(cause, s.q.Settle(ctx, batch, dead))
 	}
+	s.backoff.Fail(s.now(), cause)
+	return false, cause
 }
 
-func (s *Sender) block(ctx context.Context, reason string, cause error) error {
-	return Block(ctx, s.db, reason, cause, s.now())
+// rejectsBatch dice si el estado es un rechazo de Forge al lote entero (400,
+// 413, 415…). 404, 408 y 403 los puede dar el proxy durante un despliegue; 401
+// y 429 pasan solos.
+func rejectsBatch(status int) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
+		http.StatusRequestTimeout, http.StatusTooManyRequests:
+		return false
+	}
+	return status >= 400 && status < 500
 }
 
-// Block para el envío con un motivo (también lo usa el heartbeat ante 401/403).
+// Stop para el envío por un fallo de los que lo paran (BlockReason), del envío o
+// del heartbeat. No lo para si el servidor rechazó un dispositivo que ya no es
+// el registrado: forge login acaba de dar de alta otro y de reanudar el envío.
+func Stop(ctx context.Context, db *sql.DB, deviceID string, cause error, now time.Time) (stopped bool, err error) {
+	reason := BlockReason(cause)
+	if reason == BlockedDeviceRevoked {
+		current, err := device.ID(ctx, db)
+		if err != nil {
+			return false, err
+		}
+		if current != deviceID {
+			return false, nil
+		}
+	}
+	return true, Block(ctx, db, reason, cause, now)
+}
+
+// Block guarda el envío como parado con un motivo.
 func Block(ctx context.Context, db *sql.DB, reason string, cause error, now time.Time) error {
 	b := Blocked{Reason: reason, Detail: cause.Error(), Since: now.UTC()}
 	raw, err := json.Marshal(b)

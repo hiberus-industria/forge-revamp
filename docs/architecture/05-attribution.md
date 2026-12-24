@@ -61,43 +61,42 @@ Resultado: `Attribution { usageEventId, status: resolved|unresolved, source: man
 Pantalla `/timesheet` en la SPA (diseño en `docs/design/visual-direction.md` § Horas). En el terminal, `forge timesheet [date]` muestra el resumen y abre la web (la TUI completa queda fuera del MVP, D69). Una por persona y día.
 
 ```
-Jueves, 17 de diciembre. Sin confirmar.          lun ✓  mar ✓  mié ✓  [jue]  vie
+Jueves, 17 de diciembre. Sin confirmar.                             ‹  Hoy  ›
 
-Forge (Interno)              #4902 Diseño de la SPA           4 h 00   6,20 €
-                             por la issue #56
-App de mantenimiento         #4797 Exportar órdenes a CSV     2 h 00   3,20 €
-                             por la rama feat/152-exportar-csv
-Sin tarea                    asígnalos para poder confirmar el día
-   ~/Descargas               opencode, 14 llamadas  [Asignar a una tarea o issue ▾]  0,85 €
-   spike/mqtt-pruebas        Copilot CLI, 5 llamadas [Asignar a una tarea o issue ▾] 0,35 €
+Tarea                                              Origen       Horas    Coste
+Forge (Interno)       #4902 Diseño de la SPA       Issue #56    4 h 00   6,20 €
+App de mantenimiento  #4797 Exportar órdenes       Issue #152   2 h 00   3,20 €
+Sin tarea                                          Marca para asignar
+ [ ] ~/Descargas          opencode, 14 llamadas                          0,85 €
+ [ ] spike/mqtt-pruebas   Copilot CLI, 5 llamadas                        0,35 €
 
-Te faltan 1 h 00 para tu jornada de 8 h 30.        [ Confirmar y enviar a Redmine ]
+Te faltan 2 h 30 para tu jornada de 8 h 30.      [ Confirmar y enviar a Redmine ]
 ```
 
-- **Una línea por tarea Redmine** (D71): los usos de sus issues y los asignados directamente a ella. Cada línea muestra horas sugeridas (§ Horas sugeridas), coste del día y, debajo, de dónde viene: la issue (por su rama vinculada o por el número en el nombre de la rama), el contexto activo (`forge use`) o "asignado a mano"; varias issues si las hay. No hay otras procedencias (`05` § algoritmo).
-- **Sin tarea**: usos que no resolvió nada. Se agrupan **solo dentro del día** por repo y rama, por carpeta si no hay repo, o en el grupo «sin carpeta» si tampoco hay carpeta; una asignación cubre el grupo entero y también se puede asignar uso a uso. **Nada se recuerda para otros días.**
+- **Una línea por tarea Redmine** (D71): los usos de sus issues y los asignados directamente a ella. Cada línea muestra horas sugeridas (§ Horas sugeridas), coste del día y, en la columna «Origen», de dónde viene: la issue (por su rama vinculada o por el número en el nombre de la rama), `forge use` (el contexto activo) o «A mano»; varias issues si las hay. No hay otras procedencias (`05` § algoritmo).
+- **Sin tarea**: usos que no resolvió nada. Se agrupan **solo dentro del día** por repo y rama, por carpeta si no hay repo, o en el grupo «sin carpeta» si tampoco hay carpeta; se marcan y una asignación cubre uno o varios grupos enteros (la API admite también usos concretos). **Nada se recuerda para otros días.**
 - **Deshacer** una asignación manual (D158): los usos vuelven a su rama, su contexto activo o a «Sin tarea». Solo con el día sin confirmar.
-- **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: pide elegir la tarea (la issue se conserva, D98) o rellenar el campo.
-- **Confirmar día**: exige la versión del día que vio la persona (si cambió, 409, D154) y que no quede nada "Sin tarea" (el botón dice cuántos faltan); un día sin usos no se confirma. Fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada (o con la clave inválida), el día se confirma igual y las horas quedan pendientes de envío, con aviso; se envían solas al guardar la clave (y un cron horario reintenta las pendientes y las fallidas transitorias). Estados del envío de cada línea, en § Envío a Redmine.
+- **Asignar**: selector con búsqueda por número o título de **tareas Redmine** (de los proyectos de la persona) y de **issues GitHub** (Forge resuelve su tarea). Arriba, las tareas e issues que la persona usó en los últimos días; después, sus tareas abiertas asignadas en Redmine. Asignar a una issue sin campo "Redmine" no resuelve el uso: sigue «Sin tarea» y Forge dice por qué; se arregla asignándole una tarea (la issue se conserva, D98) o rellenando el campo.
+- **Confirmar día**: exige la versión del día que vio la persona (si cambió, 409, D154) y que no quede nada "Sin tarea" (el botón se desactiva y el motivo es la cabecera «Sin tarea», en rojo); un día sin usos no se confirma. Fija horas, **congela la imputación** de los usos del día (D70) y envía a Redmine una entrada por tarea-día con la clave personal (D18). Sin clave Redmine configurada (o con la clave inválida), el día se confirma igual y las horas quedan pendientes de envío, con aviso; se envían solas al guardar la clave (y un cron horario reintenta las pendientes y las fallidas transitorias). Estados del envío de cada línea, en § Envío a Redmine.
 - **Reabrir día** (mientras el mes esté abierto): descongela y recalcula; las líneas de las tareas que siguen conservan los minutos editados (D155). Reabrir no toca Redmine: lo enviado sigue allí hasta reconfirmar (D161); al reconfirmar, Forge corrige o borra en Redmine **solo sus propias entradas** (04 § Redmine, reconciliación).
-- **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan y nacen congelados (D150), pero no cambian las horas enviadas; el día muestra "N usos nuevos desde la confirmación" y la persona decide si reabrir. Editar minutos, asignar o deshacer en un día confirmado exige reabrirlo (D155).
+- **Usos nuevos tras confirmar** (p. ej. un dispositivo que estaba sin red): se imputan y nacen congelados (D150), sin tocar las horas enviadas; el día muestra «Hay N usos nuevos desde que confirmaste.» y la persona decide si reabrir. Editar minutos, asignar o deshacer en un día confirmado exige reabrirlo (D155).
 - **Concurrencia** (D154): las órdenes sobre un día van de una en una por persona-día; los lotes de imputación y confirmar/reabrir se ordenan con un bloqueo del día (compartido/exclusivo), así ningún uso queda sin congelar en un día confirmado.
 - **Líneas** (D159): se guardan (`timesheet_lines`) y se rehacen con cada cambio de imputación del día abierto; un día confirmado no se rehace.
-- **Recordatorio**: si algún día pasado tiene actividad sin confirmar, sea laborable o no (no depende del calendario laboral, D108) → statusline/toast `◇ ayer sin confirmar`; en la SPA, el contador de días en «Horas» del menú y la acción principal de Tu trabajo («Confirmar el jueves 17»). Las pestañas de la semana y la tira del mes llevan a los días pasados.
+- **Recordatorio**: si algún día pasado del mes actual o del anterior, con el mes abierto, tiene actividad sin confirmar, sea laborable o no (no depende del calendario laboral, D108) → statusline/toast `◇ ayer sin confirmar`; en la SPA, el contador de «Horas» del menú y «Confirmar el jueves 17» en Tu trabajo. Las flechas, «Hoy» y el mes llevan a los días pasados.
 - **Sin "saltar"**: un día sin confirmar sigue pendiente; al cerrar el mes, lo no imputado queda como "Sin imputar" (D50).
 
 ## Horas sugeridas (D34, D72)
 
 - **Ventanas de actividad** por persona-día, **sin mirar el proyecto**: usos consecutivos con huecos ≤ 30 min forman una ventana. Duración = último uso − primer uso + 15 min (un uso aislado = 0,25 h). Una ventana que cruza la medianoche de Madrid se corta y cada día cuenta su trozo; la cola de 15 min del último uso cuenta en su día (D156).
 - La duración de cada ventana se reparte entre las líneas del día **en proporción al número de usos** de cada una en esa ventana (los grupos «Sin tarea» cuentan como una línea más).
-- El total del día se redondea al 0,25 h más cercano (mínimo 0,25 h si hay usos) y se reparte en cuartos por el **método del mayor resto**; una línea con usos tiene al menos 0,25 h aunque eso pase del total (D156). Así el total no supera el tiempo real de actividad salvo por ese mínimo.
+- El total del día se redondea al 0,25 h más cercano (mínimo 0,25 h si hay usos) y se reparte en cuartos por el **método del mayor resto**; una línea con usos tiene al menos 0,25 h aunque eso pase del total (D156). Así el total no supera el tiempo real de actividad salvo por el redondeo y ese mínimo.
 - Son una **pista**, no un cronómetro: la persona edita las horas antes de confirmar.
 - **Jornada del día**: «Te faltan X» / «Te pasas X» = jornada − (horas de las líneas de Forge + lo imputado en Redmine ese día que **no** es de Forge, es decir, sin las entradas que Forge creó o adoptó para esa persona y día (`time_entry_exports.external_id`), que ya son las líneas; F039). Aviso si la suma supera la jornada del día según el calendario laboral (D84, D108): 8,5 h de lunes a jueves y 7 h los viernes, salvo festivos (0 h) y días de jornada reducida (7 h: julio y agosto, semana del Pilar…). Igual para todos.
 - Al confirmar: una `TimeEntry` por tarea-día → `POST /time_entries` con reconciliación (D70), sin actividad: Redmine pone su predeterminada (D87).
 
 ## Envío a Redmine (D160, D161, D162)
 
-Confirmar deja, en su misma transacción, una fila `time_entry_exports` por línea en `pending` (horas = minutos de la línea) y pone a 0 h las filas de tareas que ya no tienen línea. El job `timesheets.export` (uno a la vez por persona-día; lee filas y líneas al ejecutarse, no al encolar) lleva el día a Redmine:
+Confirmar deja, en su misma transacción, una fila `time_entry_exports` por línea en `pending` (horas = minutos de la línea) y pone a 0 h las filas de tareas sin línea. El job `timesheets.export` (uno a la vez por persona-día; lee filas y líneas al ejecutarse, no al encolar) lleva el día a Redmine:
 
 | Situación | Acción | Estado |
 |---|---|---|
@@ -105,20 +104,22 @@ Confirmar deja, en su misma transacción, una fila `time_entry_exports` por lín
 | Fila sin id y con entrada `[Forge]` de esa tarea (un `POST` anterior sin respuesta) | la adopta y `PUT` | `sent` |
 | Fila con id, mismas horas y comentario | nada | `sent` |
 | Fila con id y otras horas o comentario | `PUT` (404: la persona la borró → `POST`) | `sent` |
-| Fila con 0 h (la línea ya no está o tiene 0 h) | `DELETE` de la suya o de la que adopte (404 cuenta como borrada) | `deleted` |
+| Fila con 0 h (sin línea, o con una de 0 h) | `DELETE` de la suya o de la que adopte (404 cuenta como borrada) | `deleted` |
 | Red, 5xx, 429 | — | `failed` transitorio: lo reintenta el cron horario |
 | 403, 404 al crear, 422 (tarea cerrada…), tarea sin número | — | `failed` rechazado, con el mensaje de Redmine: espera a reconfirmar o a guardar una clave |
 | 401 | se marca la clave inválida y se para | sigue `pending` |
-| Día reabierto, sin clave o sin gestor configurado | nada | sigue `pending` |
+| Sin clave o sin gestor configurado | nada | sigue `pending` |
+| Día reabierto | nada | cada fila sigue como estaba |
 
-Disparadores: confirmar (encola el día), guardar una clave (encola todos los días de la persona con filas `pending` o `failed`, también las rechazadas) y el cron horario `timesheets.exportPending` (los `pending` y los fallidos transitorios de todos). Reabrir no envía nada. La hoja del día muestra el estado del envío del día y de cada línea (`export`).
+Disparadores: confirmar (encola el día), guardar una clave (encola todos los días de la persona con filas `pending` o `failed`, también las rechazadas) y el cron horario `timesheets.exportPending` (los `pending` y los fallidos transitorios de todos). Reabrir no envía nada. La hoja del día muestra el estado del envío del día y de cada línea (`export`): con algo rechazado, «Redmine no aceptó parte de las horas»; si solo hay fallos transitorios, que el envío se está reintentando, sin rojo.
 
 ## Recálculo
 
-- Cambio del campo "Redmine" de una issue, rama vinculada o asignación manual → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70). Ámbitos: usos concretos (asignación, reabrir un día), issues (los usos que ya apuntan a ellas), partidas (las que cambian en Redmine o al archivar un proyecto, y las issues que apuntan a ellas), ramas recién vinculadas e issues nuevas de un repo (los usos en ramas que empiezan por alguno de sus números; uno por repo y pasada, D151).
+- Asignar, deshacer y reabrir un día recalculan sus usos en la misma petición.
+- Cambio del campo "Redmine" de una issue, rama vinculada, issue nueva o partida → job `attribution.recompute` con el **ámbito mínimo** (consumos de periodos abiertos afectados), **saltando los usos congelados** (D70). Ámbitos: issues (los usos que ya apuntan a ellas), partidas (las que cambian en Redmine o al archivar un proyecto, y las issues que apuntan a ellas), ramas recién vinculadas e issues nuevas de un repo (los usos en ramas que empiezan por alguno de sus números; uno por repo y pasada, D151).
 - El barrido `attribution.resolve` imputa los usos nuevos (lista de cambios con su cursor, D143; también los tardíos de meses cerrados) y, como red de seguridad, vuelve a evaluar los sin resolver y sin congelar de los meses abiertos (D150). Un uso nuevo de un día ya confirmado nace congelado (D70).
 - Las asignaciones manuales (paso 1 de cada parte) son **entradas** del cálculo, no ediciones del resultado → el recálculo las respeta y es determinista (ADR-08).
-- `version` se incrementa en cada recálculo; `reporting` y comentarios de PR se refrescan.
+- `version` se incrementa cada vez que cambia la imputación del uso; `reporting` y comentarios de PR se refrescan.
 
 ## Atribución por llamada (D43)
 
@@ -141,15 +142,15 @@ Una rama `(repo, branch)` es de integración si:
 2. se llama `main`, `master`, `develop` o `release/*` (red para repos con push directo), o
 3. es **destino (`base`) de alguna PR** y **no pertenece a ninguna issue** (ni rama vinculada ni número inicial que resuelva a una issue, § algoritmo, parte A, paso 3).
 
-No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar Forge: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
+No hay lista por repo ni pantalla. Una rama nueva (`pre`, `staging`) se aprende con la primera PR que la tiene como destino; una rama de feature con issue que recibe PRs encadenadas sigue siendo de feature. Solo cuentan PRs creadas tras instalar la GitHub App: **no se importa el historial**, que puede traer ramas encadenadas sin issue de antes de exigir issues.
 
-Cuando una rama pasa a ser de integración (PR hacia un destino nuevo) o deja de serlo (se vincula a una issue), se recalcula el coste de las PRs con esa head y se actualiza su comentario.
+Cuando una rama pasa a ser de integración (PR hacia un destino nuevo) o vuelve a ser de feature (se vincula a una issue), se recalcula el coste de las PRs con esa head y se actualiza su comentario.
 
 Limitaciones aceptadas: el coste de las PRs de integración no incluye el trabajo hecho en su rama (p. ej. resolver sus conflictos) salvo que se impute a una de sus issues; una rama encadenada **sin issue** cuenta como de integración y su PR sale corta; una rama de integración cuyo nombre empiece por un número que coincide con una issue existente se tomaría por feature.
 
 Desglose **por herramienta** (D83): sin nombres de personas.
 
-Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge). El job `reporting.prComment` corre cada 15 min sobre las PRs abiertas y las cerradas o mergeadas en los últimos 35 días, y solo edita si el cuerpo cambió (`pr_comments.body_hash`): así dos cambios en ese rato dan una sola edición, y los recálculos de imputación, valoración o ramas de integración llegan solos. Al mergearse una PR, catalog lo encola para esa PR (el comentario final). Una PR sin coste no se comenta, salvo para dejar a cero uno que ya existía. Si se pierde el id del comentario, se busca por el marcador entre los comentarios de bots antes de crear otro:
+Comentario (upsert, marcador `<!-- forge:pr-cost -->`, debounce 15 min y final al merge). El job `reporting.prComment` corre cada 15 min sobre las PRs abiertas y las cerradas o mergeadas en los últimos 35 días, salvo las creadas antes de `FORGE_LAUNCH_DATE`, que conservan su último comentario (D214), y solo edita si el cuerpo cambió (`pr_comments.body_hash`): así dos cambios en ese rato dan una sola edición, y los recálculos de imputación, valoración o ramas de integración llegan solos. Al mergearse una PR, catalog lo encola para esa PR (el comentario final). Una PR sin coste no se comenta, salvo para dejar a cero uno que ya existía. Si se pierde el id del comentario, se busca por el marcador entre los comentarios de bots antes de crear otro:
 
 ```
 **Coste de IA de esta PR: 31,40 €**
@@ -158,8 +159,8 @@ Redmine #4821 Migrar autenticación a OIDC
 1,8 veces lo normal de una Feature. [Ver en Forge]
 ```
 Total, desglose por herramienta y tarea Redmine (D37). Si la PR lleva coste a varias tareas, una línea Redmine por tarea. La última línea (veces lo normal del coste: el de la PR frente a la mediana de su tipo, plantilla de `11-insights.md` § 8, D189) solo aparece si todas las issues de cierre son del mismo tipo, y solo con al menos 10 issues entregadas de ese tipo (D91) y enlaza a la ficha de la primera issue (con `FORGE_WEB_URL`; sin ella, sin enlace), donde están los modelos, las sesiones y el resto del detalle.
-Euros visibles: repos internos (D38). En los repos **públicos** no se comenta (D177). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
+Euros visibles en repos privados e internos (D38). En los repos **públicos** no se comenta (D177). **Sin nombres de personas** (D59): el detalle por persona solo lo ven managers en Forge; en un equipo pequeño una herramienta que solo usa una persona puede delatarla, y se acepta (D79). El importe es el **coste** de los usos (D61, D81).
 
 ## Contexto para statusline / toast
 
-`GET /v1/me/context?repo&branch` devuelve la tarea resuelta (o `unresolved`), el gasto de hoy, el gasto del mes por suscripción (para `forge status`), los días sin confirmar y, desde el día 25, los días que faltan para la fecha objetivo de cierre (D50, D100). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.
+`GET /v1/me/context?repo&branch&deviceId` devuelve la tarea resuelta (o `unresolved`), el gasto de hoy, el gasto del mes por suscripción (para `forge status`), los días sin confirmar y, desde el día 25, los días que faltan para la fecha objetivo de cierre (D50, D100). El daemon lo cachea por repo y rama (TTL 5 min) para que `forge statusline` responda en < 50 ms **sin red**.

@@ -1,6 +1,6 @@
 # Viabilidad de datos: telemetría por harness y señales de resultado
 
-> Investigación del 2026-12-08. Comprueba si se pueden obtener los datos necesarios para ampliar Forge de «cuánto y a quién se imputa» a «qué se consiguió y cómo se trabajó» (unidad de trabajo, salud de sesión, señales de resultado). **Es evidencia, no decisión**: lo decidido a partir de aquí está en `grilling/decisions.md` (D88–D94); en particular, D94 descarta buena parte de lo que aquí aparece como viable. Las correcciones a lo ya diseñado están aplicadas en `architecture/04-acl.md`.
+> Investigación del 2026-12-08. Comprueba si se pueden obtener los datos necesarios para ampliar Forge de «cuánto y a quién se imputa» a «qué se consiguió y cómo se trabajó» (unidad de trabajo, salud de sesión, señales de resultado). **Es evidencia, no decisión**: lo decidido a partir de aquí está en `grilling/decisions.md` (D88–D94); en particular, D94 descarta buena parte de lo que aquí aparece como viable. El diseño de la recogida está en `architecture/12-telemetry.md`.
 
 ## Método
 

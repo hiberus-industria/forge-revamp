@@ -17,6 +17,7 @@ import type { ExternalProject, Project, ProjectId } from "../domain/project.ts";
 import type {
   ChargeCodeLink,
   ChargeCodeResolution,
+  IssueLookup,
   RepositoryId,
   StoredLink,
   UpstreamIssue,
@@ -107,9 +108,13 @@ export type IssueFilter = { readonly since: Date | null } | { readonly state: "o
 export interface CodeHost {
   repositories(): AsyncResult<UpstreamRepository[], CodeHostError>;
   repository(externalId: number): AsyncResult<UpstreamRepository | null, CodeHostError>;
-  /** `canonical` = `github.com/org/repo`. */
-  issues(canonical: string, filter: IssueFilter): AsyncResult<UpstreamIssue[], CodeHostError>;
-  issue(canonical: string, number: number): AsyncResult<UpstreamIssue | null, CodeHostError>;
+  /** `canonical` = `github.com/org/repo`. Lista vacía = el repo se ve y no tiene ninguna. */
+  issues(
+    canonical: string,
+    filter: IssueFilter,
+  ): AsyncResult<UpstreamIssue[] | null, CodeHostError>;
+  /** Una issue transferida se encuentra por su número de antes, y viene con su repo y número de ahora. */
+  issue(canonical: string, number: number): AsyncResult<IssueLookup, CodeHostError>;
   /** Issue por su id global (el de los items de los Projects). */
   issueByNodeId(nodeId: string): AsyncResult<UpstreamIssue | null, CodeHostError>;
   /** Cuándo se instaló la App: las PRs anteriores no se importan (D75). */
@@ -229,7 +234,8 @@ export interface SavedIssue {
 export interface CodeRepository {
   /**
    * Alta o actualización por id externo (o por nombre, si se creó sin él). Un nombre nuevo pasa a
-   * `canonical` y el anterior a los alias (D118).
+   * `canonical` y el anterior a los alias (D118). La rama por defecto y la visibilidad solo se
+   * escriben si vienen.
    */
   upsertRepository(repository: UpstreamRepository): Promise<StoredRepository>;
   /** Repositorios de la App (con id externo). */
@@ -250,6 +256,8 @@ export interface CodeRepository {
    * como alias. `false` si ya hay un work item en el destino (no se fusionan).
    */
   moveWorkItem(id: WorkItemId, to: StoredRepository, number: number): Promise<boolean>;
+  /** Números de las issues del repo guardadas como abiertas y no borradas. */
+  openIssueNumbers(repositoryId: RepositoryId): Promise<number[]>;
   /** Issue borrada: se marca y conserva sus usos (D118). */
   markWorkItemDeleted(id: WorkItemId, at: Date): Promise<void>;
   /** Creación de una rama (D122); `false` si ya estaba. */
@@ -260,6 +268,7 @@ export interface CodeRepository {
   pendingLinks(): Promise<{ readonly id: WorkItemId; readonly ref: string }[]>;
   setLink(id: WorkItemId, link: ChargeCodeLink): Promise<void>;
   setChangeRequestsSyncedAt(id: RepositoryId, at: Date): Promise<void>;
+  hasChangeRequest(repositoryId: RepositoryId, number: number): Promise<boolean>;
   /**
    * Guarda la PR (alta o cambios), reescribe sus issues de cierre y añade o actualiza sus revisiones
    * (nunca las borra).
@@ -350,6 +359,8 @@ export interface CatalogRepository {
   ): Promise<void>;
   /** Las partidas vivas del proyecto. */
   liveChargeCodesOf(projectId: ProjectId): Promise<ChargeCode[]>;
+  /** Las partidas dadas por borradas desde `since`, de cualquier proyecto. */
+  chargeCodesDeletedSince(since: Date): Promise<ChargeCode[]>;
   /**
    * Inserta o actualiza (por id externo) la partida de cada tarea en `projectId`, viva; devuelve
    * cada partida antes y después.
@@ -368,11 +379,14 @@ export interface CatalogRepository {
     chargeCodeId: ChargeCodeId,
     error: Exclude<ChargeCodeError, "conflict"> | null,
   ): Promise<number>;
-  /** Upsert por id externo; las del rango del proyecto que no llegan se marcan borradas. */
+  /**
+   * Upsert por id externo. Con una lectura completa (`complete`: la clave ve las horas de todos), las
+   * del rango del proyecto que no llegan se marcan borradas; sin ella, siguen (D52).
+   */
   syncTimeEntries(
     projectId: ProjectId,
     entries: readonly (TrackerTimeEntry & { personId: PersonId | null })[],
-    range: { from: Day; to: Day },
+    range: { from: Day; to: Day; complete: boolean },
     at: Date,
   ): Promise<{ written: number; deleted: number }>;
 }

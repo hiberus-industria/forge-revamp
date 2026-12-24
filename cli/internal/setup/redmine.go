@@ -40,6 +40,7 @@ const (
 	keyWhere       = "Está en Redmine › Mi cuenta › Clave de acceso a la API."
 	keyLater       = "Pendiente: ejecuta forge setup cuando la tengas. " + keyWhere
 	keyNoRedmine   = "Este servidor de Forge no tiene Redmine configurado: no hace falta clave por ahora."
+	keyForgeDown   = "Forge no responde: vuelve a probar con forge setup en unos minutos."
 	keyRedmineDown = "Redmine no responde: vuelve a probar con forge setup en unos minutos."
 	keyBadFormat   = "Eso no parece una clave: son 40 caracteres sin espacios."
 )
@@ -58,7 +59,7 @@ func RedmineKey(ctx context.Context, keys KeyAPI, ask AskKey) (KeyOutcome, error
 		problem = "Redmine ya no acepta tu clave guardada (…" + current.Last4 + "): pega la nueva."
 	case status == http.StatusNotFound:
 	case status == http.StatusServiceUnavailable:
-		return KeyOutcome{State: KeyPending, Detail: keyNoRedmine}, nil
+		return KeyOutcome{State: KeyPending, Detail: unavailable(err)}, nil
 	default:
 		return KeyOutcome{}, err
 	}
@@ -93,11 +94,20 @@ func RedmineKey(ctx context.Context, keys KeyAPI, ask AskKey) (KeyOutcome, error
 		case http.StatusBadGateway:
 			return KeyOutcome{State: KeyPending, Detail: keyRedmineDown}, nil
 		case http.StatusServiceUnavailable:
-			return KeyOutcome{State: KeyPending, Detail: keyNoRedmine}, nil
+			return KeyOutcome{State: KeyPending, Detail: unavailable(err)}, nil
 		default:
 			return KeyOutcome{}, err
 		}
 	}
+}
+
+// unavailable explica un 503: sin Redmine solo si lo dice el type (D216); con
+// cualquier otro, Forge no puede atender ahora.
+func unavailable(err error) string {
+	if errors.Is(err, api.ErrTrackerNotConfigured) {
+		return keyNoRedmine
+	}
+	return keyForgeDown
 }
 
 func saved(prefix string, k api.RedmineKey) KeyOutcome {

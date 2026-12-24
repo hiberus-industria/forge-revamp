@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { ApiError, unwrap } from "../api/client.ts";
+import { ApiError, problemType, unwrap } from "../api/client.ts";
 import { useApp } from "../app-context.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Field, Input } from "../components/ui/input.tsx";
@@ -12,7 +12,7 @@ export const KEY_QUERY = ["redmine-key"] as const;
 /**
  * `GET /v1/me/credentials/redmine` (D162): la clave sin el secreto; `null` si no hay (404). `state`
  * resume si Forge puede enviar horas: `missing`, `invalid` (Redmine respondió 401) o `unavailable`
- * (el servidor no tiene Redmine, 503).
+ * (el servidor no tiene Redmine).
  */
 export const useRedmineKey = () => {
   const { api } = useApp();
@@ -23,11 +23,16 @@ export const useRedmineKey = () => {
       if (result.response.status === 404) return null;
       return unwrap(result);
     },
-    // Un servidor sin Redmine (503) no cambia reintentando.
-    retry: (failures, error) => !(error instanceof ApiError && error.status < 600) && failures < 2,
+    retry: retryKey,
   });
-  const status = query.error instanceof ApiError ? query.error.status : null;
-  return { query, state: keyState(query.data, status) satisfies KeyState };
+  return { query, state: keyState(query.data, problemType(query.error)) satisfies KeyState };
+};
+
+/** Un servidor sin Redmine, o un 4xx, no cambia reintentando; lo demás (red, otro 5xx) sí. */
+export const retryKey = (failures: number, error: Error): boolean => {
+  if (failures >= 2) return false;
+  if (!(error instanceof ApiError)) return true;
+  return error.status >= 500 && problemType(error) !== "urn:forge:tracker-not-configured";
 };
 
 /** Clave de la API de Redmine: 40 caracteres hexadecimales (Mi cuenta › Clave de acceso a la API). */
@@ -112,10 +117,16 @@ export function RedmineKeyForm(props: {
   );
 }
 
-const saveError = (error: unknown): string => {
-  const status = error instanceof ApiError ? error.status : null;
-  if (status === 502 || status === 503) {
+/** Por qué no se ha guardado la clave: Redmine no contesta (502), Forge no lo tiene o falla él. */
+export const saveError = (error: unknown): string => {
+  if (problemType(error) === "urn:forge:tracker-not-configured") {
+    return "Este servidor de Forge no está conectado a Redmine.";
+  }
+  if (error instanceof ApiError && error.status === 502) {
     return "Redmine no responde ahora. Tu clave no se ha guardado: prueba en un momento.";
+  }
+  if (error instanceof ApiError && error.status === 503) {
+    return "Forge no responde ahora. Tu clave no se ha guardado: prueba en un momento.";
   }
   return problemText(error, "No se ha podido guardar la clave.");
 };

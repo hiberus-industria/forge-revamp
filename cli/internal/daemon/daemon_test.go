@@ -15,6 +15,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -59,7 +60,7 @@ func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if err := statedb.Set(ctx, db, DeviceIDKey, deviceID); err != nil {
+	if err := device.Save(ctx, db, device.Registration{ID: deviceID}); err != nil {
 		t.Fatal(err)
 	}
 	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
@@ -143,10 +144,10 @@ func TestWithoutChannelListNothingIsReadNorDiscarded(t *testing.T) {
 func TestUnregisteredDeviceReadsNothing(t *testing.T) {
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
 	d, db := setup(t, srv, fake.NewGenerator("x", 1))
-	if err := statedb.Delete(context.Background(), db, DeviceIDKey); err != nil {
+	if _, err := db.Exec("DELETE FROM settings"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Pass(context.Background()); !errors.Is(err, ErrNotRegistered) {
+	if err := d.Pass(context.Background()); !errors.Is(err, device.ErrNotRegistered) {
 		t.Fatalf("Pass = %v", err)
 	}
 	if len(srv.ingested) != 0 || len(srv.heartbeats) != 0 {
@@ -154,23 +155,133 @@ func TestUnregisteredDeviceReadsNothing(t *testing.T) {
 	}
 }
 
-func TestHeartbeatForbiddenBlocksSending(t *testing.T) {
-	srv := &forbiddenHeartbeat{fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}}
-	d, db := setup(t, &srv.fakeServer)
-	d.api = srv
-	if err := d.Pass(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	b, err := queue.ReadBlocked(context.Background(), db)
-	if err != nil || b == nil || b.Reason != queue.BlockedForbidden {
-		t.Fatalf("blocked = %+v, %v", b, err)
+// El heartbeat sigue las reglas del envío (D216).
+func TestHeartbeatBlocksOnlyForKnownCauses(t *testing.T) {
+	forbidden := func(typ string) error { return &api.HTTPError{Status: 403, Problem: api.Problem{Type: typ}} }
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"dispositivo revocado": {forbidden("urn:forge:device-not-allowed"), queue.BlockedDeviceRevoked},
+		"cuenta sin acceso":    {forbidden("urn:forge:no-access"), queue.BlockedNoAccess},
+		"sesión caducada":      {api.ErrSessionExpired, queue.BlockedSessionExpired},
+		"403 del proxy":        {forbidden(""), ""},
+		"401 tras renovar":     {&api.HTTPError{Status: 401}, ""},
+		"404":                  {&api.HTTPError{Status: 404}, ""},
+		"503":                  {&api.HTTPError{Status: 503}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			srv := &failingHeartbeat{err: tc.err}
+			srv.channels = []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}
+			d, db := setup(t, &srv.fakeServer)
+			d.api = srv
+			now := time.Now()
+			d.now = func() time.Time { return now }
+			must(t, d.Pass(ctx))
+			b, err := queue.ReadBlocked(ctx, db)
+			must(t, err)
+			if tc.want != "" {
+				if b == nil || b.Reason != tc.want {
+					t.Fatalf("blocked = %+v, want %s", b, tc.want)
+				}
+				return
+			}
+			if b != nil {
+				t.Fatalf("blocked = %+v", b)
+			}
+			// Espera antes de repetir, y al arreglarse vuelve solo.
+			must(t, d.Pass(ctx))
+			if srv.tries != 1 {
+				t.Fatalf("tries during backoff = %d", srv.tries)
+			}
+			srv.err = nil
+			now = now.Add(time.Minute)
+			must(t, d.Pass(ctx))
+			if srv.tries != 2 || len(srv.heartbeats) != 1 {
+				t.Fatalf("tries = %d, heartbeats = %d", srv.tries, len(srv.heartbeats))
+			}
+		})
 	}
 }
 
-type forbiddenHeartbeat struct{ fakeServer }
+// failingHeartbeat falla el heartbeat con err mientras no sea nil.
+type failingHeartbeat struct {
+	fakeServer
+	err   error
+	tries int
+}
 
-func (f *forbiddenHeartbeat) SendHeartbeat(context.Context, api.Heartbeat) (api.HeartbeatReply, error) {
-	return api.HeartbeatReply{}, &api.HTTPError{Status: 403}
+func (f *failingHeartbeat) SendHeartbeat(ctx context.Context, hb api.Heartbeat) (api.HeartbeatReply, error) {
+	f.tries++
+	if f.err != nil {
+		return api.HeartbeatReply{}, f.err
+	}
+	return f.fakeServer.SendHeartbeat(ctx, hb)
+}
+
+// forge login da de alta otro dispositivo con el daemon en marcha (D123): lo que
+// quedaba en la cola y el heartbeat salen con el id nuevo.
+func TestNewDeviceIsUsedWithoutRestarting(t *testing.T) {
+	ctx := context.Background()
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
+	d, db := setup(t, srv, fake.NewGenerator("hiberus", 2))
+	must(t, queue.Block(ctx, db, queue.BlockedDeviceRevoked, errors.New("403"), d.now()))
+	must(t, d.Pass(ctx)) // encola y no envía
+
+	const replaced = "0193f2a1-7c4e-7b2a-9d3f-000000000002"
+	must(t, device.Save(ctx, db, device.Registration{ID: replaced}))
+	must(t, queue.Unblock(ctx, db))
+	must(t, d.Pass(ctx))
+	if len(srv.ingested) != 4 {
+		t.Fatalf("sent %d, want 4", len(srv.ingested))
+	}
+	for _, raw := range srv.ingested {
+		var e struct{ DeviceID string }
+		must(t, json.Unmarshal(raw, &e))
+		if e.DeviceID != replaced {
+			t.Fatalf("sent with device %q", e.DeviceID)
+		}
+	}
+	if len(srv.heartbeats) != 1 || srv.heartbeats[0].DeviceID != replaced {
+		t.Fatalf("heartbeats = %+v", srv.heartbeats)
+	}
+}
+
+// El login termina mientras el heartbeat viaja con el id anterior: su 403 no
+// vuelve a parar el envío.
+func TestHeartbeatOfAReplacedDeviceDoesNotBlock(t *testing.T) {
+	ctx := context.Background()
+	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
+	d, db := setup(t, srv)
+	d.api = &replacingHeartbeat{fakeServer: srv, login: func() {
+		must(t, device.Save(ctx, db, device.Registration{ID: "dev-2"}))
+	}}
+	must(t, d.Pass(ctx))
+	if b, err := queue.ReadBlocked(ctx, db); err != nil || b != nil {
+		t.Fatalf("blocked = %+v err=%v", b, err)
+	}
+	must(t, d.Pass(ctx))
+	if len(srv.heartbeats) != 1 || srv.heartbeats[0].DeviceID != "dev-2" {
+		t.Fatalf("heartbeats = %+v", srv.heartbeats)
+	}
+}
+
+// replacingHeartbeat rechaza el primer dispositivo que ve, justo después de que
+// login registre otro.
+type replacingHeartbeat struct {
+	*fakeServer
+	login func()
+	done  bool
+}
+
+func (r *replacingHeartbeat) SendHeartbeat(ctx context.Context, hb api.Heartbeat) (api.HeartbeatReply, error) {
+	if !r.done {
+		r.done = true
+		r.login()
+		return api.HeartbeatReply{}, &api.HTTPError{Status: 403, Problem: api.Problem{Type: "urn:forge:device-not-allowed"}}
+	}
+	return r.fakeServer.SendHeartbeat(ctx, hb)
 }
 
 func TestBlockedPassSkipsHeartbeatKeepsQueueAndMarksPass(t *testing.T) {
@@ -234,7 +345,7 @@ func TestHeartbeatReportsCollectorsAndRunsServerResyncs(t *testing.T) {
 	db, err := statedb.Open(context.Background(), filepath.Join(dir, "state.db"))
 	must(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	must(t, statedb.Set(context.Background(), db, DeviceIDKey, deviceID))
+	must(t, device.Save(context.Background(), db, device.Registration{ID: deviceID}))
 	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{fake.NewFile(harness)},
 		Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	must(t, err)
@@ -363,7 +474,7 @@ func TestSelfUpdateWhenServerRequiresANewerCLI(t *testing.T) {
 			db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 			must(t, err)
 			t.Cleanup(func() { _ = db.Close() })
-			must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+			must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
 			calls := 0
 			fail := true
 			d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{fake.NewGenerator("hiberus", 1)},
@@ -408,7 +519,7 @@ func TestNoSelfUpdateWhenUpToDateOrDevBuild(t *testing.T) {
 		db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 		must(t, err)
 		t.Cleanup(func() { _ = db.Close() })
-		must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+		must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
 		calls := 0
 		d, err := New(Config{DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: version,
 			Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -428,7 +539,7 @@ func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 	must(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+	must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
 	runs := 0
 	running := false // el servicio está parado hasta la segunda comprobación
 	d, err := New(Config{DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: "0.4.0",
@@ -502,7 +613,7 @@ func TestBackfillIsNotDoneWithoutChannelListOrWithQueuedEvents(t *testing.T) {
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 	must(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	must(t, statedb.Set(ctx, db, DeviceIDKey, deviceID))
+	must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
 	now := func() time.Time { return time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC) } // 1 de diciembre en Madrid
 	gen := fake.NewGenerator("hiberus", 2)
 	gen.Now = now

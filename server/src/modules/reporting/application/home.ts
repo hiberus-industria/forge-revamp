@@ -62,6 +62,8 @@ export const getHomeDashboard =
     calendar: WorkCalendar;
     /** Meses cerrados y primero que se cierra: la cuenta atrás (D196). */
     closeState: () => Promise<CloseState>;
+    /** Fecha de lanzamiento (D179): las issues cerradas antes no son entregadas. */
+    launch: Date | null;
     clock: Clock;
     /** Hitos, lo normal y notas de la semana (P3.4a); sin él, ninguna anotación. */
     annotate?: AnnotateWeekIssues;
@@ -79,7 +81,7 @@ export const getHomeDashboard =
     const window = issueWindow(monday, today);
     const bounds = { startsAt: startOfDay(monday), endsAt: startOfDay(addDays(monday, 7)) };
     const candidates = await deps.repository.weekIssues(personId, bounds);
-    const kinds = new Map(candidates.map((c) => [c.id, classifyIssue(c, bounds)]));
+    const kinds = new Map(candidates.map((c) => [c.id, classifyIssue(c, bounds, deps.launch)]));
     const listed = candidates.filter((c) => kinds.get(c.id) !== null);
     const sessions = await deps.repository.issueSessions(
       personId,
@@ -88,7 +90,7 @@ export const getHomeDashboard =
     );
     const items = listed
       .map(
-        ({ stateReason: _s, usedInWeek: _u, ...c }): WeekIssue => ({
+        ({ state: _s, stateReason: _r, usedInWeek: _u, ...c }): WeekIssue => ({
           ...c,
           delivered: kinds.get(c.id) === "delivered",
           sessions: sessions.get(c.id) ?? [],

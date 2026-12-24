@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { parseJsonBody } from "../../../../shared/http/body.ts";
-import { problem } from "../../../../shared/http/problem.ts";
+import { PROBLEM_TYPES, problem } from "../../../../shared/http/problem.ts";
 import { parseId } from "../../../../shared/kernel/index.ts";
 import type { Devices, DeviceView } from "../../application/devices.ts";
 import type { DeviceWithStatus } from "../../application/ports.ts";
@@ -78,7 +78,13 @@ const invalid = (c: Parameters<typeof problem>[0], issues: readonly string[]) =>
   problem(c, 400, "Petición no válida", issues.join("; "));
 
 const forbidden = (c: Parameters<typeof problem>[0]) =>
-  problem(c, 403, "Dispositivo no autorizado", "El dispositivo no es tuyo o está revocado.");
+  problem(
+    c,
+    403,
+    "Dispositivo no autorizado",
+    "El dispositivo no es tuyo o está revocado.",
+    PROBLEM_TYPES.deviceNotAllowed,
+  );
 
 /** `POST /v1/devices` y `POST /v1/devices/heartbeat` (los usa el CLI). */
 export const deviceRoutes = (devices: Devices): Hono<AuthenticatedEnv> =>

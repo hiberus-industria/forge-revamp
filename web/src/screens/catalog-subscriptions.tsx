@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { INSET, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
@@ -28,15 +29,16 @@ export function SubscriptionsSection() {
     queryKey: ["subscriptions"],
     queryFn: async () => unwrap(await api.GET("/v1/subscriptions")).items,
   });
+  const { data, failed } = reading(subscriptions);
   const [saved, setSaved] = useState<string | null>(null);
 
   return (
     <Section flush title="Suscripciones">
-      {subscriptions.error ? (
+      {failed ? (
         <div className={cn(INSET, "pb-5")}>
           <LoadFailed what="las suscripciones" onRetry={() => void subscriptions.refetch()} />
         </div>
-      ) : !subscriptions.data ? (
+      ) : !data ? (
         <div className={cn(INSET, "pb-5")}>
           <Loading />
         </div>
@@ -54,7 +56,7 @@ export function SubscriptionsSection() {
             </tr>
           </thead>
           <tbody>
-            {subscriptions.data.map((s) => (
+            {data.map((s) => (
               <SubscriptionRow
                 key={s.id}
                 subscription={s}

@@ -11,7 +11,7 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 ```
 
 - **Duda nueva**: añadir un escenario en `probe.py` con sus comprobaciones (✅/❌), ejecutarlo y copiar el resultado a la tabla de abajo, con versión y fecha. Si contradice un documento, se corrige ese documento.
-- **Nueva versión de un harness** o subida del rango probado de un recolector (D104): volver a pasar `all` y actualizar la tabla.
+- **Nueva versión de un harness** o revisión de su tabla de equivalencias (`architecture/12-telemetry.md`): volver a pasar `all` y actualizar la tabla.
 - **Modelos** (`CHEAP` en `probe.py`): Claude Code `haiku`, Copilot CLI `claude-haiku-4.5`, opencode `litellm/glm-5.3-flash`.
 - **VS Code** no se puede automatizar (necesita la interfaz): sus comprobaciones se hacen a mano y se anotan en esta misma tabla.
 - Las sondas crean sesiones reales en las BD y carpetas locales de cada harness (con el título o la carpeta `forge-probe-*`).
@@ -46,6 +46,140 @@ python3 tools/harness-probe/probe.py copilot turns   # uno
 | VS Code 1.150 (a mano) | agente Claude | Con un modelo del grupo Copilot (el único grupo visible) el transcript sale con `entrypoint = sdk-ts` y sin `requestId` (D60). El modo `native` sigue sin probar | ✅ | 2026-12-10 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (código y macOS) | doctor | VS Code guarda en `User/globalStorage/state.vscdb` (y en `User/profiles/<id>/globalStorage/state.vscdb` por perfil), tabla `ItemTable`, la clave `chat.setupContext` (JSON) con `installed`, `disabled`, `disabledInWorkspace` y `hidden` de la extensión de chat (`chatEntitlementService.ts`, `chatSetupContributions.ts`); se lee en solo lectura con VS Code abierto. `chat.disableAIFeatures` no se guarda ahí: solo en settings | ✅ | 2026-12-11 |
 | VS Code 1.150 + Copilot Chat 0.78.0 (a mano) | doctor | Desactivar la extensión de chat deja `chat.setupContext.disabled = true` y no se escribe el fichero OTEL; `forge doctor` da «VS Code: fichero de telemetría» ✓ con el motivo | ✅ | 2026-12-11 |
+
+## Interfaces oficiales frente a los ficheros internos (2026-12-22)
+
+> Contraste de la telemetría que publica cada harness con lo que guarda en sus ficheros internos, que aquí solo sirven para comprobarla (**D211**, ADR-16). Las pruebas en cada sistema, en *Viabilidad por sistema*. macOS, una máquina; Claude Code 2.1.345, Copilot CLI 1.0.124, opencode 2.5.0, VS Code 1.151.0 con Copilot Chat 0.79.0. Escenarios `otel*` de `probe.py` (los dos de opencode, en serie: comparten servicio).
+
+| Harness | Escenario | Comprobación | Resultado |
+|---|---|---|---|
+| Claude Code | otel | Cada llamada del transcript (herramienta, subagente, reanudar, compactar) llega como evento `api_request` con el mismo `requestId` y los mismos tokens | ✅ 6 de 6 |
+| Claude Code | otel | Se activa desde `settings` (`env` + `hooks`), sin variables del shell | ✅ |
+| Claude Code | otel | `query_source = compact` y `agent_id` distinguen compactación y subagente | ✅ |
+| Claude Code | otel | El hook `SessionStart` da `session_id` y `cwd`, y casa con `session.id` | ✅ |
+| Claude Code | otel | Los eventos no llevan el texto del mensaje ni la carpeta. **Sí llevan `user.email`** (no se puede apagar) | ✅ / ⚠️ |
+| Claude Code | otel | `api_request` trae `anthropic.plan`, `anthropic.provider` y `context_window_size`, que el transcript no tiene. No trae `message.id` ni el desglose de razonamiento | ✅ / ⚠️ |
+| Claude Code | otel-interactive | Sesión interactiva (pty): mismos tokens; `initiator` derivado (primera llamada principal de cada `prompt.id` = `user`) igual al del transcript | ✅ 5 de 5 |
+| Claude Code | otel-interactive | OTel trae además llamadas `prompt_suggestion`, que **no están en el transcript** | 2 en 2 turnos |
+| Claude Code | otel-interactive | El hook `CwdChanged` avisa al cambiar de carpeta | ✅ |
+| Claude Code | otel-gap | Receptor caído ~3 s, con el intervalo por defecto (5 s) | ✅ llega (con intervalo de 1 s se perdió) |
+| Claude Code | otel-gap, otel-outage | Receptor caído 15 s o más | ❌ se pierde: no se reintenta después, ni subiendo `OTEL_EXPORTER_OTLP_TIMEOUT` a 60–120 s |
+| Claude Code | otel-socket | Receptor muerto (`kill -9`) antes de cada turno y al cerrar la sesión, con **el puerto en manos de launchd** (activación por socket: arranca el proceso con la primera conexión) | ✅ 5 de 5 turnos, 4 muertes |
+| Claude Code | otel-context | `OTEL_METRICS_INCLUDE_REPOSITORY=true` añade el repo (`vcs.repository.url.full`) a cada evento | ✅ |
+| Claude Code | otel-context | Hook de tipo `http` al mismo receptor: `UserPromptSubmit` da `session_id` y `cwd`. `SessionStart` no llegó por HTTP (como comando, sí) | ✅ |
+| Claude Code | otel-gap | `event.sequence` (correlativo del proceso) delata el hueco | ✅ |
+| Copilot CLI | otel | Exportador a fichero: cada fila de la BD tiene su span `chat` con los mismos tokens y nano AIU | ✅ 6 de 6 |
+| Copilot CLI | otel, otel-http | La compactación va marcada con `github.copilot.request.type = compaction` (su `initiator` es `agent`) | ✅ |
+| Copilot CLI | otel-http | Por OTLP a un `http://` local, sin certificados: mismas llamadas que la BD (tokens, nano AIU). La web de GitHub dice que no exporta; `copilot help monitoring` y el changelog lo limitan a cuando hay variables de certificado | ✅ 4 de 4 |
+| Copilot CLI | otel-http | Receptor muerto antes de un `copilot -p` entero: con el puerto en manos de launchd, llega; sin él, se pierde | ✅ / ❌ |
+| Copilot CLI | otel | Repo y rama en `invoke_agent` (`github.copilot.git.repository` = `owner/name`, sin host; `.branch`); la carpeta, con el hook de usuario `sessionStart` | ✅ |
+| Copilot CLI | otel | Dos sesiones a la vez en el mismo fichero | ✅ 168 líneas, 0 rotas |
+| Copilot CLI | otel-http | Activarlo desde el `settings.json` del usuario (`telemetry.enabled`/`endpoint`) | ❌ sin efecto |
+| Copilot CLI | — | Se activa con variables de entorno o con la clave `telemetry` de la configuración gestionada: del servidor (organización de GitHub) o de fichero, propiedad de root (documentado, **sin probar**). En macOS, `launchctl setenv` da la variable a los procesos nuevos de la sesión | ⚠️ / ✅ |
+| opencode | otel | OTel nativo: span `SessionStep.attempt` con los mismos tokens y coste (su entrada incluye la caché) | ✅ 4 de 4 |
+| opencode | otel | La compactación en el OTel nativo | ❌ no llega |
+| opencode | otel | **Plugin de servidor** (`server.js`, `ctx.event.subscribe()`): `session.step.ended` y `session.compaction.ended` con tokens (razonamiento aparte), coste, sesión y carpeta (`location`); el primero trae además el id del mensaje, el mismo del `eventId` actual | ✅ 5 de 5 |
+| opencode | otel | El OTel nativo depende del entorno: el del servicio (`opencode service set env`) y, si no hay servicio, el del shell. El plugin no necesita ninguno. `session.compaction.ended` lleva `text` (contenido): hay que filtrarlo | ⚠️ |
+| opencode | otel-gap | Receptor caído ~3 s | ❌ pierde ese turno y el que se lanza justo al volver; a los ~62 s vuelve a llegar |
+| opencode | otel-plugin | Plugin de servidor que **emite OTLP** con cola en disco: herramienta, subagente, compactación, caída de 15 s y servicio reiniciado con el receptor caído | ✅ 8 de 8, sin repetidos, con carpeta |
+| opencode | otel-plugin | `session.usage.recorded` (llamadas de título y compactación, sin texto) no llega al plugin en 2.5.0: se usa `session.compaction.ended` | ⚠️ |
+| opencode | otel-total | **Sin plugin**: OTel nativo con el puerto en manos de launchd y el receptor muerto (`kill -9`) antes de los turnos | ✅ 6 de 6 llamadas |
+| opencode | otel-total | Compactación sin plugin: el total de la sesión (`session.get`: `cost`, `tokens`) menos lo recibido por OTel es igual a la fila `compaction` de la BD, en tokens y coste; en el subagente da cero | ✅ |
+| opencode | otel-total | El span `SessionCompaction.compact` (sin uso) sale al compactar, y también sin compactar (§ Comportamientos que el diseño da por hechos); `session.get` trae la carpeta y responde con el servicio parado (`opencode api --standalone`) | ✅ |
+| opencode | — | `GET /api/event?types=session.usage.updated` da en vivo el total de la sesión tras cada llamada, compactación incluida, sin texto | ✅ |
+| Claude Code | otel-fields | Cada llamada trae esfuerzo, velocidad, duración, caché de 5 min y 1 h y el límite de contexto (`context_window_size`); no trae `message.id` ni el razonamiento por separado | ✅ |
+| Claude Code | otel-fields | La carpeta de un subagente que trabaja en su propio worktree sale uniendo el `agent_id` de OTel con el hook `SubagentStart` | ✅ |
+| Copilot CLI | otel-fields | `initiator`, esfuerzo y razonamiento iguales a la BD | ✅ |
+| Copilot CLI | otel-fields | El `event_id` de la BD no viene en OTel, ni el límite de contexto | ❌ |
+| opencode | otel-fields | Turnos: `Session.prompt` marca que la persona escribió, pero no en qué sesión, y el aviso de fin de un subagente a veces abre traza propia, así que contar trazas no vale. El evento `session.inbox.enqueued` sí lo distingue, pero lleva el texto (D4) | ❌ |
+| opencode | otel-fields | El esfuerzo no viene en OTel; `session.get` da el de la sesión en ese momento | ⚠️ |
+| VS Code (`code chat`) | — | Con el harness **Codex** del Agent Host (el que eligió VS Code): el uso va por la API de Copilot y **no deja spans** en el fichero OTEL ni filas en `session-store.db`. Queda en `~/.codex/sessions/**/rollout-*.jsonl` (`originator = vscode_agent_host`, `model_provider = vscode-proxy`), que Forge no lee | ❌ 2 de 2 |
+| VS Code (`code chat`) | — | Con el harness **Copilot** del Agent Host: fila en `~/.copilot/session-store.db` con tokens, nano AIU, `initiator`, repo y rama, igual que Copilot CLI. Sin spans en el fichero de `COPILOT_OTEL_FILE_EXPORTER_PATH` (solo métricas de Copilot Chat) | ✅ 2 de 2 en la BD |
+| Copilot CLI 1.0.124 | — | `COPILOT_OTEL_FILE_EXPORTER_PATH` (documentada y solo de Copilot) escribe el uso en un fichero aunque exista un `OTEL_EXPORTER_OTLP_ENDPOINT` de otra herramienta: no hace falta ocupar la variable global. `COPILOT_OTEL_ENDPOINT` (la usa VS Code por dentro) no tiene efecto en la CLI | ✅ / ❌ |
+| Claude Code 2.1.345 y opencode 2.5.0 en **Linux** (Debian 13, systemd 257, arm64) | — | Puerto del propio receptor, cerrado 15 s: Claude Code pierde la llamada hecha durante la caída (1 de 3); opencode pierde esa y la siguiente (2 de 3), igual que en macOS | ❌ |
+| Claude Code y opencode en **Linux** | — | Puerto en manos de systemd (`.socket` de usuario) y `kill -9` del receptor antes de cada turno | ✅ 4 de 4 en cada uno, sin repetidos |
+| Claude Code y opencode en **Linux** | — | Puerto en manos de systemd y receptor muerto que tarda 45 s en volver; en Claude Code, también con la sesión cerrada mientras está caído | ✅ 2 de 2 en los tres casos |
+| Codex CLI 0.169.0 | — | OTel oficial por OTLP (`[otel]` de `config.toml`, sin prompts): `codex.sse_event` con `event.kind = response.completed` trae los mismos tokens que `token_count` del rollout, además de modelo, esfuerzo y conversación. Lleva el email y el id de cuenta, que hay que descartar, y llamadas auxiliares con 2 tokens de entrada | ✅ 1 de 1 |
+| VS Code 1.151.1 (`code chat`) | — | Con OTel activado por entorno (`COPILOT_OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`), el Agent Host envía por OTLP las señales de Codex y las del motor de Copilot (una llamada auxiliar con tokens y nano AIU), sin texto. Los ajustes `chat.agentHost.otel.*` y una sesión completa con Copilot siguen sin probar | ⚠️ 1 intento |
+| VS Code (`code chat`) | — | Con **Local** elegido en el selector, `code chat` abrió la sesión con Copilot: el harness Local queda **sin probar**, y también `chat.agentHost.otel.*` | ⚠️ 1 intento |
+
+**Lectura.** OTLP sirve como idioma común de los tres, con un solo receptor local: Claude Code y Copilot CLI con su OTel nativo, y opencode también con el nativo, sin plugin: su OTel no lleva el uso de la compactación (tampoco en la rama `dev`), pero sale exacto restando lo recibido al total de `session.get`. Límites de esa resta: no dice el modelo si se configura `agents.compaction.model`, y junta con la compactación otras llamadas auxiliares, como los títulos. La pérdida con el daemon parado se evita si el puerto es del sistema y no del daemon: launchd en macOS y sockets de systemd en Linux (los dos probados; en Linux, en un contenedor desechable, con las herramientas reales, un modelo simulado y un receptor de prueba). El servicio necesita `StartLimitIntervalSec=0`, para que varias caídas seguidas no lo dejen parado. WSL sin systemd queda como el puerto sin proteger; en Windows tendría que tenerlo el supervisor (probado en *Viabilidad por sistema*). La clave de una llamada en los ficheros internos no viene en OTel (en Claude Code es `message.id`, salvo en la compactación, que usa `requestId`; en Copilot CLI y opencode, el id de la fila): las dos fuentes no se pueden cruzar por clave.
+
+**Herramientas parecidas** (código o documentación leídos, no ejecutados): [AixleHQ/flow](https://github.com/AixleHQ/flow/blob/HEAD/docs/design/agent-telemetry.md) recibe por OTLP los tres harnesses y Codex, con Copilot CLI por `http://`; [DEVtheOPS/opencode-plugin-otel](https://github.com/DEVtheOPS/opencode-plugin-otel) hace un plugin de opencode v2 que emite OTel desde `session.step.ended`, sin tratar la compactación; [KB1SLN-Labs/agent-observability](https://github.com/KB1SLN-Labs/agent-observability) usa el OTel de Claude Code y Codex.
+
+## Viabilidad por sistema (2026-12-23)
+
+> Condición de entrada de F4 (D215). Herramientas reales contra un modelo simulado, sin cuentas ni gasto: `tools/otlp-viability/suite.py`. Se comparan las llamadas servidas con las recibidas. Claude Code 2.1.345, Codex 0.169.0, Copilot CLI 1.0.124, opencode 2.5.0. El receptor es de prueba: el de Forge aún no existe (P4.1a).
+
+| Herramienta | macOS | Linux | Windows | WSL con systemd | WSL sin systemd |
+|---|---|---|---|---|---|
+| Claude Code | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Codex (terminal) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Copilot CLI | ✅ | ✅ | ✅ | ✅ | ✅ |
+| opencode | ✅ | ✅ | ✅ | ✅ | ✅ |
+| VS Code, agentes Copilot y Local | sin probar | ✅ (contenedor) | sin probar | sin probar | sin probar |
+| VS Code, agentes Codex y Claude | sin probar | sin probar | sin probar | sin probar | sin probar |
+
+✅ = ninguna llamada perdida en los casos exigidos. CI de GitHub, 2026-12-23: 20 de 20 casos como se esperaba en cada sistema (17 sin pérdida y los 3 de control, que pierden como se espera); Windows, tres veces seguidas. El puerto lo guarda launchd en macOS, systemd en Linux y WSL con systemd, y el guardián en Windows y WSL sin systemd.
+
+Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada mensaje), `crash` (muerto justo tras el mensaje, mientras se cierra la sesión) y `long` (mensajes de 12 s con el receptor muriendo cada 1,5 s). Más allá de lo exigido: `slow` (45 s sin atender) y `exit` (lo mismo con la sesión ya cerrada). En Copilot CLI, fichero normal y fichero renombrado a mitad. `plain` es el control: puerto cerrado 15 s, y ahí **se espera** perder llamadas en todos los sistemas.
+
+**Lo que enseñó la batería**
+- Se probaron tres guardianes. (1) El receptor vuelve a abrir el puerto: pierde 4 de 4 en `crash`. (2) El guardián le presta el puerto abierto: bien en macOS y WSL, pero en Windows el puerto queda atado al proceso muerto («The parameter is incorrect»); soltándolo con `NtSetInformationFile` seguían fallando opencode (0 llamadas) y algún relevo. (3) **El guardián acepta la petición y la entrega al receptor, reintentando**: el elegido.
+- macOS y Linux guardan una conexión aunque el cliente ya se haya ido; **Windows la descarta**. Allí alguien tiene que aceptar al instante: el guardián.
+- **Cuánto silencio aguantan**, con un mensaje de 12 s y la sesión cerrada al acabar: Claude Code recibe todo con el receptor mudo hasta 14 s y pierde la llamada con 18 y 30 s (2 de 2 en cada uno); Codex llega con todos. Cada herramienta espera su primer envío y, si se cierra sin respuesta, no manda el último. De ahí el requisito de volver en menos de 2 s cuando el puerto lo guardan launchd o systemd. Con el guardián elegido no se pierde nada ni con 30 s (8 de 8).
+- Con el puerto prestado, `exit` con Codex perdió 1 llamada en una ejecución de WSL sin systemd; no se repitió en 28 intentos. Con el guardián elegido no ha vuelto a pasar.
+
+**Comprobaciones sueltas**
+
+| Harness | Comprobación | Resultado |
+|---|---|---|
+| Codex 0.169.0 | Sesión reanudada dos veces con compactación automática | ✅ 5 de 5 llamadas |
+| Codex | La carpeta no va en los logs, pero sí en las trazas (`cwd` del span `run_sampling_request`), sin texto | ✅ |
+| Codex | El registro con tokens no lleva id propio: la clave es conversación, `event.timestamp` (ms) y tokens | ⚠️ |
+| Codex | Hooks de usuario | ❌ no se ejecutan hasta que la persona los aprueba en `/hooks` |
+| Copilot CLI 1.0.124 | Vaciar el fichero cuatro veces con la sesión abierta | ✅ 4 de 4, sin huecos |
+| Copilot CLI | Cortarlo con Ctrl-C o SIGTERM | ✅ 3 de 3 |
+| Copilot CLI | Matarlo con `kill -9` | ❌ pierde la última llamada (2 de 3) |
+| Copilot CLI | Hook `sessionStart` | ❌ lleva `initialPrompt`, texto de la persona (D4). `agentStop` y `sessionEnd` dan sesión y carpeta sin texto |
+| Copilot CLI | **Telemetría fijada por la empresa** (`/etc/github-copilot/managed-settings.json`, en un contenedor) con destino propio, o apagada | ❌ **Forge no recibe nada** (0 de 1 en cada caso; tampoco con `COPILOT_OTEL_EXPORTER_TYPE=file`) |
+| Copilot CLI | Política de empresa que no fija destino | ✅ 1 de 1 |
+| VS Code 1.151.1, agente Copilot | Solo con sus ajustes, receptor muerto antes de cada mensaje; contenedor Linux y modelo simulado | ✅ 3 de 3, con repo, rama y carpeta |
+| VS Code, agente Local | Igual | ✅ 2 de 2 |
+| VS Code, agente Local | Rama en su telemetría | ✅ `github.copilot.git.branch` en el span `invoke_agent` |
+| VS Code, agente Local | Futuro (documentación oficial, no probado) | ⚠️ marcado como obsoleto; se retira en febrero de 2027 |
+| VS Code | Distinguirlo de Copilot CLI | ✅ `service.namespace = vscode.agent-host`; `service.name` es `github-copilot` en el agente Copilot y en el CLI, y `copilot-chat` en el agente Local |
+| VS Code, agente Copilot | Hooks de usuario en `~/.copilot/hooks/` | ✅ se ejecutan y dan la carpeta |
+| Codex | Versión de la herramienta | ✅ `app.version` en cada evento |
+| VS Code + Copilot CLI | Con la variable de Copilot CLI puesta para el usuario, VS Code la hereda y escribe una copia de la llamada en el fichero | ⚠️ se descarta por `gen_ai.conversation.id` |
+
+**Sin probar**
+- VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2b).
+- Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3).
+- WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.1b). VS Code con Remote-WSL (P4.2b).
+- Las versiones publicadas después de las de la tabla (Copilot CLI 1.0.129, Codex 0.180.0, opencode 2.6.6).
+- La política de empresa en Claude Code y Codex. En Claude Code está documentado que gana a los ajustes de la persona.
+
+## Comportamientos que el diseño da por hechos (2026-12-23)
+
+Herramientas reales contra el modelo simulado, en macOS: `python3 tools/otlp-viability/behavior.py`. Claude Code 2.1.345 y opencode 2.5.0.
+
+| Harness | Escenario | Comprobación | Resultado |
+|---|---|---|---|
+| Claude Code | claude-sequence | `event.sequence` lo llevan todos los eventos (`user_prompt`, `plugin_loaded`…), no solo `api_request` | ✅ |
+| Claude Code | claude-sequence | Es del proceso: `/clear` abre otra sesión y sigue la cuenta; reanudar en otro proceso la empieza en 0 con la misma sesión | ✅ |
+| opencode | opencode-restart | `service set env` para el servicio aunque el valor sea el mismo, y corta con error la respuesta en curso; `unset env`, igual; `get env` no | ✅ |
+| Claude Code | claude-sequence | Un comando local (`/context`, `/cost`) envía `user_prompt` sin llamar al modelo; `assistant_response` solo sale si el modelo contesta | ✅ |
+| opencode | opencode-totals | `session.get` da la hora de creación de la sesión (`time.created`) | ✅ |
+| opencode | a mano | `session.active` trae la sesión también mientras compacta | ✅ |
+| opencode | a mano | Una sesión bifurcada (`session.fork`, `run --fork`) empieza con total 0 y su propia hora de creación | ✅ |
+| opencode | a mano | El span `LLM.compile` llega antes de que el modelo conteste (a los 3 s, con una respuesta de 12 s) | ✅ |
+| systemd 252 (Debian 12, contenedor) | a mano | Un servicio que falla al instante deja el `.socket` en `failed` (`trigger-limit-hit`) tras 20 intentos y el puerto cerrado. Con `TriggerLimitIntervalSec=0` y 1 s de espera antes de salir, sigue abierto | ✅ |
+| opencode | opencode-restart | `session.active` está vacío si opencode está libre y trae la sesión que responde | ✅ |
+| opencode | a mano | Una ventana abierta y libre vuelve a arrancar el servicio sola en menos de 5 s y sigue funcionando | ✅ |
+| opencode | opencode-totals | `SessionCompaction.compact` sale en cada mensaje, compacte o no; solo si compacta lleva dentro un span `LLM.compile` (también en la automática, comprobada a mano) | ✅ |
+| opencode | a mano | En reposo también envía spans (56 en 75 s, ninguno `LLM.compile`); un mensaje, 1.037 spans y 480 KB, con un `LLM.compile` que lleva la sesión | ✅ |
+| opencode | opencode-totals | Dos compactaciones en una sesión: total − llamadas − compactaciones anteriores = lo que gastó cada una | ✅ |
 
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 

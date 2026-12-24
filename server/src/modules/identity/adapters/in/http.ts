@@ -1,7 +1,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { parseJsonBody } from "../../../../shared/http/body.ts";
-import { problem } from "../../../../shared/http/problem.ts";
+import { PROBLEM_TYPES, problem } from "../../../../shared/http/problem.ts";
 import type { RequestVariables } from "../../../../shared/http/request-context.ts";
 import type { Authenticate, CurrentPerson } from "../../application/authenticate.ts";
 import type { MenuCountersOf } from "../../application/menu.ts";
@@ -19,22 +19,37 @@ const bearer = (header: string | undefined): string | null => {
   return match?.[1] ?? null;
 };
 
-/** Exige un token válido con algún rol de Forge; deja la persona en `c.var.current`. */
+/**
+ * Exige un token válido con algún rol de Forge; deja la persona en `c.var.current`. «No vale» (401)
+ * y «no puedo comprobarlo» (503) son respuestas distintas (D216).
+ */
 export const requirePerson =
   (authenticate: Authenticate): MiddlewareHandler<AuthenticatedEnv> =>
   async (c, next) => {
     const result = await authenticate(bearer(c.req.header("authorization")));
     if (!result.ok) {
-      if (result.error === "forbidden") {
-        return problem(
-          c,
-          403,
-          "Sin acceso a Forge",
-          "La cuenta no tiene ningún rol de Forge o está desactivada.",
-        );
+      switch (result.error.kind) {
+        case "forbidden":
+          return problem(
+            c,
+            403,
+            "Sin acceso a Forge",
+            "La cuenta no tiene ningún rol de Forge o está desactivada.",
+            PROBLEM_TYPES.noAccess,
+          );
+        case "provider_unavailable":
+          c.var.log.warn({ reason: result.error.reason }, "identity provider unavailable");
+          return problem(
+            c,
+            503,
+            "No se puede comprobar tu sesión",
+            "El servicio de acceso no responde. Prueba de nuevo en unos minutos.",
+            PROBLEM_TYPES.identityUnavailable,
+          );
+        case "unauthenticated":
+          c.header("WWW-Authenticate", 'Bearer realm="forge"');
+          return problem(c, 401, "No autenticado", "Falta el token de acceso o no es válido.");
       }
-      c.header("WWW-Authenticate", 'Bearer realm="forge"');
-      return problem(c, 401, "No autenticado", "Falta el token de acceso o no es válido.");
     }
     c.set("current", result.value);
     await next();

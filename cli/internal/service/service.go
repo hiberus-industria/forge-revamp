@@ -20,9 +20,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/home"
 )
 
@@ -265,6 +267,16 @@ func Ensure(ctx context.Context, e Env) (started bool, err error) {
 		}
 	}
 	return true, e.Spawn(e.Exe, "daemon")
+}
+
+// daemonEnv quita de env el servidor: un proceso de fondo usa siempre el de
+// config.toml (D217). Si heredara el del comando que lo arranca, le seguiría
+// ganando a config.toml después de un forge login en otro servidor.
+func daemonEnv(env []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return strings.EqualFold(name, config.ServerURLEnv)
+	})
 }
 
 func fileExists(p string) bool {

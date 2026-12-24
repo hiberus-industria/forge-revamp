@@ -1,7 +1,8 @@
 // Cliente de GitHub con la App de la organización (D17, D28): JWT de la App (RS256) → token de la
 // instalación de la organización (dura 1 h; se renueva 5 min antes) → API REST y GraphQL. Los
-// listados se recorren enteros y en serie. Sin reintentos propios: un límite de la API o un fallo
-// corta la pasada y la reintenta pg-boss (D138); los webhooks perdidos los cubre la sincronización.
+// listados se recorren enteros y en serie. Sin reintentos propios, salvo uno si GitHub rechaza la
+// instalación guardada (App reinstalada): un límite de la API o un fallo corta la pasada y la
+// reintenta pg-boss (D138); los webhooks perdidos los cubre la sincronización.
 import { createPrivateKey, type KeyObject } from "node:crypto";
 import { SignJWT } from "jose";
 import { z } from "zod";
@@ -34,6 +35,7 @@ import {
   translateCreatedComment,
   translateInstallationRepositories,
   translateIssue,
+  translateIssueNodeId,
   translateIssuePage,
   translateRepository,
   translateWorkflowRunAttempt,
@@ -141,11 +143,14 @@ export const githubApp = (opts: GithubOptions): GithubApp | null => {
     const response = res.value;
     if (!response.ok) {
       await response.body?.cancel();
-      // Límite de la API: el job falla y pg-boss reintenta más tarde.
-      if (response.headers.get("x-ratelimit-remaining") === "0" || response.status === 429) {
-        return err(unavailable(`límite de la API de GitHub (HTTP ${response.status})`));
+      const status = response.status;
+      // Límite de la API: el job falla y pg-boss reintenta más tarde. Un 401 no lo es, aunque traiga
+      // agotado el cupo de las llamadas sin autenticar.
+      const exhausted = response.headers.get("x-ratelimit-remaining") === "0" && status !== 401;
+      if (exhausted || status === 429) {
+        return err(unavailable(`límite de la API de GitHub (HTTP ${status})`));
       }
-      return ok({ kind: "status", status: response.status });
+      return ok({ kind: "status", status });
     }
     const json = await fromPromise(response.json() as Promise<unknown>, (e) =>
       unavailable(`JSON: ${reasonOf(e)}`),
@@ -179,13 +184,29 @@ export const githubApp = (opts: GithubOptions): GithubApp | null => {
     return ok(installation);
   };
 
+  /** Al reinstalar la App, la instalación guardada y su token dejan de valer. */
+  const forgetInstallation = (): void => {
+    installation = null;
+    cached = null;
+  };
+
   const token = async (): AsyncResult<string, CodeHostError> => {
     if (cached && cached.expiresAt - TOKEN_MARGIN_MS > now().getTime()) return ok(cached.token);
     const jwt = `Bearer ${await appJwt()}`;
-    const found = await installationOf(jwt);
-    if (!found.ok) return found;
-    const issued = await request("POST", `/app/installations/${found.value.id}/access_tokens`, jwt);
+    const issue = async (): AsyncResult<Http, CodeHostError> => {
+      const found = await installationOf(jwt);
+      if (!found.ok) return found;
+      return request("POST", `/app/installations/${found.value.id}/access_tokens`, jwt);
+    };
+    const remembered = installation !== null;
+    let issued = await issue();
     if (!issued.ok) return issued;
+    const first = issued.value;
+    if (remembered && first.kind === "status" && (first.status === 401 || first.status === 404)) {
+      forgetInstallation();
+      issued = await issue();
+      if (!issued.ok) return issued;
+    }
     if (issued.value.kind !== "ok") {
       return err(unavailable(`token de la instalación: HTTP ${issued.value.status}`));
     }
@@ -195,6 +216,7 @@ export const githubApp = (opts: GithubOptions): GithubApp | null => {
     return ok(cached.token);
   };
 
+  /** Llamada con el token de la instalación; ante un 401, se busca de nuevo y se repite una vez. */
   const rest = async (
     path: string,
     method: "GET" | "POST" | "PATCH" = "GET",
@@ -202,7 +224,12 @@ export const githubApp = (opts: GithubOptions): GithubApp | null => {
   ): AsyncResult<Http, CodeHostError> => {
     const t = await token();
     if (!t.ok) return t;
-    return request(method, path, `token ${t.value}`, body);
+    const res = await request(method, path, `token ${t.value}`, body);
+    if (!res.ok || res.value.kind === "ok" || res.value.status !== 401) return res;
+    forgetInstallation();
+    const renewed = await token();
+    if (!renewed.ok) return renewed;
+    return request(method, path, `token ${renewed.value}`, body);
   };
 
   /**
@@ -214,9 +241,7 @@ export const githubApp = (opts: GithubOptions): GithubApp | null => {
     query: string,
     variables: Record<string, unknown>,
   ): AsyncResult<unknown, CodeHostError> => {
-    const t = await token();
-    if (!t.ok) return t;
-    const res = await request("POST", "/graphql", `token ${t.value}`, { query, variables });
+    const res = await rest("/graphql", "POST", { query, variables });
     if (!res.ok) return res;
     if (res.value.kind !== "ok") return err(unavailable(`GraphQL: HTTP ${res.value.status}`));
     const parsed = graphqlResponse.safeParse(res.value.body);
@@ -252,6 +277,24 @@ query($owner: String!, $name: String!, $after: String) {
     return repo.ok
       ? ok(`/repos/${encodeURIComponent(repo.value.owner)}/${encodeURIComponent(repo.value.name)}`)
       : repo;
+  };
+
+  const issueByNodeId: CodeHost["issueByNodeId"] = async (nodeId) => {
+    const data = await graphql(
+      `${ISSUE_FIELDS}
+query($id: ID!) { node(id: $id) { __typename ...IssueFields } }`,
+      { id: nodeId },
+    );
+    if (!data.ok) return data;
+    const node = z
+      .object({ node: z.object({ __typename: z.string() }).loose().nullable() })
+      .nullable()
+      .safeParse(data.value);
+    if (!node.success) return err(unavailable("node: respuesta inesperada"));
+    const raw = node.data?.node;
+    if (raw?.__typename !== "Issue") return ok(null);
+    const issue = translateIssue(raw);
+    return issue.ok ? ok(issue.value) : err(unavailable(issue.error.reason));
   };
 
   /** Listado REST paginado; 404 = no hay nada (repo sin Actions, SHA desconocido). */
@@ -337,8 +380,7 @@ query($owner: String!, $name: String!, $after: String, $since: DateTime, $states
         if (!data.ok) return data;
         const parsed = translateIssuePage(data.value);
         if (!parsed.ok) return err(unavailable(parsed.error.reason));
-        // El repo ya no existe o la App dejó de verlo: no hay issues que leer.
-        if (parsed.value.issues === null) return ok(out);
+        if (parsed.value.issues === null) return ok(null);
         out.push(...parsed.value.issues);
         if (parsed.value.next === null) return ok(out);
         after = parsed.value.next;
@@ -362,29 +404,32 @@ query($owner: String!, $name: String!, $number: Int!) {
         .nullable()
         .safeParse(data.value);
       if (!node.success) return err(unavailable("issue: respuesta inesperada"));
-      const raw = node.data?.repository?.issue;
-      if (raw == null) return ok(null);
-      const issue = translateIssue(raw);
-      return issue.ok ? ok(issue.value) : err(unavailable(issue.error.reason));
+      if (!node.data?.repository) return ok({ kind: "hidden" });
+      const raw = node.data.repository.issue;
+      if (raw != null) {
+        const issue = translateIssue(raw);
+        return issue.ok
+          ? ok({ kind: "found", issue: issue.value })
+          : err(unavailable(issue.error.reason));
+      }
+      // GraphQL dice lo mismo de una borrada que de una transferida; REST redirige (301) al destino.
+      const base = repoPath(canonical);
+      if (!base.ok) return base;
+      const res = await rest(`${base.value}/issues/${number}`);
+      if (!res.ok) return res;
+      if (res.value.kind !== "ok") {
+        return res.value.status === 404 || res.value.status === 410
+          ? ok({ kind: "gone" })
+          : err(unavailable(`issue ${canonical}#${number}: HTTP ${res.value.status}`));
+      }
+      const nodeId = translateIssueNodeId(res.value.body);
+      if (!nodeId.ok) return err(unavailable(nodeId.error.reason));
+      const moved = await issueByNodeId(nodeId.value);
+      if (!moved.ok) return moved;
+      return ok(moved.value ? { kind: "found", issue: moved.value } : { kind: "gone" });
     },
 
-    async issueByNodeId(nodeId) {
-      const data = await graphql(
-        `${ISSUE_FIELDS}
-query($id: ID!) { node(id: $id) { __typename ...IssueFields } }`,
-        { id: nodeId },
-      );
-      if (!data.ok) return data;
-      const node = z
-        .object({ node: z.object({ __typename: z.string() }).loose().nullable() })
-        .nullable()
-        .safeParse(data.value);
-      if (!node.success) return err(unavailable("node: respuesta inesperada"));
-      const raw = node.data?.node;
-      if (raw?.__typename !== "Issue") return ok(null);
-      const issue = translateIssue(raw);
-      return issue.ok ? ok(issue.value) : err(unavailable(issue.error.reason));
-    },
+    issueByNodeId,
 
     async installedAt() {
       const found = await installationOf();

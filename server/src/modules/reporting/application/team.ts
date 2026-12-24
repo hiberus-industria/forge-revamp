@@ -7,7 +7,7 @@ import {
   dayOf,
   type Period,
 } from "../../../shared/kernel/index.ts";
-import { monthsOf, type PeriodRange, previousRange } from "../domain/projects.ts";
+import { comparableRange, monthsOf, type PeriodRange } from "../domain/projects.ts";
 import type { ReadingThresholds } from "../domain/reading-rules.ts";
 import {
   deliveredIn,
@@ -53,7 +53,7 @@ export interface TeamDashboard {
   readonly today: Day;
   /** `closed`: todos los meses cerrados, cifras definitivas. */
   readonly status: "open" | "closed";
-  /** El periodo con el que se compara; nulo si no es todo posterior al lanzamiento (D201). */
+  /** El periodo con el que se compara; nulo si empezó antes del lanzamiento (D201). */
   readonly previous: PeriodRange | null;
   readonly minSample: number;
   readonly delivered: number;
@@ -85,9 +85,8 @@ export const getTeamDashboard =
     units: WorkUnitRepository;
     team: TeamRepository;
     closedPeriods: () => Promise<ReadonlySet<Period>>;
+    /** Fecha de lanzamiento: qué cuenta como entregada (D179) y con qué se compara (D201). */
     launch: Date | null;
-    /** Mes del lanzamiento: antes no hay periodo con el que comparar (D201). */
-    launchPeriod: Period | null;
     /** Tipo de issue de la tabla por persona (11 § 5.4). */
     personType: string;
     thresholds: ReadingThresholds;
@@ -95,8 +94,7 @@ export const getTeamDashboard =
   }): GetTeamDashboard =>
   async (viewer, { range, filters }) => {
     const now = deps.clock.now();
-    const before = previousRange(range);
-    const previous = deps.launchPeriod === null || before.from >= deps.launchPeriod ? before : null;
+    const previous = comparableRange(range, deps.launch);
     const [closed, units] = await Promise.all([deps.closedPeriods(), deps.units.workUnits(null)]);
     const wanted = deliveredIn(
       units,

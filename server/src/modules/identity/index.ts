@@ -48,6 +48,7 @@ export type {
 } from "./application/menu.ts";
 export type {
   IdentityProvider,
+  TokenError,
   TrackerAccounts,
   TrackerVerifyError,
   UsableTrackerKey,

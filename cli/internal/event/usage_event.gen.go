@@ -244,7 +244,8 @@ type Tool struct {
 	// Harness que origina el uso. Cadena validada por patrón, no un enum.
 	Kind string `json:"kind"`
 
-	// Versión del harness tal como la detecta el recolector; null si no se conoce.
+	// Versión de la herramienta tal como la publica su telemetría; null si no se
+	// conoce.
 	Version UsageEventToolVersion `json:"version"`
 }
 
@@ -299,16 +300,18 @@ type UsageEvent struct {
 	// (D110).
 	EventID string `json:"eventId"`
 
-	// Origen de la llamada (D89); null si la fuente no lo da.
+	// Origen de la llamada (D89): agent, subagent o compaction; null si la fuente no
+	// lo da. user solo lo emite un CLI anterior y equivale a agent.
 	Initiator *UsageEventInitiator `json:"initiator,omitempty,omitzero"`
 
 	// Model corresponds to the JSON schema field "model".
 	Model Model `json:"model"`
 
-	// Instante de la llamada, UTC, RFC 3339.
+	// Instante de la llamada, RFC 3339 con cualquier desfase; el CLI lo emite en UTC.
 	OccurredAt time.Time `json:"occurredAt"`
 
-	// Revisión del recolector (D56). Una mayor sustituye las medidas (D114).
+	// Revisión de la tabla de equivalencias (D56). Una mayor sustituye las medidas
+	// (D114).
 	ParserRev int `json:"parserRev"`
 
 	// Provider corresponds to the JSON schema field "provider".
@@ -501,7 +504,8 @@ func (j *UsageEventSpeed) UnmarshalJSON(value []byte) error {
 	return nil
 }
 
-// Versión del harness tal como la detecta el recolector; null si no se conoce.
+// Versión de la herramienta tal como la publica su telemetría; null si no se
+// conoce.
 type UsageEventToolVersion *string
 
 // UnmarshalJSON implements json.Unmarshaler.

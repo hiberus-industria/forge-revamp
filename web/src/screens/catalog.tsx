@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { INSET, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -62,22 +63,24 @@ export function CatalogScreen() {
     });
   };
 
-  const aliasRows = mergeDecided(aliases.data ?? [], decidedAliases);
+  const models = reading(aliases);
+  const redmine = reading(candidates);
+  const aliasRows = mergeDecided(models.data ?? [], decidedAliases);
   const openAliases = aliasRows.filter((a) => a.status === "pending").length;
-  const candidateList = candidates.data?.items ?? [];
+  const candidateList = redmine.data?.items ?? [];
   const projectRows = pendingCandidates(candidateList, outcomes, seen);
   const openProjects = projectRows.filter((c) => !outcomes.has(c.redmineProjectId)).length;
   const headline = catalogHeadline({
-    projects: candidates.data ? openProjects : 0,
-    models: aliases.data ? openAliases : 0,
+    projects: redmine.data ? openProjects : 0,
+    models: models.data ? openAliases : 0,
   });
   const activeClients = (clients.data ?? []).filter((c) => !c.archived);
 
   const requestSync = useMutation({
     mutationFn: async () => unwrap(await api.POST("/v1/catalog/redmine-sync")),
-    onSuccess: () => setSync({ since: Date.now(), last: candidates.data?.lastSyncAt ?? null }),
+    onSuccess: () => setSync({ since: Date.now(), last: redmine.data?.lastSyncAt ?? null }),
   });
-  const lastSyncAt = candidates.data?.lastSyncAt ?? null;
+  const lastSyncAt = redmine.data?.lastSyncAt ?? null;
   useEffect(() => {
     if (!sync) return;
     if (lastSyncAt !== sync.last) {
@@ -93,8 +96,8 @@ export function CatalogScreen() {
   const waiting = openProjects + openAliases;
   // Lo decidido en esta visita sigue en su pestaña aunque ya no quede nada por decidir.
   const decide = projectRows.length > 0 || aliasRows.length > 0;
-  const loadError = aliases.error || candidates.error;
-  const loaded = aliases.data !== undefined && candidates.data !== undefined;
+  const loadError = models.failed || redmine.failed;
+  const loaded = models.data !== undefined && redmine.data !== undefined;
   const tab = chosen ?? (loaded && !decide ? "clients" : "decide");
   const inset = (children: ReactNode) => <div className={cn(INSET, "pb-5")}>{children}</div>;
 

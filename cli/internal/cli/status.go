@@ -10,9 +10,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
+	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
@@ -47,20 +49,23 @@ func newStatusCmd() *cobra.Command {
 
 // readStatus lee el estado local, sin red (08 § Comandos).
 func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
-	s := tui.Status{Server: l.server}
+	var s tui.Status
+	if l.server != config.DefaultServerURL {
+		s.Server = l.server
+	}
 	c, err := l.credentials().Load()
 	switch {
 	case err == nil:
 		s.LoggedIn, s.Name, s.Email = true, c.Name, c.Email
-		if c.ServerURL != "" {
-			s.Server = c.ServerURL
+		if c.For(l.server) != nil {
+			s.Server, s.SessionServer = l.server, c.ServerURL
 		}
 	case errors.Is(err, credentials.ErrUnreadable):
 		s.Unreadable = true
 	case !errors.Is(err, credentials.ErrNotLoggedIn):
 		return s, err
 	}
-	if s.DeviceID, err = optional(statedb.Get(ctx, db, daemon.DeviceIDKey)); err != nil {
+	if s.DeviceID, err = optional(device.ID(ctx, db)); err != nil {
 		return s, err
 	}
 	if s.Blocked, err = queue.ReadBlocked(ctx, db); err != nil {
@@ -98,8 +103,9 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 	return s, nil
 }
 
+// optional deja vacío un ajuste que falta o el id de un equipo sin registrar.
 func optional(v string, err error) (string, error) {
-	if errors.Is(err, statedb.ErrNotFound) {
+	if errors.Is(err, statedb.ErrNotFound) || errors.Is(err, device.ErrNotRegistered) {
 		return "", nil
 	}
 	return v, err

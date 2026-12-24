@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Printer } from "lucide-react";
 import { Fragment } from "react";
 import { ApiError, unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar } from "../components/filters.tsx";
 import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
@@ -47,7 +48,7 @@ const CRUMB = "Informe de cliente";
 
 /**
  * Informe de cliente (D49, D69, visual-direction § Informe de cliente): la vista previa del documento
- * tal y como se imprime, siempre en claro. «Descargar PDF» abre el diálogo de impresión, que deja
+ * tal y como se imprime, siempre en claro. «Guardar PDF» abre el diálogo de impresión, que deja
  * solo la hoja; «Excel» lo descarga. Mes abierto = borrador. Sin nombres de personas.
  */
 export function ReportsScreen() {
@@ -60,13 +61,15 @@ export function ReportsScreen() {
     queryKey: ["periods"],
     queryFn: async () => unwrap(await api.GET("/v1/periods")).items,
   });
-  const active = (clients.data ?? [])
+  const allClients = reading(clients);
+  const months = reading(periods);
+  const active = (allClients.data ?? [])
     .filter((c) => !c.archived || c.id === search.client)
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
   const clientId = search.client ?? active[0]?.id;
   const period =
     search.period ??
-    (periods.data ? (lastClosed(periods.data) ?? periods.data[0]?.period) : undefined);
+    (months.data ? (lastClosed(months.data) ?? months.data[0]?.period) : undefined);
   const level = search.level ?? "tasks";
   const setSearch = (next: ReportsSearch) =>
     void navigate({
@@ -107,10 +110,10 @@ export function ReportsScreen() {
     },
   });
 
-  const r = report.data;
-  const failed = clients.error || periods.error || report.error;
-  const nobody = clients.data !== undefined && active.length === 0;
-  if (failed || nobody || !r || !periods.data) {
+  const { data: r, failed: reportFailed } = reading(report);
+  const failed = allClients.failed || months.failed || reportFailed;
+  const nobody = allClients.data !== undefined && active.length === 0;
+  if (failed || nobody || !r || !months.data) {
     return (
       <>
         <PageHeader
@@ -182,7 +185,7 @@ export function ReportsScreen() {
             className="basis-32 @xl:basis-auto"
             value={period}
             onChange={(e) => setSearch({ period: e.target.value })}
-            options={periods.data.map((p) => ({
+            options={months.data.map((p) => ({
               value: p.period,
               label: monthOption(p.period, p.status, year),
             }))}
@@ -200,7 +203,7 @@ export function ReportsScreen() {
   );
 }
 
-/** Tablas del documento: columnas fijas para las cifras (DESIGN.md › Reglas de detalle). */
+/** Tablas del documento: columnas fijas para las cifras (DESIGN.md › Listas y tablas). */
 const TABLE = "w-full border-collapse [&_tr>*+*]:pl-3 @xl:[&_tr>*+*]:pl-5";
 const TH = "type-caption py-2 text-left align-bottom font-normal text-graphite";
 const NUM = "text-right tabular-nums whitespace-nowrap";
@@ -210,7 +213,7 @@ const SUB =
 /** Lo que en móvil no cabe y no hace falta para leer la fila; al imprimir, siempre. */
 const WIDE = "@max-xl:hidden print:table-cell";
 
-/** El documento A4: papel, siempre con la paleta clara (DESIGN.md › Vista previa imprimible). */
+/** El documento A4: papel, siempre con la paleta clara (DESIGN.md › Components). */
 function ReportDocument(props: { report: ClientReport; level: ReportLevel; today: string }) {
   const r = props.report;
   const draft = r.status === "open";

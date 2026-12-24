@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { INSET, LoadFailed, Section } from "../components/page.tsx";
 import { RowMenu } from "../components/row-menu.tsx";
@@ -20,7 +21,8 @@ export function ClientsSection() {
   const clients = useClients();
   const [added, setAdded] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const rows = sortClients(clients.data ?? []);
+  const { data, failed } = reading(clients);
+  const rows = sortClients(data ?? []);
   return (
     <Section
       flush
@@ -37,7 +39,7 @@ export function ClientsSection() {
         onOpenChange={setCreating}
         onSaved={(client) => setAdded(client.id)}
       />
-      {clients.error ? (
+      {failed ? (
         <div className={cn(INSET, "pb-5")}>
           <LoadFailed what="los clientes" onRetry={() => void clients.refetch()} />
         </div>

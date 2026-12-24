@@ -17,7 +17,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
-	"github.com/hiberus-industria/forge/cli/internal/daemon"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/hint"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/tui"
@@ -41,13 +41,13 @@ func openOnline(ctx context.Context) (online, error) {
 	if _, err := l.credentials().Load(); err != nil {
 		return online{}, fmt.Errorf("no hay sesión: ejecuta forge login (%w)", err)
 	}
-	o := online{local: l, client: api.New(l.server, credentials.CurrentSource{Store: l.credentials()})}
+	o := online{local: l, client: api.New(l.server, credentials.CurrentSource{Store: l.credentials(), Server: l.server})}
 	db, err := statedb.Open(ctx, l.home.StateDB())
 	if err != nil {
 		return o, err
 	}
 	defer func() { _ = db.Close() }()
-	if o.deviceID, err = optional(statedb.Get(ctx, db, daemon.DeviceIDKey)); err != nil {
+	if o.deviceID, err = optional(device.ID(ctx, db)); err != nil {
 		return o, err
 	}
 	return o, nil
@@ -59,6 +59,8 @@ func apiError(err error) error {
 	switch {
 	case errors.Is(err, api.ErrUnauthorized):
 		return errNoSession
+	case errors.Is(err, credentials.ErrOtherServer):
+		return errors.New("tu sesión es de otro servidor de Forge: ejecuta forge login")
 	case errors.As(err, &h) && h.Problem.Detail != "":
 		return fmt.Errorf("%s: %s", h.Problem.Title, h.Problem.Detail)
 	case errors.As(err, &h) && h.Problem.Title != "":

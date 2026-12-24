@@ -125,6 +125,14 @@ func TestServiceStoppedIsAFixableFailure(t *testing.T) {
 func TestSessionProblems(t *testing.T) {
 	ctx := context.Background()
 	db := openDB(t)
+	other := healthy(t, db, nil)
+	other.Server = "https://b"
+	other.Session = func() (credentials.Credentials, error) {
+		return credentials.Credentials{ServerURL: "https://a"}, nil
+	}
+	if f := byID(doctor.Run(ctx, other))["forge.session"]; f.Status != collect.CheckFail || f.Code != "session_other_server" || f.Fix != "forge login" {
+		t.Fatalf("other server = %+v", f)
+	}
 	d := healthy(t, db, nil)
 	d.Session = func() (credentials.Credentials, error) { return credentials.Credentials{}, credentials.ErrNotLoggedIn }
 	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "not_logged_in" || f.Fix != "forge login" {
@@ -137,11 +145,17 @@ func TestSessionProblems(t *testing.T) {
 	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "session_expired" {
 		t.Fatalf("expired = %+v", f)
 	}
-	if err := queue.Block(ctx, db, queue.BlockedForbidden, errors.New("403"), now); err != nil {
+	if err := queue.Block(ctx, db, queue.BlockedDeviceRevoked, errors.New("403"), now); err != nil {
 		t.Fatal(err)
 	}
 	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "device_revoked" {
 		t.Fatalf("revoked = %+v", f)
+	}
+	if err := queue.Block(ctx, db, queue.BlockedNoAccess, errors.New("403"), now); err != nil {
+		t.Fatal(err)
+	}
+	if f := byID(doctor.Run(ctx, d))["forge.session"]; f.Code != "no_access" || !strings.Contains(f.Detail, "pide el rol forge-user") {
+		t.Fatalf("no access = %+v", f)
 	}
 }
 

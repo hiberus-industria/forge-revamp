@@ -47,9 +47,18 @@ func TestStatusBlocked(t *testing.T) {
 	if !strings.Contains(expired, "caducada: ejecuta forge login") || !strings.Contains(expired, "lo pendiente se conserva") {
 		t.Errorf("sesión caducada:\n%s", expired)
 	}
-	revoked := render(t, Status{LoggedIn: true, DeviceID: "d", Blocked: &queue.Blocked{Reason: queue.BlockedForbidden, Since: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)}})
+	revoked := render(t, Status{LoggedIn: true, DeviceID: "d", Blocked: &queue.Blocked{Reason: queue.BlockedDeviceRevoked, Since: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)}})
 	if !strings.Contains(revoked, "dispositivo revocado") {
 		t.Errorf("revocado:\n%s", revoked)
+	}
+	noAccess := render(t, Status{LoggedIn: true, DeviceID: "d", Blocked: &queue.Blocked{Reason: queue.BlockedNoAccess}})
+	for _, want := range []string{"tu cuenta no tiene acceso a Forge", "pide el rol forge-user a quien gestiona Forge", "y después forge login"} {
+		if !strings.Contains(noAccess, want) {
+			t.Errorf("sin acceso: falta %q en:\n%s", want, noAccess)
+		}
+	}
+	if strings.Contains(noAccess, "revocado") {
+		t.Errorf("sin acceso no es un dispositivo revocado:\n%s", noAccess)
 	}
 	none := render(t, Status{})
 	if !strings.Contains(none, "sin sesión") || !strings.Contains(none, "sin registrar") {
@@ -66,6 +75,22 @@ func TestStatusCollectors(t *testing.T) {
 	}})
 	for _, want := range []string{"Claude Code", "✓ leyendo", "en pausa", "opencode 2.5: Forge aún no entiende esta versión",
 		"se guarda en opencode", "Copilot CLI 1.0.130: versión no probada"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("falta %q en:\n%s", want, out)
+		}
+	}
+}
+
+func TestStatusServer(t *testing.T) {
+	if out := render(t, Status{LoggedIn: true, DeviceID: "d"}); strings.Contains(out, "Servidor") {
+		t.Errorf("con el servidor por defecto no se enseña:\n%s", out)
+	}
+	out := render(t, Status{Server: "https://forge.example.com", LoggedIn: true, DeviceID: "d"})
+	if !strings.Contains(out, "https://forge.example.com") || !strings.Contains(out, "✓ enviando") {
+		t.Errorf("otro servidor:\n%s", out)
+	}
+	out = render(t, Status{Server: "https://b.example.com", SessionServer: "https://a.example.com", LoggedIn: true, DeviceID: "d"})
+	for _, want := range []string{"https://b.example.com", "de otro servidor: ejecuta forge login", "https://a.example.com", "en espera de forge login"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("falta %q en:\n%s", want, out)
 		}

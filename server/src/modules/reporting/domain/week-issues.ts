@@ -1,4 +1,5 @@
 import { addDays, type Day, type Decimal, minDay } from "../../../shared/kernel/index.ts";
+import { isDelivered } from "./reading-rules.ts";
 
 /**
  * «Tus issues» de Tu trabajo (D36, D165): las issues de la persona en la semana, cada una con sus
@@ -31,6 +32,7 @@ export interface WeekIssue {
 
 /** Lo que guarda el catálogo de una issue con uso de la persona. */
 export interface IssueCandidate extends Omit<WeekIssue, "delivered" | "sessions"> {
+  readonly state: string;
   readonly stateReason: string | null;
   /** Si la persona tuvo uso imputado a ella en la semana. */
   readonly usedInWeek: boolean;
@@ -60,15 +62,16 @@ const inWeek = (at: Date | null, startsAt: Date, endsAt: Date): boolean =>
   at !== null && at >= startsAt && at < endsAt;
 
 /**
- * Entregada: cerrada como completada dentro de la semana (D99; sin la fecha de despliegue, F083).
+ * Entregada: cerrada como completada dentro de la semana y desde el lanzamiento (D99, D179).
  * En curso: con uso en la semana y abierta al acabarla. El resto (cerrada sin completar o antes)
  * no sale.
  */
 export const classifyIssue = (
   issue: IssueCandidate,
   week: { readonly startsAt: Date; readonly endsAt: Date },
+  launch: Date | null,
 ): "delivered" | "in_progress" | null => {
-  if (issue.stateReason === "completed" && inWeek(issue.closedAt, week.startsAt, week.endsAt)) {
+  if (isDelivered(issue, launch) && inWeek(issue.closedAt, week.startsAt, week.endsAt)) {
     return "delivered";
   }
   if (issue.usedInWeek && (issue.closedAt === null || issue.closedAt >= week.endsAt)) {

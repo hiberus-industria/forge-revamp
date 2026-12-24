@@ -29,6 +29,7 @@ import { createDatabase } from "../../src/shared/db/client.ts";
 import {
   type Clock,
   type Day,
+  err,
   type Id,
   newId,
   ok,
@@ -78,13 +79,20 @@ const gh = {
   /** Issues por `canonical#número`. */
   issues: new Map<string, UpstreamIssue>(),
   nodes: new Map<string, string>(),
-  reads: 0,
+  /** Issues transferidas: `canonical#número` de antes → el de ahora. */
+  moved: new Map<string, string>(),
+  /** Repos de la instalación cuyo contenido la App no ve. */
+  hidden: new Set<string>(),
+  /** Repos cuya lectura de PRs falla. */
+  failing: new Set<string>(),
 };
 const resetGitHub = () => {
   gh.repos = [PICKING, OSIRIS];
   gh.issues.clear();
   gh.nodes.clear();
-  gh.reads = 0;
+  gh.moved.clear();
+  gh.hidden.clear();
+  gh.failing.clear();
 };
 
 const issue = (
@@ -112,15 +120,23 @@ const fakeHost: CodeHost = {
   repositories: async () => ok([...gh.repos]),
   repository: async (id) => ok(gh.repos.find((r) => r.externalId === id) ?? null),
   issues: async (canonical, filter) => {
-    gh.reads += 1;
+    if (gh.hidden.has(canonical)) return ok(null);
     const all = [...gh.issues.values()].filter((i) => i.repository.canonical === canonical);
-    return ok("state" in filter ? all.filter((i) => i.state === "open") : all);
+    if ("state" in filter) return ok(all.filter((i) => i.state === "open"));
+    const { since } = filter;
+    return ok(since === null ? all : all.filter((i) => i.updatedAt >= since));
   },
-  issue: async (canonical, number) => ok(gh.issues.get(`${canonical}#${number}`) ?? null),
+  issue: async (canonical, number) => {
+    if (gh.hidden.has(canonical)) return ok({ kind: "hidden" });
+    const key = `${canonical}#${number}`;
+    const found = gh.issues.get(gh.moved.get(key) ?? key);
+    return ok(found ? { kind: "found", issue: found } : { kind: "gone" });
+  },
   issueByNodeId: async (nodeId) => ok(gh.issues.get(gh.nodes.get(nodeId) ?? "") ?? null),
   // Las PRs se prueban en change-requests.test.ts.
   installedAt: async () => ok(new Date("2026-12-01T00:00:00Z")),
-  changeRequests: async () => ok([]),
+  changeRequests: async (canonical) =>
+    gh.failing.has(canonical) ? err({ kind: "unavailable", reason: "HTTP 502" }) : ok([]),
   changeRequest: async () => ok(null),
   checks: async () => ok([]),
 };
@@ -136,14 +152,18 @@ const task = (externalId: string, projectExternalId: string): UpstreamTask => ({
   estimatedHours: null,
 });
 const redmine = new Map<string, UpstreamTask>([
-  // De un proyecto del catálogo que aún no se sincronizó.
+  // De un proyecto del catálogo, aún sin sincronizar.
   ["4600", task("4600", "10")],
+  ["4700", task("4700", "10")],
   // De un proyecto sin dar de alta.
   ["7000", task("7000", "99")],
 ]);
+/** Redmine no contesta. */
+let redmineDown = false;
 const fakeTracker: WorkTracker = {
   session: () => ({
     task: async (id) => {
+      if (redmineDown) return err({ kind: "unavailable", reason: "HTTP 503" });
       const t = redmine.get(id);
       return ok(t ? { kind: "found", task: t } : { kind: "gone" });
     },
@@ -281,6 +301,7 @@ const baseline = async () => {
 
 beforeEach(async () => {
   now = START;
+  redmineDown = false;
   resetGitHub();
   for (const k of Object.keys(T)) delete T[k];
   for (const k of Object.keys(E)) delete E[k];
@@ -484,6 +505,179 @@ describe("catalog.syncGithub", () => {
     expect(await attributionOf(E.i63 as string)).toMatchObject({
       status: "resolved",
       charge_code_id: T["7000"],
+    });
+  });
+});
+
+describe("pasada cortada (D119, D151)", () => {
+  it("si falla el repo siguiente, los usos de una issue que cambió de tarea van a la nueva", async () => {
+    await baseline();
+    const other = await addChargeCode("4530");
+    put(issue(PICKING, 56, { linkedBranches: ["pantalla-login"], chargeCodeRefs: ["4530"] }));
+    gh.failing.add(OSIRIS.canonical);
+    expect(await catalog.code.sync?.()).toEqual({
+      ok: false,
+      error: { kind: "unavailable", reason: "HTTP 502" },
+    });
+    expect(await attributionOf(E.linked as string)).toMatchObject({
+      status: "resolved",
+      charge_code_id: other,
+    });
+    const run = await pool.query(
+      "SELECT error FROM shared.sweep_runs WHERE job = 'catalog.syncGithub'",
+    );
+    expect(run.rows).toEqual([{ error: "HTTP 502" }]);
+    // La repetición ya no lo ve como un cambio.
+    changes.length = 0;
+    gh.failing.clear();
+    await sync();
+    expect(changes).toEqual([]);
+  });
+
+  it("sin nada guardado, no recalcula", async () => {
+    await baseline();
+    changes.length = 0;
+    gh.failing.add(OSIRIS.canonical);
+    expect((await catalog.code.sync?.())?.ok).toBe(false);
+    expect(changes).toEqual([]);
+  });
+});
+
+describe("issues que dejan de estar abiertas sin que llegue su webhook (D118, D121)", () => {
+  it("una borrada se marca en la siguiente pasada, conserva sus usos y no se vuelve a pedir", async () => {
+    await baseline();
+    const i62 = await workItem(PICKING, 62);
+    gh.issues.delete("github.com/acme/picking#62");
+    expect(await sync()).toMatchObject({ missing: 1 });
+    expect((await workItem(PICKING, 62))?.deleted_at).toEqual(now);
+    expect(await attributionOf(E.i62 as string)).toMatchObject({ work_item_id: i62?.id });
+    expect(await sync()).toMatchObject({ missing: 0 });
+  });
+
+  // La API real no la da por su número en GraphQL; el cliente la encuentra por REST
+  // (github-acl.test.ts). OSIRIS primero: su lista trae la issue antes de que toque leer PICKING.
+  it("una transferida sigue siendo la misma, aunque el destino se lea antes que el origen", async () => {
+    gh.repos = [OSIRIS, PICKING];
+    await baseline();
+    const before = await workItem(PICKING, 56);
+    const old = gh.issues.get("github.com/acme/picking#56") as UpstreamIssue;
+    gh.issues.delete("github.com/acme/picking#56");
+    gh.moved.set("github.com/acme/picking#56", "github.com/acme/osiris#12");
+    put({ ...old, repository: OSIRIS, number: 12 });
+    expect(await sync()).toMatchObject({ missing: 1, created: 0 });
+    expect(await workItem(OSIRIS, 12)).toMatchObject({ id: before?.id, deleted_at: null });
+    expect(await workItem(PICKING, 56)).toBeUndefined();
+    expect(await attributionOf(E.linked as string)).toMatchObject({
+      work_item_id: before?.id,
+      charge_code_id: T["4521"],
+    });
+    expect(await sync()).toMatchObject({ missing: 0, created: 0 });
+  });
+
+  it("un repo que la App no ve no cambia, y al volver a verlo se lee lo que cambió", async () => {
+    await baseline();
+    const stored = async () =>
+      (
+        await pool.query(
+          `SELECT w.number, w.state, w.deleted_at, r.issues_synced_at, r.change_requests_synced_at
+           FROM catalog.work_items w JOIN catalog.repositories r ON r.id = w.repository_id
+           ORDER BY w.number`,
+        )
+      ).rows;
+    const before = await stored();
+    gh.hidden.add(PICKING.canonical);
+    now = new Date("2026-12-14T12:00:00Z");
+    expect(await sync()).toMatchObject({ hiddenRepositories: 1, missing: 0 });
+    // El aviso de una de sus issues tampoco la da por borrada.
+    await post("issues", {
+      action: "edited",
+      issue: { number: 60 },
+      repository: ghRepo(PICKING),
+    });
+    expect(await stored()).toEqual(before);
+
+    put(issue(PICKING, 60, { state: "closed", closedAt: now }));
+    gh.hidden.clear();
+    now = new Date("2026-12-14T15:00:00Z");
+    expect(await sync()).toMatchObject({ hiddenRepositories: 0 });
+    expect((await stored()).find((w) => w.number === 60)).toMatchObject({ state: "closed" });
+  });
+
+  it("un repo que se ve y no tiene issues abiertas sí las da por borradas", async () => {
+    await baseline();
+    gh.issues.clear();
+    expect(await sync()).toMatchObject({ missing: 7, hiddenRepositories: 0 });
+    const alive = await pool.query("SELECT 1 FROM catalog.work_items WHERE deleted_at IS NULL");
+    expect(alive.rowCount).toBe(0);
+  });
+});
+
+describe("campo «Redmine» con Redmine caído (D153)", () => {
+  const NO_VALUE = { charge_code_id: null, charge_code_error: null, charge_code_ref: null };
+
+  it("una issue nueva no queda como «no existe» y se enlaza en la siguiente pasada", async () => {
+    redmineDown = true;
+    await baseline();
+    // La 4521 está en el catálogo: no hay que preguntar.
+    expect(await workItem(PICKING, 56)).toMatchObject({ charge_code_id: T["4521"] });
+    expect(await workItem(PICKING, 64)).toMatchObject(NO_VALUE);
+    expect(await workItem(PICKING, 61)).toMatchObject(NO_VALUE);
+    redmineDown = false;
+    await sync();
+    const i64 = await workItem(PICKING, 64);
+    expect(i64).toMatchObject({ charge_code_error: null, charge_code_ref: "4600" });
+    expect(await attributionOf(E.i64 as string)).toMatchObject({
+      status: "resolved",
+      charge_code_id: i64?.charge_code_id,
+    });
+    // La que de verdad no existe se sabe ahora.
+    expect(await workItem(PICKING, 61)).toMatchObject({ charge_code_error: "not_found" });
+  });
+
+  it("si cambia el valor, la issue sigue con su tarea hasta que Redmine contesta", async () => {
+    await sync();
+    redmineDown = true;
+    put(issue(PICKING, 56, { chargeCodeRefs: ["7000"] }));
+    await sync();
+    expect(await workItem(PICKING, 56)).toMatchObject({
+      charge_code_id: T["4521"],
+      charge_code_error: null,
+      charge_code_ref: "4521",
+    });
+    redmineDown = false;
+    await sync();
+    expect(await workItem(PICKING, 56)).toMatchObject({
+      charge_code_id: null,
+      charge_code_error: "unknown_project",
+      charge_code_ref: "7000",
+    });
+  });
+
+  it("una issue cerrada, que no se relee en cada pasada, también se vuelve a preguntar", async () => {
+    const closed = { state: "closed", closedAt: START, updatedAt: START } as const;
+    put(issue(PICKING, 60, closed));
+    await sync();
+    now = new Date("2026-12-14T12:00:00Z");
+    await sync();
+    // El campo se rellena en el Project: no cambia la fecha de la issue.
+    redmineDown = true;
+    put(issue(PICKING, 60, { ...closed, chargeCodeRefs: ["4700"] }));
+    gh.nodes.set("I_node_60", "github.com/acme/picking#60");
+    await post("projects_v2_item", {
+      action: "edited",
+      projects_v2_item: { content_type: "Issue", content_node_id: "I_node_60" },
+    });
+    expect(await workItem(PICKING, 60)).toMatchObject(NO_VALUE);
+    // Otra pasada con Redmine aún caído no la pierde.
+    now = new Date("2026-12-14T12:15:00Z");
+    await sync();
+    expect(await workItem(PICKING, 60)).toMatchObject(NO_VALUE);
+    redmineDown = false;
+    now = new Date("2026-12-14T12:30:00Z");
+    await sync();
+    expect(await workItem(PICKING, 60)).toMatchObject({
+      charge_code_error: null,
+      charge_code_ref: "4700",
     });
   });
 });

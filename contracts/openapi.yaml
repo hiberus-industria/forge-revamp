@@ -4,8 +4,7 @@ info:
   version: 0.1.0
   description: |
     API REST de Forge. Prefijo `/v1`, JSON, errores RFC 9457
-    (`application/problem+json`), autenticación Bearer JWT de Keycloak y
-    paginación por cursor. Ver `docs/architecture/09-api-spa.md`.
+    (`application/problem+json`) y autenticación Bearer JWT de Keycloak. Ver `docs/architecture/09-api-spa.md`.
     Cada paquete añade aquí sus endpoints.
   license:
     name: Propietaria (Hiberus)
@@ -89,6 +88,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dashboards/work-items:
@@ -147,6 +148,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dashboards/projects:
@@ -189,6 +192,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dashboards/team:
@@ -249,6 +254,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/work-items/{id}/unit:
@@ -278,6 +285,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /healthz:
@@ -366,9 +375,9 @@ paths:
       description: |
         Autenticado por la firma HMAC `X-Hub-Signature-256` con el secreto del webhook, no por
         token. Se deduplica por `X-GitHub-Delivery` y solo encola la relectura del recurso
-        (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos que
-        lee P2.3c: `issues`, `create`, `repository` y `projects_v2_item`; el resto se contesta
-        con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
+        (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos:
+        `issues`, `create`, `repository`, `projects_v2_item`, `pull_request`,
+        `pull_request_review`, `check_suite` y `workflow_run`; el resto se contesta con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
       security: []
       parameters:
         - { name: X-GitHub-Event, in: header, required: true, schema: { type: string } }
@@ -509,8 +518,7 @@ paths:
       summary: Persona autenticada, rol y contadores del menú
       description: |
         Si la persona no existe se crea en el primer acceso (P1.2). Lleva
-        los contadores del menú (D95); cada paquete rellena los suyos y,
-        hasta entonces, valen 0.
+        los contadores del menú (D95).
       responses:
         "200":
           description: La persona del token.
@@ -522,6 +530,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/onboarding:
@@ -551,6 +561,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ingest/events:
@@ -591,7 +603,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/DeviceForbidden"
         "413":
           $ref: "#/components/responses/Problem"
         "415":
@@ -608,13 +620,15 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ingest/channels:
     get:
       operationId: listIngestChannels
       tags: [ingest]
-      summary: Canales que paga Hiberus
+      summary: Canales que Forge registra
       description: |
         Herramienta + proveedor que el CLI debe enviar (D58); el resto lo
         descarta en local y solo lo cuenta en el heartbeat. `provider = "*"`
@@ -640,6 +654,8 @@ paths:
                           type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/devices:
@@ -675,6 +691,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/devices/heartbeat:
@@ -705,13 +723,11 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: El dispositivo no es de la persona o está revocado.
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/Problem"
+          $ref: "#/components/responses/DeviceForbidden"
         "413":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/devices:
@@ -734,6 +750,8 @@ paths:
                       $ref: "#/components/schemas/Device"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/devices/{id}:
@@ -757,6 +775,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/model-aliases:
@@ -793,6 +813,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/model-aliases/{id}:
@@ -837,6 +859,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/models:
@@ -876,6 +900,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/subscriptions:
@@ -901,6 +927,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/subscriptions/{id}/unit-prices:
@@ -963,6 +991,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/credentials/redmine:
@@ -982,7 +1012,7 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "503":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/RedmineKeyUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     put:
@@ -1026,7 +1056,7 @@ paths:
         "502":
           $ref: "#/components/responses/Problem"
         "503":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/RedmineKeyUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1041,7 +1071,7 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "503":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/RedmineKeyUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/clients:
@@ -1067,6 +1097,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1099,6 +1131,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/clients/{id}:
@@ -1149,6 +1183,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/projects:
@@ -1174,6 +1210,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1217,6 +1255,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/projects/{id}:
@@ -1261,6 +1301,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/redmine/candidates:
@@ -1293,6 +1335,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/redmine/candidates/{redmineProjectId}:
@@ -1339,16 +1383,18 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/catalog/redmine-sync:
     post:
       operationId: syncRedmine
       tags: [catalog]
-      summary: «Sincronizar» con Redmine
+      summary: «Sincronizar» con Redmine y GitHub
       description: |
-        Solo managers. Encola `catalog.syncRedmine` (como mucho una pasada en cola y
-        una en marcha, D146); la hora de la última sale en `GET /v1/redmine/candidates`.
+        Solo managers. Encola `catalog.syncRedmine` y `catalog.syncGithub` (como mucho una
+        pasada en cola y una en marcha de cada uno, D146, D151); la hora de la última sale en `GET /v1/redmine/candidates`.
       responses:
         "202":
           description: Encolada.
@@ -1364,6 +1410,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/admin/health:
@@ -1389,6 +1437,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/admin/resync-requests:
@@ -1422,6 +1472,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets:
@@ -1452,6 +1504,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}:
@@ -1474,6 +1528,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/lines/{lineId}:
@@ -1521,6 +1577,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/assign:
@@ -1559,6 +1617,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1597,6 +1657,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/confirm:
@@ -1607,7 +1669,7 @@ paths:
       description: |
         Exige la `version` que vio la persona (409 si el día cambió, F034) y que no quede
         nada «Sin tarea» (409). Fija las horas y congela la imputación del día. Confirmar un
-        día ya confirmado no hace nada. El envío a Redmine llega con P2.4a2.
+        día ya confirmado no hace nada. Encola el envío a Redmine (D160).
       parameters:
         - $ref: "#/components/parameters/TimesheetDate"
       requestBody:
@@ -1631,6 +1693,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/timesheets/{date}/reopen:
@@ -1652,6 +1716,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/assign-targets:
@@ -1695,6 +1761,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/active-context:
@@ -1742,6 +1810,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1755,6 +1825,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me/context:
@@ -1798,6 +1870,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/work-calendar:
@@ -1830,6 +1904,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods:
@@ -1838,8 +1914,8 @@ paths:
       tags: [periods]
       summary: Meses de Cierre de mes (manager)
       description: |
-        Del mes de hoy al primero que se cierra (el del lanzamiento, D192), del más reciente al
-        más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
+        El mes de hoy, los cerrados y los que tienen usos, desde el del lanzamiento (D192), del
+        más reciente al más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
       responses:
         "200":
           description: Los meses.
@@ -1858,6 +1934,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods/{period}/checklist:
@@ -1891,6 +1969,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods/{period}/close:
@@ -1925,6 +2005,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/periods/{period}/reopen:
@@ -1968,6 +2050,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/clients/{id}:
@@ -2019,6 +2103,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/IdentityUnavailable"
         default:
           $ref: "#/components/responses/Problem"
 components:
@@ -2067,7 +2153,33 @@ components:
     Forbidden:
       description: |
         Token válido, pero la cuenta no tiene ningún rol de Forge
-        (`forge-user`, `forge-manager`) o la persona está desactivada.
+        (`forge-user`, `forge-manager`) o la persona está desactivada
+        (`urn:forge:no-access`), o le falta el rol de manager (`about:blank`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    DeviceForbidden:
+      description: |
+        El dispositivo está revocado, es de otra persona o no consta
+        (`urn:forge:device-not-allowed`), o la cuenta no tiene acceso
+        (`urn:forge:no-access`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    IdentityUnavailable:
+      description: |
+        No se puede comprobar el token (`urn:forge:identity-unavailable`): Keycloak no
+        entrega sus claves. No dice nada del token: se repite más tarde (D216).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    RedmineKeyUnavailable:
+      description: |
+        Este servidor no tiene Redmine (`urn:forge:tracker-not-configured`) o no se
+        puede comprobar el token (`urn:forge:identity-unavailable`).
       content:
         application/problem+json:
           schema:
@@ -2283,6 +2395,9 @@ components:
               const: confirmed
             modelId:
               type: string
+              minLength: 3
+              maxLength: 300
+              pattern: "/"
               examples: [microsoft/mai-code-2-flash]
         - type: object
           additionalProperties: false
@@ -2315,7 +2430,7 @@ components:
             - "null"
           examples: [tensorx]
         currentUnitPriceUsd:
-          description: Precio por crédito de hoy; nulo en `usd`.
+          description: Precio por crédito de hoy; nulo en `usd` y en `credits` si aún no hay precio vigente.
           type:
             - string
             - "null"
@@ -2379,8 +2494,17 @@ components:
       description: Detalle de error RFC 9457.
       properties:
         type:
+          description: |
+            Lo que distinguen el CLI y la SPA, que nunca deciden por el texto (D216):
+            sin acceso a Forge (403), dispositivo no autorizado (403), no se puede
+            comprobar el token (503) y servidor sin Redmine (503). El resto, `about:blank`.
           type: string
-          format: uri-reference
+          enum:
+            - about:blank
+            - urn:forge:no-access
+            - urn:forge:device-not-allowed
+            - urn:forge:identity-unavailable
+            - urn:forge:tracker-not-configured
         title:
           type: string
         status:
@@ -2434,7 +2558,7 @@ components:
         closeBlockedBy:
           description: Por qué no se puede cerrar ahora; nulo si se puede o ya está cerrado.
           type: [string, "null"]
-          enum: [not_finished, before_launch, already_closed, previous_open, blocked, null]
+          enum: [not_finished, before_launch, previous_open, blocked, null]
     PeriodChecklist:
       allOf:
         - $ref: "#/components/schemas/PeriodSummary"
@@ -4103,7 +4227,7 @@ components:
                 description: Laborable según el calendario laboral (D108).
                 type: boolean
               confirmed:
-                description: Confirmado en «Horas». Hasta P2.4a1, siempre `false`.
+                description: Confirmado en «Horas».
                 type: boolean
         subscriptions:
           description: Las suscripciones con gasto en el mes, de más a menos.
@@ -4206,8 +4330,8 @@ components:
           type: integer
           minimum: 0
           description: |
-            Proyectos de Redmine por decidir (ni dados de alta ni descartados, D147)
-            y modelos sin decidir.
+            Proyectos de Redmine por decidir (ni dados de alta ni descartados, y con
+            horas recientes, D147, D148) y modelos sin decidir.
         health:
           type: integer
           minimum: 0
@@ -4719,7 +4843,7 @@ components:
                 items:
                   $ref: "#/components/schemas/DeviceProblem"
         chargeCodeIssues:
-          description: Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153).
+          description: Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). Como mucho, 100.
           type: array
           items:
             type: object
@@ -4828,7 +4952,7 @@ components:
         failedJobs:
           description: |
             Trabajos cuyo último intento falló en los últimos 7 días (D138,
-            D171); suman al contador.
+            D171); suman al contador. Como mucho, 50.
           type: array
           items:
             type: object
@@ -5083,6 +5207,7 @@ components:
         usageEventIds:
           type: array
           minItems: 1
+          maxItems: 5000
           items:
             type: string
             format: uuid
@@ -5093,6 +5218,8 @@ components:
         groupKey:
           description: La `key` de un grupo «Sin tarea» de la vista del día.
           type: string
+          minLength: 1
+          maxLength: 2000
     TimesheetDaySummary:
       type: object
       required: [day, status, uses, unresolved, minutes, workHours, export]

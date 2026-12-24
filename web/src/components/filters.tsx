@@ -42,7 +42,7 @@ const optionsOf = (f: FacetSpec) =>
     : [...f.options, { value: f.value, label: f.missing ?? f.value }];
 
 /**
- * La zona de filtros, igual en todas las pantallas que filtran (DESIGN.md › Filtros): primero el
+ * La zona de filtros, igual en todas las pantallas que filtran (DESIGN.md › Layout): primero el
  * periodo o el alcance, después los filtros y, si hay alguno puesto, «Limpiar». Con poco ancho, los
  * filtros van a un panel tras un botón que dice cuántos hay.
  */

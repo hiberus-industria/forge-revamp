@@ -89,6 +89,7 @@ export type {
 export type { Client, ClientId } from "./domain/client.ts";
 export type { Project, ProjectId } from "./domain/project.ts";
 export type {
+  IssueLookup,
   RepositoryId,
   RepositoryVisibility,
   UpstreamIssue,

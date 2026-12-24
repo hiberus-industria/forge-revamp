@@ -81,6 +81,18 @@ var migrations = []string{
 		cost_usd  REAL    NOT NULL,
 		credits   REAL    NOT NULL
 	);`,
+	// 4 · P5.2b: vuelve a la cola lo que se apartó por un 404 o un 408, que
+	// daba el proxy y no Forge (D216).
+	`INSERT INTO outbox (event_id, parser_rev, payload, enqueued_at)
+		SELECT event_id, COALESCE(json_extract(CAST(payload AS TEXT), '$.parserRev'), 1), payload,
+			strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+		FROM dead_letter
+		WHERE reason IN ('http_404', 'http_408') AND json_valid(CAST(payload AS TEXT))
+		ORDER BY failed_at
+		ON CONFLICT (event_id) DO UPDATE SET parser_rev = excluded.parser_rev, payload = excluded.payload
+		WHERE excluded.parser_rev > outbox.parser_rev;
+	DELETE FROM dead_letter
+		WHERE reason IN ('http_404', 'http_408') AND json_valid(CAST(payload AS TEXT));`,
 }
 
 // Open abre (o crea) la base y la deja en la última versión. Varios procesos

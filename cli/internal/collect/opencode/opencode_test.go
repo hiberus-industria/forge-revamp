@@ -479,7 +479,7 @@ func TestRenamedCompletedPathPausesAsActiveWithoutData(t *testing.T) {
 	runner.SetClock(func() time.Time { return now })
 	var queued int
 	pass := func() collect.Outcome {
-		out, err := runner.Run(context.Background(), New(), "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e",
+		out, err := runner.Run(context.Background(), New(),
 			func(_ context.Context, _ *sql.Tx, evs []event.UsageEvent) error { queued += len(evs); return nil })
 		must(t, err)
 		return out

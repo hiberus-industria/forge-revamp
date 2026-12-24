@@ -4,6 +4,7 @@ package service
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"syscall"
 
@@ -25,6 +26,7 @@ func Spawn(exe string, args ...string) error {
 
 func start(exe string, args []string, flags uint32) error {
 	cmd := exec.Command(exe, args...)
+	cmd.Env = daemonEnv(os.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", exe, err)

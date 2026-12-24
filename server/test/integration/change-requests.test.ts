@@ -31,7 +31,7 @@ import {
 } from "../../src/modules/reporting/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
-import { type Clock, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
+import { type Clock, err, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
@@ -52,6 +52,8 @@ const sessions: Record<string, string> = {};
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
 const PROJECT = randomUUID();
 const INSTALLED = new Date("2026-12-01T00:00:00Z");
+/** Reinstalar la App la adelanta. */
+let installedAt = INSTALLED;
 
 // ── GitHub falso ─────────────────────────────────────────────────────────────────────────────
 
@@ -72,6 +74,8 @@ const gh = {
   issues: new Map<string, UpstreamIssue>(),
   prs: new Map<string, UpstreamChangeRequest>(),
   checks: new Map<string, UpstreamCheck[]>(),
+  /** Issues (`canonical#número`) cuya lectura falla. */
+  failing: new Set<string>(),
 };
 
 const issue = (number: number, extra: Partial<UpstreamIssue> = {}): UpstreamIssue => ({
@@ -130,9 +134,15 @@ const fakeHost: CodeHost = {
     const all = [...gh.issues.values()].filter((i) => i.repository.canonical === canonical);
     return ok("state" in filter ? all.filter((i) => i.state === "open") : all);
   },
-  issue: async (canonical, number) => ok(gh.issues.get(`${canonical}#${number}`) ?? null),
+  issue: async (canonical, number) => {
+    if (gh.failing.has(`${canonical}#${number}`)) {
+      return err({ kind: "unavailable", reason: "HTTP 502" });
+    }
+    const found = gh.issues.get(`${canonical}#${number}`);
+    return ok(found ? { kind: "found", issue: found } : { kind: "gone" });
+  },
   issueByNodeId: async () => ok(null),
-  installedAt: async () => ok(INSTALLED),
+  installedAt: async () => ok(installedAt),
   changeRequests: async (canonical, since) =>
     ok(
       [...gh.prs.values()]
@@ -249,9 +259,11 @@ const merged: ChangeRequestId[] = [];
 // Cada test parte de una base y un GitHub falso propios: el catálogo de código y los comentarios
 // son de todo el repo, y cada test crea lo que necesita (`withPr100`, …).
 beforeEach(async () => {
+  installedAt = INSTALLED;
   gh.issues.clear();
   gh.prs.clear();
   gh.checks.clear();
+  gh.failing.clear();
   posted.clear();
   Object.assign(calls, { create: 0, update: 0, find: 0 });
   merged.length = 0;
@@ -416,6 +428,37 @@ describe("coste de una PR", () => {
     await sync();
     expect(await prRow(90)).toBeUndefined();
   });
+
+  it("con la App reinstalada, una PR que ya estaba sigue hasta el merge; las otras de antes no entran", async () => {
+    await withPr100();
+    installedAt = new Date("2026-12-14T00:00:00Z");
+    const mergedAt = new Date("2026-12-15T08:30:00Z");
+    pr(100, "56-login", "main", {
+      state: "merged",
+      mergedAt,
+      closedAt: mergedAt,
+      closingIssues: [{ repository: PICKING, number: 56 }],
+    });
+    pr(107, "otra", "main");
+    await sync();
+    expect(await prRow(100)).toMatchObject({ state: "merged", closed_at: mergedAt });
+    expect(merged).toEqual([(await prRow(100))?.id]);
+    expect(await costOf(100)).toBe("15.50");
+    expect(await prRow(107)).toBeUndefined();
+  });
+
+  it("las issues de cierre de una PR no traen la rama por defecto del repo: se queda la que era", async () => {
+    await withPr100();
+    pr(100, "56-login", "main", {
+      closingIssues: [{ repository: { ...PICKING, defaultBranch: null }, number: 56 }],
+    });
+    await handle({ kind: "change_request", repository: PICKING, number: 100 });
+    const repo = await pool.query(
+      "SELECT default_branch FROM catalog.repositories WHERE github_id = $1",
+      [PICKING.externalId],
+    );
+    expect(repo.rows).toEqual([{ default_branch: "main" }]);
+  });
 });
 
 describe("comentario de coste", () => {
@@ -500,6 +543,50 @@ describe("comentario de coste", () => {
     expect(merged).toEqual([row?.id]);
     const r = await publish([row?.id as ChangeRequestId]);
     expect(r.failed).toBe(0);
+  });
+});
+
+describe("lectura cortada (D119, D151)", () => {
+  /** Una PR que cierra una issue que no se puede leer: ahí se corta. */
+  const failingPr = (number: number, closing: readonly number[] = []) => {
+    gh.failing.add(`${PICKING.canonical}#99`);
+    pr(number, `${number}-x`, "main", {
+      closingIssues: [...closing, 99].map((n) => ({ repository: PICKING, number: n })),
+    });
+  };
+
+  it("la pasada pide el comentario final de la PR mergeada y revisa las ramas de integración", async () => {
+    await addEvent({ at: "2026-12-11T09:00:00Z", branch: "pre", usd: 7 });
+    pr(103, "pre", "main");
+    await sync();
+    expect((await prRow(103))?.head_integration).toBe(false);
+    // De la más reciente a la más antigua: la 102 se guarda y la 109 corta.
+    const mergedAt = new Date("2026-12-15T08:30:00Z");
+    failingPr(109);
+    pr(102, "develop", "pre", { state: "merged", mergedAt, closedAt: mergedAt });
+    expect((await catalog.code.sync?.())?.ok).toBe(false);
+    expect(await prRow(109)).toBeUndefined();
+    expect(merged).toEqual([(await prRow(102))?.id]);
+    expect((await prRow(103))?.head_integration).toBe(true);
+  });
+
+  it("el aviso de una PR recalcula la issue de cierre que sí se leyó", async () => {
+    const id = await addEvent({ at: "2026-12-11T09:00:00Z", branch: "57-export", usd: 1 });
+    await sync();
+    gh.issues.set(`${PICKING.canonical}#57`, issue(57, { chargeCodeRefs: ["4821"] }));
+    failingPr(109, [57]);
+    const read = await catalog.code.handle?.({
+      kind: "change_request",
+      repository: PICKING,
+      number: 109,
+    });
+    expect(read).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+    const { rows } = await pool.query(
+      `SELECT a.status, w.number FROM attribution.attributions a
+       LEFT JOIN catalog.work_items w ON w.id = a.work_item_id WHERE a.usage_event_id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ status: "resolved", number: 57 }]);
   });
 });
 

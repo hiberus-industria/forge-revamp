@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { parseJsonBody } from "../../../../shared/http/body.ts";
-import { problem } from "../../../../shared/http/problem.ts";
+import { PROBLEM_TYPES, problem } from "../../../../shared/http/problem.ts";
 import type { StoredTrackerKey } from "../../application/ports.ts";
 import type { TrackerKeys } from "../../application/tracker-key.ts";
 import type { AuthenticatedEnv } from "./http.ts";
@@ -14,6 +14,15 @@ const view = (key: StoredTrackerKey, lastExportAt: Date | null) => ({
   lastExportAt: lastExportAt?.toISOString() ?? null,
 });
 
+const notConfigured = (c: Parameters<typeof problem>[0]) =>
+  problem(
+    c,
+    503,
+    "Redmine no está configurado",
+    "Este servidor no tiene la URL de Redmine o el anillo de claves.",
+    PROBLEM_TYPES.trackerNotConfigured,
+  );
+
 const body = z.object({ apiKey: z.string().trim().min(8).max(128).regex(/^\S+$/, "sin espacios") });
 
 /**
@@ -23,14 +32,7 @@ const body = z.object({ apiKey: z.string().trim().min(8).max(128).regex(/^\S+$/,
 export const trackerKeyRoutes = (keys: TrackerKeys | null): Hono<AuthenticatedEnv> =>
   new Hono<AuthenticatedEnv>()
     .use(async (c, next) => {
-      if (!keys) {
-        return problem(
-          c,
-          503,
-          "Redmine no está configurado",
-          "Este servidor no tiene la URL de Redmine o el anillo de claves.",
-        );
-      }
+      if (!keys) return notConfigured(c);
       await next();
     })
     .get("/", async (c) => {
@@ -39,7 +41,7 @@ export const trackerKeyRoutes = (keys: TrackerKeys | null): Hono<AuthenticatedEn
       return c.json(view(key, await keys.lastExportAt(key.personId)));
     })
     .put("/", async (c) => {
-      if (!keys) return problem(c, 503, "Redmine no está configurado");
+      if (!keys) return notConfigured(c);
       const parsed = await parseJsonBody(c, body);
       if (!parsed.ok) return problem(c, 400, "Cuerpo no válido", parsed.error.issues.join("; "));
       const result = await keys.save(c.var.current.person, parsed.value.apiKey);

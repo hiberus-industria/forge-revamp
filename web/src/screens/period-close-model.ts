@@ -180,7 +180,7 @@ export const periodHeadline = (
   };
 };
 
-/** La nota bajo «Cerrar <mes>»: el motivo si está desactivado (DESIGN.md › Botón deshabilitado). */
+/** La nota bajo «Cerrar <mes>»: el motivo si está desactivado (DESIGN.md › Components). */
 export const closeNote = (c: PeriodChecklist, armed: boolean): string => {
   switch (c.closeBlockedBy) {
     case "not_finished":
@@ -243,7 +243,7 @@ const workdaysOf = (period: string, calendar: readonly CalendarDay[]): Set<IsoDa
   return out;
 };
 
-/** La tira de 31 celdas de una persona (DESIGN.md › Tira del mes). */
+/** La tira de 31 celdas de una persona (DESIGN.md › Components). */
 export const personCells = (input: {
   period: string;
   person: Pick<Person, "confirmed" | "unconfirmed">;

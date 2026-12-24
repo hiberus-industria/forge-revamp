@@ -10,6 +10,7 @@ import {
 } from "../../../shared/kernel/index.ts";
 import {
   type AmountMode,
+  comparableRange,
   monthsOf,
   type PeriodRange,
   type ProjectCostRow,
@@ -17,7 +18,6 @@ import {
   type ProjectHoursRow,
   type ProjectNames,
   type ProjectsSummary,
-  previousRange,
   projectsSummary,
 } from "../domain/projects.ts";
 import type { ReadingThresholds } from "../domain/reading-rules.ts";
@@ -66,22 +66,21 @@ export const getProjectsDashboard =
   (deps: {
     repository: ProjectsRepository;
     closedPeriods: () => Promise<ReadonlySet<Period>>;
-    /** Mes del lanzamiento (D179): antes no hay periodo con el que comparar (D201). */
-    launch: Period | null;
+    /** Fecha de lanzamiento (D179): decide si hay periodo con el que comparar (D201). */
+    launch: Date | null;
     thresholds: ReadingThresholds;
     clock: Clock;
   }): GetProjectsDashboard =>
   async (viewer, { range, mode }) => {
     const now = deps.clock.now();
-    const before = previousRange(range);
-    const comparable = deps.launch === null || before.from >= deps.launch;
+    const previous = comparableRange(range, deps.launch);
     const [closed, costs, hours, days, previousCosts, previousHours] = await Promise.all([
       deps.closedPeriods(),
       deps.repository.costs(range),
       deps.repository.hours(range),
       deps.repository.days(range),
-      comparable ? deps.repository.costs(before) : [],
-      comparable ? deps.repository.hours(before) : [],
+      previous ? deps.repository.costs(previous) : [],
+      previous ? deps.repository.hours(previous) : [],
     ]);
     const names = await deps.repository.names({
       clients: present([...costs, ...hours].map((r) => r.clientId)),
@@ -108,7 +107,7 @@ export const getProjectsDashboard =
         costs,
         hours,
         days,
-        previous: comparable ? { range: before, costs: previousCosts, hours: previousHours } : null,
+        previous: previous ? { range: previous, costs: previousCosts, hours: previousHours } : null,
         names,
         thresholds: deps.thresholds,
       }),

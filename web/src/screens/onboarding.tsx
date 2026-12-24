@@ -5,7 +5,7 @@ import { unwrap } from "../api/client.ts";
 import { useApp, useMe } from "../app-context.tsx";
 import { DayBars } from "../components/day-bars.tsx";
 import { InstallGuide } from "../components/install-guide.tsx";
-import { Empty, Loading, Section } from "../components/page.tsx";
+import { Empty, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { StepsShell } from "../layout/steps-shell.tsx";
 import { isoDay, madridDate } from "../locale.ts";
@@ -33,7 +33,7 @@ const POLL_MS = 3_000;
 const DEVICES_QUERY = ["me", "devices"] as const;
 
 /**
- * Primeros pasos (`/onboarding`, visual-direction § Primeros pasos, D168, D169, D211): ruta y
+ * Primeros pasos (`/onboarding`, visual-direction § Primeros pasos, D168, D169, D221): ruta y
  * marco propios, sin el menú de la app. La SPA refleja lo que hace el CLI: cada paso se completa desde
  * donde se haga y la página avanza sola con el primer heartbeat, la clave y la recuperación.
  */
@@ -224,6 +224,8 @@ function RedmineStep(props: { onNext: () => void }) {
         <Loading />
       ) : key.state === "unavailable" ? (
         <Empty message="Este servidor no está conectado a Redmine: puedes seguir." />
+      ) : key.query.error && key.query.data === undefined ? (
+        <LoadFailed what="los datos de tu clave" onRetry={() => void key.query.refetch()} />
       ) : saved ? (
         <Empty message={`Clave guardada: entras en Redmine como ${saved.login}.`} />
       ) : (

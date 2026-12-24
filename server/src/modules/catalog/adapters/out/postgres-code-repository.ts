@@ -148,7 +148,7 @@ export const postgresCodeRepository = (db: Database): CodeRepository => {
             githubId: up.externalId,
             canonical: up.canonical,
             aliases,
-            defaultBranch: up.defaultBranch,
+            ...(up.defaultBranch ? { defaultBranch: up.defaultBranch } : {}),
             ...(up.visibility ? { visibility: up.visibility } : {}),
           })
           .where(eq(repositories.id, current.id))
@@ -259,6 +259,21 @@ export const postgresCodeRepository = (db: Database): CodeRepository => {
       });
     },
 
+    async openIssueNumbers(repositoryId) {
+      const rows = await db
+        .select({ number: workItems.number })
+        .from(workItems)
+        .where(
+          and(
+            eq(workItems.repositoryId, repositoryId),
+            eq(workItems.state, "open"),
+            isNull(workItems.deletedAt),
+          ),
+        )
+        .orderBy(workItems.number);
+      return rows.map((r) => r.number);
+    },
+
     async markWorkItemDeleted(id, at) {
       await db
         .update(workItems)
@@ -325,6 +340,16 @@ export const postgresCodeRepository = (db: Database): CodeRepository => {
         .update(repositories)
         .set({ changeRequestsSyncedAt: at })
         .where(eq(repositories.id, id));
+    },
+
+    async hasChangeRequest(repositoryId, number) {
+      const rows = await db
+        .select({ id: changeRequests.id })
+        .from(changeRequests)
+        .where(
+          and(eq(changeRequests.repositoryId, repositoryId), eq(changeRequests.number, number)),
+        );
+      return rows.length > 0;
     },
 
     async saveChangeRequest(repository, cr, closingWorkItems) {

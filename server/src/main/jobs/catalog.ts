@@ -144,11 +144,14 @@ const registerGithubJobs = async (
     const r = result.value;
     githubRuns.add(1, { "forge.job": SYNC_CODE_HOST_JOB, "forge.result": "ok" });
     githubIssues.add(r.issues, { "forge.change": "read" });
+    githubIssues.add(r.missing, { "forge.change": "missing" });
     githubIssues.add(r.created, { "forge.change": "created" });
     githubIssues.add(r.relinked, { "forge.change": "relinked" });
     githubChangeRequests.add(r.changeRequests);
     if (r.checksFailed > 0)
       logger.warn({ checksFailed: r.checksFailed }, "github sync: CI unreadable");
+    if (r.hiddenRepositories > 0)
+      logger.warn({ hiddenRepositories: r.hiddenRepositories }, "github sync: repos unreadable");
     logger.info({ ...r }, "github sync done");
   });
   await boss.work<unknown>(CODE_HOST_SIGNAL_JOB, async ([job]) => {
@@ -194,6 +197,7 @@ export const registerCatalogJobs = async (
     chargeCodes.add(r.chargeCodesWritten - r.chargeCodesMoved, { "forge.change": "written" });
     chargeCodes.add(r.chargeCodesMoved, { "forge.change": "moved" });
     chargeCodes.add(r.chargeCodesDeleted, { "forge.change": "deleted" });
+    chargeCodes.add(r.chargeCodesRestored, { "forge.change": "restored" });
     timeEntries.add(r.timeEntriesWritten, { "forge.change": "written" });
     timeEntries.add(r.timeEntriesDeleted, { "forge.change": "deleted" });
     unreadable.record(r.unreadableProjects);

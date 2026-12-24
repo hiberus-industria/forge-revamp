@@ -16,17 +16,20 @@ import (
 // Status es lo que muestra forge status. Lo rellena el comando desde
 // ~/forge/state (sin red).
 type Status struct {
-	Server      string
-	LoggedIn    bool
-	Unreadable  bool // credenciales que no se pueden leer
-	Name, Email string
-	DeviceID    string
-	Blocked     *queue.Blocked
-	Pending     int64
-	DeadLetter  int64
-	Running     bool      // hay un daemon con el lock del centro
-	LastPass    time.Time // cero: el daemon aún no ha pasado
-	LastSent    time.Time
+	Server   string // vacío si es el de por defecto
+	LoggedIn bool
+	// SessionServer es el servidor de la sesión, si no es el configurado (D217):
+	// el daemon no envía hasta que la persona entre en este.
+	SessionServer string
+	Unreadable    bool // credenciales que no se pueden leer
+	Name, Email   string
+	DeviceID      string
+	Blocked       *queue.Blocked
+	Pending       int64
+	DeadLetter    int64
+	Running       bool      // hay un daemon con el lock del centro
+	LastPass      time.Time // cero: el daemon aún no ha pasado
+	LastSent      time.Time
 	// Collectors son los recolectores con el harness instalado (D104).
 	Collectors []Collector
 	// Context es el último contexto que guardó el daemon (gasto del mes,
@@ -50,7 +53,10 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 	var b strings.Builder
 	b.WriteString(header(th, "estado"))
 
-	account := []row{{"Servidor", th.Text.Render(s.Server)}}
+	account := []row{}
+	if s.Server != "" {
+		account = append(account, row{"Servidor", th.Text.Render(s.Server)})
+	}
 	switch {
 	case s.Unreadable:
 		account = append(account, row{"Sesión", th.Error.Render(theme.IconFail + " credenciales ilegibles: ejecuta forge login")})
@@ -62,9 +68,12 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 			who = s.Name + " · " + s.Email
 		}
 		account = append(account, row{"Persona", th.Text.Render(who)})
-		if s.Blocked != nil && s.Blocked.Reason == queue.BlockedSessionExpired {
+		switch {
+		case s.SessionServer != "":
+			account = append(account, row{"Sesión", th.Error.Render(theme.IconFail+" de otro servidor: ejecuta forge login") + th.Muted.Render(" · "+s.SessionServer)})
+		case s.Blocked != nil && s.Blocked.Reason == queue.BlockedSessionExpired:
 			account = append(account, row{"Sesión", th.Error.Render(theme.IconFail + " caducada: ejecuta forge login")})
-		} else {
+		default:
 			account = append(account, row{"Sesión", th.OK.Render(theme.IconDone + " activa")})
 		}
 	}
@@ -109,11 +118,17 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 // sendState es el estado del envío y, si está parado, qué hacer.
 func sendState(th theme.Theme, s Status, now time.Time) []row {
 	switch {
-	case s.Blocked == nil && s.LoggedIn && s.DeviceID != "":
+	case s.Blocked == nil && s.LoggedIn && s.DeviceID != "" && s.SessionServer == "":
 		return []row{{"Estado", th.OK.Render(theme.IconDone + " enviando")}}
 	case s.Blocked == nil:
 		return []row{{"Estado", th.Muted.Render(theme.IconPending + " en espera de forge login")}}
-	case s.Blocked.Reason == queue.BlockedForbidden:
+	case s.Blocked.Reason == queue.BlockedNoAccess:
+		return []row{
+			{"Estado", th.Error.Render(theme.IconFail+" parado: tu cuenta no tiene acceso a Forge") + th.Muted.Render(" · "+theme.Ago(s.Blocked.Since, now))},
+			{"Qué hacer", th.Text.Render("pide el rol forge-user a quien gestiona Forge")},
+			{"", th.Text.Render("y después forge login · lo pendiente se conserva")},
+		}
+	case s.Blocked.Reason == queue.BlockedDeviceRevoked:
 		return []row{
 			{"Estado", th.Error.Render(theme.IconFail+" parado: dispositivo revocado") + th.Muted.Render(" "+theme.Ago(s.Blocked.Since, now))},
 			{"Qué hacer", th.Text.Render("forge login · lo pendiente se conserva")},

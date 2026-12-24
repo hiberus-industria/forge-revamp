@@ -76,7 +76,7 @@ type File struct {
 	Entries    map[string]Entry `json:"entries"`
 	Collectors []Collector      `json:"collectors"`
 	// Blocked es el motivo por el que no se envía (sesión caducada,
-	// dispositivo revocado); vacío si se envía.
+	// dispositivo revocado, cuenta sin acceso); vacío si se envía.
 	Blocked   string    `json:"blocked,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

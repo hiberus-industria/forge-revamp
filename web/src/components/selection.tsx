@@ -6,7 +6,7 @@ import { Button } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 
 /*
- * Marcar varias filas y hacer algo con ellas (DESIGN.md › Acciones). Solo hay una selección en la
+ * Marcar varias filas y hacer algo con ellas (DESIGN.md › Dónde va cada acción). Solo hay una selección en la
  * página: marcar en otra lista suelta la anterior, y así solo hay una barra.
  */
 interface State {

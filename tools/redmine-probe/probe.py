@@ -13,10 +13,12 @@ Uso:
   python3 tools/redmine-probe/probe.py --write 4521          # + escritura en la tarea 4521
   python3 tools/redmine-probe/probe.py --out informe.md
   python3 tools/redmine-probe/probe.py --hierarchy                   # jerarquía con nombres (no va al repo)
+  python3 tools/redmine-probe/probe.py --non-member mi-proyecto      # horas que ve quien no es miembro
 
 La URL sale de --url, de FORGE_REDMINE_URL o se pregunta; la clave de REDMINE_API_KEY o
 se pregunta sin eco. Sin --project analiza a fondo hasta 3 proyectos en los que la clave
-tiene horas en los últimos 60 días.
+tiene horas en los últimos 60 días. --non-member pide además la clave de otra persona que
+no sea miembro de ese proyecto (REDMINE_NON_MEMBER_API_KEY) y solo compara lo que ven las dos.
 
 Privacidad (D4) y repo público: no imprime nombres, emails, asuntos ni comentarios; solo
 ids, contadores y formas. El informe final (tabla Markdown) no lleva la URL ni ids y se
@@ -161,6 +163,8 @@ def main():
     ap.add_argument("--out", help="guarda la tabla Markdown del informe en este fichero")
     ap.add_argument("--hierarchy", action="store_true",
                     help="solo la jerarquía de proyectos con nombres y campos personalizados (consola; no va al repo)")
+    ap.add_argument("--non-member", metavar="PROJECT",
+                    help="solo compara las horas de ese proyecto (id o identificador) con tu clave, de miembro, y con la de quien no lo es")
     a = ap.parse_args()
 
     url = a.url or os.environ.get("FORGE_REDMINE_URL") or input("URL de Redmine (https://…): ").strip()
@@ -171,6 +175,13 @@ def main():
     today = dt.date.today()
     if a.hierarchy:
         return hierarchy(rm, today)
+    if a.non_member:
+        other = os.environ.get("REDMINE_NON_MEMBER_API_KEY") or getpass.getpass("Clave de quien no es miembro (no se muestra): ").strip()
+        if not other:
+            sys.exit("Falta la clave de quien no es miembro.")
+        rep.section("Horas que ve quien no es miembro")
+        non_member_hours(rm, Redmine(url, other), rep, a.non_member, today)
+        return finish(rep, a, today)
 
     # ── Conexión e identidad ───────────────────────────────────────────────────────────────
     rep.section("Conexión e identidad")
@@ -443,6 +454,50 @@ def probe_parent(rm, rep, tag, pid, today):
     rep.add(f"{tag}-H2", OK if st == 200 and foreign_strict == 0 else FAIL,
             "Con `f[]=subproject_id op=!*` (lo que usa Forge) las horas son solo del proyecto",
             f"HTTP {st}; {len(own)} entradas, {foreign_strict} de subproyectos", "D52, D80")
+
+
+def non_member_hours(rm, other, rep, ref, today):
+    """Las horas de un proyecto, pedidas como Forge, con la clave de un miembro y con la de quien no lo es."""
+    st, project, _ = rm.get(f"/projects/{urllib.parse.quote(ref, safe='')}.json")
+    if st != 200:
+        rep.add("N1", FAIL, "El proyecto es legible con la clave del miembro", f"HTTP {st}", "D52")
+        return
+    pid = project["project"]["id"]
+    st, members, _ = rm.all(f"/projects/{pid}/memberships.json", "memberships")
+    users = {m["user"]["id"] for m in members if "user" in m}
+    who = [k.get("/users/current.json") for k in (rm, other)]
+    if st != 200 or any(s != 200 for s, _, _ in who):
+        rep.add("N1", FAIL, "Las dos claves valen y se leen los miembros",
+                f"miembros: HTTP {st}; claves: HTTP {', '.join(str(s) for s, _, _ in who)}", "D52")
+        return
+    mine, theirs = (body["user"] for _, body, _ in who)
+    fits = mine["id"] in users and theirs["id"] not in users and not theirs.get("admin")
+    rep.add("N1", OK if fits else FAIL, "Una clave es de un miembro y la otra de quien no lo es (ni es administrador)",
+            f"la primera {'es' if mine['id'] in users else 'NO es'} de un miembro; la segunda "
+            f"{'es de un miembro' if theirs['id'] in users else 'no lo es'}{' y es de administrador' if theirs.get('admin') else ''}", "D52")
+    if not fits:
+        return
+    prev = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+    query = [("project_id", pid)] + window(prev, today) + [("f[]", "subproject_id"), ("op[subproject_id]", "!*")]
+    st, full, _ = rm.all("/time_entries.json", "time_entries", query)
+    st_other, seen, _ = other.all("/time_entries.json", "time_entries", query)
+    if st != 200:
+        rep.add("N2", FAIL, "El miembro lee las horas del proyecto", f"HTTP {st}", "D52")
+        return
+    if st_other in (403, 404):
+        rep.add("N2", INFO, "Qué horas devuelve la clave de quien no es miembro",
+                f"HTTP {st_other}: no las lee, y Forge prueba la siguiente clave", "D52")
+        return
+    if st_other != 200 or not full:
+        rep.add("N2", WARN, "Qué horas devuelve la clave de quien no es miembro",
+                f"HTTP {st_other}; el miembro ve {len(full)} entradas: no se puede comparar", "D52")
+        return
+    ids = {e["id"] for e in seen}
+    missing = [e for e in full if e["id"] not in ids]
+    rep.add("N2", INFO, "Qué horas devuelve la clave de quien no es miembro",
+            f"HTTP 200; ve {len(full) - len(missing)} de las {len(full)} entradas que ve el miembro "
+            f"({len({e['user']['id'] for e in seen})} de {len({e['user']['id'] for e in full})} personas)"
+            + (": incompletas, no puede dar ninguna por borrada" if missing else ": las mismas en este proyecto"), "D52")
 
 
 def te_field_values(entries):

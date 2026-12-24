@@ -11,7 +11,7 @@ export interface StepItem {
 }
 
 /**
- * El marco de un recorrido por pasos (Primeros pasos, D211): no es la app, así que no lleva su menú
+ * El marco de un recorrido por pasos (Primeros pasos, D221): no es la app, así que no lleva su menú
  * ni su barra. Arriba, la marca y la salida; debajo, una columna centrada con los pasos y el actual.
  */
 export function StepsShell(props: {

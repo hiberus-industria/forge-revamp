@@ -6,6 +6,8 @@ import { newTraceparent } from "./traceparent.ts";
 export type Me = components["schemas"]["Me"];
 export type MenuCounters = components["schemas"]["MenuCounters"];
 export type Problem = components["schemas"]["Problem"];
+/** Lo que distingue un error de otro (09 § API REST): se decide por él, nunca por el texto. */
+export type ProblemType = NonNullable<Problem["type"]>;
 
 /** Una respuesta de la API que no es 2xx, tal cual: estado y problema RFC 9457 si lo hay. */
 export class ApiError extends Error {
@@ -17,6 +19,10 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+
+/** El `type` del problema de una petición fallida; `null` si no falló o no llegó de Forge. */
+export const problemType = (error: unknown): ProblemType | null =>
+  error instanceof ApiError ? (error.problem?.type ?? null) : null;
 
 /**
  * Cliente tipado de `contracts/openapi.yaml`. Mismo origen que la API (10 § Seguridad): sin CORS.

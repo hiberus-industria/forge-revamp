@@ -223,9 +223,9 @@ export interface paths {
      * Aviso de la GitHub App
      * @description Autenticado por la firma HMAC `X-Hub-Signature-256` con el secreto del webhook, no por
      *     token. Se deduplica por `X-GitHub-Delivery` y solo encola la relectura del recurso
-     *     (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos que
-     *     lee P2.3c: `issues`, `create`, `repository` y `projects_v2_item`; el resto se contesta
-     *     con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
+     *     (`catalog.githubSignal`): el payload dice qué releer, no su estado (D121). Eventos:
+     *     `issues`, `create`, `repository`, `projects_v2_item`, `pull_request`,
+     *     `pull_request_review`, `check_suite` y `workflow_run`; el resto se contesta con 204. Sin `FORGE_GITHUB_WEBHOOK_SECRET` la ruta no existe (404).
      */
     post: operations["postGithubWebhook"];
     delete?: never;
@@ -308,8 +308,7 @@ export interface paths {
     /**
      * Persona autenticada, rol y contadores del menú
      * @description Si la persona no existe se crea en el primer acceso (P1.2). Lleva
-     *     los contadores del menú (D95); cada paquete rellena los suyos y,
-     *     hasta entonces, valen 0.
+     *     los contadores del menú (D95).
      */
     get: operations["getMe"];
     put?: never;
@@ -375,7 +374,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Canales que paga Hiberus
+     * Canales que Forge registra
      * @description Herramienta + proveedor que el CLI debe enviar (D58); el resto lo
      *     descarta en local y solo lo cuenta en el heartbeat. `provider = "*"`
      *     es el comodín de la herramienta; la entrada exacta gana.
@@ -744,9 +743,9 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * «Sincronizar» con Redmine
-     * @description Solo managers. Encola `catalog.syncRedmine` (como mucho una pasada en cola y
-     *     una en marcha, D146); la hora de la última sale en `GET /v1/redmine/candidates`.
+     * «Sincronizar» con Redmine y GitHub
+     * @description Solo managers. Encola `catalog.syncRedmine` y `catalog.syncGithub` (como mucho una
+     *     pasada en cola y una en marcha de cada uno, D146, D151); la hora de la última sale en `GET /v1/redmine/candidates`.
      */
     post: operations["syncRedmine"];
     delete?: never;
@@ -907,7 +906,7 @@ export interface paths {
      * Confirmar el día (D70)
      * @description Exige la `version` que vio la persona (409 si el día cambió, F034) y que no quede
      *     nada «Sin tarea» (409). Fija las horas y congela la imputación del día. Confirmar un
-     *     día ya confirmado no hace nada. El envío a Redmine llega con P2.4a2.
+     *     día ya confirmado no hace nada. Encola el envío a Redmine (D160).
      */
     post: operations["confirmTimesheetDay"];
     delete?: never;
@@ -1033,8 +1032,8 @@ export interface paths {
     };
     /**
      * Meses de Cierre de mes (manager)
-     * @description Del mes de hoy al primero que se cierra (el del lanzamiento, D192), del más reciente al
-     *     más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
+     * @description El mes de hoy, los cerrados y los que tienen usos, desde el del lanzamiento (D192), del
+     *     más reciente al más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
      */
     get: operations["listPeriods"];
     put?: never;
@@ -1274,7 +1273,7 @@ export interface components {
        * @example tensorx
        */
       fallbackPriceProvider: string | null;
-      /** @description Precio por crédito de hoy; nulo en `usd`. */
+      /** @description Precio por crédito de hoy; nulo en `usd` y en `credits` si aún no hay precio vigente. */
       currentUnitPriceUsd: string | null;
       /** @description De la más reciente a la más antigua; vacío en `usd`. */
       unitPrices: {
@@ -1323,8 +1322,18 @@ export interface components {
     };
     /** @description Detalle de error RFC 9457. */
     Problem: {
-      /** Format: uri-reference */
-      type?: string;
+      /**
+       * @description Lo que distinguen el CLI y la SPA, que nunca deciden por el texto (D216):
+       *     sin acceso a Forge (403), dispositivo no autorizado (403), no se puede
+       *     comprobar el token (503) y servidor sin Redmine (503). El resto, `about:blank`.
+       * @enum {string}
+       */
+      type?:
+        | "about:blank"
+        | "urn:forge:no-access"
+        | "urn:forge:device-not-allowed"
+        | "urn:forge:identity-unavailable"
+        | "urn:forge:tracker-not-configured";
       title?: string;
       status?: number;
       detail?: string;
@@ -1361,13 +1370,7 @@ export interface components {
        * @description Por qué no se puede cerrar ahora; nulo si se puede o ya está cerrado.
        * @enum {string|null}
        */
-      closeBlockedBy:
-        | "not_finished"
-        | "before_launch"
-        | "already_closed"
-        | "previous_open"
-        | "blocked"
-        | null;
+      closeBlockedBy: "not_finished" | "before_launch" | "previous_open" | "blocked" | null;
     };
     PeriodChecklist: components["schemas"]["PeriodSummary"] & {
       undecidedModels: {
@@ -2249,7 +2252,7 @@ export interface components {
         costEur: components["schemas"]["Euros"];
         /** @description Laborable según el calendario laboral (D108). */
         workingDay: boolean;
-        /** @description Confirmado en «Horas». Hasta P2.4a1, siempre `false`. */
+        /** @description Confirmado en «Horas». */
         confirmed: boolean;
       }[];
       /** @description Las suscripciones con gasto en el mes, de más a menos. */
@@ -2316,8 +2319,8 @@ export interface components {
        */
       settings: number;
       /**
-       * @description Proyectos de Redmine por decidir (ni dados de alta ni descartados, D147)
-       *     y modelos sin decidir.
+       * @description Proyectos de Redmine por decidir (ni dados de alta ni descartados, y con
+       *     horas recientes, D147, D148) y modelos sin decidir.
        */
       catalog?: number;
       /**
@@ -2565,7 +2568,7 @@ export interface components {
         lastSeenAt: string | null;
         problems: components["schemas"]["DeviceProblem"][];
       }[];
-      /** @description Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). */
+      /** @description Issues cuyo campo «Redmine» no lleva a una tarea válida (D67, D153). Como mucho, 100. */
       chargeCodeIssues: {
         /** Format: uuid */
         workItemId: string;
@@ -2625,7 +2628,7 @@ export interface components {
       }[];
       /**
        * @description Trabajos cuyo último intento falló en los últimos 7 días (D138,
-       *     D171); suman al contador.
+       *     D171); suman al contador. Como mucho, 50.
        */
       failedJobs: {
         queue: string;
@@ -2905,7 +2908,7 @@ export interface components {
       eventId: string;
       /**
        * Format: date-time
-       * @description Instante de la llamada, UTC, RFC 3339.
+       * @description Instante de la llamada, RFC 3339 con cualquier desfase; el CLI lo emite en UTC.
        */
       occurredAt: string;
       /**
@@ -2917,10 +2920,10 @@ export interface components {
       tool: {
         /** @description Harness que origina el uso. Cadena validada por patrón, no un enum. */
         kind: string;
-        /** @description Versión del harness tal como la detecta el recolector; null si no se conoce. */
+        /** @description Versión de la herramienta tal como la publica su telemetría; null si no se conoce. */
         version: string | null;
       };
-      /** @description Revisión del recolector (D56). Una mayor sustituye las medidas (D114). */
+      /** @description Revisión de la tabla de equivalencias (D56). Una mayor sustituye las medidas (D114). */
       parserRev: number;
       /** Session */
       session: {
@@ -2982,7 +2985,7 @@ export interface components {
       /** @description Duración de la llamada; null si la fuente no la da. */
       durationMs: number | null;
       /**
-       * @description Origen de la llamada (D89); null si la fuente no lo da.
+       * @description Origen de la llamada (D89): agent, subagent o compaction; null si la fuente no lo da. user solo lo emite un CLI anterior y equivale a agent.
        * @enum {string|null}
        */
       initiator?: "user" | "agent" | "subagent" | "compaction" | null;
@@ -3018,9 +3021,47 @@ export interface components {
     };
     /**
      * @description Token válido, pero la cuenta no tiene ningún rol de Forge
-     *     (`forge-user`, `forge-manager`) o la persona está desactivada.
+     *     (`forge-user`, `forge-manager`) o la persona está desactivada
+     *     (`urn:forge:no-access`), o le falta el rol de manager (`about:blank`).
      */
     Forbidden: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
+    /**
+     * @description El dispositivo está revocado, es de otra persona o no consta
+     *     (`urn:forge:device-not-allowed`), o la cuenta no tiene acceso
+     *     (`urn:forge:no-access`).
+     */
+    DeviceForbidden: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
+    /**
+     * @description No se puede comprobar el token (`urn:forge:identity-unavailable`): Keycloak no
+     *     entrega sus claves. No dice nada del token: se repite más tarde (D216).
+     */
+    IdentityUnavailable: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
+    /**
+     * @description Este servidor no tiene Redmine (`urn:forge:tracker-not-configured`) o no se
+     *     puede comprobar el token (`urn:forge:identity-unavailable`).
+     */
+    RedmineKeyUnavailable: {
       headers: {
         [name: string]: unknown;
       };
@@ -3077,6 +3118,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3109,6 +3151,7 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3140,6 +3183,7 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3177,6 +3221,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Problem"];
       404: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3202,6 +3247,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3464,6 +3510,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3492,6 +3539,7 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3521,7 +3569,7 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
-      403: components["responses"]["Problem"];
+      403: components["responses"]["DeviceForbidden"];
       413: components["responses"]["Problem"];
       415: components["responses"]["Problem"];
       /** @description Más de 60 lotes por minuto del dispositivo. */
@@ -3535,6 +3583,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3562,6 +3611,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Unauthorized"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3598,6 +3648,7 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3625,16 +3676,9 @@ export interface operations {
       };
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
-      /** @description El dispositivo no es de la persona o está revocado. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
+      403: components["responses"]["DeviceForbidden"];
       413: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3659,6 +3703,7 @@ export interface operations {
         };
       };
       401: components["responses"]["Unauthorized"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3682,6 +3727,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3710,6 +3756,7 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3750,6 +3797,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3781,6 +3829,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3806,6 +3855,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3863,6 +3913,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3886,7 +3937,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["Problem"];
-      503: components["responses"]["Problem"];
+      503: components["responses"]["RedmineKeyUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3933,7 +3984,7 @@ export interface operations {
         };
       };
       502: components["responses"]["Problem"];
-      503: components["responses"]["Problem"];
+      503: components["responses"]["RedmineKeyUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3955,7 +4006,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       404: components["responses"]["Problem"];
-      503: components["responses"]["Problem"];
+      503: components["responses"]["RedmineKeyUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -3981,6 +4032,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4018,6 +4070,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4067,6 +4120,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4092,6 +4146,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4139,6 +4194,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4179,6 +4235,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4206,6 +4263,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4248,6 +4306,7 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4274,6 +4333,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4297,6 +4357,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4326,6 +4387,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       422: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4355,6 +4417,7 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4374,6 +4437,7 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4403,6 +4467,7 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4433,6 +4498,7 @@ export interface operations {
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
       422: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4464,6 +4530,7 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4490,6 +4557,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       409: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4510,6 +4578,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       409: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4539,6 +4608,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4577,6 +4647,7 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
       422: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4598,6 +4669,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4628,6 +4700,7 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4655,6 +4728,7 @@ export interface operations {
       400: components["responses"]["Problem"];
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4680,6 +4754,7 @@ export interface operations {
       };
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4706,6 +4781,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4733,6 +4809,7 @@ export interface operations {
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
       409: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4766,6 +4843,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       409: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };
@@ -4797,6 +4875,7 @@ export interface operations {
       401: components["responses"]["Unauthorized"];
       403: components["responses"]["Forbidden"];
       404: components["responses"]["Problem"];
+      503: components["responses"]["IdentityUnavailable"];
       default: components["responses"]["Problem"];
     };
   };

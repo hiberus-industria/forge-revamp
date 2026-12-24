@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hiberus-industria/forge/cli/internal/api"
+	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
@@ -31,6 +32,9 @@ func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	if err := device.Save(ctx, db, device.Registration{ID: "dev-1"}); err != nil {
+		t.Fatal(err)
+	}
 	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +80,18 @@ func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
 		"✓ Clave de Redmine", "ana.garcia (…4567)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("falta %q en:\n%s", want, got)
+		}
+	}
+}
+
+func TestBlockedTextSaysWhatToDo(t *testing.T) {
+	for reason, want := range map[string]string{
+		queue.BlockedSessionExpired: "Envío parado: sesión caducada. Ejecuta forge login.",
+		queue.BlockedDeviceRevoked:  "Envío parado: dispositivo revocado. Ejecuta forge login.",
+		queue.BlockedNoAccess:       "Envío parado. Tu cuenta no tiene acceso a Forge: pide el rol forge-user a quien gestiona Forge y después ejecuta forge login.",
+	} {
+		if got := blockedText(reason); got != want {
+			t.Errorf("%s: %q, want %q", reason, got, want)
 		}
 	}
 }

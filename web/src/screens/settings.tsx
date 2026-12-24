@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { CopyField } from "../components/copy-field.tsx";
 import { InstallGuide } from "../components/install-guide.tsx";
@@ -72,7 +73,8 @@ export function SettingsScreen() {
     queryFn: async () => unwrap(await api.GET("/v1/me/devices")).items,
     refetchInterval: 60_000,
   });
-  const list = devices.data ?? [];
+  const shown = reading(devices);
+  const list = shown.data ?? [];
   const headline = settingsHeadline(key.state, list, now);
   const tab: Tab = search.tab ?? headline.tab ?? "account";
   // El titular del problema va con su pestaña; las demás dicen lo suyo.
@@ -92,12 +94,12 @@ export function SettingsScreen() {
   return (
     <>
       <PageHeader
-        title={devices.data || devices.error ? title : null}
+        title={shown.data || shown.failed ? title : null}
         lead={
           tab === "privacy"
             ? "Solo guarda cuánto usas la IA, cuándo y en qué rama."
             : title === headline.title
-              ? devices.data
+              ? shown.data
                 ? headline.lead
                 : null
               : tab === "account"
@@ -127,9 +129,9 @@ export function SettingsScreen() {
         </TabsContent>
         <TabsContent value="devices">
           <DevicesTab
-            devices={devices.data}
+            devices={shown.data}
             now={now}
-            failed={!!devices.error}
+            failed={shown.failed}
             onRetry={() => void devices.refetch()}
           />
         </TabsContent>
@@ -170,8 +172,9 @@ function AccountTab() {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
     },
   });
-  const key = query.data;
-  const reduced = calendar.data ? reducedRanges(calendar.data) : [];
+  const { data: key, failed: keyFailed } = reading(query);
+  const { data: workYear, failed: calendarFailed } = reading(calendar);
+  const reduced = workYear ? reducedRanges(workYear) : [];
   return (
     <Columns
       aside={
@@ -190,7 +193,7 @@ function AccountTab() {
       <Section title="Redmine">
         {state === "unavailable" ? (
           <Empty message="Este servidor de Forge no está conectado a Redmine." />
-        ) : query.error ? (
+        ) : keyFailed ? (
           <LoadFailed what="los datos de tu clave" onRetry={() => void query.refetch()} />
         ) : key === undefined ? (
           <Loading />
@@ -269,22 +272,22 @@ function AccountTab() {
         )}
       </Section>
       <Section title={`Calendario laboral de ${year}`}>
-        {calendar.error ? (
+        {calendarFailed ? (
           <LoadFailed what="los días del calendario" onRetry={() => void calendar.refetch()} />
-        ) : !calendar.data ? (
+        ) : !workYear ? (
           <Loading />
         ) : (
           <Facts
             facts={[
-              ["Jornada", workdayRule(calendar.data)],
-              ...(calendar.data.covered
+              ["Jornada", workdayRule(workYear)],
+              ...(workYear.covered
                 ? ([
-                    ["Horas del año", `${formatNumber(calendar.data.hours)} h`],
-                    ["Festivos", capital(holidays(calendar.data).join("; ")) || "Ninguno"],
+                    ["Horas del año", `${formatNumber(workYear.hours)} h`],
+                    ["Festivos", capital(holidays(workYear).join("; ")) || "Ninguno"],
                     [
                       "Jornada reducida",
                       reduced.length > 0
-                        ? `${capital(reduced.join("; "))}, ${formatNumber(calendar.data.days.find((d) => d.kind === "reduced")?.hours ?? 7)} h`
+                        ? `${capital(reduced.join("; "))}, ${formatNumber(workYear.days.find((d) => d.kind === "reduced")?.hours ?? 7)} h`
                         : "Ninguna",
                     ],
                   ] as const)
@@ -484,7 +487,7 @@ function RemoveDialog(props: {
       <DialogContent
         alert
         title={`Quitar ${device.label}`}
-        description="Deja de enviar y su uso pendiente se pierde. Lo ya recibido se queda."
+        description="Deja de enviar. Lo que tenga pendiente se envía si vuelves a entrar en él con forge login. Lo ya recibido se queda."
         footer={
           <>
             <DialogClose asChild>

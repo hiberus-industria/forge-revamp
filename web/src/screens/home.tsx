@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ApiError, unwrap } from "../api/client.ts";
+import { unwrap } from "../api/client.ts";
+import { denied, reading } from "../api/reading.ts";
 import { useApp, useCurrentMe } from "../app-context.tsx";
 import { DayBars } from "../components/day-bars.tsx";
 import {
@@ -69,26 +70,21 @@ export function HomeScreen() {
         }),
       ),
   });
-  const data = home.data;
-  if (other && home.error instanceof ApiError && [403, 404].includes(home.error.status)) {
-    return <NotYours forbidden={home.error.status === 403} />;
-  }
+  const { data, failed } = reading(home);
+  const why = denied(home.error);
+  if (other && why) return <NotYours forbidden={why === 403} />;
   const who = other ? firstName(data?.person.name ?? "Otra persona") : null;
   const week = formatWeek(workWeek(today));
   return (
     <>
       <PageHeader
         title={
-          data
-            ? homeHeadline(data.issues.items, who)
-            : home.error
-              ? "No se pudo leer la semana"
-              : null
+          data ? homeHeadline(data.issues.items, who) : failed ? "No se pudo leer la semana" : null
         }
         lead={who ? `${who}, ${week.charAt(0).toLowerCase()}${week.slice(1)}` : week}
       />
       {other ? null : <OnboardingReminder onboarding={me.onboarding} />}
-      {home.error ? (
+      {failed ? (
         <Section title="Issues">
           <LoadFailed what="los datos de la semana" onRetry={() => void home.refetch()} />
         </Section>

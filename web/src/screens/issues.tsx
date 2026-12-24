@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp } from "../app-context.tsx";
 import { FilterBar, SortMenu } from "../components/filters.tsx";
 import { axis, bars } from "../components/issue-trace.ts";
@@ -69,12 +70,12 @@ export function IssuesScreen() {
       ),
     placeholderData: (previous) => previous,
   });
-  const data = list.data;
+  const { data, failed } = reading(list);
   const clear = () => navigate({ scope: search.scope, sort: search.sort });
   return (
     <>
       <PageHeader
-        title={data ? issuesTitle(data) : list.error ? "No se pudieron leer las issues" : null}
+        title={data ? issuesTitle(data) : failed ? "No se pudieron leer las issues" : null}
         lead={data ? `En ${issuesContext(data).toLowerCase()}` : null}
       />
       <FilterBar
@@ -118,7 +119,7 @@ export function IssuesScreen() {
           onChange={(id) => navigate({ ...search, scope: id === "team" ? id : undefined })}
         />
       </FilterBar>
-      {list.error ? (
+      {failed ? (
         <Section title="Issues">
           <LoadFailed what="las issues" onRetry={() => void list.refetch()} />
         </Section>

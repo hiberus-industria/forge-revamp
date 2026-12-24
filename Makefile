@@ -2,14 +2,15 @@
 GOLANGCI_LINT_VERSION := v2.16.0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-.PHONY: help install dev demo audit dev-login dev-status cli-windows gen check-gen publish check-publish check-release-params test test-ts test-go lint lint-ts lint-go format
+.PHONY: help install dev demo audit dev-login dev-status cli-windows gen check-gen publish check-publish check-release-params test test-ts test-go lint lint-ts lint-go lint-docs format
 
 help:
 	@echo "make install    instala dependencias (pnpm + go)"
 	@echo "make gen        genera tipos Zod y Go desde contracts/"
 	@echo "make check-gen  falla si lo generado no está al día"
 	@echo "make test       tests de server, web y cli"
-	@echo "make lint       biome, tsc, redocly, golangci-lint"
+	@echo "make lint       biome, tsc, redocly, golangci-lint y documentación"
+	@echo "make lint-docs  la documentación describe el diseño vigente y no cita nada que no exista"
 	@echo "make format     formatea TS/JSON y Go"
 	@echo "make dev        entorno local con Aspire (aspire run): Postgres, Keycloak, API, worker, SPA, daemon y dashboard"
 	@echo "make demo       borra la BD local y siembra un equipo de prueba (con make dev en marcha)"
@@ -87,7 +88,7 @@ test-ts:
 test-go:
 	cd cli && go test ./...
 
-lint: lint-ts lint-go
+lint: lint-ts lint-go lint-docs
 
 lint-ts:
 	pnpm exec biome ci .
@@ -97,6 +98,9 @@ lint-ts:
 
 lint-go:
 	cd cli && $(GOLANGCI_LINT) run ./...
+
+lint-docs:
+	python3 tools/doc-audit/check.py
 
 format:
 	pnpm exec biome format --write .

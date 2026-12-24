@@ -151,7 +151,7 @@ const states = async (): Promise<State[]> => {
     { name: "settings-account", path: "/settings?tab=account" },
     { name: "settings-devices", path: "/settings?tab=devices" },
     {
-      name: "settings-add-device",
+      name: "settings-add-device-dialog",
       path: "/settings?tab=devices",
       act: async (page) => {
         await page.getByRole("button", { name: "Añadir dispositivo" }).click();

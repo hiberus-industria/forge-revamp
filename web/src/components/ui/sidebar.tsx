@@ -188,7 +188,7 @@ export function SidebarItem(props: {
   const item = (
     <Slot.Root
       data-active={props.active ? "" : undefined}
-      className="relative flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left whitespace-nowrap no-underline outline-offset-0 hover:bg-hover-veil disabled:cursor-default disabled:text-graphite disabled:hover:bg-transparent data-active:bg-highlighter data-active:font-strong data-active:text-accent-foreground pointer-coarse:h-11 [&>svg]:size-[18px] [&>svg]:flex-none"
+      className="relative flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left whitespace-nowrap no-underline outline-offset-0 hover:bg-hover-veil data-active:bg-highlighter data-active:font-strong data-active:text-accent-foreground pointer-coarse:h-11 [&>svg]:size-[18px] [&>svg]:flex-none"
     >
       {React.cloneElement(
         props.children,

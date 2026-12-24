@@ -8,8 +8,10 @@ import { DayBars } from "../components/day-bars.tsx";
 import { InstallGuide } from "../components/install-guide.tsx";
 import { Empty, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { toast } from "../components/ui/toast.tsx";
 import { StepsShell } from "../layout/steps-shell.tsx";
 import { isoDay, madridDate } from "../locale.ts";
+import { problemText } from "./catalog-queries.ts";
 import {
   connectedDevices,
   connectedText,
@@ -30,6 +32,10 @@ import { collectorName, type Device } from "./settings-model.ts";
 
 /** Mientras se espera al CLI (primer heartbeat, fin de la recuperación) se pregunta cada 3 s. */
 const POLL_MS = 3_000;
+
+/** Sin nada leído y con fallo se deja de preguntar: lo dice la hoja, con «Reintentar» (D220). */
+const poll = (query: { state: { data: unknown; error: Error | null } }): number | false =>
+  query.state.data === undefined && query.state.error ? false : POLL_MS;
 
 const DEVICES_QUERY = ["me", "devices"] as const;
 
@@ -53,7 +59,8 @@ export function OnboardingScreen() {
   const devices = useQuery({
     queryKey: DEVICES_QUERY,
     queryFn: async () => unwrap(await api.GET("/v1/me/devices")).items,
-    refetchInterval: waiting ? POLL_MS : false,
+    // En «Tu mes» solo afinan la nota: ahí se sigue preguntando aunque fallen.
+    refetchInterval: step === 2 ? poll : waiting ? POLL_MS : false,
   });
   const mark = useMutation({
     mutationFn: async (body: { intro?: true; dismissed?: true }) =>
@@ -62,8 +69,10 @@ export function OnboardingScreen() {
       queryClient.setQueryData(["me"], (old: typeof me.data) =>
         old ? { ...old, onboarding: next } : old,
       ),
+    onError: (error) => toast(problemText(error, "No se pudo guardar. Prueba otra vez."), true),
   });
-  const month = useMonth(step === 4, onboarding?.steps.month ?? false, devices.data ?? []);
+  const known = reading(devices);
+  const month = useMonth(step === 4, onboarding?.steps.month ?? false, known.data);
   if (!onboarding) return null;
 
   const limit = reachable(onboarding.steps, visited);
@@ -72,10 +81,8 @@ export function OnboardingScreen() {
     setStep(n);
     setVisited((v) => (n > v ? n : v));
   };
-  const later = async () => {
-    await mark.mutateAsync({ dismissed: true });
-    await navigate({ to: "/" });
-  };
+  const later = () =>
+    mark.mutate({ dismissed: true }, { onSuccess: () => void navigate({ to: "/" }) });
 
   const shell = (title: string, lead: string, children: ReactNode) => (
     <StepsShell
@@ -90,7 +97,7 @@ export function OnboardingScreen() {
       exit={
         // En el último ya no queda nada que dejar para luego.
         step === STEPS.length ? null : (
-          <Button variant="ghost" onClick={() => void later()}>
+          <Button variant="ghost" disabled={mark.isPending} onClick={later}>
             Terminar más tarde
           </Button>
         )
@@ -108,10 +115,8 @@ export function OnboardingScreen() {
         "Antes de empezar",
         "Forge anota cuánto cuesta tu uso de IA y a qué tarea va, para que no lo apuntes tú.",
         <IntroStep
-          onContinue={async () => {
-            await mark.mutateAsync({ intro: true });
-            go(2);
-          }}
+          busy={mark.isPending}
+          onContinue={() => mark.mutate({ intro: true }, { onSuccess: () => go(2) })}
         />,
       );
     case 2:
@@ -119,7 +124,9 @@ export function OnboardingScreen() {
         "Instala Forge en tu dispositivo",
         "Un comando, sin permisos de administrador.",
         <InstallStep
-          devices={devices.data ?? []}
+          devices={known.data ?? []}
+          failed={known.failed}
+          onRetry={() => void devices.refetch()}
           installed={onboarding.steps.install}
           onNext={next}
         />,
@@ -137,8 +144,7 @@ export function OnboardingScreen() {
 
 // ---- 1 · Antes de empezar
 
-function IntroStep(props: { onContinue: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
+function IntroStep(props: { busy: boolean; onContinue: () => void }) {
   return (
     <Section title="Qué recoge Forge">
       <div className="grid gap-6 @xl:grid-cols-2">
@@ -156,14 +162,7 @@ function IntroStep(props: { onContinue: () => Promise<void> }) {
         />
       </div>
       <Foot note="Tu detalle lo ves tú y los managers. El resto del equipo ve totales sin nombres.">
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void props.onContinue().finally(() => setBusy(false));
-          }}
-        >
+        <Button variant="primary" disabled={props.busy} onClick={props.onContinue}>
           Entendido, continuar
         </Button>
       </Foot>
@@ -175,6 +174,10 @@ function IntroStep(props: { onContinue: () => Promise<void> }) {
 
 function InstallStep(props: {
   devices: readonly Device[];
+  /** No se pudieron leer. */
+  failed: boolean;
+  onRetry: () => void;
+  /** Lo dice el servidor: algún dispositivo ya envió su primera señal (D169). */
   installed: boolean;
   onNext: () => void;
 }) {
@@ -187,11 +190,14 @@ function InstallStep(props: {
         .map(collectorName),
     ),
   ];
-  const ready = props.installed && connected.length > 0;
   return (
     <Section title="Comando de instalación">
       <InstallGuide />
-      {ready ? (
+      {props.failed ? (
+        <div className="mt-4">
+          <LoadFailed what="tus dispositivos" onRetry={props.onRetry} />
+        </div>
+      ) : connected.length > 0 ? (
         <div role="status" className="mt-4">
           <p className="font-strong">{connectedText(connected)}</p>
           {tools.length > 0 ? (
@@ -204,8 +210,8 @@ function InstallStep(props: {
         </div>
       ) : null}
       <Foot note="¿Más dispositivos? Repite el comando en cada uno.">
-        <Button variant="primary" disabled={!ready} onClick={props.onNext}>
-          {ready ? "Continuar" : "Esperando a tu dispositivo…"}
+        <Button variant="primary" disabled={!props.installed} onClick={props.onNext}>
+          {props.installed ? "Continuar" : "Esperando a tu dispositivo…"}
         </Button>
       </Foot>
     </Section>
@@ -256,23 +262,25 @@ function RedmineStep(props: { onNext: () => void }) {
 // ---- 4 · Tu mes
 
 /** El mes que se recupera: mientras no acaba, se pregunta cada 3 s. */
-function useMonth(enabled: boolean, done: boolean, devices: readonly Device[]) {
+function useMonth(enabled: boolean, done: boolean, devices: readonly Device[] | undefined) {
   const { api } = useApp();
   const today = madridDate(new Date());
   const from = isoDay({ ...today, day: 1 });
   const to = isoDay(today);
-  const state = monthState(done, devices);
+  const state = monthState(done, devices ?? []);
   const month = useQuery({
     queryKey: ["timesheets", from, to],
     queryFn: async () =>
       unwrap(await api.GET("/v1/me/timesheets", { params: { query: { from, to } } })).days,
-    refetchInterval: state === "done" ? false : POLL_MS,
+    refetchInterval: state === "done" ? false : poll,
     enabled,
   });
   const { data: days, failed } = reading(month);
   const summary = days ? monthSummary(days) : null;
   const retry = () => void month.refetch();
-  return { today, state, days, failed, retry, summary, ...monthTexts(state, summary) };
+  /** Sin leer los dispositivos no se sabe si alguno ya ha enviado su primera señal. */
+  const unsure = state === "waiting" && devices === undefined;
+  return { today, state, unsure, days, failed, retry, summary, ...monthTexts(state, summary) };
 }
 
 function MonthStep(props: ReturnType<typeof useMonth>) {
@@ -291,7 +299,7 @@ function MonthStep(props: ReturnType<typeof useMonth>) {
       )}
       <Foot
         note={
-          state === "done"
+          state === "done" || props.unsure
             ? undefined
             : state === "running"
               ? "Los días aparecen a medida que llegan."

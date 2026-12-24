@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { Toaster } from "../components/ui/toast.tsx";
 import { cn } from "../lib/utils.ts";
 import { Brand } from "./app-shell.tsx";
 
@@ -53,12 +54,13 @@ export function StepsShell(props: {
               <h1 ref={heading} tabIndex={-1} className="type-headline text-pretty outline-none">
                 {props.title}
               </h1>
-              <p className="mt-0.5 text-pretty text-graphite">{props.lead}</p>
+              <p className="mt-0.5 min-h-[22px] text-pretty text-graphite">{props.lead}</p>
             </header>
             {props.children}
           </div>
         </div>
       </main>
+      <Toaster />
     </div>
   );
 }

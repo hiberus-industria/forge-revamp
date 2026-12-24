@@ -319,6 +319,10 @@ export const refreshIntegration = async (
   return [...on, ...off];
 };
 
+/**
+ * Pide lo que sigue a los cambios guardados: ramas de integración, comentario de las PRs mergeadas y
+ * recálculos. También si la pasada o el aviso se cortó: al repetirse, lo guardado ya no es un cambio.
+ */
 const dispatch = async (deps: Deps, changes: Changes): Promise<number> => {
   for (const repositoryId of changes.repositories) {
     await refreshIntegration(deps.code, repositoryId);
@@ -390,7 +394,7 @@ const relinkPending = async (deps: Deps, changes: Changes): Promise<void> => {
  * Job `catalog.syncGithub`, respaldo de los webhooks (D121, D151): repos de la instalación, issues
  * cambiadas desde la última pasada de cada repo (todas la primera vez) y, siempre, las abiertas
  * (ramas vinculadas y campo «Redmine», que no cambian la fecha de la issue) y las que han dejado de
- * estarlo. Repetirla no duplica.
+ * estarlo. Repetirla no duplica, y una pasada cortada recalcula lo que ya guardó.
  */
 export const syncCodeHost =
   (deps: Deps) => async (): AsyncResult<CodeSyncResult, CodeSyncError> => {
@@ -406,8 +410,30 @@ export const syncCodeHost =
   };
 
 const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> => {
-  const startedAt = deps.clock.now();
   const changes = new Changes();
+  const read = await readInstallation(deps, changes);
+  const recomputes = await dispatch(deps, changes);
+  if (!read.ok) return read;
+  return ok({
+    ...read.value,
+    missing: changes.missing,
+    created: changes.created,
+    relinked: changes.relinked,
+    recomputes,
+    changeRequests: changes.changeRequests,
+    checksFailed: changes.checksFailed,
+  });
+};
+
+/** Lee y guarda lo de cada repo de la instalación; lo que hay que recalcular queda en `changes`. */
+const readInstallation = async (
+  deps: Deps,
+  changes: Changes,
+): AsyncResult<
+  Pick<CodeSyncResult, "repositories" | "hiddenRepositories" | "issues">,
+  CodeSyncError
+> => {
+  const startedAt = deps.clock.now();
   const listed = await deps.host.repositories();
   if (!listed.ok) return listed;
   const installed = await deps.host.installedAt();
@@ -454,18 +480,7 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
   }
   await relinkPending(deps, changes);
   await deps.code.pruneDeliveries(new Date(startedAt.getTime() - DELIVERY_RETENTION_MS));
-  const recomputes = await dispatch(deps, changes);
-  return ok({
-    repositories: repositories.length,
-    hiddenRepositories,
-    issues,
-    missing: changes.missing,
-    created: changes.created,
-    relinked: changes.relinked,
-    recomputes,
-    changeRequests: changes.changeRequests,
-    checksFailed: changes.checksFailed,
-  });
+  return ok({ repositories: repositories.length, hiddenRepositories, issues });
 };
 
 /** Job `catalog.githubSignal`: relee el recurso de un webhook y aplica su último estado (D121). */
@@ -474,8 +489,8 @@ export const handleCodeHostSignal =
   async (signal: CodeHostSignal): AsyncResult<{ recomputes: number }, CodeSyncError> => {
     const changes = new Changes();
     const handled = await handle(deps, changes, signal);
-    if (!handled.ok) return handled;
-    return ok({ recomputes: await dispatch(deps, changes) });
+    const recomputes = await dispatch(deps, changes);
+    return handled.ok ? ok({ recomputes }) : handled;
   };
 
 const handle = async (

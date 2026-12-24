@@ -31,7 +31,7 @@ import {
 } from "../../src/modules/reporting/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { createDatabase } from "../../src/shared/db/client.ts";
-import { type Clock, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
+import { type Clock, err, type Id, newId, ok, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
@@ -74,6 +74,8 @@ const gh = {
   issues: new Map<string, UpstreamIssue>(),
   prs: new Map<string, UpstreamChangeRequest>(),
   checks: new Map<string, UpstreamCheck[]>(),
+  /** Issues (`canonical#número`) cuya lectura falla. */
+  failing: new Set<string>(),
 };
 
 const issue = (number: number, extra: Partial<UpstreamIssue> = {}): UpstreamIssue => ({
@@ -133,6 +135,9 @@ const fakeHost: CodeHost = {
     return ok("state" in filter ? all.filter((i) => i.state === "open") : all);
   },
   issue: async (canonical, number) => {
+    if (gh.failing.has(`${canonical}#${number}`)) {
+      return err({ kind: "unavailable", reason: "HTTP 502" });
+    }
     const found = gh.issues.get(`${canonical}#${number}`);
     return ok(found ? { kind: "found", issue: found } : { kind: "gone" });
   },
@@ -258,6 +263,7 @@ beforeEach(async () => {
   gh.issues.clear();
   gh.prs.clear();
   gh.checks.clear();
+  gh.failing.clear();
   posted.clear();
   Object.assign(calls, { create: 0, update: 0, find: 0 });
   merged.length = 0;
@@ -537,6 +543,50 @@ describe("comentario de coste", () => {
     expect(merged).toEqual([row?.id]);
     const r = await publish([row?.id as ChangeRequestId]);
     expect(r.failed).toBe(0);
+  });
+});
+
+describe("lectura cortada (D119, D151)", () => {
+  /** Una PR que cierra una issue que no se puede leer: ahí se corta. */
+  const failingPr = (number: number, closing: readonly number[] = []) => {
+    gh.failing.add(`${PICKING.canonical}#99`);
+    pr(number, `${number}-x`, "main", {
+      closingIssues: [...closing, 99].map((n) => ({ repository: PICKING, number: n })),
+    });
+  };
+
+  it("la pasada pide el comentario final de la PR mergeada y revisa las ramas de integración", async () => {
+    await addEvent({ at: "2026-12-11T09:00:00Z", branch: "pre", usd: 7 });
+    pr(103, "pre", "main");
+    await sync();
+    expect((await prRow(103))?.head_integration).toBe(false);
+    // De la más reciente a la más antigua: la 102 se guarda y la 109 corta.
+    const mergedAt = new Date("2026-12-15T08:30:00Z");
+    failingPr(109);
+    pr(102, "develop", "pre", { state: "merged", mergedAt, closedAt: mergedAt });
+    expect((await catalog.code.sync?.())?.ok).toBe(false);
+    expect(await prRow(109)).toBeUndefined();
+    expect(merged).toEqual([(await prRow(102))?.id]);
+    expect((await prRow(103))?.head_integration).toBe(true);
+  });
+
+  it("el aviso de una PR recalcula la issue de cierre que sí se leyó", async () => {
+    const id = await addEvent({ at: "2026-12-11T09:00:00Z", branch: "57-export", usd: 1 });
+    await sync();
+    gh.issues.set(`${PICKING.canonical}#57`, issue(57, { chargeCodeRefs: ["4821"] }));
+    failingPr(109, [57]);
+    const read = await catalog.code.handle?.({
+      kind: "change_request",
+      repository: PICKING,
+      number: 109,
+    });
+    expect(read).toMatchObject({ ok: false, error: { kind: "unavailable" } });
+    const { rows } = await pool.query(
+      `SELECT a.status, w.number FROM attribution.attributions a
+       LEFT JOIN catalog.work_items w ON w.id = a.work_item_id WHERE a.usage_event_id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ status: "resolved", number: 57 }]);
   });
 });
 

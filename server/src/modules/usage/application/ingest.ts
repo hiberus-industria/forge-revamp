@@ -2,10 +2,12 @@ import type { AuditRecorder } from "../../../shared/audit/index.ts";
 import { type Clock, err, ok, type Result } from "../../../shared/kernel/index.ts";
 import {
   type IncomingUsage,
+  isBeforeLaunch,
   isFromTheFuture,
   type Outcome,
   type PersonId,
   planIngest,
+  type RejectReason,
 } from "../domain/usage-event.ts";
 import type { DeviceOwnership, UsageRepository } from "./ports.ts";
 
@@ -17,7 +19,7 @@ export type BatchItem =
 export interface Rejection {
   readonly index: number;
   readonly eventId: string | null;
-  readonly reason: "invalid" | "conflict" | "immutable_changed" | "clock";
+  readonly reason: RejectReason;
   readonly detail?: string;
 }
 
@@ -39,9 +41,10 @@ export type Ingest = (
 ) => Promise<Result<IngestSummary, IngestError>>;
 
 /**
- * Ingesta idempotente de un lote (D56, D114): valida dispositivo y reloj, compara con lo guardado y
- * guarda en una transacción. Las sustituciones de medidas quedan en `audit_log` con el antes y el
- * después. Sin imputar ni valorar aquí: los barridos los recogen (D102); `changed` solo los despierta.
+ * Ingesta idempotente de un lote (D56, D114): valida dispositivo, reloj y fecha de lanzamiento,
+ * compara con lo guardado y guarda en una transacción. Las sustituciones de medidas quedan en
+ * `audit_log` con el antes y el después. Sin imputar ni valorar aquí: los barridos los recogen (D102);
+ * `changed` solo los despierta.
  */
 export const ingest =
   (deps: {
@@ -49,6 +52,8 @@ export const ingest =
     devices: DeviceOwnership;
     audit: AuditRecorder;
     clock: Clock;
+    /** Fecha de lanzamiento: lo anterior no entra, tampoco si ya estaba guardado (D214). */
+    launch: Date | null;
     /** Avisa de que hay consumos nuevos o corregidos (despierta los barridos, deduplicado). */
     changed: () => void;
   }): Ingest =>
@@ -62,13 +67,20 @@ export const ingest =
 
     const now = deps.clock.now();
     const outcomes: Outcome[] = batch.map(() => ({ kind: "rejected", reason: "invalid" }));
-    const inTime = valid.filter(({ index, usage }) => {
-      if (!isFromTheFuture(usage.identity.occurredAt, now)) return true;
-      outcomes[index] = { kind: "rejected", reason: "clock" };
-      return false;
+    const admitted = valid.filter(({ index, usage }) => {
+      const { occurredAt } = usage.identity;
+      if (isFromTheFuture(occurredAt, now)) {
+        outcomes[index] = { kind: "rejected", reason: "clock" };
+        return false;
+      }
+      if (isBeforeLaunch(occurredAt, deps.launch)) {
+        outcomes[index] = { kind: "rejected", reason: "before_launch" };
+        return false;
+      }
+      return true;
     });
 
-    const incoming = inTime.map((v) => v.usage);
+    const incoming = admitted.map((v) => v.usage);
     const stored = await deps.usage.findByEventIds([...new Set(incoming.map((u) => u.eventId))]);
     const plan = planIngest(incoming, stored, personId);
     const { raced } = await deps.usage.save({
@@ -95,7 +107,7 @@ export const ingest =
       );
     }
 
-    inTime.forEach(({ index, usage }, i) => {
+    admitted.forEach(({ index, usage }, i) => {
       const outcome = plan.outcomes[i] as Outcome;
       // Otra petición guardó el mismo consumo a la vez: ya está en el servidor.
       outcomes[index] =

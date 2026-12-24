@@ -20,13 +20,16 @@ const uuidList = (ids: readonly string[]) =>
 
 /** reporting solo lee de los demás esquemas (D116); escribe únicamente `pr_comments`. */
 export const postgresPrCommentRepository = (db: Database): PrCommentRepository => ({
-  async targets(filter) {
+  async targets(filter, createdSince) {
     const where =
       "ids" in filter
         ? filter.ids.length === 0
           ? sql`false`
           : sql`c.id = ANY(${uuidList(filter.ids)})`
-        : sql`c.state IN ('open', 'draft') OR coalesce(c.merged_at, c.closed_at) >= ${filter.closedSince.toISOString()}::timestamptz`;
+        : sql`(c.state IN ('open', 'draft') OR coalesce(c.merged_at, c.closed_at) >= ${filter.closedSince.toISOString()}::timestamptz)`;
+    const recent = createdSince
+      ? sql`AND c.created_at >= ${createdSince.toISOString()}::timestamptz`
+      : sql``;
     const rows = await db.execute<{
       id: string;
       canonical: string;
@@ -36,7 +39,7 @@ export const postgresPrCommentRepository = (db: Database): PrCommentRepository =
       SELECT c.id, r.canonical, c.number, r.visibility
       FROM catalog.change_requests c
       JOIN catalog.repositories r ON r.id = c.repository_id
-      WHERE ${where}
+      WHERE ${where} ${recent}
       ORDER BY r.canonical, c.number`);
     return rows.rows.map(
       (r): PrTarget => ({

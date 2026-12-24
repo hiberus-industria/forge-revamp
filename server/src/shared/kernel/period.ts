@@ -40,3 +40,7 @@ export const previousPeriod = (period: Period): Period => {
 };
 
 export const comparePeriods = (a: Period, b: Period): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** El mes es anterior al del lanzamiento: sus usos ya no están (D214). Sin fecha, ninguno lo es. */
+export const isPeriodBeforeLaunch = (period: Period, launch: Period | null): boolean =>
+  launch !== null && comparePeriods(period, launch) < 0;

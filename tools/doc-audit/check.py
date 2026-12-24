@@ -147,7 +147,6 @@ PENDING = {
     "P4.2c": "session_totals session_calls total_below_counted activated_at",
     "P4.3b": "last_run_version",
     "P4.3c": "tool_state missing_calls_after",
-    "P4.6a": "beforeLaunch withDays application_name",
 }
 # Comandos de `forge` que aún no existen, igual.
 PENDING_COMMANDS = {"receiver": "P4.1a", "guard": "P4.1b", "hook": "P4.2a", "branch": "backlog, D69"}

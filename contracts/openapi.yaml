@@ -573,7 +573,7 @@ paths:
       description: |
         Upsert por `eventId` (D114): mismo `parserRev` o menor → `duplicated`;
         `parserRev` mayor → `superseded` (solo se sustituyen las medidas). Un
-        evento inválido no rechaza el lote: se devuelve en `rejected`. Los
+        evento que no vale no rechaza el lote: se devuelve en `rejected`. Los
         campos desconocidos se ignoran (D112). Lote ≤ 500 eventos, cuerpo
         ≤ 1 MB comprimido y ≤ 10 MB descomprimido; se admite
         `Content-Encoding: gzip`. El `deviceId` de cada evento debe ser de la
@@ -1915,8 +1915,9 @@ paths:
       tags: [periods]
       summary: Meses de Cierre de mes (manager)
       description: |
-        El mes de hoy, los cerrados y los que tienen usos, desde el del lanzamiento (D192), del
-        más reciente al más antiguo, con su estado, versión, reapertura y por qué no se puede cerrar ahora.
+        El mes de hoy y los que tienen usos, desde el del lanzamiento (D192), y los cerrados, también
+        los anteriores a él (D214), del más reciente al más antiguo, con su estado, versión, reapertura
+        y por qué no se puede cerrar ahora.
       responses:
         "200":
           description: Los meses.
@@ -1981,8 +1982,8 @@ paths:
       tags: [periods]
       summary: Cerrar un mes (manager)
       description: |
-        Snapshot del mes, horas de Redmine congeladas y ajustes de los meses cerrados anteriores,
-        en una transacción con el bloqueo del mes (D193). 409 si no ha terminado, es anterior al
+        Snapshot del mes, horas de Redmine congeladas y ajustes de los meses cerrados anteriores
+        (desde el del lanzamiento, D214), en una transacción con el bloqueo del mes (D193). 409 si no ha terminado, es anterior al
         lanzamiento, ya está cerrado, el anterior sigue abierto o hay modelos sin decidir o usos
         sin valorar (D192). Los días sin confirmar no lo impiden (D50).
       parameters:
@@ -2016,7 +2017,9 @@ paths:
       operationId: reopenPeriod
       tags: [periods]
       summary: Reabrir el último mes cerrado (manager)
-      description: Con motivo, auditado; solo el último mes cerrado (D192). Al recerrar, versión +1.
+      description: |
+        Con motivo, auditado; solo el último mes cerrado (D192), y nunca uno anterior al lanzamiento
+        (409, D214). Al recerrar, versión +1.
       parameters:
         - name: period
           in: path
@@ -2535,7 +2538,7 @@ components:
     PeriodSummary:
       type: object
       additionalProperties: false
-      required: [period, status, snapshotVersion, closedAt, closedBy, reopenedAt, reopenedBy, reopenReason, target, closeBlockedBy]
+      required: [period, status, snapshotVersion, closedAt, closedBy, reopenedAt, reopenedBy, reopenReason, target, closeBlockedBy, beforeLaunch]
       properties:
         period:
           $ref: "#/components/schemas/Period"
@@ -2566,6 +2569,11 @@ components:
           description: Por qué no se puede cerrar ahora; nulo si se puede o ya está cerrado.
           type: [string, "null"]
           enum: [not_finished, before_launch, previous_open, blocked, null]
+        beforeLaunch:
+          description: |
+            Mes cerrado anterior al de `FORGE_LAUNCH_DATE`: es de solo lectura, sin ajustes ni nada que
+            se lea de sus usos, que ya no están (D214).
+          type: boolean
     PeriodChecklist:
       allOf:
         - $ref: "#/components/schemas/PeriodSummary"
@@ -3252,7 +3260,7 @@ components:
     ProjectsDashboard:
       type: object
       additionalProperties: false
-      required: [from, to, today, mode, status, report, area, unattributed, clients]
+      required: [from, to, today, mode, status, report, withDays, area, unattributed, clients]
       properties:
         from:
           type: string
@@ -3285,6 +3293,12 @@ components:
             status:
               type: string
               enum: [open, closed]
+        withDays:
+          description: |
+            Si se enseña el gasto por día. Falso si el periodo incluye un mes cerrado anterior a
+            `FORGE_LAUNCH_DATE`: su total sale del snapshot, pero sus usos ya no están (D214). Entonces,
+            `days` va vacío en todos los proyectos.
+          type: boolean
         area:
           type: object
           additionalProperties: false
@@ -4339,8 +4353,14 @@ components:
             $ref: "#/components/schemas/UsageEvent"
     RejectReason:
       type: string
-      description: Lista cerrada de motivos de rechazo (D114).
-      enum: [invalid, conflict, immutable_changed, clock]
+      description: |
+        Lista cerrada de motivos de rechazo (D114). `invalid`: no cumple el contrato; lleva algo que la
+        base de datos no admite (un carácter NUL o un sustituto suelto, un texto de más de 1.024 bytes o
+        un entero de más de 32 bits en `parserRev` o `contextLimit`); daría un importe que no cabe en su
+        valoración (más de 32 bits en una cuenta de `tokens`, o más de 1.000.000 en `reported.costUsd` o
+        `reported.credits`); o es anterior a 1970. `before_launch`: anterior al día de
+        `FORGE_LAUNCH_DATE` en Madrid (D214).
+      enum: [invalid, conflict, immutable_changed, clock, before_launch]
     IngestResponse:
       type: object
       required: [accepted, duplicated, superseded, rejected]

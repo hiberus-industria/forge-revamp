@@ -65,10 +65,10 @@ export function WorkItemScreen() {
   if (denied(unit.error) === 404) {
     return (
       <>
-        <PageHeader title="Esta issue no está en Forge" />
+        <PageHeader title="Forge no tiene usos de esta issue" />
         <Section title="Sesiones">
           <Empty
-            message="Las issues entran cuando se usa IA en su rama."
+            message="Las issues entran cuando se usa IA en su rama. De las anteriores al lanzamiento solo queda su gasto, en Proyectos."
             action={
               <Button asChild>
                 <Link to="/work-items">Ver las issues</Link>

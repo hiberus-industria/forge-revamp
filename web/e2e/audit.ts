@@ -53,7 +53,29 @@ const CLOSED_MONTH = {
   reopenReason: null,
   target: "2026-12-02",
   closeBlockedBy: null,
+  beforeLaunch: false,
 };
+
+/** El mismo mes, anterior al lanzamiento: solo lectura (D214). Lo que cuesta sale de `from`. */
+const closedBeforeLaunch = (from: object) => {
+  const month = { ...CLOSED_MONTH, beforeLaunch: true };
+  return {
+    "/v1/periods": { items: [month] },
+    "/v1/periods/2026-11/checklist": { ...from, ...month, people: [], warnings: [] },
+  };
+};
+
+/** Proyectos con uno de esos meses en el periodo: sin gasto por día (D214). */
+const withoutDays = <T extends { clients: { projects: object[] }[] }>(dashboard: T) => ({
+  "/v1/dashboards/projects": {
+    ...dashboard,
+    withDays: false,
+    clients: dashboard.clients.map((c) => ({
+      ...c,
+      projects: c.projects.map((p) => ({ ...p, days: [] })),
+    })),
+  },
+});
 
 /** Uno que nunca se ha conectado y otro recién añadido (D172). */
 const NEW_DEVICES = [
@@ -257,7 +279,10 @@ const states = async (): Promise<State[]> => {
     { name: "projects", path: "/projects" },
     { name: "project", path: `/projects/${project}` },
     { name: "projects-quarter", path: "/projects?period=quarter&mode=api" },
+    { name: "projects-no-days", path: "/projects", answers: withoutDays(projects) },
+    { name: "project-no-days", path: `/projects/${project}`, answers: withoutDays(projects) },
     { name: "close", path: "/period-close" },
+    { name: "close-before-launch", path: "/period-close", answers: closedBeforeLaunch(closing) },
     {
       name: "close-warnings",
       path: "/period-close",

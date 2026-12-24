@@ -209,6 +209,7 @@ describe("Catálogo", () => {
       reopenReason: null,
       target: null,
       closeBlockedBy,
+      beforeLaunch: false,
     });
     const today = "2027-02-03" as IsoDay;
     const periods = [

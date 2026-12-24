@@ -4,12 +4,13 @@ import {
   classifyReingest,
   type DeviceId,
   type IncomingUsage,
+  isBeforeLaunch,
   isFromTheFuture,
   type PersonId,
   planIngest,
   type StoredUsage,
 } from "../../src/modules/usage/domain/usage-event.ts";
-import type { Id } from "../../src/shared/kernel/index.ts";
+import { type Day, type Id, startOfDay } from "../../src/shared/kernel/index.ts";
 
 const ANA = "00000000-0000-7000-8000-0000000000a1" as PersonId;
 const LUIS = "00000000-0000-7000-8000-0000000000b2" as PersonId;
@@ -57,6 +58,18 @@ const higher = (u: IncomingUsage, over: Partial<IncomingUsage> = {}): IncomingUs
   parserRev: u.parserRev + 1,
   measures: { ...u.measures, tokens: { ...u.measures.tokens, output: 50 } },
   ...over,
+});
+
+describe("isBeforeLaunch (D214)", () => {
+  it("compara por día de Madrid: el del lanzamiento entra desde las 00:00", () => {
+    const launch = startOfDay("2027-01-20" as Day);
+    expect(isBeforeLaunch(new Date("2027-01-19T22:59:59.999Z"), launch)).toBe(true);
+    expect(isBeforeLaunch(new Date("2027-01-19T23:00:00Z"), launch)).toBe(false);
+  });
+
+  it("sin fecha de lanzamiento no hay corte", () => {
+    expect(isBeforeLaunch(new Date("2020-01-01T00:00:00Z"), null)).toBe(false);
+  });
 });
 
 describe("classifyReingest (D114)", () => {

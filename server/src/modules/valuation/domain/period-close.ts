@@ -6,6 +6,7 @@ import {
   DECIMAL_ZERO,
   type Decimal,
   err,
+  isPeriodBeforeLaunch,
   isZero,
   ok,
   type Period,
@@ -124,6 +125,7 @@ export type CloseError =
 
 export type ReopenError =
   | { readonly kind: "not_closed" }
+  | { readonly kind: "before_launch" }
   | { readonly kind: "not_last_closed"; readonly last: Period | null }
   | { readonly kind: "reason_required" };
 
@@ -153,13 +155,18 @@ export const canClose = (period: Period, ctx: CloseContext): Result<void, CloseE
 export const lastClosed = (closed: ReadonlySet<Period>): Period | null =>
   [...closed].sort(comparePeriods).at(-1) ?? null;
 
-/** D192: solo el último mes cerrado, y con motivo. */
+/**
+ * D192: solo el último mes cerrado, y con motivo. Uno anterior al lanzamiento, nunca: sin sus usos no
+ * se podría volver a cerrar (D214).
+ */
 export const canReopen = (
   period: Period,
   closed: ReadonlySet<Period>,
   reason: string,
+  launch: Period | null,
 ): Result<string, ReopenError> => {
   if (!closed.has(period)) return err({ kind: "not_closed" });
+  if (isPeriodBeforeLaunch(period, launch)) return err({ kind: "before_launch" });
   const last = lastClosed(closed);
   if (last !== period) return err({ kind: "not_last_closed", last });
   const trimmed = reason.trim();

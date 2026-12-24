@@ -48,6 +48,7 @@ const summaryView = (s: PeriodSummary) => ({
   reopenReason: s.reopenReason,
   target: s.target,
   closeBlockedBy: s.closeBlockedBy,
+  beforeLaunch: s.beforeLaunch,
 });
 
 const checklistView = (c: Checklist) => ({
@@ -110,6 +111,13 @@ const reopenError = (c: Ctx, e: ReopenError) => {
   switch (e.kind) {
     case "not_closed":
       return problem(c, 409, "El mes no está cerrado");
+    case "before_launch":
+      return problem(
+        c,
+        409,
+        "Mes anterior al lanzamiento",
+        "Sus usos ya no están: no se podría volver a cerrar.",
+      );
     case "not_last_closed":
       return problem(
         c,

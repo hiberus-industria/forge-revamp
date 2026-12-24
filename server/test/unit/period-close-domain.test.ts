@@ -66,18 +66,27 @@ describe("canClose (D192)", () => {
 describe("canReopen (D192)", () => {
   const closed = new Set([p("2026-11"), p("2026-12")]);
   it("solo el último cerrado y con motivo", () => {
-    expect(canReopen(p("2026-11"), closed, "x")).toEqual({
+    expect(canReopen(p("2026-11"), closed, "x", null)).toEqual({
       ok: false,
       error: { kind: "not_last_closed", last: "2026-12" },
     });
-    expect(canReopen(p("2027-01"), closed, "x")).toMatchObject({ error: { kind: "not_closed" } });
-    expect(canReopen(p("2026-12"), closed, "  ")).toMatchObject({
+    expect(canReopen(p("2027-01"), closed, "x", null)).toMatchObject({
+      error: { kind: "not_closed" },
+    });
+    expect(canReopen(p("2026-12"), closed, "  ", null)).toMatchObject({
       error: { kind: "reason_required" },
     });
-    expect(canReopen(p("2026-12"), closed, " precio mal ")).toEqual({
+    expect(canReopen(p("2026-12"), closed, " precio mal ", null)).toEqual({
       ok: true,
       value: "precio mal",
     });
+  });
+
+  it("uno anterior al mes del lanzamiento, nunca, sea o no el último (D214)", () => {
+    const beforeLaunch = { ok: false, error: { kind: "before_launch" } };
+    expect(canReopen(p("2026-12"), closed, "x", p("2027-01"))).toEqual(beforeLaunch);
+    expect(canReopen(p("2026-11"), closed, "x", p("2027-01"))).toEqual(beforeLaunch);
+    expect(canReopen(p("2026-12"), closed, "x", p("2026-12")).ok).toBe(true);
   });
 });
 

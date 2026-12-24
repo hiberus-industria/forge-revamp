@@ -80,7 +80,7 @@ export interface ApiPorts {
   readonly webConfig: OidcClientConfig;
   readonly spa: SpaBundle | null;
   readonly minCliVersion: string;
-  /** Fecha de lanzamiento (`FORGE_LAUNCH_DATE`): antes no hay «lo normal». */
+  /** Fecha de lanzamiento (`FORGE_LAUNCH_DATE`); nula, sin corte (D179, D192, D214). */
   readonly launch: Date | null;
   /** Historial de usos que leen imputación y «Horas». */
   readonly usageHistory: UsageHistory;
@@ -178,6 +178,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     devices: identity.devices,
     audit,
     clock,
+    launch: ports.launch,
     changed: signals.usageChanged,
   });
   // «Horas» (P2.4a1): la imputación rehace las líneas de los días que cambia; timesheets confirma,

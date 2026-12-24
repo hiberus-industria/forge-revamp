@@ -50,6 +50,7 @@ const projectsView = (d: ProjectsDashboard) => ({
   mode: d.mode,
   status: d.status,
   report: d.report,
+  withDays: d.withDays,
   area: {
     amountEur: eur(d.area.amountEur),
     amountWithHoursEur: eur(d.area.amountWithHoursEur),

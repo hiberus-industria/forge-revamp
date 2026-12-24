@@ -85,6 +85,7 @@ const dashboard = (projects: ProjectSpend[], o: Partial<ProjectsDashboard> = {})
     mode: "cost",
     status: "open",
     report: null,
+    withDays: true,
     area: {
       amountEur: "1196.500000",
       amountWithHoursEur: "1196.500000",

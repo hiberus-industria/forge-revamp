@@ -42,9 +42,13 @@ export interface ChargeCodeRef {
 
 /** Lecturas de catalog y de las vistas, y la tabla `reporting.pr_comments`. */
 export interface PrCommentRepository {
-  /** Esas PRs, o las abiertas y las cerradas o mergeadas desde `closedSince`. */
+  /**
+   * Esas PRs, o las abiertas y las cerradas o mergeadas desde `closedSince`; en los dos casos, sin las
+   * creadas antes de `createdSince`.
+   */
   targets(
     filter: { readonly ids: readonly ChangeRequestId[] } | { readonly closedSince: Date },
+    createdSince: Date | null,
   ): Promise<PrTarget[]>;
   costs(ids: readonly ChangeRequestId[]): Promise<ReadonlyMap<ChangeRequestId, PrCostRow[]>>;
   chargeCodes(ids: readonly string[]): Promise<ReadonlyMap<string, ChargeCodeRef>>;
@@ -111,6 +115,11 @@ interface Deps {
   readonly labels: PrCommentLabelsConfig;
   readonly sweeps: SweepRecorder;
   readonly clock: Clock;
+  /**
+   * Fecha de lanzamiento: las PRs anteriores conservan su último comentario. Sus usos ya no están y lo
+   * dejarían a 0 € (D214).
+   */
+  readonly launch: Date | null;
 }
 
 const hashOf = (body: string): string => createHash("sha256").update(body).digest("hex");
@@ -173,6 +182,7 @@ const run = async (
   const now = deps.clock.now();
   const targets = await deps.repository.targets(
     ids === null ? { closedSince: new Date(now.getTime() - AFTER_CLOSE_MS) } : { ids },
+    deps.launch,
   );
   // D177: en los repos públicos no se comenta; sin visibilidad conocida, tampoco.
   const visible = targets.filter((t) => t.visibility === "private" || t.visibility === "internal");

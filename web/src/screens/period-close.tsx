@@ -153,7 +153,8 @@ function PeriodView(props: {
   const preview = armed && c.status === "open" && closeNeedsPreview(c);
   const headline = periodHeadline(c, preview);
   const closed = c.status === "closed";
-  const reopenable = closed && lastClosed(props.periods) === period;
+  // Uno anterior al lanzamiento no se reabre: sin sus usos no se podría volver a cerrar (D214).
+  const reopenable = closed && !c.beforeLaunch && lastClosed(props.periods) === period;
 
   const onClose = () => {
     if (!canClose(c)) return;
@@ -224,13 +225,15 @@ function PeriodView(props: {
         <ModelsSection checklist={c} />
         <UnvaluedSection checklist={c} />
         {closed ? <ReportsSection period={period} /> : null}
-        <DaysSection
-          checklist={c}
-          calendar={calendar.data?.days ?? []}
-          today={today}
-          preview={preview}
-          animate={justClosed}
-        />
+        {c.beforeLaunch ? null : (
+          <DaysSection
+            checklist={c}
+            calendar={calendar.data?.days ?? []}
+            today={today}
+            preview={preview}
+            animate={justClosed}
+          />
+        )}
       </Columns>
     </>
   );

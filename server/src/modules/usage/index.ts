@@ -40,6 +40,8 @@ export const createUsageModule = (deps: {
   devices: DeviceOwnership;
   audit: AuditRecorder;
   clock: Clock;
+  /** Fecha de lanzamiento (`FORGE_LAUNCH_DATE`): la ingesta rechaza lo anterior (D214). */
+  launch: Date | null;
   /** Hay consumos nuevos o corregidos: despierta los barridos (deduplicado por quien escucha). */
   changed?: () => void;
 }): UsageModule => {
@@ -50,6 +52,7 @@ export const createUsageModule = (deps: {
     devices: deps.devices,
     audit: deps.audit,
     clock: deps.clock,
+    launch: deps.launch,
     changed: deps.changed ?? (() => {}),
   });
   return {

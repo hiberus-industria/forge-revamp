@@ -239,10 +239,13 @@ function ProjectRow(props: { project: Project; justAdded: boolean }) {
   );
 }
 
-/** Lo que pasa con los meses cerrados al cambiar de cliente (D194); si no hay ninguno, nada. */
+/**
+ * Lo que pasa con los meses cerrados al cambiar de cliente (D194). Los anteriores al lanzamiento no
+ * tienen ajustes (D214): si no hay otros, nada.
+ */
 function ClosedMonthsNote() {
   const periods = reading(usePeriods());
-  if (!periods.data?.some((p) => p.status === "closed")) return null;
+  if (!periods.data?.some((p) => p.status === "closed" && !p.beforeLaunch)) return null;
   return (
     <span className="mt-2 block">
       Si este proyecto tiene gasto en meses cerrados, pasará al cliente nuevo como ajuste en el

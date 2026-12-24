@@ -112,6 +112,22 @@ test("Issues y la ficha dicen «Otra persona» a quien no es manager", async ({ 
   await expect(page.getByText("Marta")).toHaveCount(0);
 });
 
+test("la ficha de una issue sin usos dice que solo queda su gasto, en Proyectos (D214)", async ({
+  page,
+}) => {
+  await signIn(page, NON_MANAGER);
+  // Se llega desde Proyectos o desde un comentario de PR, también si el corte borró sus usos: 404.
+  await page.goto("/work-items/00000000-0000-7000-8000-000000000000");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Forge no tiene usos de esta issue" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("De las anteriores al lanzamiento solo queda su gasto, en Proyectos."),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Ver las issues" }).click();
+  await expect(page).toHaveURL(/\/work-items$/);
+});
+
 test("un manager ve los nombres en Issues y en la ficha", async ({ page }) => {
   await signIn(page, USER);
   await page.goto("/work-items?scope=team");

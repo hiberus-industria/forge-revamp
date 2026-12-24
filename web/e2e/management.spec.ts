@@ -1,6 +1,7 @@
 // Aceptación de P5.4e (docs/phases/phase-5.md): Cierre de mes, el Informe, Catálogo, Salud y Ajustes
-// no dicen nada falso; y de P5.6b: cambiar un proyecto de cliente avisa del ajuste. Contra `make dev`; ver e2e/README.md. No siembra nada: las respuestas salen
-// del navegador.
+// no dicen nada falso; y de P5.6b: cambiar un proyecto de cliente avisa del ajuste; y de P4.6a: un mes
+// cerrado anterior al lanzamiento es de solo lectura. Contra `make dev`; ver e2e/README.md. No siembra
+// nada: las respuestas salen del navegador.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/api/schema.gen.ts";
 import { toolStatus, USER } from "./seed.ts";
@@ -35,6 +36,7 @@ const period = (
   reopenReason: null,
   target: null,
   closeBlockedBy: null,
+  beforeLaunch: false,
   ...over,
 });
 const checklist = (
@@ -127,6 +129,38 @@ test("un cliente archivado con uso sale en los informes del mes, al final (D86)"
   await expect(select.locator("option")).toHaveCount(2);
 });
 
+test("un mes cerrado anterior al lanzamiento es de solo lectura (D214)", async ({ page }) => {
+  await signIn(page);
+  const current = period("2026-12", { closeBlockedBy: "not_finished" });
+  const november = period("2026-11", {
+    status: "closed",
+    snapshotVersion: 1,
+    closedAt: "2026-12-02T09:00:00Z",
+    closedBy: "Marta",
+  });
+  const reopen = page.getByRole("button", { name: "Reabrir noviembre" });
+  const days = page.getByRole("heading", { name: "Días por persona" });
+  const open = async (month: Schemas["PeriodSummary"]) => {
+    await answer(page, "/v1/periods", { items: [current, month] });
+    await answer(page, "/v1/periods/2026-11/checklist", checklist(month));
+    await page.goto("/period-close");
+    await expect(title(page)).toHaveText("Noviembre está cerrado");
+    await expect(
+      page.getByRole("list", { name: "Informes de noviembre" }).getByRole("link"),
+    ).toHaveText(["Talleres Ebro"]);
+    await expect(page.getByRole("link", { name: "Informes", exact: true })).toBeVisible();
+  };
+  await answer(page, "/v1/clients", { items: [ACTIVE] });
+  await answer(page, `/v1/reports/clients/${ACTIVE.id}`, report(ACTIVE, "2026-11", "20.000000", 4));
+  await open(november);
+  await expect(reopen).toBeVisible();
+  await expect(days).toBeVisible();
+  await open({ ...november, beforeLaunch: true });
+  await expect(reopen).toHaveCount(0);
+  await expect(days).toHaveCount(0);
+  await expect(page.getByText("Nadie ha usado IA")).toHaveCount(0);
+});
+
 test("Catálogo nombra el mes que bloquean los modelos y qué pasa sin precio (D103)", async ({
   page,
 }) => {
@@ -195,6 +229,12 @@ test("cambiar un proyecto de cliente avisa del ajuste si hay meses cerrados (D19
   // Sin ningún mes cerrado no hay ajuste que avisar.
   await open([december]);
   await expect(dialog).not.toContainText("meses cerrados");
+  // Uno anterior al lanzamiento no tiene ajustes (D214); con otro posterior, sí hay que avisar.
+  const old = period("2026-10", { status: "closed", snapshotVersion: 1, beforeLaunch: true });
+  await open([december, old]);
+  await expect(dialog).not.toContainText("meses cerrados");
+  await open([december, period("2026-11", { status: "closed", snapshotVersion: 1 }), old]);
+  await expect(dialog).toContainText("meses cerrados");
 });
 
 test("un dispositivo que nunca se ha conectado cuenta también en Ajustes (D172)", async ({

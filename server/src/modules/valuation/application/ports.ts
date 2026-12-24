@@ -1,4 +1,5 @@
 import type { Id, Period } from "../../../shared/kernel/index.ts";
+import type { AliasUses } from "../../pricing/index.ts";
 import type { ChangeCursor } from "../../usage/index.ts";
 import type { Pending, PendingReason, Valuation } from "../domain/valuation.ts";
 
@@ -33,4 +34,6 @@ export interface ValuationRepository {
   pendingIds(afterId: UsageEventId | null, limit: number): Promise<UsageEventId[]>;
   pendingByReason(): Promise<Map<PendingReason, number>>;
   pendingByAlias(): Promise<Map<string, number>>;
+  /** La suscripción con más usos de un alias, valorados o no. */
+  mainSubscription: AliasUses["mainSubscription"];
 }

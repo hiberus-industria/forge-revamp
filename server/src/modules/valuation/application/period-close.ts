@@ -9,6 +9,7 @@ import {
   type Day,
   err,
   type Id,
+  isZero,
   nextPeriod,
   ok,
   type Period,
@@ -148,7 +149,10 @@ export interface Checklist {
   readonly warnings: readonly CloseWarning[];
   /** Del snapshot si está cerrado; de lo vivo si no (cifra provisional). */
   readonly subscriptions: readonly SubscriptionTotal[];
-  /** Ajustes que publica este cierre (D194): los publicados, o los que publicaría al cerrar. */
+  /**
+   * Ajustes que publica este cierre (D194): los publicados, o los que publicaría al cerrar. Sin los
+   * que suman 0 €, como el de un proyecto que cambia de cliente: cada informe enseña el suyo.
+   */
   readonly adjustments: readonly AdjustmentTotal[];
 }
 
@@ -288,6 +292,7 @@ export const periodClose = (deps: {
         const s = info.get(id);
         if (!s) return [];
         const t = totalOf(g.rows.filter((r) => r.subscriptionId === id));
+        if (isZero(t.costEur)) return [];
         return [
           {
             ...s,

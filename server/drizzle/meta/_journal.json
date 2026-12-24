@@ -134,6 +134,13 @@
       "when": 1798109059814,
       "tag": "0018_session_roots",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798109577474,
+      "tag": "0019_decided_models_price_provider",
+      "breakpoints": true
     }
   ]
 }

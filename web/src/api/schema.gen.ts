@@ -1417,6 +1417,10 @@ export interface components {
         events: number;
         unpricedEvents: number;
       }[];
+      /**
+       * @description Ajustes de meses anteriores que publica este cierre, por mes y suscripción. Sin los
+       *     que suman 0 €, como el de un proyecto que cambia de cliente (D194).
+       */
       adjustments: {
         adjustsPeriod: components["schemas"]["Period"];
         /** Format: uuid */

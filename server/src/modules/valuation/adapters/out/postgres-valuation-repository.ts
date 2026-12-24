@@ -8,6 +8,7 @@ import {
   parseDecimal,
   plainDecimal,
 } from "../../../../shared/kernel/index.ts";
+import type { SubscriptionId } from "../../../pricing/index.ts";
 import type { ChangeCursor } from "../../../usage/index.ts";
 import type { UsageEventId, ValuationRepository } from "../../application/ports.ts";
 import {
@@ -178,6 +179,30 @@ export const postgresValuationRepository = (
       )
       .groupBy(pendingValuations.modelAliasId);
     return new Map(rows.map((r) => [r.aliasId as string, r.n]));
+  },
+
+  async mainSubscription({ raw, toolKind }) {
+    // Se cuentan los usos, no las valoraciones: los de un modelo por decidir aún no la tienen. El
+    // canal exacto gana al comodín (D117), y el alias propio de una herramienta, al general.
+    const { rows } = await db.execute<{ id: string }>(sql`
+      SELECT coalesce(exact.subscription_id, any_provider.subscription_id) AS id
+      FROM usage.usage_events e
+      LEFT JOIN usage.channel_mappings exact
+        ON exact.tool_kind = e.tool_kind AND exact.provider_raw = e.provider_raw
+      LEFT JOIN usage.channel_mappings any_provider
+        ON any_provider.tool_kind = e.tool_kind AND any_provider.provider_raw = '*'
+      WHERE e.model_raw = ${raw}
+        AND coalesce(exact.subscription_id, any_provider.subscription_id) IS NOT NULL
+        AND ${
+          toolKind === null
+            ? sql`NOT EXISTS (SELECT 1 FROM pricing.model_aliases own
+                WHERE own.raw = e.model_raw AND own.tool_kind = e.tool_kind)`
+            : sql`e.tool_kind = ${toolKind}`
+        }
+      GROUP BY 1
+      ORDER BY count(*) DESC, 1
+      LIMIT 1`);
+    return (rows[0]?.id ?? null) as SubscriptionId | null;
   },
 });
 

@@ -13,6 +13,7 @@ import {
   searchModels,
 } from "./application/models.ts";
 import type {
+  AliasUses,
   ClosedPeriods,
   FxSource,
   PriceCatalogSource,
@@ -25,6 +26,7 @@ import { listSubscriptions, setUnitPrice } from "./application/subscriptions.ts"
 
 export type { ResolveModel, ResolveModelInput } from "./application/models.ts";
 export type {
+  AliasUses,
   ClosedPeriods,
   FxSource,
   PriceCatalog,
@@ -70,9 +72,10 @@ export const createPricingModule = (deps: {
   usage: UsageHistory;
   closedPeriods: ClosedPeriods;
   unvalued: UnvaluedUses;
+  aliasUses: AliasUses;
 }): PricingModule => {
   const repository = postgresPricingRepository(deps.db);
-  const app = { repository, audit: deps.audit, unvalued: deps.unvalued };
+  const app = { repository, audit: deps.audit, unvalued: deps.unvalued, aliasUses: deps.aliasUses };
   const subscriptions = { ...app, closedPeriods: deps.closedPeriods, clock: deps.clock };
   return {
     reference: referenceData(repository),

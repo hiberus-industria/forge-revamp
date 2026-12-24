@@ -88,6 +88,7 @@ export const startWorker = async (): AsyncResult<Stop, StartupError> => {
     closedPeriods: periods,
     // valuation se crea después (necesita pricing): se lee al llamar.
     unvalued: { countByAlias: () => valuation.countByAlias() },
+    aliasUses: { mainSubscription: (alias) => valuation.mainSubscription(alias) },
   });
   const valuation = createValuationModule({ db, usage, pricing, periods, sweeps, clock });
   const keyStore = tracker.value

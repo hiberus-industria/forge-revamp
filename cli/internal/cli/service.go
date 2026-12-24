@@ -92,7 +92,7 @@ func printService(cmd *cobra.Command, e service.Env) error {
 		yes(st.Running, "en marcha", "parado"))
 	rs, err := service.CheckReceiver(cmd.Context(), e)
 	switch {
-	case errors.Is(err, service.ErrUnsupported), errors.Is(err, service.ErrNoSystemd):
+	case errors.Is(err, service.ErrNoSystemd):
 		out += "  Receptor  " + yes(false, "", "no disponible en este sistema") + "\n"
 	case err != nil:
 		return err

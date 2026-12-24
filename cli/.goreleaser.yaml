@@ -30,7 +30,7 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w -X main.version={{ .Version }}
-  # Supervisor de Windows: sin consola (-H=windowsgui), lo arranca la clave Run.
+  # Guardián de Windows: sin consola (-H=windowsgui), lo arranca la clave Run.
   - id: forge-daemon
     main: ./cmd/forge-daemon
     binary: forge-daemon

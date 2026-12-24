@@ -1,56 +1,130 @@
-// Package supervisor mantiene vivo el daemon en Windows (08 § Servicio sin
-// administrador): lanza «forge.exe daemon» oculto y lo relanza cuando
-// termina, con espera exponencial de 1 s a 5 min. Si el daemon llevaba un
-// rato sano, la espera vuelve al mínimo: matarlo lo trae de vuelta en 1 s.
+// Package supervisor mantiene vivos los procesos que lanza el guardián (12 § El
+// puerto no se cierra nunca): los relanza si terminan, con una espera que crece si
+// fallan seguido, y al recibir una señal les da un plazo para salir por su cuenta.
+//
+// Forma parte del guardián: un cambio aquí puede exigir subir guard.Revision.
 package supervisor
 
 import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/control"
+	"github.com/hiberus-industria/forge/cli/internal/home"
 )
 
 // Policy son las esperas entre relanzamientos.
 type Policy struct {
-	Min, Max time.Duration
-	// Healthy: si el daemon duró al menos esto, la espera vuelve a Min.
+	// Healthy: uno que duró al menos esto no estaba fallando.
 	Healthy time.Duration
+	// Again es la espera tras uno sano.
+	Again time.Duration
+	// Min y Max: la espera tras uno que falla empieza en Min y se dobla hasta Max.
+	Min, Max time.Duration
 }
 
-// DefaultPolicy es la de 08-cli: 1 s → 5 min.
-func DefaultPolicy() Policy {
-	return Policy{Min: time.Second, Max: 5 * time.Minute, Healthy: time.Minute}
+// Process es un proceso en marcha.
+type Process struct {
+	// Wait espera a que termine.
+	Wait func() error
+	// Stop le pide que salga; Kill lo mata.
+	Stop, Kill func()
 }
 
-// Start lanza el daemon y devuelve una función que espera a que termine.
-type Start func(ctx context.Context) (wait func() error, err error)
+// Child es un proceso que hay que mantener en marcha.
+type Child struct {
+	Name   string
+	Policy Policy
+	// Start lanza el proceso.
+	Start func() (Process, error)
+	// Busy, si no es nil, dice que ya hay otro en marcha que no es de este guardián:
+	// se espera a que termine.
+	Busy func() bool
+}
 
-// Run relanza el daemon hasta que se cancela ctx (fin de sesión) o, cuando
-// el daemon termina, signalled dice que hay que parar (forge update o
-// uninstall: el daemon sale por la misma señal y no debe relanzarse el
-// binario viejo). Al cancelar, Start debe matar el proceso
-// (exec.CommandContext lo hace).
-func Run(ctx context.Context, p Policy, start Start, log *slog.Logger, signalled func() bool) {
-	delay := p.Min
-	for ctx.Err() == nil && !signalled() {
+var (
+	// signalPoll es cada cuánto se miran las señales de update y uninstall.
+	signalPoll = 2 * time.Second
+	// signalGrace es el plazo para salir tras una señal; después se mata.
+	signalGrace = 30 * time.Second
+	// busyPoll es cada cuánto se mira si terminó el que no es de este guardián.
+	busyPoll = 5 * time.Second
+)
+
+// Keep mantiene c en marcha hasta que se cancela ctx o llega la señal de parada, y
+// vuelve cuando el proceso ha terminado. Con la de reinicio sale él solo, y se
+// relanza al momento: en su ruta ya está el binario nuevo.
+func Keep(ctx context.Context, h home.Home, c Child, log *slog.Logger) {
+	log = log.With("process", c.Name)
+	delay := c.Policy.Min
+	for {
+		for c.Busy != nil && c.Busy() {
+			if !sleep(ctx, busyPoll) {
+				return
+			}
+		}
+		// Uno por arranque: el proceso que se lanza ahora tampoco ve las señales de antes.
+		signals := control.NewWatcher(h)
+		if ctx.Err() != nil {
+			return
+		}
 		began := time.Now()
-		wait, err := start(ctx)
-		if err == nil {
-			err = wait()
-		}
-		if ctx.Err() != nil || signalled() {
-			return
-		}
+		err := c.run(ctx, signals, log)
 		ran := time.Since(began)
-		if ran >= p.Healthy {
-			delay = p.Min
+
+		wait, next := delay, min(delay*2, c.Policy.Max)
+		if ran >= c.Policy.Healthy {
+			wait, next = c.Policy.Again, c.Policy.Min
 		}
-		log.WarnContext(ctx, "daemon exited, restarting", "error", err, "ran", ran.Round(time.Second).String(), "retry_in", delay.String())
-		select {
-		case <-ctx.Done():
+		log.WarnContext(ctx, "process exited", "error", err, "ran", ran.Round(time.Millisecond).String())
+		wctx, cancel := context.WithTimeout(ctx, wait)
+		got, _ := signals.Wait(wctx.Done(), signalPoll) // con la de reinicio no espera más
+		cancel()
+		if got == control.Stop {
 			return
-		case <-time.After(delay):
 		}
-		delay = min(delay*2, p.Max)
+		delay = next
+	}
+}
+
+// run lanza el proceso y espera a que termine.
+func (c Child) run(ctx context.Context, signals *control.Watcher, log *slog.Logger) error {
+	p, err := c.Start()
+	if err != nil {
+		return err
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- p.Wait() }()
+	poll := time.NewTicker(signalPoll)
+	defer poll.Stop()
+	stop := ctx.Done()
+	var late <-chan time.Time
+	for {
+		select {
+		case err := <-exited:
+			return err
+		case <-stop:
+			p.Stop()
+			stop, late = nil, time.After(signalGrace)
+		case <-poll.C:
+			// El proceso ve la misma señal y sale solo.
+			if _, ok := signals.Check(); ok && late == nil {
+				late = time.After(signalGrace)
+			}
+		case <-late:
+			log.WarnContext(ctx, "process did not stop in time, killing it")
+			p.Kill()
+		}
+	}
+}
+
+// sleep espera d; false si se cancela ctx.
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
 	}
 }

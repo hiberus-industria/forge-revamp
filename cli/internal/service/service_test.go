@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ type fakeSys struct {
 	failTimes int
 	systemd   bool
 	// open es el puerto que el sistema le guarda al receptor (0 = ninguno).
-	open int
+	open atomic.Int64
 	// full: contesta, y no puede escribir en el diario.
 	full bool
 	// silent son las comprobaciones del puerto que se quedan sin respuesta.
@@ -56,8 +57,8 @@ func (f *fakeSys) env(t *testing.T, p Platform) (e Env) {
 			switch {
 			case strings.HasSuffix(c, "start forge-receiver.socket"), strings.HasPrefix(c, "launchctl bootstrap") && strings.HasSuffix(c, "receiver.plist"):
 				// Con uno ya abierto no hacen nada: sigue el de antes.
-				if f.open == 0 {
-					f.open = installedPort(t, e)
+				if f.open.Load() == 0 {
+					f.open.Store(int64(installedPort(t, e)))
 				}
 			case strings.HasPrefix(c, "systemctl --user enable "):
 				target := "default.target"
@@ -66,7 +67,7 @@ func (f *fakeSys) env(t *testing.T, p Platform) (e Env) {
 				}
 				write(t, e.userUnit(wantsLink(target, args[len(args)-1])), "")
 			case strings.HasSuffix(c, "stop forge-receiver.service forge-receiver.socket"), strings.HasPrefix(c, "launchctl bootout") && strings.HasSuffix(c, ".receiver"):
-				f.open = 0
+				f.open.Store(0)
 			}
 			if f.fail != "" && strings.HasPrefix(c, f.fail) {
 				if f.failTimes == 0 {
@@ -92,7 +93,7 @@ func (f *fakeSys) env(t *testing.T, p Platform) (e Env) {
 			switch {
 			case f.busy[port]:
 				return receiver.ErrTaken
-			case f.open != port:
+			case f.open.Load() != int64(port):
 				return receiver.ErrClosed
 			case f.silent > 0:
 				f.silent--
@@ -102,7 +103,7 @@ func (f *fakeSys) env(t *testing.T, p Platform) (e Env) {
 			}
 			return nil
 		},
-		PortFree: func(port int) bool { return !f.busy[port] && f.open != port },
+		PortFree: func(port int) bool { return !f.busy[port] && f.open.Load() != int64(port) },
 	}
 	return e
 }
@@ -220,7 +221,7 @@ func TestEnsure(t *testing.T) {
 	})
 	t.Run("no service: detached daemon", func(t *testing.T) {
 		f := &fakeSys{}
-		if started, err := Ensure(ctx, f.env(t, WSL)); err != nil || !started || strings.Join(f.spawned, ";") != "forge daemon" {
+		if started, err := Ensure(ctx, f.env(t, Linux)); err != nil || !started || strings.Join(f.spawned, ";") != "forge daemon" {
 			t.Fatalf("started=%v err=%v spawned=%v", started, err, f.spawned)
 		}
 	})
@@ -233,7 +234,7 @@ func TestEnsure(t *testing.T) {
 		}
 	})
 	t.Run("systemd fails: detached daemon", func(t *testing.T) {
-		f := &fakeSys{fail: "systemctl"}
+		f := &fakeSys{systemd: true, fail: "systemctl"}
 		e := f.env(t, WSL)
 		write(t, e.unitPath(), unit(e))
 		if _, err := Ensure(ctx, e); err != nil || strings.Join(f.spawned, ";") != "forge daemon" {
@@ -248,26 +249,10 @@ func TestEnsure(t *testing.T) {
 			t.Fatalf("err=%v spawned=%v cmds=%v", err, f.spawned, f.cmds)
 		}
 	})
-	t.Run("Windows: supervisor, or daemon if it is missing", func(t *testing.T) {
+	t.Run("Windows without forge-daemon.exe: detached daemon", func(t *testing.T) {
 		f := &fakeSys{}
-		e := f.env(t, Windows)
-		if _, err := Ensure(ctx, e); err != nil || strings.Join(f.spawned, ";") != "forge daemon" {
-			t.Fatalf("without supervisor: err=%v spawned=%v", err, f.spawned)
-		}
-		write(t, e.Supervisor(), "")
-		f.spawned = nil
-		if _, err := Ensure(ctx, e); err != nil || strings.Join(f.spawned, ";") != SupervisorName {
-			t.Fatalf("with supervisor: err=%v spawned=%v", err, f.spawned)
-		}
-		// Supervisor vivo (el daemon puede estar en su espera): nada.
-		l, err := TryLock(e.Forge.SupervisorLock())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = l.Unlock() }()
-		f.spawned = nil
-		if started, err := Ensure(ctx, e); err != nil || started || len(f.spawned) != 0 {
-			t.Fatalf("supervisor running: started=%v spawned=%v", started, f.spawned)
+		if _, err := Ensure(ctx, f.env(t, Windows)); err != nil || strings.Join(f.spawned, ";") != "forge daemon" {
+			t.Fatalf("err=%v spawned=%v", err, f.spawned)
 		}
 	})
 }
@@ -365,6 +350,7 @@ func TestWSLOnDemand(t *testing.T) {
 	write(t, filepath.Join(e.UserHome, ".bashrc"), bashrc)
 	write(t, filepath.Join(e.UserHome, ".profile"), profile)
 
+	f.guard(t, &e)
 	if err := Install(ctx, e); err != nil {
 		t.Fatal(err)
 	}
@@ -381,8 +367,8 @@ func TestWSLOnDemand(t *testing.T) {
 	if !strings.Contains(block, `'`+e.Exe+`' daemon --ensure`) {
 		t.Fatalf("block must use the absolute binary:\n%s", block)
 	}
-	// Sin systemd: arranca ya el daemon desacoplado.
-	if strings.Join(f.spawned, ";") != "forge daemon" || fileExists(e.unitPath()) {
+	// Sin systemd: arranca ya el guardián.
+	if strings.Join(f.spawned, ";") != "forge guard" || fileExists(e.unitPath()) {
 		t.Fatalf("spawned=%v", f.spawned)
 	}
 	if st, err := Check(ctx, e); err != nil || !st.Installed || len(st.Problems) != 0 {
@@ -408,6 +394,7 @@ func TestWSLOnDemand(t *testing.T) {
 		t.Fatalf("after uninstall: %+v, %v", st, err)
 	}
 	// Bloque quitado a mano de un fichero: es un fallo.
+	f.open.Store(47319) // el guardián sigue: solo sale con la señal de parada
 	if err := Install(ctx, e); err != nil {
 		t.Fatal(err)
 	}
@@ -445,5 +432,17 @@ func TestDaemonEnvDropsTheServer(t *testing.T) {
 	got := daemonEnv([]string{"HOME=/h", "FORGE_SERVER_URL=https://otro", "FORGE_HOME=/f", "forge_server_url=x", "FORGE_SERVER_URL_X=1"})
 	if want := []string{"HOME=/h", "FORGE_HOME=/f", "FORGE_SERVER_URL_X=1"}; !slices.Equal(got, want) {
 		t.Fatalf("env = %q", got)
+	}
+}
+
+// Una herramienta pasa a lo que lanza la telemetría que le puso Forge: con ella,
+// Forge se enviaría la suya a sí mismo. En desarrollo sí la hereda (Aspire).
+func TestDaemonEnvDropsTheToolsTelemetry(t *testing.T) {
+	const otel = "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:47318"
+	if got := daemonEnv([]string{"HOME=/h", otel}); !slices.Equal(got, []string{"HOME=/h"}) {
+		t.Fatalf("env = %q", got)
+	}
+	if got := daemonEnv([]string{"FORGE_HOME=/f", otel}); !slices.Contains(got, otel) {
+		t.Fatalf("development env = %q", got)
 	}
 }

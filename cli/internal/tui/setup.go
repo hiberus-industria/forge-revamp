@@ -338,7 +338,7 @@ func serviceStep(s setupStep, mechanism string, err error) setupStep {
 		s.state, s.detail = stepFailed, err.Error()
 		return s
 	}
-	s.state, s.detail = stepDone, mechanism+": el daemon arranca con el equipo y se relanza si cae."
+	s.state, s.detail = stepDone, mechanism+": Forge está en marcha y se relanza si cae."
 	return s
 }
 

@@ -53,7 +53,7 @@ dev-status:
 	$(DEV_FORGE) status
 
 # Solo compila: desde WSL no se ejecuta ningún .exe (el antivirus de los equipos lo bloquea).
-# El supervisor va sin consola (-H=windowsgui) y junto a forge.exe (08 § Servicio sin administrador).
+# El guardián va sin consola (-H=windowsgui) y junto a forge.exe (08 § Servicio sin administrador).
 cli-windows:
 	cd cli && GOOS=windows GOARCH=amd64 go build -o dist/windows/forge.exe ./cmd/forge
 	cd cli && GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o dist/windows/forge-daemon.exe ./cmd/forge-daemon

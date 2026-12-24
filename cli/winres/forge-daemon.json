@@ -20,7 +20,7 @@
         "info": {
           "0409": {
             "CompanyName": "Hiberus",
-            "FileDescription": "Forge: supervisor del daemon",
+            "FileDescription": "Forge: guardián del puerto de telemetría",
             "FileVersion": "",
             "LegalCopyright": "© Hiberus",
             "OriginalFilename": "forge-daemon.exe",

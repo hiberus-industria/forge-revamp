@@ -130,7 +130,8 @@ func checkReinstall(t *testing.T, f *fakeSys, e Env, closing string) {
 	if err := InstallReceiver(ctx, e); !errors.Is(err, receiver.ErrSilent) || slices.Contains(f.cmds, closing) {
 		t.Fatalf("silent: %v, cmds %v", err, f.cmds)
 	}
-	f.silent, f.open = 0, 0
+	f.silent = 0
+	f.open.Store(0)
 	installs("no changes, but the port is closed", true)
 	e.Exe += "2"
 	if st, err := CheckReceiver(ctx, e); err != nil || st.Installed {
@@ -142,13 +143,13 @@ func checkReinstall(t *testing.T, f *fakeSys, e Env, closing string) {
 	write(t, e.Forge.Config(), "[telemetry]\nport = 50000\n")
 	f.busy = map[int]bool{50000: true}
 	f.cmds = nil
-	if err := InstallReceiver(ctx, e); !errors.Is(err, ErrPortBusy) || slices.Contains(f.cmds, closing) || f.open != config.DefaultPort {
+	if err := InstallReceiver(ctx, e); !errors.Is(err, ErrPortBusy) || slices.Contains(f.cmds, closing) || f.open.Load() != config.DefaultPort {
 		t.Fatalf("busy port: %v, cmds %v", err, f.cmds)
 	}
 	f.busy = nil
 	installs("another port", true)
-	if f.open != 50000 {
-		t.Fatalf("open port = %d", f.open)
+	if f.open.Load() != 50000 {
+		t.Fatalf("open port = %d", f.open.Load())
 	}
 
 	// Con las definiciones borradas y el servicio en marcha, el puerto es de este
@@ -170,13 +171,13 @@ func checkReinstall(t *testing.T, f *fakeSys, e Env, closing string) {
 		}
 	}
 	forget()
-	if err := UninstallReceiver(ctx, e); err != nil || f.open != 0 {
-		t.Fatalf("uninstall without definitions: %v, port %d", err, f.open)
+	if err := UninstallReceiver(ctx, e); err != nil || f.open.Load() != 0 {
+		t.Fatalf("uninstall without definitions: %v, port %d", err, f.open.Load())
 	}
 	f.full = false
 	installs("again", true)
 	f.cmds = nil
-	if err := UninstallReceiver(ctx, e); err != nil || len(h.onDisk()) != 0 || f.open != 0 {
+	if err := UninstallReceiver(ctx, e); err != nil || len(h.onDisk()) != 0 || f.open.Load() != 0 {
 		t.Fatalf("uninstall: %v", err)
 	}
 }
@@ -191,7 +192,7 @@ func TestReceiverEnablesADisabledSocket(t *testing.T) {
 	}
 	for _, silent := range []int{0, 1} { // también si tarda en contestar
 		f.cmds, f.fail, f.silent = nil, "systemctl --user is-enabled", silent
-		if err := InstallReceiver(ctx, e); err != nil || f.cmds[len(f.cmds)-1] != "systemctl --user enable forge-receiver.socket" || f.open == 0 {
+		if err := InstallReceiver(ctx, e); err != nil || f.cmds[len(f.cmds)-1] != "systemctl --user enable forge-receiver.socket" || f.open.Load() == 0 {
 			t.Fatalf("%v, %v", err, f.cmds)
 		}
 	}
@@ -233,7 +234,7 @@ func TestInstallSaysWhyItCannotReceive(t *testing.T) {
 		"another's, once installed": {false, "", []error{receiver.ErrClosed, receiver.ErrTaken}, ErrPortBusy, busy},
 		"the system does not open it": {
 			false, "systemctl --user daemon-reload", []error{receiver.ErrClosed}, receiver.ErrClosed,
-			"Forge no puede recibir telemetría en este equipo: el sistema no ha abierto el puerto de telemetría; ejecuta forge setup otra vez (install receiver units: failed)",
+			"Forge no puede recibir telemetría en este equipo: no se ha abierto el puerto de telemetría; ejecuta forge setup otra vez (install receiver units: failed)",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -290,18 +291,6 @@ func TestLinuxWithoutSystemd(t *testing.T) {
 	}
 }
 
-// Donde el sistema no guarda el puerto, se instala el daemon y no es un error.
-func TestInstallWhereTheSystemCannotHoldThePort(t *testing.T) {
-	f := &fakeSys{}
-	e := f.env(t, WSL)
-	if err := Install(context.Background(), e); err != nil {
-		t.Fatal(err)
-	}
-	if cfg, _ := config.Load(e.Forge.Config()); cfg.Telemetry.Port != 0 {
-		t.Fatalf("no port to choose yet: %d", cfg.Telemetry.Port)
-	}
-}
-
 // Cada distro de WSL elige el primer puerto libre, una vez.
 func TestWSLChoosesItsPortOnce(t *testing.T) {
 	ctx := context.Background()
@@ -326,8 +315,8 @@ func TestWSLChoosesItsPortOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.cmds = nil
-	if err := InstallReceiver(ctx, e); err != nil || f.open != 47321 || slices.Contains(f.cmds, "systemctl --user stop forge-receiver.service forge-receiver.socket") {
-		t.Fatalf("without config.toml: %v, port %d, cmds %v", err, f.open, f.cmds)
+	if err := InstallReceiver(ctx, e); err != nil || f.open.Load() != 47321 || slices.Contains(f.cmds, "systemctl --user stop forge-receiver.service forge-receiver.socket") {
+		t.Fatalf("without config.toml: %v, port %d, cmds %v", err, f.open.Load(), f.cmds)
 	}
 	if cfg, err := config.Load(e.Forge.Config()); err != nil || cfg.Telemetry.Port != 47321 {
 		t.Fatalf("port = %d, %v", cfg.Telemetry.Port, err)
@@ -381,5 +370,32 @@ func TestStoppedWaitsForTheReceiver(t *testing.T) {
 	_ = l.Unlock()
 	if ok, err := Stopped(e); err != nil || !ok {
 		t.Fatalf("stopped = %v, %v", ok, err)
+	}
+}
+
+// Si no arranca con la sesión no está instalado del todo; y sin systemd nadie guarda
+// el puerto.
+func TestCheckReceiverOnLinux(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeSys{systemd: true}
+	e := f.env(t, Linux)
+	if err := InstallReceiver(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	f.fail = "systemctl --user is-enabled"
+	if st, err := CheckReceiver(ctx, e); err != nil || st.Installed {
+		t.Errorf("not enabled: %+v, %v", st, err)
+	}
+	f.systemd = false
+	if _, err := CheckReceiver(ctx, e); !errors.Is(err, ErrNoSystemd) {
+		t.Errorf("without systemd: %v", err)
+	}
+}
+
+func TestUnitsFollowXDG(t *testing.T) {
+	e := (&fakeSys{}).env(t, Linux)
+	e.Getenv = func(name string) string { return map[string]string{"XDG_CONFIG_HOME": "/xdg"}[name] }
+	if got, want := e.unitPath(), filepath.Join("/xdg", "systemd", "user", unitName); got != want {
+		t.Errorf("unit in %s, want %s", got, want)
 	}
 }

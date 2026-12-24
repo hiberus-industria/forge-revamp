@@ -217,7 +217,7 @@ func TestPanicIsNotRetried(t *testing.T) {
 	srv, _, logs := newTest(t)
 	h := srv.Config.Handler
 	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = panicking{}
+		r.Body = &panicking{}
 		h.ServeHTTP(w, r)
 	})
 	if got := post(t, srv.URL+"/v1/logs", strings.NewReader(oneCall)); got != http.StatusBadRequest {
@@ -228,10 +228,46 @@ func TestPanicIsNotRetried(t *testing.T) {
 	}
 }
 
-type panicking struct{}
+type panicking struct{ done bool }
 
-func (panicking) Read([]byte) (int, error) { panic("SECRETO") }
-func (panicking) Close() error             { return nil }
+func (p *panicking) Read([]byte) (int, error) {
+	if p.done {
+		return 0, io.EOF
+	}
+	p.done = true
+	panic("SECRETO")
+}
+
+func (*panicking) Close() error { return nil }
+
+// Quien envía escribe la petición entera antes de mirar la respuesta: si se rechaza sin
+// leerla, se encuentra la conexión cortada. El guardián la repetiría sin fin.
+func TestReadsWhatItRejects(t *testing.T) {
+	srv, _, _ := newTest(t)
+	h := srv.Config.Handler
+	var left int64
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r)
+		left, _ = io.Copy(io.Discard, r.Body)
+	})
+	junk := bytes.Repeat([]byte("x"), 3<<20)
+	for name, tc := range map[string]struct {
+		path    string
+		headers []string
+		want    int
+	}{
+		"a web page":          {"/v1/logs", []string{"Origin", "https://evil.example"}, 403},
+		"not JSON":            {"/v1/logs", []string{"Content-Type", "text/plain"}, 415},
+		"metrics, not JSON":   {"/v1/metrics", []string{"Content-Type", "text/plain"}, 415},
+		"another path":        {"/v1/other", nil, 404},
+		"not even compressed": {"/v1/logs", []string{"Content-Encoding", "gzip"}, 400},
+	} {
+		left = -1
+		if got := post(t, srv.URL+tc.path, bytes.NewReader(junk), tc.headers...); got != tc.want || left != 0 {
+			t.Errorf("%s: status %d, want %d; %d bytes not read", name, got, tc.want, left)
+		}
+	}
+}
 
 // fixtures son las capturas de las herramientas reales, con los textos cambiados
 // por centinelas.

@@ -1,6 +1,6 @@
 //go:build windows
 
-package supervisor
+package guard
 
 import (
 	"os/exec"
@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// hide lanza el daemon sin consola: el supervisor no tiene ninguna
+// hide lanza el proceso sin consola: el guardián no tiene ninguna
 // (-H=windowsgui) y Windows le abriría una ventana.
 func hide(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}

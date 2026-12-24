@@ -2,6 +2,7 @@ package control
 
 import (
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,4 +85,27 @@ func TestDaemonInfo(t *testing.T) {
 	if err != nil || !ok || out != in {
 		t.Fatalf("got %+v, %v, %v", out, ok, err)
 	}
+}
+
+// En Windows no se puede sustituir un fichero que otro está leyendo: forge update lee
+// daemon.json mientras el daemon nuevo lo escribe.
+func TestInfoIsWrittenWhileOthersReadIt(t *testing.T) {
+	h := newHome(t)
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			_, _, _ = ReadDaemonInfo(h)
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	for pid := range 200 {
+		if err := WriteDaemonInfo(h, DaemonInfo{PID: pid}); err != nil {
+			t.Errorf("write %d: %v", pid, err)
+			break
+		}
+	}
+	stop.Store(true)
+	<-done
 }

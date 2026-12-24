@@ -76,7 +76,11 @@ func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
 		t.Fatalf("res=%+v err=%v\n%s", res, err, out.String())
 	}
 	got := out.String()
-	for _, want := range []string{"✓ Centro Forge", "opencode 2.4.3", "settings.json", "✓ Servicio", "systemd --user",
+	// En WSL sin systemd no arranca solo, y ahí setup acaba diciendo cuándo lo hace.
+	if strings.Contains(got, "arranca solo") {
+		t.Errorf("no vale en todos los equipos:\n%s", got)
+	}
+	for _, want := range []string{"✓ Centro Forge", "opencode 2.4.3", "settings.json", "✓ Servicio", "systemd --user: Forge está en marcha",
 		"✓ Uso del mes", "1 uso enviado desde el día 1", "1,50 $ según el harness", "Listo",
 		"✓ Clave de Redmine", "ana.garcia (…4567)"} {
 		if !strings.Contains(got, want) {

@@ -132,11 +132,14 @@ func ping(ctx context.Context, server string) error {
 	return nil
 }
 
+// serviceEnv es el sistema que ven setup y doctor --fix. Es var solo para las pruebas.
+var serviceEnv = service.DefaultEnv
+
 // installService instala (o reinstala) el receptor y el daemon y espera a que este
 // arranque. Un *service.ReceiverError dice que solo falta el receptor.
 func installService(l local) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
-		e, err := service.DefaultEnv(l.home)
+		e, err := serviceEnv(l.home)
 		if err != nil {
 			return err
 		}

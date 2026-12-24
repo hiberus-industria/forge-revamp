@@ -1,4 +1,4 @@
-// Package logfile escribe los logs del daemon y del supervisor en
+// Package logfile escribe los logs del daemon, del receptor y del guardián en
 // ~/forge/logs con rotación diaria (08 § Centro Forge): un fichero por día,
 // <nombre>-AAAA-MM-DD.log, y se borran los de más de Keep días.
 package logfile

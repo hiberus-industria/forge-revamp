@@ -8,7 +8,8 @@ Lanza los harnesses reales, con configuración aislada y sin cuentas, contra un 
   python3 tools/otlp-viability/suite.py claude kill     # un harness y un caso
   FORGE_RECEIVER=1 python3 tools/otlp-viability/suite.py   # con el receptor de Forge en lugar del de prueba
 
-Con FORGE_RECEIVER, el binario es FORGE_BIN o, si no está, uno compilado de cli/. Necesita launchd o systemd.
+Con FORGE_RECEIVER, el binario es FORGE_BIN o, si no está, uno compilado de cli/. El guardián de Forge es
+forge-daemon.exe en Windows y `forge guard` en WSL sin systemd.
 
 Casos en los que no se puede perder nada:
   kill    el receptor muere antes de cada mensaje
@@ -16,6 +17,7 @@ Casos en los que no se puede perder nada:
   long    mensajes largos (12 s) con el receptor muriendo cada 1,5 s, y la sesión se cierra al acabar
 Más allá de lo que se exige (el receptor vuelve en menos de 2 s): 45 s sin atender, con la sesión abierta
 (slow) o cerrada mientras tanto (exit). Control: plain, puerto cerrado 15 s; se espera pérdida.
+hook, solo con el guardián de Forge: no hay nada en marcha y lo arranca un hook `SessionStart` de Claude Code.
 El puerto lo guarda el sistema: launchd (macOS), systemd (Linux) o un proceso guardián (Windows, y WSL sin
 systemd con FORGE_HELD=guard). Copilot CLI escribe a un fichero: file (mensajes sueltos) y rotate (Forge aparta el fichero con la sesión abierta).
 """
@@ -31,6 +33,8 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OS = {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, "Linux")
@@ -39,7 +43,8 @@ USE_FORGE = bool(os.environ.get("FORGE_RECEIVER"))
 DOWN, WAIT, TOKEN = 45, 7, "forge-probe-token"
 ROOT = os.path.realpath(tempfile.mkdtemp(prefix="forge-viability-"))
 CALLS, RX = os.path.join(ROOT, "calls.jsonl"), os.path.join(ROOT, "rx.exe")
-FORGE = os.environ.get("FORGE_BIN") or os.path.join(ROOT, "forge")
+EXE = ".exe" if OS == "Windows" else ""
+FORGE = os.environ.get("FORGE_BIN") or os.path.join(ROOT, "forge" + EXE)
 OC_LOCK = threading.Lock()  # opencode: un solo servicio a la vez
 UNIT_LOCK = threading.Lock()  # systemd: la recarga de un caso hace fallar el arranque de otro
 PORTS = set()  # ya repartidos: entre elegir uno y abrirlo, otro caso puede sacar el mismo
@@ -162,11 +167,34 @@ class ForgeReceiver(Receiver):
         super().__init__(name, mode)
 
     def cmd(self, mode):
-        if mode == "own":  # el puerto que abre él sale de config.toml
-            with open(self.home + "/config.toml", "w") as f:
-                f.write(f"[telemetry]\nport = {self.port}\n")
+        if mode in ("launchd", "systemd"):
+            return [FORGE, "receiver", "--socket", mode]
+        with open(self.home + "/config.toml", "w") as f:  # el puerto que abre él, o su guardián
+            f.write(f'server_url = "http://127.0.0.1:1"\n[telemetry]\nport = {self.port}\n')
+        if mode == "own":
             return [FORGE, "receiver"]
-        return [FORGE, "receiver", "--socket", mode]
+        return [os.path.join(os.path.dirname(FORGE), "forge-daemon.exe")] if OS == "Windows" else [FORGE, "guard"]
+
+    def _guard(self):
+        # El guardián lanza también el daemon, que mira en el home: uno vacío, no el de quien lanza la batería.
+        os.makedirs(self.home + "/user")
+        self.env = {**self.env, "HOME": self.home + "/user", "USERPROFILE": self.home + "/user"}
+        self.proc = subprocess.Popen(self.cmd("guard"), env={**clean_env(), **self.env})
+        # Con todos los casos a la vez, en Windows tarda segundos en arrancar, y sin él no hay nada que probar.
+        for _ in range(600):
+            try:
+                return urllib.request.urlopen(self.url + "/healthz", timeout=2).close()
+            except OSError:
+                time.sleep(.1)
+        raise RuntimeError("el guardián no atiende")
+
+    def close(self):
+        if self.mode != "guard":
+            return super().close()
+        with open(self.home + "/state/stop", "w") as f:  # la señal de forge uninstall
+            f.write(uuid.uuid4().hex)
+        if self.proc:
+            self.proc.wait(timeout=45)
 
     def pid_file(self):
         return self.home + "/state/receiver.json"
@@ -178,11 +206,21 @@ class ForgeReceiver(Receiver):
     def delay(self, seconds):
         # Con el bloqueo del receptor en otras manos, el siguiente no arranca: falla y lo relanzan, una y otra vez.
         # Se pide antes de matar al que lo tiene, para cogerlo en cuanto lo suelte.
-        import fcntl
+        def lock(f):
+            if OS != "Windows":
+                import fcntl
+                return fcntl.flock(f, fcntl.LOCK_EX)
+            import msvcrt
+            while True:  # el mismo byte que bloquea Forge; LK_LOCK solo lo intenta una vez por segundo
+                try:
+                    f.seek(0)
+                    return msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                except OSError:
+                    time.sleep(.001)
 
         def hold():
             with open(self.home + "/state/receiver.lock", "a") as f:
-                fcntl.flock(f, fcntl.LOCK_EX)
+                lock(f)
                 time.sleep(seconds)
 
         threading.Thread(target=hold, daemon=True).start()
@@ -191,7 +229,7 @@ class ForgeReceiver(Receiver):
     def records(self):
         """Los registros de uso del diario, que no guarda el token."""
         d = self.home + "/telemetry"
-        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        for name in sorted(n for n in os.listdir(d) if n.endswith(".receiver.jsonl")) if os.path.isdir(d) else []:
             for l in open(os.path.join(d, name), encoding="utf-8"):
                 x = json.loads(l)
                 if x["kind"] == "call":
@@ -199,13 +237,13 @@ class ForgeReceiver(Receiver):
 
 
 class Claude:
-    def __init__(self, name, rx):
+    def __init__(self, name, rx, hook=None):
         home = os.path.join(ROOT, name)
         os.makedirs(home + "/cfg", exist_ok=True)
         with open(home + "/cfg/settings.json", "w") as f:
-            json.dump({"env": {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "none", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+            json.dump({**({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": hook}]}]}} if hook else {}), "env": {"CLAUDE_CODE_ENABLE_TELEMETRY": "1", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_METRICS_EXPORTER": "none", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
                                "OTEL_EXPORTER_OTLP_ENDPOINT": rx.url, "OTEL_EXPORTER_OTLP_HEADERS": f"x-forge-token={TOKEN}"}}, f)
-        env = {**clean_env(), "ANTHROPIC_BASE_URL": MODEL, "ANTHROPIC_API_KEY": name, "CLAUDE_CONFIG_DIR": home + "/cfg", "DISABLE_AUTOUPDATER": "1"}
+        env = {**clean_env(), "ANTHROPIC_BASE_URL": MODEL, "ANTHROPIC_API_KEY": name, "CLAUDE_CONFIG_DIR": home + "/cfg", "DISABLE_AUTOUPDATER": "1", **(rx.env if hook else {})}
         self.p = subprocess.Popen([shutil.which("claude"), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "haiku"],
                                   cwd=home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
 
@@ -246,7 +284,9 @@ class Opencode:
             print("   opencode:", (r.stderr or r.stdout)[-300:])
 
     def close(self):
-        time.sleep(4)
+        # En Windows, parar el servicio lo mata sin que envíe lo pendiente, y envía cada 5 s. La batería prueba el
+        # puerto: se le deja terminar.
+        time.sleep(10)
         self.oc("service", "stop")
 
     @staticmethod
@@ -351,6 +391,36 @@ def network_case(tool, case):
     return report(name, got, {"kills": kills, **({} if USE_FORGE else {"token": tokens == {True}})}, expect_loss=case == "plain")
 
 
+class HookedReceiver(ForgeReceiver):
+    """Nada en marcha: el guardián llega con `forge daemon --ensure`, que lanza la propia herramienta."""
+
+    def _guard(self):
+        self.cmd("guard")  # config.toml
+        os.makedirs(self.home + "/user")
+        # El hook hereda el entorno de la herramienta. En un home vacío no hay unidades de systemd: toca el guardián.
+        self.env = {**self.env, "HOME": self.home + "/user", "USERPROFILE": self.home + "/user", "XDG_CONFIG_HOME": self.home + "/user/.config"}
+        self.hook = f"{FORGE} daemon --ensure".replace("\\", "/")
+
+    def close(self):
+        super().close()
+        time.sleep(5)  # no es hijo de la batería: mira la señal cada 2 s
+
+
+def hook_case():
+    name = "claude-hook"
+    rx = HookedReceiver(name, "guard")
+    try:
+        h = Claude(name, rx, rx.hook)
+        for n in (1, 2):
+            h.turn(n)
+        h.close()
+        time.sleep(2)
+    finally:
+        rx.close()
+    got = [(int(u[0]), int(u[1])) for _, n, a in rx.records() if (u := Claude.usage(n, a))]
+    return report(name, got, {"guard": os.path.exists(rx.home + "/state/supervisor.lock")})
+
+
 def copilot_case(case):
     name = f"copilot-{case}"
     home = os.path.join(ROOT, name)
@@ -398,12 +468,16 @@ def copilot_case(case):
 
 NET_CASES = ("plain", "kill", "crash", "long", "slow", "exit")
 CASES = {**{t: NET_CASES for t in ("claude", "codex", "opencode")}, "copilot": ("file", "rotate")}
+if USE_FORGE and HELD == "guard":
+    CASES["claude"] = (*NET_CASES, "hook")
 
 
 def one(tool, case, rows):
     try:
         if tool == "copilot":
             rows.append(copilot_case(case))
+        elif case == "hook":
+            rows.append(hook_case())
         elif tool == "opencode":
             with OC_LOCK:
                 rows.append(network_case(tool, case))
@@ -414,20 +488,23 @@ def one(tool, case, rows):
 
 
 def main(argv):
-    if USE_FORGE and HELD == "guard":
-        sys.exit("El receptor de Forge necesita launchd o systemd: su guardián es de P4.1b.")
     if not USE_FORGE:
         subprocess.run(["go", "build", "-o", RX, "."], cwd=os.path.join(HERE, "rx"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
     elif not os.environ.get("FORGE_BIN"):
-        subprocess.run(["go", "build", "-o", FORGE, "./cmd/forge"], cwd=os.path.join(HERE, "../../cli"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
+        for name in ("forge", *(["forge-daemon"] if OS == "Windows" else [])):
+            subprocess.run(["go", "build", "-o", os.path.join(ROOT, name + EXE), "./cmd/" + name], cwd=os.path.join(HERE, "../../cli"), env={**os.environ, "CGO_ENABLED": "0"}, check=True)
     model = subprocess.Popen([sys.executable, os.path.join(HERE, "model.py"), MODEL.rsplit(":", 1)[1], CALLS])
     todo = [(t, c) for t, cs in CASES.items() for c in cs if shutil.which(t) and (not argv or argv[0] == t) and (len(argv) < 2 or c in argv[1:])]
     print(OS, "receptor de Forge" if USE_FORGE else "receptor de prueba", {t: (run([t, "--version"]).stdout.strip().splitlines() or ["?"])[0] for t in sorted({t for t, _ in todo})}, flush=True)
     rows = []
     try:
-        ts = [threading.Thread(target=one, args=(t, c, rows)) for t, c in todo]
+        alone = [x for x in todo if x[1] == "hook"]
+        ts = [threading.Thread(target=one, args=(t, c, rows)) for t, c in todo if (t, c) not in alone]
         [t.start() for t in ts]
         [t.join() for t in ts]
+        # Al final y solo: la sesión dura lo que tarda en arrancar el guardián con el equipo libre.
+        for t, c in alone:
+            one(t, c, rows)
     finally:
         model.terminate()
     bad = [r["case"] for r in rows if not r["ok"] and not r["expect_loss"]]

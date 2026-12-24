@@ -8,10 +8,11 @@
 //  3. El archivo de GoReleaser de este SO y arquitectura, con su SHA-256.
 //  4. Sustitución: en macOS y Linux, rename atómico sobre el binario; en
 //     Windows (un .exe en uso no se puede sobrescribir, pero sí renombrar)
-//     forge.exe → forge.exe.old y el nuevo en su sitio, igual con
-//     forge-daemon.exe. Los .old se borran en el siguiente arranque.
-//  5. Señal de reinicio (internal/control): el daemon y el supervisor
-//     terminan limpios y vuelven con el binario nuevo.
+//     forge-daemon.exe → forge-daemon.exe.<versión>.old y el nuevo en su sitio, y
+//     después igual con forge.exe. Los .old que no estén en uso se borran en el
+//     siguiente arranque.
+//  5. Señal de reinicio (internal/control): el receptor y el daemon terminan
+//     limpios y vuelven con el binario nuevo. El guardián sigue en marcha.
 package update
 
 import (
@@ -51,7 +52,7 @@ type Updater struct {
 	// Forge).
 	PublicKey ed25519.PublicKey
 	Home      home.Home
-	// Exe es la ruta real del binario forge en uso; el supervisor de
+	// Exe es la ruta real del binario forge en uso; el guardián de
 	// Windows está a su lado.
 	Exe string
 	// GOOS y GOARCH eligen el archivo y la forma de sustituir.
@@ -102,12 +103,13 @@ func (u Updater) Newer(v string) (bool, error) {
 }
 
 // binaries son los binarios de la instalación: destino en disco y nombre en
-// el archivo.
+// el archivo, en el orden en que se cambian. forge va el último: mientras siga el
+// anterior, un corte a medias lo arregla el siguiente forge update, que lo repite todo.
 func (u Updater) binaries() []binary {
 	if u.GOOS == "windows" {
 		return []binary{
-			{name: "forge.exe", target: u.Exe},
 			{name: service.SupervisorName, target: filepath.Join(filepath.Dir(u.Exe), service.SupervisorName)},
+			{name: "forge.exe", target: u.Exe},
 		}
 	}
 	return []binary{{name: "forge", target: u.Exe}}
@@ -188,7 +190,7 @@ func (u Updater) Run(ctx context.Context) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	if err := install(bins, staged, u.GOOS == "windows"); err != nil {
+	if err := install(bins, staged, u.GOOS == "windows", normalize(u.Current)); err != nil {
 		return res, err
 	}
 	res.Updated = true
@@ -201,45 +203,77 @@ func (u Updater) Run(ctx context.Context) (Result, error) {
 // OldSuffix es la extensión del binario sustituido en Windows.
 const OldSuffix = ".old"
 
-// install pone cada binario nuevo en su sitio. Con keepOld (Windows) el
-// actual se renombra a .old antes; si algo falla, se deshace lo hecho.
-func install(bins []binary, staged map[string]string, keepOld bool) error {
-	var done []binary
+// install pone cada binario nuevo en su sitio. Con keepOld (Windows) el actual, de la
+// versión current, se aparta antes; si algo falla, se deshace lo hecho.
+func install(bins []binary, staged map[string]string, keepOld bool, current string) error {
+	type moved struct{ from, to string }
+	var aside []moved
 	rollback := func() {
-		for _, b := range done {
-			if keepOld {
-				_ = os.Remove(b.target)
-				_ = os.Rename(b.target+OldSuffix, b.target)
-			}
+		for _, m := range aside {
+			_ = os.Remove(m.from)
+			_ = os.Rename(m.to, m.from)
 		}
 	}
 	for _, b := range bins {
 		if keepOld {
-			_ = os.Remove(b.target + OldSuffix) // de una actualización anterior
-			if err := os.Rename(b.target, b.target+OldSuffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			old := oldName(b.target, current)
+			err := os.Rename(b.target, old)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
 				rollback()
 				return fmt.Errorf("move %s aside: %w", b.target, err)
 			}
+			if err == nil {
+				aside = append(aside, moved{b.target, old})
+			}
 		}
 		if err := os.Rename(staged[b.name], b.target); err != nil {
-			if keepOld {
-				_ = os.Rename(b.target+OldSuffix, b.target)
-			}
 			rollback()
 			return fmt.Errorf("install %s: %w", b.target, err)
 		}
 		delete(staged, b.name)
-		done = append(done, b)
 	}
 	return nil
 }
 
-// CleanOld borra los .old de una actualización anterior junto a exe. Uno que
-// siga en uso (el supervisor viejo aún no ha salido) se queda para el
-// siguiente arranque.
-func CleanOld(exe string) {
+// oldName es el nombre con que se aparta un binario de esa versión. La lleva porque
+// el guardián puede seguir corriendo desde uno apartado antes, que no se puede borrar ni
+// sustituir. Si justo ese está en uso (se reinstaló la misma versión), se numera.
+func oldName(target, version string) string {
+	name := target + "." + version + OldSuffix
+	for i := 2; ; i++ {
+		if err := os.Remove(name); err == nil || errors.Is(err, os.ErrNotExist) {
+			return name
+		}
+		name = fmt.Sprintf("%s.%s-%d%s", target, version, i, OldSuffix)
+	}
+}
+
+// OldBinaries son los binarios que apartó una actualización junto a exe: con su
+// versión en el nombre o, si los apartó un CLI anterior, sin ella. Solo hay en Windows.
+func OldBinaries(exe string) []string {
+	base := filepath.Base(exe)
+	if filepath.Ext(base) != ".exe" {
+		return nil
+	}
 	dir := filepath.Dir(exe)
-	for _, n := range []string{filepath.Base(exe), service.SupervisorName} {
-		_ = os.Remove(filepath.Join(dir, n+OldSuffix))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		n := e.Name()
+		if strings.HasSuffix(n, OldSuffix) && (strings.HasPrefix(n, base+".") || strings.HasPrefix(n, service.SupervisorName+".")) {
+			out = append(out, filepath.Join(dir, n))
+		}
+	}
+	return out
+}
+
+// CleanOld borra los binarios apartados junto a exe. Uno que siga en uso (el
+// guardián no se renueva en cada actualización) se queda para otra vez.
+func CleanOld(exe string) {
+	for _, p := range OldBinaries(exe) {
+		_ = os.Remove(p)
 	}
 }

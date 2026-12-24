@@ -20,7 +20,7 @@ import (
 )
 
 // daemonBackTimeout es lo que espera forge update a que el daemon vuelva
-// con la versión nueva (el supervisor de Windows tarda hasta ~5 s).
+// con la versión nueva (el guardián tarda hasta ~5 s).
 const daemonBackTimeout = 45 * time.Second
 
 func newUpdateCmd(version string) *cobra.Command {
@@ -76,8 +76,8 @@ func newUpdateCmd(version string) *cobra.Command {
 }
 
 // waitDaemonVersion espera a que el daemon corra con version: tras la señal
-// de reinicio vuelve solo (re-exec en macOS y Linux, supervisor en
-// Windows). Si no corre ningún daemon (no había, o no tenía supervisor), lo
+// de reinicio vuelve solo (con launchd y systemd se re-ejecuta; el
+// guardián lo relanza). Si no corre ninguno (no lo había, o corría suelto), lo
 // arranca con --ensure cuando hay sesión iniciada. back = corre con version.
 func waitDaemonVersion(ctx context.Context, l local, env service.Env, version string, timeout time.Duration) (back bool, err error) {
 	deadline := time.Now().Add(timeout)
@@ -100,7 +100,7 @@ func waitDaemonVersion(ctx context.Context, l local, env service.Env, version st
 			if stoppedSince.IsZero() {
 				stoppedSince = time.Now()
 			}
-			// Unos segundos parado: el supervisor no lo relanza (no hay).
+			// Unos segundos parado: nadie lo relanza.
 			if !ensured && time.Since(stoppedSince) > 5*time.Second {
 				if _, err := os.Stat(l.home.Credentials()); err != nil {
 					return false, nil // sin sesión no hay daemon que arrancar

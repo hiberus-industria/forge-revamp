@@ -127,7 +127,7 @@ Resultado: cada consumo tiene unidades, coste y tarifa API en €; el catálogo 
 
 **Objetivo:** que una persona instale y conecte Forge sola, antes del despliegue (D27, D102).
 **Lee:** `AGENTS.md`, `09-api-spa.md` (§ Pantallas: Primeros pasos; § API REST: dispositivos), `08-cli.md` (§ instalación, § daemon: heartbeat), `DESIGN.md`, `docs/design/visual-direction.md` (§ Primeros pasos, § Estados vacíos y avisos).
-**Decisiones:** D168 y D169 (F104, F153).
+**Decisiones:** D168, D169 (F104, F153) y D221.
 **Entregables:**
 - SPA `/onboarding`: los tres pasos de `visual-direction.md`, que se completan solos con el primer heartbeat y la clave de Redmine; se abre en el primer acceso sin dispositivos; «Terminar más tarde» lleva a Tu trabajo.
 **Aceptación:** e2e: una persona sin dispositivos entra en `/onboarding` y, al llegar un heartbeat simulado, el paso de instalación se completa solo; con la clave ya guardada desde `forge setup`, el paso de Redmine sale hecho.

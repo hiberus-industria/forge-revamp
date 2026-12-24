@@ -11,7 +11,7 @@
 | Marca | Identidad propia (sin la guía corporativa de Hiberus). |
 | Elemento común | **El trazo de la issue**: cada issue dibujada sobre un calendario, con sus sesiones y sus hitos. Se repite en Tu trabajo, Issues, la ficha y Equipo. |
 | Momento orquestado | Confirmar el día en Horas y cerrar el mes: las cifras pasan de provisionales a confirmadas. No hay más animaciones orquestadas. |
-| Comodidad | Una sola anatomía y las mismas piezas en todas las pantallas (D207). Filas de dos líneas llenas de datos, con las explicaciones aparte (D208), y un marco que no se mueve al navegar (D209). |
+| Comodidad | Las mismas piezas en todas las pantallas y una sola anatomía, salvo en Primeros pasos (D207, D221). Filas de dos líneas llenas de datos, con las explicaciones aparte (D208), y un marco que no se mueve al navegar (D209). |
 | Modo de color | Claro y oscuro al mismo nivel; sigue al sistema, o lo que elija la persona en su menú (D210). |
 
 ## Idea central
@@ -174,13 +174,12 @@ El momento en que **todo el mes pasa de lápiz a tinta**.
 - Tres pestañas, **Cuenta**, **Dispositivos** y **Privacidad**, con un número en la que tenga algo pendiente; se abre en ella. El título es de la pestaña: en la del problema, el problema; en Privacidad, «Forge nunca lee tus prompts ni tu código».
 - **Cuenta**: la clave de Redmine, tu ficha y el calendario laboral del año (D84, D108), solo lectura. Quitar la clave se confirma en un diálogo: «Las horas que confirmes esperarán a que pongas otra.»
 - **Dispositivos**: son pocos, así que cada uno se ve entero, en su hoja. Cada herramienta con su versión y su estado: «Último uso hace 2 h», «Sin usos todavía» o, en rojo (en grafito si va a otro sitio), «No llega telemetría desde el 14» o «Faltan llamadas desde el 14», con qué hacer (D104). Codex de terminal, a 0 € con su tarifa API (D213). Si otro dispositivo de la persona sí se conecta, se dice como un hecho (D172). Quitar uno se confirma en un diálogo que dice que lo pendiente se envía si se vuelve a entrar en él con `forge login`.
-- **Instalar en otro equipo** es la misma guía que en Primeros pasos (`InstallGuide`): un sistema cada vez, empezando por el del navegador, dónde se pega (en Windows, PowerShell) y su comando.
+- **Instalar Forge**: la misma guía que en Primeros pasos (`InstallGuide`), en «Añadir dispositivo» y, sin ninguno, en la propia pestaña.
 - **Privacidad** (D59, D79): qué recoge y qué no, quién ve qué y un uso tal cual sale del dispositivo, con para qué sirve cada campo.
 
 ## Primeros pasos (`/onboarding`)
 
-- **Ruta y marco propios** (`StepsShell`, D221): no es una pantalla más de la app, así que no lleva su menú, su barra ni el buscador. Arriba, la marca y «Terminar más tarde»; debajo, una columna centrada de 720 px con los pasos en una línea, el titular y una sola hoja. Los pasos hechos llevan ✓, el actual va con el subrayador y los que no tocan, bloqueados; en móvil quedan los números, porque el nombre ya lo dice el titular.
-- Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos faltan. En el último paso no sale.
+- **Ruta y marco propios** (D221): es un recorrido que se hace una vez, así que no lleva el menú, la barra ni el buscador (`DESIGN.md` § Primeros pasos). Se abre en el primer acceso de una persona sin dispositivos; «Terminar más tarde» lleva a Tu trabajo, que recuerda cuántos pasos faltan. En el último paso no sale.
 - **Antes de empezar** (qué recoge y qué no: la confianza, antes de instalar), **Instala Forge** (se completa sola con el primer heartbeat) y **Conecta Redmine** (hecho si la clave se dio en `forge setup`; se puede dejar). Al acabar, «Ir a Tu trabajo».
 - La SPA **refleja** lo que hace el CLI; no lo repite.
 

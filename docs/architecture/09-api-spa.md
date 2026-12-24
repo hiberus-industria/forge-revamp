@@ -32,7 +32,7 @@ React + Vite, TanStack Router (rutas tipadas) + TanStack Query (cliente `openapi
 
 ### Navegación (D95)
 
-El menú sigue el relato de D88 (saber, entender, mejorar) y es el mismo en todas las pantallas:
+El menú sigue el relato de D88 (saber, entender, mejorar) y es el mismo en todas las pantallas, salvo Primeros pasos, que no lo lleva (D221):
 
 ```
 forge
@@ -49,7 +49,7 @@ Sin rol de manager, Gestión solo muestra Proyectos. El contador de Salud suma h
 | Ruta | Pantalla | Perfil | Contenido clave |
 |---|---|---|---|
 | `/` | **Tu trabajo** (D36) | todos; manager con `?person=` | La semana de la persona. Hoja «Issues»: entregadas y en curso, cada una con su trazo sobre un calendario común (sesiones, merge, lo normal de su tipo), sus sesiones, su coste y cuántas veces lo normal; su nota de la semana, tras un icono (D208). Al lado, «Horas» si queda algo (cuánto, el cierre si se acerca y «Confirmar el jueves 17») y «Tu gasto en <mes>» (D82): total, previsión, gasto diario y coste por suscripción. Un manager abre el Tu trabajo de cualquiera desde Equipo o desde «Buscar» |
-| `/onboarding` | **Primeros pasos** | todos | Ruta propia, fuera del menú. Se abre al entrar en `/` sin dispositivos conectados y sin haberla pospuesto: qué recoge Forge, instalar (comando por SO, se completa solo con el primer heartbeat), clave Redmine (posponible; hecha si ya hay clave, venga de `forge setup` o de la SPA). Marco propio, sin el menú de la app: los pasos en una línea sobre una columna centrada (D221); "Terminar más tarde" → Tu trabajo, que recuerda los que faltan (D169) |
+| `/onboarding` | **Primeros pasos** | todos | Ruta y marco propios, sin el menú de la app (D221). Se abre al entrar en `/` sin dispositivos conectados y sin haberla pospuesto: qué recoge Forge, instalar (comando por SO, se completa solo con el primer heartbeat), clave Redmine (posponible; hecha si ya hay clave, venga de `forge setup` o de la SPA). "Terminar más tarde" → Tu trabajo, que recuerda los pasos que faltan (D169) |
 | `/work-items` | **Issues** (D91) | todos | Mías / Todo el equipo, filtros de tipo y proyecto. Las issues en curso y las entregadas (D99) en el mes, con la misma fila que Tu trabajo. En «Todo el equipo», quien no es manager ve «Otra persona» en lugar del nombre (D92). Cada fila abre su ficha |
 | `/work-items/:id` | **Ficha de la issue** (D91) | todos | Titular con el título de la issue. Hojas: «Día a día» (el trazo grande con sus hitos, una sesión seleccionable, y la nota), «Sesiones» (tabla sincronizada con el trazo; la columna Persona solo para managers) y, al lado, «Frente a una <tipo> normal» (cada medida y lo normal), «Modelos» y «Datos» (cliente, proyecto, tarea y PR). Se abre desde Tu trabajo, Issues, Horas, Proyectos y el comentario de la PR |
 | `/team` | **Equipo** (D91, D93) | todos (agregado); manager con persona | Para la retro mensual: el hallazgo del periodo como titular, los trazos típicos que lo prueban y las cinco vistas (ver abajo; las tres primeras, en una tabla con los tipos en columnas). Manager: filtro por persona y tabla «Feature por persona» (D92); cada nombre abre su Tu trabajo |

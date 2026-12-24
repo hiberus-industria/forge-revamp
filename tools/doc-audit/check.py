@@ -219,7 +219,6 @@ TEXTS = {
         {}Revalora los meses abiertos, no los cerrados
         Tu gasto en {}
         Clave guardada: entras en Redmine como {}
-        Paso {} de {}
         Informes de {}
         Ningún cliente tuvo uso de IA en {}
         No se pudo leer el cierre de {}
@@ -301,6 +300,9 @@ TEXTS = {
         Te falta 1 de los 4 primeros pasos
         de los 4 primeros pasos
         Forge aún no ha terminado de recuperar tu mes
+        Recuperando tu mes
+        Leyendo lo que tus herramientas guardaron este mes
+        Tu mes, listo para revisar
         No hay uso de IA este mes en tus dispositivos. Lo que hagas desde hoy aparecerá en Horas
         se imputó solo
         se imputaron solos

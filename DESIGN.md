@@ -72,7 +72,7 @@ Siete reglas, por orden:
 3. **Cada acción, en su sitio.** Según a qué afecta: la página, una hoja, una fila o lo marcado. Nunca un control por fila que repite la misma pregunta.
 4. **La misma pieza para lo mismo.** Una lista es `List`, una tabla de cifras es `Table`, un filtro va en `FilterBar`, un estado es `Status`. No se escriben variantes en una pantalla.
 5. **Primero la conclusión.** El título de la pantalla es el hallazgo, con cifras. Debajo, las pruebas.
-6. **Nada se mueve al navegar.** La barra, el titular, el ancho y la columna de al lado están siempre en el mismo sitio, tenga la pantalla lo que tenga.
+6. **Nada se mueve al navegar.** La barra, el titular, el ancho y la columna de al lado están siempre en el mismo sitio, tenga la pantalla lo que tenga. Solo Primeros pasos tiene otro marco (D221).
 7. **La metáfora tiene función.** Rayado, letra a mano, subrayador y rojo significan algo. Nada se pone de adorno.
 
 Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro entre cifra y unidad.
@@ -86,7 +86,7 @@ Interfaz en español (es-ES): `1.234,56 €`, `3 h 20`, `64 %`, con espacio duro
 | `ink` | Texto, lo confirmado, botón principal | — |
 | `graphite` | Lo secundario y lo provisional | Texto principal |
 | `red-pencil` | **Pendiente, error o umbral fijo**: contadores del menú, «Sin tarea», herramienta sin telemetría, campo inválido, sesión con contexto alto (3 o más llamadas ≥ 70 %), una issue a más de 2× lo normal | Categoría, gasto del mes, «mucho» sin umbral |
-| `highlighter` | **Dónde estás**: hoy, la pantalla del menú, la opción o la pestaña elegida | Decoración, botones |
+| `highlighter` | **Dónde estás**: hoy, la pantalla del menú, el paso actual, la opción o la pestaña elegida | Decoración, botones |
 | `highlighter-soft` | Fila elegida (la del detalle), marcada o recién cambiada | Fondos de sección |
 | `rule` | Reglas entre filas y borde de los controles | — |
 | `track` | Pista de una barra, hueco de carga, botón desactivado, laborable sin uso | — |
@@ -117,13 +117,13 @@ Una sola familia, **Recursive** (variable, OFL), autoalojada (`@fontsource-varia
 - `pencil` (`CASL 1`, grafito) para cifras provisionales; `handwritten` (`CASL 1`, `CRSV 1`, inclinada) solo para notas; `mono` para código, rutas, comandos y nombres de modelo sin identificar.
 - `num` para toda cifra en columna: tabular, a la derecha y sin partirse.
 - **Un tamaño por papel**, el mismo en todas las pantallas: 22 el titular y la cifra grande, 17 el título de una hoja o de un diálogo y el resumen del informe, 15 todo lo que se lee en una fila, 13 su segunda línea, las cabeceras de columna (salvo el nombre del tipo en la tabla de Equipo, 15 en 650), las leyendas y las notas, 12 los ejes, las teclas, las iniciales y los números de paso. Ningún texto cambia de tamaño por ser largo.
-- **650** para títulos, cabeceras de grupo, botones (salvo `ghost`, `link`, el del orden de una lista y, en la barra flotante, todos menos «Asignar a…»), contadores, lo elegido (pantalla, pestaña, opción o filtro), lo respondido en Catálogo, las cifras en rojo de Equipo (no su variación, que va debajo), lo que va en rojo en el mes de Horas, el total del informe y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400, salvo el del proyecto en el informe.
+- **650** para títulos, cabeceras de grupo, botones (salvo `ghost`, `link`, el del orden de una lista y, en la barra flotante, todos menos «Asignar a…»), contadores, lo elegido (pantalla, paso, pestaña, opción o filtro), lo respondido en Catálogo, las cifras en rojo de Equipo (no su variación, que va debajo), lo que va en rojo en el mes de Horas, el total del informe y la cifra que manda en cada fila (una; en las sesiones de la ficha, también el contexto alto). El nombre de una fila va en 400, salvo el del proyecto en el informe.
 - Los títulos van siempre en tinta y **sin punto final**.
 - Lo que no se debe partir lleva espacio duro: `lunes 21`, `4,37 €`, `7 h 30`. Un código corto con guiones (`HIB-LT-04512`) no se parte en un título.
 
 ## Layout
 
-Todas las pantallas tienen la misma anatomía y salen de `web/src/components/page.tsx`:
+Todas las pantallas, salvo Primeros pasos, tienen la misma anatomía y salen de `web/src/components/page.tsx`:
 
 1. **Barra lateral** (`ui/sidebar`, de shadcn): 240 px, plegable a iconos (`Ctrl B`). Arriba, **Buscar** (`Ctrl K`); después, Tu trabajo, Issues, Equipo y Horas; Gestión; al pie, Ajustes y la persona. Lo pendiente es un número en rojo a la derecha (en tinta, en la pantalla en la que estás); plegada, un punto. En el móvil es un panel.
 2. **Barra de la página**, fija arriba: el botón del menú, el nombre de la pantalla (en un detalle, el enlace a su lista y su nombre corto; en un proyecto, su cliente) y el periodo, si lo hay (en Cierre de mes y Salud, la fecha de hoy); en Tu trabajo e Issues, la semana o el mes van bajo el titular. Solo dice dónde se está: va de borde a borde, como el menú, aunque el contenido se centre. Mide siempre 56 px.
@@ -132,13 +132,17 @@ Todas las pantallas tienen la misma anatomía y salen de `web/src/components/pag
 5. **Hojas** (`Section`), separadas 20 px y nunca una dentro de otra. Título y, en la misma línea, su leyenda, una nota breve o su acción. Una lista llega hasta el borde de su hoja: la última fila, también resaltada, acaba donde acaba la hoja.
 6. **`Columns`** si algo acompaña a lo principal: a la derecha, 320 px, y sigue al desplazarse. Con menos de 896 px baja, salvo lo que pide una acción (`First`), que sube.
 
-Todo mide lo mismo en todas las pantallas (1360 px como mucho), también el informe y Ajustes. El sitio de la barra de desplazamiento se reserva siempre (`scrollbar-gutter`): sin eso, la página salta 15 px entre una pantalla larga y una corta. Lo comprueba `e2e/shell.spec.ts`.
+Todo mide lo mismo en esas pantallas (1360 px como mucho), también el informe y Ajustes. El sitio de la barra de desplazamiento se reserva siempre (`scrollbar-gutter`): sin eso, la página salta 15 px entre una pantalla larga y una corta. Lo comprueba `e2e/shell.spec.ts`.
+
+### Primeros pasos
+
+`/onboarding` tiene su propio marco (`StepsShell`, D221), sin barra lateral ni barra de página. Arriba, de borde a borde y en 56 px, la marca y la salida («Terminar más tarde»); debajo, una columna centrada de 720 px como mucho con los pasos en una línea, el titular con su entradilla y **una hoja por paso**, con su botón de seguir al pie. Un paso hecho lleva ✓; el actual, el subrayador; el que no toca, bloqueado. Con menos de 672 px quedan los números: el del actual lo dice el titular. Tipografía, colores y componentes son los de las demás.
 
 ### Dónde va cada acción
 
 | Afecta a | Dónde | Ejemplo |
 |---|---|---|
-| La página | A la derecha de su titular, que es lo que nombra aquello sobre lo que actúan. En móvil, solo el icono, si lo lleva («Hoy» y «Terminar más tarde» conservan su texto) | Sincronizar, Guardar PDF, Añadir dispositivo |
+| La página | A la derecha de su titular, que es lo que nombra aquello sobre lo que actúan. En móvil, solo el icono, si lo lleva («Hoy» conserva su texto) | Sincronizar, Guardar PDF, Añadir dispositivo |
 | Una hoja | En su cabecera, un botón | Nuevo cliente, Pedir relectura |
 | Una fila | Tras «⋯», en la última columna, **siempre**, aunque sea una sola cosa (`RowMenu`), salvo «Deshacer» en lo recién descartado de Catálogo | Renombrar…, Cambiar el precio…, Deshacer la asignación |
 | Lo marcado | En la **barra flotante** (`SelectionBar`), que solo existe mientras hay algo marcado | Asignar a…, Descartar |
@@ -175,7 +179,7 @@ Según cuánto haya que contar, no siempre igual:
 | `Badge` | Una condición de lo que nombra («interno», «archivado»), sin color |
 | `Figures` | Datos con su cifra, uno por línea, en las hojas de al lado |
 | `CallToAction` | Lo que hay que saber y su botón: apilados en la columna de al lado y en móvil, en línea si hay ancho |
-| `Segmented` | Opciones excluyentes y pocas (periodo, alcance, detalle). La elegida, con subrayador |
+| `Segmented` | Opciones excluyentes y pocas (periodo, alcance, detalle, sistema). La elegida, con subrayador |
 | `FilterBar` y sus filtros | Un filtro sin elegir dice qué filtra («Cliente»); elegido, su valor en negrita con una ✕. Con pocas opciones, un menú; con 8 o más, un `Command`. Con uno o más, «Limpiar». Con menos de 576 px, un botón «Filtros (2)» que abre un panel desde abajo. Todo va en la URL |
 | `Command` (cmdk) | Elegir de una lista larga o que se busca: el buscador, los filtros largos y, en la barra flotante (`Picker`), tareas, modelos y clientes; en un diálogo, el cliente de un proyecto |
 | `Checkbox` | Marcar filas. A medias si solo hay algunas |
@@ -186,6 +190,7 @@ Según cuánto haya que contar, no siempre igual:
 | `Dialog` | Un formulario corto o una confirmación (`alert`) que diga la consecuencia. Dentro de la hoja, solo la clave de Redmine y el motivo al reabrir un mes |
 | `toast` | Lo que acaba de pasar, sin mover la página. El último sustituye al anterior |
 | `CopyField` | Un comando que se pega en una terminal, con su botón |
+| `InstallGuide` | Cómo se instala Forge: un sistema cada vez, empezando por el del navegador; dónde se pega (en Windows, PowerShell) y su comando. La misma en Primeros pasos y en Ajustes |
 | `Kbd` | Una tecla, en una ayuda |
 | `Notice` | El resultado que tiene que seguir a la vista en su hoja |
 | `Empty` | Qué pasa y el siguiente paso con su botón. El porqué, solo si no se sobreentiende |
@@ -198,7 +203,7 @@ Solo como respuesta a una acción. **Lápiz → tinta** (`pen`) al confirmar el 
 
 ## Responsive
 
-- La ventana decide el **menú** (768 y 1100 px), lo que cabe en la barra de la página (el nombre corto desde 768 px y el periodo desde 1024) y si un botón de la página o de la barra flotante va solo con su icono (por debajo de 768); la **página** decide todo lo demás con *container queries* (576 y 896 px), así que plegar el menú aprovecha el ancho que deja.
+- La ventana decide el **menú** (768 y 1100 px), lo que cabe en la barra de la página (el nombre corto desde 768 px y el periodo desde 1024) y si un botón de la página o de la barra flotante va solo con su icono (por debajo de 768); la **página** decide todo lo demás con *container queries* (576 y 896 px; 768 para poner los dispositivos en dos columnas y 672 para los nombres de los pasos), así que plegar el menú aprovecha el ancho que deja.
 - El tamaño de los controles lo decide el dedo, no el ancho: 36 px con ratón y 44 px con `pointer: coarse`.
 - En móvil la fila sigue teniendo dos líneas: qué es y lo que decide (el coste, el estado). Lo demás está en su detalle o en su ficha. Hay una línea más en las tablas de Equipo, donde el resto de cifras baja bajo el nombre, y en los días por persona de Cierre de mes.
 - Nada se desplaza en horizontal salvo una fila de pestañas que no cabe y, en Privacidad, el JSON de un uso.

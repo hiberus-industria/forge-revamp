@@ -2,36 +2,26 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { unwrap } from "../api/client.ts";
+import { reading } from "../api/reading.ts";
 import { useApp, useMe } from "../app-context.tsx";
-import { CopyField } from "../components/copy-field.tsx";
 import { DayBars } from "../components/day-bars.tsx";
-import { Empty, LoadFailed, Loading, PageHeader, Section } from "../components/page.tsx";
+import { InstallGuide } from "../components/install-guide.tsx";
+import { Empty, LoadFailed, Loading, Section } from "../components/page.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Segmented } from "../components/ui/segmented.tsx";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarHeader,
-  SidebarItem,
-} from "../components/ui/sidebar.tsx";
-import { Brand, Frame } from "../layout/app-shell.tsx";
-import { cn } from "../lib/utils.ts";
+import { toast } from "../components/ui/toast.tsx";
+import { StepsShell } from "../layout/steps-shell.tsx";
 import { isoDay, madridDate } from "../locale.ts";
+import { problemText } from "./catalog-queries.ts";
 import {
   connectedDevices,
   connectedText,
-  defaultOs,
   firstPending,
-  type InstallOs,
-  installCommand,
   type MonthState,
-  monthDoneLead,
   monthState,
   monthStrip,
   monthSummary,
+  monthTexts,
   monthTitle,
-  type Onboarding,
   reachable,
   STEPS,
   type StepNumber,
@@ -43,11 +33,15 @@ import { collectorName, type Device } from "./settings-model.ts";
 /** Mientras se espera al CLI (primer heartbeat, fin de la recuperación) se pregunta cada 3 s. */
 const POLL_MS = 3_000;
 
+/** Sin nada leído y con fallo se deja de preguntar: lo dice la hoja, con «Reintentar» (D220). */
+const poll = (query: { state: { data: unknown; error: Error | null } }): number | false =>
+  query.state.data === undefined && query.state.error ? false : POLL_MS;
+
 const DEVICES_QUERY = ["me", "devices"] as const;
 
 /**
- * Primeros pasos (`/onboarding`, visual-direction § Primeros pasos, D168, D169): ruta propia con
- * los cuatro pasos en la columna. La SPA refleja lo que hace el CLI: cada paso se completa desde
+ * Primeros pasos (`/onboarding`, visual-direction § Primeros pasos, D168, D169, D221): ruta y
+ * marco propios, sin el menú de la app. La SPA refleja lo que hace el CLI: cada paso se completa desde
  * donde se haga y la página avanza sola con el primer heartbeat, la clave y la recuperación.
  */
 export function OnboardingScreen() {
@@ -65,7 +59,8 @@ export function OnboardingScreen() {
   const devices = useQuery({
     queryKey: DEVICES_QUERY,
     queryFn: async () => unwrap(await api.GET("/v1/me/devices")).items,
-    refetchInterval: waiting ? POLL_MS : false,
+    // En «Tu mes» solo afinan la nota: ahí se sigue preguntando aunque fallen.
+    refetchInterval: step === 2 ? poll : waiting ? POLL_MS : false,
   });
   const mark = useMutation({
     mutationFn: async (body: { intro?: true; dismissed?: true }) =>
@@ -74,7 +69,10 @@ export function OnboardingScreen() {
       queryClient.setQueryData(["me"], (old: typeof me.data) =>
         old ? { ...old, onboarding: next } : old,
       ),
+    onError: (error) => toast(problemText(error, "No se pudo guardar. Prueba otra vez."), true),
   });
+  const known = reading(devices);
+  const month = useMonth(step === 4, onboarding?.steps.month ?? false, known.data);
   if (!onboarding) return null;
 
   const limit = reachable(onboarding.steps, visited);
@@ -83,141 +81,70 @@ export function OnboardingScreen() {
     setStep(n);
     setVisited((v) => (n > v ? n : v));
   };
-  const later = async () => {
-    await mark.mutateAsync({ dismissed: true });
-    await navigate({ to: "/" });
-  };
+  const later = () =>
+    mark.mutate({ dismissed: true }, { onSuccess: () => void navigate({ to: "/" }) });
 
-  return (
-    <Frame
-      sidebar={<StepsNav onboarding={onboarding} current={step} limit={limit} onGo={go} />}
-      place={<span className="flex-none font-strong">Primeros pasos</span>}
-    >
-      <Step
-        n={step}
-        onboarding={onboarding}
-        devices={devices.data ?? []}
-        onNext={() => go((step + 1) as StepNumber)}
-        onIntro={async () => {
-          await mark.mutateAsync({ intro: true });
-          go(2);
-        }}
-        later={
-          // En el último ya no queda nada que dejar para luego.
-          step === STEPS.length ? null : (
-            <Button variant="ghost" onClick={() => void later()}>
-              Terminar más tarde
-            </Button>
-          )
-        }
-      />
-    </Frame>
-  );
-}
-
-/** Los pasos en el sitio del menú: hechos con ✓ y, los que aún no tocan, bloqueados. */
-function StepsNav(props: {
-  onboarding: Onboarding;
-  current: StepNumber;
-  limit: StepNumber;
-  onGo: (n: StepNumber) => void;
-}) {
-  return (
-    <Sidebar label="Primeros pasos">
-      <SidebarHeader>
-        <Brand />
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup label="Primeros pasos">
-          {STEPS.map((s, i) => {
-            const n = (i + 1) as StepNumber;
-            const done = props.onboarding.steps[s.key];
-            return (
-              <SidebarItem
-                key={s.key}
-                active={n === props.current}
-                label={s.label}
-                icon={
-                  <span
-                    className={cn(
-                      "type-tick flex size-5 flex-none items-center justify-center rounded-sm font-strong",
-                      done ? "bg-ink text-on-ink" : "shadow-[inset_0_0_0_1px_var(--graphite)]",
-                    )}
-                  >
-                    {done ? "✓" : n}
-                    {done ? <span className="sr-only">Hecho:</span> : null}
-                  </span>
-                }
-              >
-                <button
-                  type="button"
-                  disabled={n > props.limit}
-                  aria-current={n === props.current ? "step" : undefined}
-                  onClick={() => props.onGo(n)}
-                />
-              </SidebarItem>
-            );
-          })}
-        </SidebarGroup>
-      </SidebarContent>
-    </Sidebar>
-  );
-}
-
-function Step(props: {
-  n: StepNumber;
-  onboarding: Onboarding;
-  devices: readonly Device[];
-  onNext: () => void;
-  onIntro: () => Promise<void>;
-  later: ReactNode;
-}) {
-  const header = (title: string, lead: string) => (
-    <PageHeader
-      context={`Paso ${props.n} de ${STEPS.length}`}
+  const shell = (title: string, lead: string, children: ReactNode) => (
+    <StepsShell
+      label="Primeros pasos"
+      steps={STEPS.map((s, i) => ({
+        ...s,
+        done: onboarding.steps[s.key],
+        locked: i + 1 > limit,
+      }))}
+      current={step - 1}
+      onGo={(i) => go((i + 1) as StepNumber)}
+      exit={
+        // En el último ya no queda nada que dejar para luego.
+        step === STEPS.length ? null : (
+          <Button variant="ghost" disabled={mark.isPending} onClick={later}>
+            Terminar más tarde
+          </Button>
+        )
+      }
       title={title}
       lead={lead}
-      actions={props.later}
-    />
+    >
+      {children}
+    </StepsShell>
   );
-  switch (props.n) {
+  const next = () => go((step + 1) as StepNumber);
+  switch (step) {
     case 1:
-      return (
-        <>
-          {header(
-            "Antes de empezar",
-            "Forge anota cuánto cuesta tu uso de IA y a qué tarea va, para que no lo apuntes tú.",
-          )}
-          <IntroStep onContinue={props.onIntro} />
-        </>
+      return shell(
+        "Antes de empezar",
+        "Forge anota cuánto cuesta tu uso de IA y a qué tarea va, para que no lo apuntes tú.",
+        <IntroStep
+          busy={mark.isPending}
+          onContinue={() => mark.mutate({ intro: true }, { onSuccess: () => go(2) })}
+        />,
       );
     case 2:
-      return (
-        <>
-          {header("Instala Forge en tu dispositivo", "Un comando, sin permisos de administrador.")}
-          <InstallStep
-            devices={props.devices}
-            installed={props.onboarding.steps.install}
-            onNext={props.onNext}
-          />
-        </>
+      return shell(
+        "Instala Forge en tu dispositivo",
+        "Un comando, sin permisos de administrador.",
+        <InstallStep
+          devices={known.data ?? []}
+          failed={known.failed}
+          onRetry={() => void devices.refetch()}
+          installed={onboarding.steps.install}
+          onNext={next}
+        />,
       );
     case 3:
-      return (
-        <>
-          {header("Conecta Redmine", "Con tu clave, las horas que confirmes llegan a Redmine.")}
-          <RedmineStep onNext={props.onNext} />
-        </>
+      return shell(
+        "Conecta Redmine",
+        "Con tu clave, las horas que confirmes llegan a Redmine.",
+        <RedmineStep onNext={next} />,
       );
     case 4:
-      return <MonthStep header={header} onboarding={props.onboarding} devices={props.devices} />;
+      return shell(month.title, month.lead, <MonthStep {...month} />);
   }
 }
 
 // ---- 1 · Antes de empezar
 
-function IntroStep(props: { onContinue: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
+function IntroStep(props: { busy: boolean; onContinue: () => void }) {
   return (
     <Section title="Qué recoge Forge">
       <div className="grid gap-6 @xl:grid-cols-2">
@@ -235,14 +162,7 @@ function IntroStep(props: { onContinue: () => Promise<void> }) {
         />
       </div>
       <Foot note="Tu detalle lo ves tú y los managers. El resto del equipo ve totales sin nombres.">
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void props.onContinue().finally(() => setBusy(false));
-          }}
-        >
+        <Button variant="primary" disabled={props.busy} onClick={props.onContinue}>
           Entendido, continuar
         </Button>
       </Foot>
@@ -254,11 +174,13 @@ function IntroStep(props: { onContinue: () => Promise<void> }) {
 
 function InstallStep(props: {
   devices: readonly Device[];
+  /** No se pudieron leer. */
+  failed: boolean;
+  onRetry: () => void;
+  /** Lo dice el servidor: algún dispositivo ya envió su primera señal (D169). */
   installed: boolean;
   onNext: () => void;
 }) {
-  const [os, setOs] = useState<InstallOs>(() => defaultOs(navigator.userAgent));
-  const command = installCommand(os, window.location.origin);
   const connected = connectedDevices(props.devices);
   const tools = [
     ...new Set(
@@ -268,24 +190,14 @@ function InstallStep(props: {
         .map(collectorName),
     ),
   ];
-  const ready = props.installed && connected.length > 0;
   return (
-    <Section
-      title="Pega esto en una terminal"
-      aside={
-        <Segmented
-          label="Sistema operativo"
-          value={os}
-          options={[
-            { id: "unix", label: "macOS, Linux y WSL" },
-            { id: "windows", label: "Windows" },
-          ]}
-          onChange={setOs}
-        />
-      }
-    >
-      <CopyField command={command} />
-      {ready ? (
+    <Section title="Comando de instalación">
+      <InstallGuide />
+      {props.failed ? (
+        <div className="mt-4">
+          <LoadFailed what="tus dispositivos" onRetry={props.onRetry} />
+        </div>
+      ) : connected.length > 0 ? (
         <div role="status" className="mt-4">
           <p className="font-strong">{connectedText(connected)}</p>
           {tools.length > 0 ? (
@@ -298,8 +210,8 @@ function InstallStep(props: {
         </div>
       ) : null}
       <Foot note="¿Más dispositivos? Repite el comando en cada uno.">
-        <Button variant="primary" disabled={!ready} onClick={props.onNext}>
-          {ready ? "Continuar" : "Esperando a tu dispositivo…"}
+        <Button variant="primary" disabled={!props.installed} onClick={props.onNext}>
+          {props.installed ? "Continuar" : "Esperando a tu dispositivo…"}
         </Button>
       </Foot>
     </Section>
@@ -349,70 +261,73 @@ function RedmineStep(props: { onNext: () => void }) {
 
 // ---- 4 · Tu mes
 
-function MonthStep(props: {
-  header: (title: string, lead: string) => ReactNode;
-  onboarding: Onboarding;
-  devices: readonly Device[];
-}) {
+/** El mes que se recupera: mientras no acaba, se pregunta cada 3 s. */
+function useMonth(enabled: boolean, done: boolean, devices: readonly Device[] | undefined) {
   const { api } = useApp();
   const today = madridDate(new Date());
   const from = isoDay({ ...today, day: 1 });
   const to = isoDay(today);
-  const state = monthState(props.onboarding.steps.month, props.devices);
+  const state = monthState(done, devices ?? []);
   const month = useQuery({
     queryKey: ["timesheets", from, to],
     queryFn: async () =>
       unwrap(await api.GET("/v1/me/timesheets", { params: { query: { from, to } } })).days,
-    refetchInterval: state === "done" ? false : POLL_MS,
+    refetchInterval: state === "done" ? false : poll,
+    enabled,
   });
-  const list = month.data ?? [];
-  const summary = monthSummary(list);
-  const { title, lead } = monthTexts(state, summary);
-  return (
-    <>
-      {props.header(title, lead)}
-      <Section title={monthTitle(today)} aside={monthAside(state, summary.active)}>
-        <DayBars label="Horas de cada día" bars={monthStrip(today, list)} height={104} />
-        <Foot
-          note={
-            state === "done"
-              ? undefined
-              : state === "running"
-                ? "Los días aparecen a medida que llegan."
-                : state === "unknown"
-                  ? "Tu versión de Forge no informa del avance: ejecuta forge update."
-                  : "Empezará con la primera señal de tu dispositivo."
-          }
-        >
-          {state === "done" || state === "unknown" ? (
-            <>
-              <Button asChild>
-                <Link to="/" search={{}}>
-                  Ir a Tu trabajo
-                </Link>
-              </Button>
-              {summary.firstDay ? (
-                <Button asChild variant="primary">
-                  <Link to="/timesheet" search={{ day: summary.firstDay }}>
-                    Revisar el primer día
-                  </Link>
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-        </Foot>
-      </Section>
-    </>
-  );
+  const { data: days, failed } = reading(month);
+  const summary = days ? monthSummary(days) : null;
+  const retry = () => void month.refetch();
+  /** Sin leer los dispositivos no se sabe si alguno ya ha enviado su primera señal. */
+  const unsure = state === "waiting" && devices === undefined;
+  return { today, state, unsure, days, failed, retry, summary, ...monthTexts(state, summary) };
 }
 
-const monthTexts = (
-  state: MonthState,
-  summary: ReturnType<typeof monthSummary>,
-): { title: string; lead: string } =>
-  state === "done"
-    ? { title: "Tu mes, listo para revisar", lead: monthDoneLead(summary) }
-    : { title: "Recuperando tu mes", lead: "Leyendo lo que tus herramientas guardaron este mes." };
+function MonthStep(props: ReturnType<typeof useMonth>) {
+  const { today, state, days, summary } = props;
+  return (
+    <Section
+      title={monthTitle(today)}
+      aside={summary ? monthAside(state, summary.active) : undefined}
+    >
+      {props.failed ? (
+        <LoadFailed what="los días del mes" onRetry={props.retry} />
+      ) : !days ? (
+        <Loading />
+      ) : (
+        <DayBars label="Horas de cada día" bars={monthStrip(today, days)} height={104} />
+      )}
+      <Foot
+        note={
+          state === "done" || props.unsure
+            ? undefined
+            : state === "running"
+              ? "Los días aparecen a medida que llegan."
+              : state === "unknown"
+                ? "Tu versión de Forge no informa del avance: ejecuta forge update."
+                : "Empezará con la primera señal de tu dispositivo."
+        }
+      >
+        {state === "done" || state === "unknown" ? (
+          <>
+            <Button asChild>
+              <Link to="/" search={{}}>
+                Ir a Tu trabajo
+              </Link>
+            </Button>
+            {summary?.firstDay ? (
+              <Button asChild variant="primary">
+                <Link to="/timesheet" search={{ day: summary.firstDay }}>
+                  Revisar el primer día
+                </Link>
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+      </Foot>
+    </Section>
+  );
+}
 
 const monthAside = (state: MonthState, active: number): string => {
   const days = active === 1 ? "1 día con actividad" : `${active} días con actividad`;

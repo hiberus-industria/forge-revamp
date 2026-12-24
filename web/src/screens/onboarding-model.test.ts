@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   connectedText,
-  defaultOs,
   firstPending,
-  installCommand,
   monthDoneLead,
   monthState,
   monthStrip,
   monthSummary,
+  monthTexts,
   type OnboardingSteps,
   reachable,
   reminder,
@@ -70,17 +69,6 @@ describe("Primeros pasos", () => {
     expect(reachable(steps({}), 3)).toBe(3);
   });
 
-  it("el comando lleva el origen de la página y el SO del navegador elige la pestaña", () => {
-    expect(installCommand("unix", "https://forge.example")).toBe(
-      "curl -fsSL https://forge.example/install.sh | bash",
-    );
-    expect(installCommand("windows", "https://forge.example")).toBe(
-      "irm https://forge.example/install.ps1 | iex",
-    );
-    expect(defaultOs("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
-    expect(defaultOs("Mozilla/5.0 (X11; Linux x86_64)")).toBe("unix");
-  });
-
   it("nombra los dispositivos conectados", () => {
     expect(connectedText([])).toBe("Ningún dispositivo conectado todavía.");
     expect(connectedText([device("portátil", null)])).toBe("portátil conectado.");
@@ -111,6 +99,12 @@ describe("Primeros pasos", () => {
     );
     expect(monthDoneLead(monthSummary([day("2026-12-01", 1)]))).toBe("1 día se imputó solo.");
     expect(monthDoneLead(monthSummary([]))).toMatch(/^No hay uso de IA este mes/);
+  });
+
+  it("con el mes sin leer no dice que no haya uso (D220)", () => {
+    expect(monthTexts("done", null)).toEqual({ title: "Tu mes", lead: "" });
+    expect(monthTexts("done", monthSummary([])).lead).toMatch(/^No hay uso de IA este mes/);
+    expect(monthTexts("running", null).title).toBe("Recuperando tu mes");
   });
 
   it("la tira tiene un día por columna: activos, vacíos y futuros", () => {

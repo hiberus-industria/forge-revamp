@@ -14,6 +14,7 @@ pnpm --filter @forge/web e2e
 - El catálogo (proyecto, tareas de Redmine, repositorio e issues) va por SQL, porque en local no hay GitHub ni Redmine. Los usos entran por la API de ingesta con un dispositivo de la persona, así la imputación y la valoración corren en el worker.
 - `database-url.sh` saca la URL de la BD `forge` del contenedor de Postgres que levanta Aspire.
 - Variables: `FORGE_E2E_WEB` y `FORGE_E2E_API` si la SPA o la API no están en sus puertos de siempre.
+- `onboarding.spec.ts` comprueba también la guía de instalación en Ajustes. Sus fallos de lectura y de guardado se contestan desde el navegador, sin sembrar nada.
 
 ## Datos de demostración y auditoría visual
 

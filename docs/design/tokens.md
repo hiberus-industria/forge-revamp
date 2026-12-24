@@ -57,6 +57,7 @@ Formato: `Intl.NumberFormat('es-ES', { useGrouping: 'always' })`. Sin esa opció
 | Sombras | Ninguna: `--shadow-*` a `0 0 #0000`. El borde de un control es `inset 0 0 0 1px rule`; los menús, las listas flotantes y los diálogos llevan 1 px en grafito al 60 % |
 | Controles | 36 px de alto; 44 px con `pointer: coarse` |
 | Página | 1360 px como mucho, 32 px a los lados (16 en móvil) y 20 px entre bloques; `scrollbar-gutter: stable` |
+| Primeros pasos | 720 px como mucho y 32 px entre los pasos y el titular; lo demás, como la página |
 | Barra de la página | 56 px, fija |
 | Hoja | 24 px a los lados (16 en móvil): `INSET` en `components/page.tsx`; las filas y tablas lo llevan dentro |
 | Barra lateral | 240 px; plegada, 56 px |

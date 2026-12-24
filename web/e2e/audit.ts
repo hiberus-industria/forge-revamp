@@ -49,6 +49,8 @@ const states = async (): Promise<State[]> => {
   );
   const other = people.facets.persons?.find((p) => p.name.startsWith("Lucía"))?.id;
   const tab = (name: string) => (page: Page) => page.getByRole("tab", { name }).click();
+  const step = (name: string) => (page: Page) =>
+    page.getByRole("navigation", { name: "Primeros pasos" }).getByRole("button", { name }).click();
   /** Con poco ancho, los filtros van a un panel tras un botón; si no, cada uno en su menú. */
   const openFilters = async (page: Page) => {
     const filters = page.getByRole("search", { name: "Filtros" });
@@ -149,6 +151,14 @@ const states = async (): Promise<State[]> => {
     { name: "settings-account", path: "/settings?tab=account" },
     { name: "settings-devices", path: "/settings?tab=devices" },
     {
+      name: "settings-add-device-dialog",
+      path: "/settings?tab=devices",
+      act: async (page) => {
+        await page.getByRole("button", { name: "Añadir dispositivo" }).click();
+        await page.getByRole("dialog", { name: "Añadir un dispositivo" }).waitFor();
+      },
+    },
+    {
       name: "settings-devices-dialog",
       path: "/settings?tab=devices",
       act: async (page) => {
@@ -162,6 +172,9 @@ const states = async (): Promise<State[]> => {
     },
     { name: "settings-privacy", path: "/settings?tab=privacy" },
     { name: "onboarding", path: "/onboarding" },
+    { name: "onboarding-intro", path: "/onboarding", act: step("Antes de empezar") },
+    { name: "onboarding-install", path: "/onboarding", act: step("Instala Forge") },
+    { name: "onboarding-redmine", path: "/onboarding", act: step("Conecta Redmine") },
     { name: "not-found", path: "/no-existe" },
     { name: "ana-home", path: "/", user: NON_MANAGER },
     { name: "ana-team", path: "/team", user: NON_MANAGER },

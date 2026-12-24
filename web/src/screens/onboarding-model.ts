@@ -35,16 +35,6 @@ export const reachable = (steps: OnboardingSteps, visited: StepNumber): StepNumb
   return Math.max(byData, visited) as StepNumber;
 };
 
-export type InstallOs = "unix" | "windows";
-
-/** Comando de instalación (08 § Instalación en un comando), con el origen de la página. */
-export const installCommand = (os: InstallOs, origin: string): string =>
-  os === "unix" ? `curl -fsSL ${origin}/install.sh | bash` : `irm ${origin}/install.ps1 | iex`;
-
-/** El sistema del navegador decide la pestaña que se abre; en Windows, PowerShell. */
-export const defaultOs = (userAgent: string): InstallOs =>
-  /Windows/i.test(userAgent) ? "windows" : "unix";
-
 /** Dispositivos que ya enviaron su primera señal, el más reciente primero. */
 export const connectedDevices = (devices: readonly Device[]): Device[] =>
   devices
@@ -99,6 +89,22 @@ export const monthDoneLead = (summary: ReturnType<typeof monthSummary>): string 
   return summary.resolved === 0
     ? pending
     : `${capital(days(summary.resolved))} ${solved}. ${pending}`;
+};
+
+/** Titular y entradilla de «Tu mes». Con el mes sin leer (`null`) no dice qué hubo en él (D220). */
+export const monthTexts = (
+  state: MonthState,
+  summary: ReturnType<typeof monthSummary> | null,
+): { title: string; lead: string } => {
+  if (state !== "done") {
+    return {
+      title: "Recuperando tu mes",
+      lead: "Leyendo lo que tus herramientas guardaron este mes.",
+    };
+  }
+  return summary
+    ? { title: "Tu mes, listo para revisar", lead: monthDoneLead(summary) }
+    : { title: "Tu mes", lead: "" };
 };
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

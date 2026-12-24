@@ -4,7 +4,6 @@ import {
   type Clock,
   type Day,
   dayOf,
-  err,
   type Id,
   ok,
 } from "../../../shared/kernel/index.ts";
@@ -17,14 +16,8 @@ import {
   workItemErrorAfterSync,
 } from "../domain/charge-code.ts";
 import { type Project, type ProjectId, recentHoursFrom } from "../domain/project.ts";
-import type {
-  CatalogRepository,
-  TrackerError,
-  TrackerKeySource,
-  TrackerProject,
-  TrackerSession,
-  WorkTracker,
-} from "./ports.ts";
+import type { CatalogRepository, TrackerKeySource, TrackerProject, WorkTracker } from "./ports.ts";
+import { TrackerReaders } from "./tracker-readers.ts";
 
 export const SYNC_TRACKER_JOB = "catalog.syncRedmine";
 
@@ -40,11 +33,15 @@ export interface SyncResult {
   readonly chargeCodesWritten: number;
   readonly chargeCodesDeleted: number;
   readonly chargeCodesMoved: number;
+  /** Dadas por borradas en una pasada anterior y que existen. */
+  readonly chargeCodesRestored: number;
   readonly workItemsFlagged: number;
   readonly timeEntriesWritten: number;
   readonly timeEntriesDeleted: number;
   readonly invalidKeys: number;
 }
+
+type Totals = { -readonly [K in Exclude<keyof SyncResult, "keys" | "invalidKeys">]: number };
 
 export type SyncError = { readonly kind: "unavailable"; readonly reason: string };
 
@@ -60,57 +57,20 @@ interface Deps {
   readonly chargeCodesChanged: (ids: readonly ChargeCodeId[]) => Promise<void>;
 }
 
-interface Reader {
-  readonly personId: PersonId;
-  readonly session: TrackerSession;
-}
+/** Cuánto se sigue preguntando por una tarea dada por borrada, por si existe (D119). */
+const RECHECK_DELETED_MS = 60 * 24 * 60 * 60 * 1000;
 
-/**
- * Prueba cada clave, en orden, hasta que una lee el recurso: un 401 marca la clave inválida y pasa
- * a la siguiente, un 403/404 pasa a la siguiente y un fallo del gestor corta la pasada.
- */
-class Readers {
-  private readonly invalid = new Set<PersonId>();
-  private readonly all: readonly Reader[];
-  private readonly keys: TrackerKeySource;
-  invalidCount = 0;
-
-  constructor(all: readonly Reader[], keys: TrackerKeySource) {
-    this.all = all;
-    this.keys = keys;
-  }
-
-  get alive(): Reader[] {
-    return this.all.filter((r) => !this.invalid.has(r.personId));
-  }
-
-  /** Primero las claves de `preferred` (los miembros del proyecto), después las demás. */
-  async first<T>(
-    read: (session: TrackerSession) => AsyncResult<T, TrackerError>,
-    preferred: ReadonlySet<PersonId> = new Set(),
-  ): AsyncResult<T | null, SyncError> {
-    const ordered = [
-      ...this.alive.filter((r) => preferred.has(r.personId)),
-      ...this.alive.filter((r) => !preferred.has(r.personId)),
-    ];
-    for (const reader of ordered) {
-      const result = await read(reader.session);
-      if (result.ok) return result;
-      const outcome = await this.handle(reader, result.error);
-      if (!outcome.ok) return outcome;
-    }
-    return ok(null);
-  }
-
-  async handle(reader: Reader, error: TrackerError): AsyncResult<void, SyncError> {
-    if (error.kind === "unavailable") return err(error);
-    if (error.kind === "unauthorized" && !this.invalid.has(reader.personId)) {
-      this.invalid.add(reader.personId);
-      this.invalidCount += 1;
-      await this.keys.markInvalid(reader.personId);
-    }
-    return ok(undefined);
-  }
+/** Lo que comparten los pasos de una pasada. */
+interface Pass {
+  readonly readers: TrackerReaders;
+  readonly catalogProjects: ReadonlyMap<string, ProjectId>;
+  readonly persons: ReadonlyMap<string, PersonId>;
+  readonly range: { readonly from: Day; readonly to: Day };
+  /** Partidas cuyos usos hay que recalcular. */
+  readonly changed: Set<ChargeCodeId>;
+  /** Partidas dadas por borradas en esta pasada: no se vuelve a preguntar por ellas. */
+  readonly deleted: Set<ChargeCodeId>;
+  readonly totals: Totals;
 }
 
 /** Primer día del mes anterior al de `today` (en Madrid): rango de horas que se relee (D146). */
@@ -144,18 +104,15 @@ export const syncTracker =
 const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
   const { repository, clock } = deps;
   const startedAt = clock.now();
-  const keys = await deps.keys.usable();
-  const readers = new Readers(
-    keys.map((k) => ({ personId: k.personId, session: deps.tracker.session(k.secret) })),
-    deps.keys,
-  );
-  const totals = {
+  const readers = await TrackerReaders.open(deps.tracker, deps.keys);
+  const totals: Totals = {
     candidates: 0,
     projects: 0,
     unreadableProjects: 0,
     chargeCodesWritten: 0,
     chargeCodesDeleted: 0,
     chargeCodesMoved: 0,
+    chargeCodesRestored: 0,
     workItemsFlagged: 0,
     timeEntriesWritten: 0,
     timeEntriesDeleted: 0,
@@ -166,7 +123,7 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
   const seen = new Map<string, TrackerProject>();
   const lastHours = new Map<string, Day>();
   const today = dayOf(clock.now());
-  let complete = keys.length > 0;
+  let complete = readers.count > 0;
   for (const reader of readers.alive) {
     const listed = await reader.session.projects();
     if (!listed.ok) {
@@ -205,98 +162,84 @@ const run = async (deps: Deps): AsyncResult<SyncResult, SyncError> => {
   const catalogProjects = new Map(
     linked.flatMap((p) => (p.externalId ? [[p.externalId, p.id] as const] : [])),
   );
-  const persons = await deps.keys.personsByTrackerUser();
-  const range = { from: timeEntriesFrom(today), to: today };
-  const changed = new Set<ChargeCodeId>();
+  const pass: Pass = {
+    readers,
+    catalogProjects,
+    persons: await deps.keys.personsByTrackerUser(),
+    range: { from: timeEntriesFrom(today), to: today },
+    changed: new Set(),
+    deleted: new Set(),
+    totals,
+  };
 
   for (const project of linked) {
     if (project.archivedAt !== null || project.externalId === null) continue;
-    const synced = await syncProject(deps, readers, {
-      project: project as Project & { externalId: string },
-      catalogProjects,
-      persons,
-      range,
-      changed,
-      totals,
-    });
+    const synced = await syncProject(deps, pass, project as Project & { externalId: string });
     if (!synced.ok) return synced;
     totals.projects += 1;
   }
-  if (changed.size > 0) await deps.chargeCodesChanged([...changed]);
-  return ok({ ...totals, keys: keys.length, invalidKeys: readers.invalidCount });
+
+  // 3. Reparación: las que se dieron por borradas y existen.
+  await restoreDeleted(deps, pass, linked, startedAt);
+
+  if (pass.changed.size > 0) await deps.chargeCodesChanged([...pass.changed]);
+  return ok({ ...totals, keys: readers.count, invalidKeys: readers.invalidCount });
 };
 
 const syncProject = async (
   deps: Deps,
-  readers: Readers,
-  ctx: {
-    project: Project & { externalId: string };
-    catalogProjects: ReadonlyMap<string, ProjectId>;
-    persons: ReadonlyMap<string, PersonId>;
-    range: { from: Day; to: Day };
-    changed: Set<ChargeCodeId>;
-    totals: {
-      unreadableProjects: number;
-      chargeCodesWritten: number;
-      chargeCodesDeleted: number;
-      chargeCodesMoved: number;
-      workItemsFlagged: number;
-      timeEntriesWritten: number;
-      timeEntriesDeleted: number;
-    };
-  },
+  pass: Pass,
+  project: Project & { externalId: string },
 ): AsyncResult<void, SyncError> => {
   const { repository, clock } = deps;
-  const { project, totals } = ctx;
+  const { readers, persons, range, totals } = pass;
   const now = clock.now();
   const known = await repository.memberUsersOf(project.id);
-  const preferred = new Set(known.flatMap((u) => ctx.persons.get(u) ?? []));
+  const knownMembers = new Set(known.flatMap((u) => persons.get(u) ?? []));
 
-  const members = await readers.first((s) => s.members(project.externalId), preferred);
+  const members = await readers.first((s) => s.members(project.externalId), knownMembers);
   if (!members.ok) return members;
   if (members.value === null) {
     // Ninguna clave ve el proyecto: no se toca nada (una lectura que no existe no borra).
     totals.unreadableProjects += 1;
     return ok(undefined);
   }
+  const users = members.value.value;
   await repository.replaceMembers(
     project.id,
-    members.value.map((u) => ({ externalUser: u, personId: ctx.persons.get(u) ?? null })),
+    users.map((u) => ({ externalUser: u, personId: persons.get(u) ?? null })),
     now,
   );
-  for (const u of members.value) {
-    const p = ctx.persons.get(u);
-    if (p) preferred.add(p);
-  }
+  const memberPersons = new Set(users.flatMap((u) => persons.get(u) ?? []));
 
-  const tasks = await readers.first((s) => s.tasks(project.externalId), preferred);
+  const tasks = await readers.first((s) => s.tasks(project.externalId), memberPersons);
   if (!tasks.ok) return tasks;
   if (tasks.value !== null) {
     const before = await repository.liveChargeCodesOf(project.id);
-    const changes = await repository.upsertChargeCodes(project.id, tasks.value, now);
+    const changes = await repository.upsertChargeCodes(project.id, tasks.value.value, now);
     totals.chargeCodesWritten += changes.length;
     for (const { before: b, after } of changes) {
-      await afterChange(deps, ctx, b, after, false);
+      await afterChange(deps, pass, b, after, false);
     }
-    const listed = new Set(tasks.value.map((t) => t.externalId));
+    const listed = new Set(tasks.value.value.map((t) => t.externalId));
     for (const missing of before.filter((c) => !listed.has(c.externalId))) {
-      const handled = await resolveMissing(deps, readers, ctx, missing, preferred);
-      if (!handled.ok) return handled;
+      await resolveMissing(deps, pass, missing, memberPersons);
     }
   }
 
   const entries = await readers.first(
-    (s) => s.timeEntries(project.externalId, ctx.range.from, ctx.range.to),
-    preferred,
+    (s) => s.timeEntries(project.externalId, range.from, range.to),
+    memberPersons,
   );
   if (!entries.ok) return entries;
   if (entries.value !== null) {
     const written = await repository.syncTimeEntries(
       project.id,
-      entries.value
+      entries.value.value
         .filter((e) => e.projectExternalId === project.externalId)
-        .map((e) => ({ ...e, personId: ctx.persons.get(e.externalUser) ?? null })),
-      ctx.range,
+        .map((e) => ({ ...e, personId: persons.get(e.externalUser) ?? null })),
+      // Quien no es miembro puede no verlas todas: lo que falta en su lectura no está borrado (D52).
+      { ...range, complete: memberPersons.has(entries.value.readBy) },
       now,
     );
     totals.timeEntriesWritten += written.written;
@@ -305,42 +248,70 @@ const syncProject = async (
   return ok(undefined);
 };
 
-/** Una tarea conocida que ya no está en el listado de su proyecto (D119). */
+/**
+ * Una tarea conocida que ya no está en el listado de su proyecto (D119): quien lo leyó puede no
+ * verla, así que se pregunta a todas las claves; si no se sabe, no se toca.
+ */
 const resolveMissing = async (
   deps: Deps,
-  readers: Readers,
-  ctx: Parameters<typeof syncProject>[2],
+  pass: Pass,
   missing: ChargeCode,
-  preferred: ReadonlySet<PersonId>,
-): AsyncResult<void, SyncError> => {
-  const lookup = await readers.first((s) => s.task(missing.externalId), preferred);
-  if (!lookup.ok) return lookup;
-  // Ninguna clave pudo consultarla: como si no se viera (fuera del catálogo).
-  const fate = fateOfMissing(lookup.value ?? { kind: "hidden" }, ctx.catalogProjects);
+  members: ReadonlySet<PersonId>,
+): Promise<void> => {
+  const answer = await pass.readers.task(missing.externalId, members);
+  if (answer.kind === "unanswered") return;
+  const fate = fateOfMissing(answer, pass.catalogProjects);
   const now = deps.clock.now();
   if (fate.kind === "moved") {
     const [change] = await deps.repository.upsertChargeCodes(fate.projectId, [fate.task], now);
-    if (change) {
-      ctx.totals.chargeCodesMoved += 1;
-      await afterChange(deps, ctx, change.before, change.after, false);
-    }
-    return ok(undefined);
+    if (!change) return;
+    // En su mismo proyecto, solo cambió: no la ve quien leyó el listado.
+    if (fate.projectId === missing.projectId) pass.totals.chargeCodesWritten += 1;
+    else pass.totals.chargeCodesMoved += 1;
+    await afterChange(deps, pass, change.before, change.after, false);
+    return;
   }
   const after = await deps.repository.markChargeCodeDeleted(missing.id, now);
-  ctx.totals.chargeCodesDeleted += 1;
-  await afterChange(deps, ctx, missing, after, fate.error);
-  return ok(undefined);
+  pass.deleted.add(missing.id);
+  pass.totals.chargeCodesDeleted += 1;
+  await afterChange(deps, pass, missing, after, fate.error);
+};
+
+/** Vuelve a preguntar por las dadas por borradas hace poco y recupera las que existen (D119). */
+const restoreDeleted = async (
+  deps: Deps,
+  pass: Pass,
+  linked: readonly Project[],
+  startedAt: Date,
+): Promise<void> => {
+  const active = new Set(linked.filter((p) => p.archivedAt === null).map((p) => p.id));
+  const since = new Date(startedAt.getTime() - RECHECK_DELETED_MS);
+  for (const deleted of await deps.repository.chargeCodesDeletedSince(since)) {
+    if (pass.deleted.has(deleted.id) || !active.has(deleted.projectId)) continue;
+    const answer = await pass.readers.task(deleted.externalId);
+    if (answer.kind !== "found") continue;
+    const fate = fateOfMissing(answer, pass.catalogProjects);
+    if (fate.kind !== "moved") continue;
+    const [change] = await deps.repository.upsertChargeCodes(
+      fate.projectId,
+      [fate.task],
+      deps.clock.now(),
+    );
+    if (!change) continue;
+    pass.totals.chargeCodesRestored += 1;
+    await afterChange(deps, pass, change.before, change.after, false);
+  }
 };
 
 const afterChange = async (
   deps: Deps,
-  ctx: Parameters<typeof syncProject>[2],
+  pass: Pass,
   before: ChargeCode | null,
   after: ChargeCode,
   deleted: false | "not_found" | "unknown_project",
 ): Promise<void> => {
   if (!affectsAttribution(before, after)) return;
-  ctx.changed.add(after.id);
+  pass.changed.add(after.id);
   const error = workItemErrorAfterSync(after.status, deleted);
-  ctx.totals.workItemsFlagged += await deps.repository.setWorkItemError(after.id, error);
+  pass.totals.workItemsFlagged += await deps.repository.setWorkItemError(after.id, error);
 };

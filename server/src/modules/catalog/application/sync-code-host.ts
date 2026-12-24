@@ -11,7 +11,6 @@ import {
   isIntegrationBranch,
   type UpstreamChangeRequest,
 } from "../domain/change-request.ts";
-import type { TaskLookup } from "../domain/charge-code.ts";
 import type { ProjectId } from "../domain/project.ts";
 import {
   type ChargeCodeField,
@@ -37,6 +36,7 @@ import type {
   WorkItemChange,
   WorkTracker,
 } from "./ports.ts";
+import { TrackerReaders } from "./tracker-readers.ts";
 
 export const SYNC_CODE_HOST_JOB = "catalog.syncGithub";
 export const CODE_HOST_SIGNAL_JOB = "catalog.githubSignal";
@@ -80,6 +80,8 @@ class Changes {
   private readonly workItems = new Set<WorkItemId>();
   private readonly branches = new Map<RepositoryId, Set<string>>();
   private readonly issues = new Map<RepositoryId, Set<number>>();
+  /** Repos con issues cerradas que la siguiente pasada tiene que releer, y desde cuándo. */
+  private readonly reread = new Map<RepositoryId, Date>();
   /** Repos cuyas ramas de integración hay que revisar (05 § Ramas de integración). */
   readonly repositories = new Set<RepositoryId>();
   readonly merged = new Set<ChangeRequestId>();
@@ -106,6 +108,17 @@ class Changes {
     this.issues.set(repositoryId, set);
   }
 
+  rereadFrom(repositoryId: RepositoryId, updatedAt: Date): void {
+    const current = this.reread.get(repositoryId);
+    if (!current || updatedAt < current) this.reread.set(repositoryId, updatedAt);
+  }
+
+  /** Hasta cuándo quedan leídas las issues de un repo que se leyó en `at`. */
+  issuesReadUntil(repositoryId: RepositoryId, at: Date): Date {
+    const from = this.reread.get(repositoryId);
+    return from && from < at ? from : at;
+  }
+
   scopes(): WorkItemChange[] {
     const ids = [...this.workItems];
     const out: WorkItemChange[] = [];
@@ -123,36 +136,20 @@ class Changes {
 }
 
 /**
- * Consulta la tarea al gestor con la primera clave que la ve (como `catalog.syncRedmine`): un 401
- * marca la clave inválida, una tarea oculta prueba la siguiente; sin claves o sin respuesta, `null`.
- */
-const lookupTask = async (deps: Deps, ref: string): Promise<TaskLookup | null> => {
-  if (!deps.tracker) return null;
-  let hidden = false;
-  for (const key of await deps.tracker.keys.usable()) {
-    const result = await deps.tracker.source.session(key.secret).task(ref);
-    if (result.ok) {
-      if (result.value.kind !== "hidden") return result.value;
-      hidden = true;
-      continue;
-    }
-    if (result.error.kind === "unauthorized") await deps.tracker.keys.markInvalid(key.personId);
-    else if (result.error.kind === "unavailable") return null;
-  }
-  return hidden ? { kind: "hidden" } : null;
-};
-
-/**
  * Partida de un id del campo «Redmine» (D67): la del catálogo; si no está, se pregunta al gestor
  * para distinguir «no existe» de «su proyecto no está dado de alta»; una tarea de un proyecto del
- * catálogo que aún no se sincronizó se da de alta ya.
+ * catálogo que aún no se sincronizó se da de alta ya. `null`: el gestor no contestó (D153).
  */
-const resolveRef = async (deps: Deps, ref: string): Promise<ChargeCodeResolution> => {
+const resolveRef = async (deps: Deps, ref: string): Promise<ChargeCodeResolution | null> => {
   if (!isTaskRef(ref)) return { kind: "not_found" };
   const known = await deps.code.resolveChargeCodeRef(ref);
   if (known) return known;
-  const lookup = await lookupTask(deps, ref);
-  if (lookup === null || lookup.kind === "gone") return { kind: "not_found" };
+  if (!deps.tracker) return { kind: "not_found" };
+  const readers = await TrackerReaders.open(deps.tracker.source, deps.tracker.keys);
+  if (readers.count === 0) return { kind: "not_found" };
+  const lookup = await readers.task(ref);
+  if (lookup.kind === "unanswered") return null;
+  if (lookup.kind === "gone") return { kind: "not_found" };
   if (lookup.kind === "hidden") return { kind: "unknown_project" };
   const projects = await deps.catalog.linkedProjects();
   const project = projects.find((p) => p.externalId === lookup.task.projectExternalId);
@@ -167,8 +164,32 @@ const resolveRef = async (deps: Deps, ref: string): Promise<ChargeCodeResolution
   return { kind: "known", id: after.id, status: after.status, deleted: after.deletedAt !== null };
 };
 
-const linkFor = async (deps: Deps, field: ChargeCodeField): Promise<ChargeCodeLink> =>
-  linkOf(field, field.kind === "ref" ? await resolveRef(deps, field.ref) : null);
+/** Enlace del campo «Redmine»; `null` si el gestor no contestó y hay que volver a preguntar. */
+const linkFor = async (deps: Deps, field: ChargeCodeField): Promise<ChargeCodeLink | null> => {
+  if (field.kind !== "ref") return linkOf(field, null);
+  const resolution = await resolveRef(deps, field.ref);
+  return resolution && linkOf(field, resolution);
+};
+
+/** Lo guardado de una issue nueva cuyo campo aún no se pudo comprobar: como si estuviera vacío. */
+const UNLINKED: ChargeCodeLink = { chargeCodeId: null, error: null, ref: null };
+
+/**
+ * El valor del campo no se guarda, así que la siguiente pasada vuelve a preguntar al releer la issue
+ * (D153). Las abiertas se releen siempre; una cerrada, solo si la lectura incremental la alcanza.
+ */
+const askAgain = async (
+  deps: Deps,
+  changes: Changes,
+  repository: StoredRepository,
+  issue: UpstreamIssue,
+): Promise<void> => {
+  if (issue.state === "open") return;
+  changes.rereadFrom(repository.id, issue.updatedAt);
+  if (repository.issuesSyncedAt !== null && issue.updatedAt < repository.issuesSyncedAt) {
+    await deps.code.setIssuesSyncedAt(repository.id, issue.updatedAt);
+  }
+};
 
 /**
  * Guarda una issue leída del alojamiento. `expected` es dónde se pidió: si la issue está en otro
@@ -192,8 +213,10 @@ const applyIssue = async (
   }
   const stored = await code.findWorkItem(repository.id, issue.number);
   const field = chargeCodeFieldOf(issue.chargeCodeRefs);
-  const link =
+  const read =
     stored && !fieldChanged(stored.link, field) ? stored.link : await linkFor(deps, field);
+  if (read === null) await askAgain(deps, changes, repository, issue);
+  const link = read ?? stored?.link ?? UNLINKED;
   const saved = await code.saveIssue(repository, issue, link);
   if (saved.created) changes.issue(repository.id, issue.number);
   changes.branch(repository.id, saved.newBranches);
@@ -351,7 +374,10 @@ const runSync = async (deps: Deps): AsyncResult<CodeSyncResult, CodeSyncError> =
       if (!open.ok) return open;
       issues += open.value;
     }
-    await deps.code.setIssuesSyncedAt(repository.id, startedAt);
+    await deps.code.setIssuesSyncedAt(
+      repository.id,
+      changes.issuesReadUntil(repository.id, startedAt),
+    );
     const prsSince = repository.changeRequestsSyncedAt
       ? new Date(repository.changeRequestsSyncedAt.getTime() - SINCE_MARGIN_MS)
       : installed.value;

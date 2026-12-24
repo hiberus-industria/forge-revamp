@@ -350,6 +350,8 @@ export interface CatalogRepository {
   ): Promise<void>;
   /** Las partidas vivas del proyecto. */
   liveChargeCodesOf(projectId: ProjectId): Promise<ChargeCode[]>;
+  /** Las partidas dadas por borradas desde `since`, de cualquier proyecto. */
+  chargeCodesDeletedSince(since: Date): Promise<ChargeCode[]>;
   /**
    * Inserta o actualiza (por id externo) la partida de cada tarea en `projectId`, viva; devuelve
    * cada partida antes y después.
@@ -368,11 +370,14 @@ export interface CatalogRepository {
     chargeCodeId: ChargeCodeId,
     error: Exclude<ChargeCodeError, "conflict"> | null,
   ): Promise<number>;
-  /** Upsert por id externo; las del rango del proyecto que no llegan se marcan borradas. */
+  /**
+   * Upsert por id externo. Con una lectura completa (`complete`: la clave ve las horas de todos), las
+   * del rango del proyecto que no llegan se marcan borradas; sin ella, siguen (D52).
+   */
   syncTimeEntries(
     projectId: ProjectId,
     entries: readonly (TrackerTimeEntry & { personId: PersonId | null })[],
-    range: { from: Day; to: Day },
+    range: { from: Day; to: Day; complete: boolean },
     at: Date,
   ): Promise<{ written: number; deleted: number }>;
 }

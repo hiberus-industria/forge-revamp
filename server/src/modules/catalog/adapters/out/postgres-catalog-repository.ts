@@ -394,6 +394,14 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
         .where(and(eq(chargeCodes.projectId, projectId), isNull(chargeCodes.deletedAt)));
       return rows.map((r) => toChargeCode(r.cc, r.externalId));
     },
+    async chargeCodesDeletedSince(since) {
+      const rows = await db
+        .select({ cc: chargeCodes, externalId: externalRefs.externalId })
+        .from(chargeCodes)
+        .innerJoin(externalRefs, taskRefJoin)
+        .where(gte(chargeCodes.deletedAt, since));
+      return rows.map((r) => toChargeCode(r.cc, r.externalId));
+    },
     async upsertChargeCodes(projectId, tasks, at) {
       if (tasks.length === 0) return [];
       return db.transaction(async (tx) => {
@@ -522,6 +530,7 @@ export const postgresCatalogRepository = (db: Database): CatalogRepository => {
               },
             });
         }
+        if (!range.complete) return { written: entries.length, deleted: 0 };
         const seen = entries.map((e) => e.externalId);
         const deleted = await tx
           .update(projectTimeEntries)

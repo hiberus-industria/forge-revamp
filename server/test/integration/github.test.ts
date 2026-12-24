@@ -29,6 +29,7 @@ import { createDatabase } from "../../src/shared/db/client.ts";
 import {
   type Clock,
   type Day,
+  err,
   type Id,
   newId,
   ok,
@@ -114,7 +115,9 @@ const fakeHost: CodeHost = {
   issues: async (canonical, filter) => {
     gh.reads += 1;
     const all = [...gh.issues.values()].filter((i) => i.repository.canonical === canonical);
-    return ok("state" in filter ? all.filter((i) => i.state === "open") : all);
+    if ("state" in filter) return ok(all.filter((i) => i.state === "open"));
+    const { since } = filter;
+    return ok(since === null ? all : all.filter((i) => i.updatedAt >= since));
   },
   issue: async (canonical, number) => ok(gh.issues.get(`${canonical}#${number}`) ?? null),
   issueByNodeId: async (nodeId) => ok(gh.issues.get(gh.nodes.get(nodeId) ?? "") ?? null),
@@ -136,14 +139,18 @@ const task = (externalId: string, projectExternalId: string): UpstreamTask => ({
   estimatedHours: null,
 });
 const redmine = new Map<string, UpstreamTask>([
-  // De un proyecto del catálogo que aún no se sincronizó.
+  // De un proyecto del catálogo, aún sin sincronizar.
   ["4600", task("4600", "10")],
+  ["4700", task("4700", "10")],
   // De un proyecto sin dar de alta.
   ["7000", task("7000", "99")],
 ]);
+/** Redmine no contesta. */
+let redmineDown = false;
 const fakeTracker: WorkTracker = {
   session: () => ({
     task: async (id) => {
+      if (redmineDown) return err({ kind: "unavailable", reason: "HTTP 503" });
       const t = redmine.get(id);
       return ok(t ? { kind: "found", task: t } : { kind: "gone" });
     },
@@ -281,6 +288,7 @@ const baseline = async () => {
 
 beforeEach(async () => {
   now = START;
+  redmineDown = false;
   resetGitHub();
   for (const k of Object.keys(T)) delete T[k];
   for (const k of Object.keys(E)) delete E[k];
@@ -484,6 +492,76 @@ describe("catalog.syncGithub", () => {
     expect(await attributionOf(E.i63 as string)).toMatchObject({
       status: "resolved",
       charge_code_id: T["7000"],
+    });
+  });
+});
+
+describe("campo «Redmine» con Redmine caído (D153)", () => {
+  const NO_VALUE = { charge_code_id: null, charge_code_error: null, charge_code_ref: null };
+
+  it("una issue nueva no queda como «no existe» y se enlaza en la siguiente pasada", async () => {
+    redmineDown = true;
+    await baseline();
+    // La 4521 está en el catálogo: no hay que preguntar.
+    expect(await workItem(PICKING, 56)).toMatchObject({ charge_code_id: T["4521"] });
+    expect(await workItem(PICKING, 64)).toMatchObject(NO_VALUE);
+    expect(await workItem(PICKING, 61)).toMatchObject(NO_VALUE);
+    redmineDown = false;
+    await sync();
+    const i64 = await workItem(PICKING, 64);
+    expect(i64).toMatchObject({ charge_code_error: null, charge_code_ref: "4600" });
+    expect(await attributionOf(E.i64 as string)).toMatchObject({
+      status: "resolved",
+      charge_code_id: i64?.charge_code_id,
+    });
+    // La que de verdad no existe se sabe ahora.
+    expect(await workItem(PICKING, 61)).toMatchObject({ charge_code_error: "not_found" });
+  });
+
+  it("si cambia el valor, la issue sigue con su tarea hasta que Redmine contesta", async () => {
+    await sync();
+    redmineDown = true;
+    put(issue(PICKING, 56, { chargeCodeRefs: ["7000"] }));
+    await sync();
+    expect(await workItem(PICKING, 56)).toMatchObject({
+      charge_code_id: T["4521"],
+      charge_code_error: null,
+      charge_code_ref: "4521",
+    });
+    redmineDown = false;
+    await sync();
+    expect(await workItem(PICKING, 56)).toMatchObject({
+      charge_code_id: null,
+      charge_code_error: "unknown_project",
+      charge_code_ref: "7000",
+    });
+  });
+
+  it("una issue cerrada, que no se relee en cada pasada, también se vuelve a preguntar", async () => {
+    const closed = { state: "closed", closedAt: START, updatedAt: START } as const;
+    put(issue(PICKING, 60, closed));
+    await sync();
+    now = new Date("2026-12-14T12:00:00Z");
+    await sync();
+    // El campo se rellena en el Project: no cambia la fecha de la issue.
+    redmineDown = true;
+    put(issue(PICKING, 60, { ...closed, chargeCodeRefs: ["4700"] }));
+    gh.nodes.set("I_node_60", "github.com/acme/picking#60");
+    await post("projects_v2_item", {
+      action: "edited",
+      projects_v2_item: { content_type: "Issue", content_node_id: "I_node_60" },
+    });
+    expect(await workItem(PICKING, 60)).toMatchObject(NO_VALUE);
+    // Otra pasada con Redmine aún caído no la pierde.
+    now = new Date("2026-12-14T12:15:00Z");
+    await sync();
+    expect(await workItem(PICKING, 60)).toMatchObject(NO_VALUE);
+    redmineDown = false;
+    now = new Date("2026-12-14T12:30:00Z");
+    await sync();
+    expect(await workItem(PICKING, 60)).toMatchObject({
+      charge_code_error: null,
+      charge_code_ref: "4700",
     });
   });
 });

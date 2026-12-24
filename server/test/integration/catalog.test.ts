@@ -6,11 +6,14 @@ import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { redmineAccounts, redmineTracker } from "../../src/integrations/redmine/client.ts";
-import type { CatalogModule } from "../../src/modules/catalog/index.ts";
+import { createAttributionModule } from "../../src/modules/attribution/index.ts";
+import { type CatalogModule, createCatalogLookups } from "../../src/modules/catalog/index.ts";
 import { createTrackerKeyStore } from "../../src/modules/identity/index.ts";
+import { createPeriodsModule } from "../../src/modules/periods/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
 import { parseKeyRing } from "../../src/shared/crypto/key-ring.ts";
 import { type Clock, workCalendar } from "../../src/shared/kernel/index.ts";
+import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { buildTestApp, type TestApp } from "../support/app.ts";
 import { testCatalogModule } from "../support/catalog.ts";
 import {
@@ -21,6 +24,7 @@ import {
 } from "../support/fake-redmine.ts";
 import { type TestTokens, testTokens } from "../support/jwt.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
+import { settledUsageHistory } from "../support/usage.ts";
 
 const BASE = "https://redmine.test";
 const INTERNAL = "01938000-0000-7000-8000-000000000100";
@@ -153,6 +157,16 @@ const catalogCounter = async () =>
 
 const one = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
   (await pool.query<T>(sql, params)).rows;
+
+const MARTA_KEY = "fedcba9876543210fedcba9876543210fedcba98";
+
+/** Marta (usuario 61, miembro de 412) guarda la suya: ve los mismos proyectos que Ana. */
+const withMartaKey = async () => {
+  state.users.set(MARTA_KEY, { id: 61, login: "marta.lopez", mail: "marta.lopez@hiberus.com" });
+  state.projects.set(MARTA_KEY, [...(state.projects.get(ANA_KEY) ?? [])]);
+  const res = await send("/v1/me/credentials/redmine", "manager", "PUT", { apiKey: MARTA_KEY });
+  expect(res.status).toBe(200);
+};
 
 /** Ana guarda su clave de Redmine (usuario 57, ve los proyectos 412, 418 y 433). */
 const withAnaKey = async () => {
@@ -488,6 +502,175 @@ describe("catalog.syncRedmine (D52, D119, D146)", () => {
       "SELECT external_id AS id FROM catalog.project_time_entries WHERE deleted_at IS NOT NULL",
     );
     expect(deleted).toEqual([{ id: "88002" }]);
+  });
+
+  const code = async (ext: string) => (await codes()).find((c) => c.ext === ext);
+  const hide = (key: string, ...ids: number[]) => state.hiddenIssues.set(key, new Set(ids));
+
+  it.each([
+    ["Ana", ANA_KEY],
+    ["Marta", MARTA_KEY],
+  ])(
+    "una tarea que no ve %s y sí la otra clave sigue, y se entera de sus cambios",
+    async (_, key) => {
+      await withSyncedIssues();
+      await withMartaKey();
+      hide(key, 4521);
+      const first = await sync();
+      expect(first.ok && first.value).toMatchObject({ chargeCodesDeleted: 0, chargeCodesMoved: 0 });
+      expect(await code("4521")).toMatchObject({ project: 412, status: "open", deleted: false });
+      const ui = state.issues.get(4521);
+      if (ui) ui.status = { id: 5, name: "Cerrada", is_closed: true };
+      await sync();
+      expect(await code("4521")).toMatchObject({ project: 412, status: "closed", deleted: false });
+    },
+  );
+
+  it("si ninguna clave ve la tarea, borrada; un 404 de la primera basta", async () => {
+    await withSyncedIssues();
+    await withMartaKey();
+    hide(ANA_KEY, 4521);
+    hide(MARTA_KEY, 4521);
+    state.issues.delete(4522);
+    state.requests.length = 0;
+    const result = await sync();
+    expect(result.ok && result.value.chargeCodesDeleted).toBe(2);
+    expect(await code("4521")).toMatchObject({ deleted: true });
+    expect(await code("4522")).toMatchObject({ deleted: true });
+    expect(state.requests.filter((r) => r === "/issues/4521.json")).toHaveLength(2);
+    expect(state.requests.filter((r) => r === "/issues/4522.json")).toHaveLength(1);
+  });
+
+  it.each([
+    ["todas dan 401", 401, 2],
+    ["una da 401 y la otra no la ve", 401, 1],
+    ["una falla y la otra no la ve", 500, 1],
+  ])("si no se sabe de la tarea (%s), no se toca", async (_, status, times) => {
+    await withSyncedIssues();
+    await withMartaKey();
+    hide(ANA_KEY, 4521);
+    hide(MARTA_KEY, 4521);
+    state.failures.set("/issues/4521.json", { status, times });
+    const before = changedCodes.length;
+    const result = await sync();
+    expect(result.ok && result.value.chargeCodesDeleted).toBe(0);
+    expect(await code("4521")).toMatchObject({ status: "open", deleted: false });
+    expect(changedCodes.length).toBe(before);
+  });
+
+  it("una tarea borrada por error vuelve en la siguiente pasada y sus usos, a su tarea", async () => {
+    await withSyncedIssues();
+    const attribution = createAttributionModule({
+      db: app.db,
+      usage: settledUsageHistory(app.db),
+      catalog: createCatalogLookups(app.db),
+      periods: createPeriodsModule({ db: app.db }),
+      audit: postgresAuditRecorder(app.db, clock),
+      sweeps: postgresSweepRecorder(app.db, clock),
+      clock,
+    });
+    const recomputeLast = () =>
+      attribution.recompute({ kind: "charge_codes", ids: (changedCodes.at(-1) ?? []) as never });
+    await pool.query(
+      `INSERT INTO catalog.repositories (id, canonical) VALUES ('01938000-0000-7000-8000-0000000000a1', 'github.com/hiberus/picking');
+       INSERT INTO catalog.work_items (id, repository_id, number, title, state, charge_code_id, updated_at)
+       SELECT gen_random_uuid(), '01938000-0000-7000-8000-0000000000a1', 21, 'issue', 'open', r.entity_id, now()
+       FROM catalog.external_refs r WHERE r.kind = 'issue' AND r.external_id = '4521';
+       INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, started_at, last_event_at)
+       VALUES ('01938000-0000-7000-8000-0000000000b1', '01938000-0000-7000-8000-0000000000b2', 'claude_code', 's1', now(), now());
+       INSERT INTO usage.usage_events (id, event_id, person_id, device_id, session_id, tool_kind,
+         provider_raw, model_raw, occurred_at, period, tok_input, tok_output, tok_cache_read,
+         tok_cache_write_5m, tok_cache_write_1h, tok_reasoning, speed, parser_rev, estimated,
+         ingested_at, ctx_repo, ctx_branch)
+       VALUES ('01938000-0000-7000-8000-0000000000c1', 'evt-1', '01938000-0000-7000-8000-0000000000b3',
+         '01938000-0000-7000-8000-0000000000b2', '01938000-0000-7000-8000-0000000000b1', 'claude_code',
+         'anthropic', 'claude-sonnet-5-5', '2026-12-10T10:00:00Z', '2026-12', 1, 1, 0, 0, 0, 0,
+         'standard', 1, false, now(), 'github.com/hiberus/picking', '21-login');`,
+    );
+    const use = async () =>
+      (
+        await one<{ status: string; task: string | null }>(
+          `SELECT a.status, r.external_id AS task FROM attribution.attributions a
+           LEFT JOIN catalog.external_refs r ON r.entity_id = a.charge_code_id AND r.kind = 'issue'`,
+        )
+      )[0];
+    await attribution.sweep();
+    expect(await use()).toEqual({ status: "resolved", task: "4521" });
+
+    // La única clave que hay no ve la tarea; en la siguiente pasada ya hay otra que sí.
+    hide(ANA_KEY, 4521);
+    await sync();
+    await recomputeLast();
+    expect(await code("4521")).toMatchObject({ deleted: true });
+    expect(await workItemErrors()).toEqual([{ number: 21, error: "unknown_project" }]);
+    expect(await use()).toEqual({ status: "unresolved", task: null });
+
+    await withMartaKey();
+    // La lista la lee quien no la ve: solo la reparación la encuentra.
+    state.projects.set(
+      MARTA_KEY,
+      (state.projects.get(MARTA_KEY) ?? []).filter((p) => p.id !== 412),
+    );
+    now = new Date("2026-12-11T11:00:00Z");
+    const result = await sync();
+    expect(result.ok && result.value).toMatchObject({ chargeCodesRestored: 1 });
+    await recomputeLast();
+    expect(await code("4521")).toMatchObject({ project: 412, status: "open", deleted: false });
+    expect(await workItemErrors()).toEqual([{ number: 21, error: null }]);
+    expect(await use()).toEqual({ status: "resolved", task: "4521" });
+  });
+
+  it("de una tarea borrada se deja de preguntar a los 60 días", async () => {
+    await withSyncedIssues();
+    state.issues.delete(4522);
+    await sync();
+    const asked = async (at: string) => {
+      now = new Date(at);
+      state.requests.length = 0;
+      await sync();
+      return state.requests.includes("/issues/4522.json");
+    };
+    expect(await asked("2027-02-09T09:00:00Z")).toBe(true);
+    expect(await code("4522")).toMatchObject({ deleted: true });
+    expect(await asked("2027-02-09T11:00:00Z")).toBe(false);
+  });
+
+  it("con la clave de quien no es miembro, las horas entran y se corrigen, pero ninguna se borra (D52)", async () => {
+    await withSyncedIssues();
+    const hours = async () =>
+      one<{ id: string; hours: string; deleted: boolean }>(
+        `SELECT external_id AS id, hours::text, deleted_at IS NOT NULL AS deleted
+         FROM catalog.project_time_entries ORDER BY 1`,
+      );
+    // Ana deja de ser miembro de 412 y ya no ve todas sus horas.
+    const memberships = state.memberships.get(412) ?? [];
+    state.memberships.set(
+      412,
+      memberships.filter((m) => m.user?.id !== 57),
+    );
+    state.hiddenEntries.set(ANA_KEY, new Set([88002]));
+    const corrected = state.entries.find((e) => e.id === 88003);
+    if (corrected) corrected.hours = 3;
+    state.entries.push({
+      id: 88004,
+      project: { id: 412 },
+      user: { id: 61 },
+      hours: 1.5,
+      spent_on: "2026-12-10",
+    });
+    const result = await sync();
+    expect(result.ok && result.value.timeEntriesDeleted).toBe(0);
+    expect(await hours()).toEqual([
+      { id: "88001", hours: "7.50", deleted: false },
+      { id: "88002", hours: "0.25", deleted: false },
+      { id: "88003", hours: "3.00", deleted: false },
+      { id: "88004", hours: "1.50", deleted: false },
+    ]);
+    // Marta sí es miembro: lee con su clave y lo que falta está borrado.
+    await withMartaKey();
+    state.entries = state.entries.filter((e) => e.id !== 88001);
+    await sync();
+    expect((await hours()).filter((h) => h.deleted).map((h) => h.id)).toEqual(["88001"]);
   });
 
   it("un proyecto archivado no se lee", async () => {

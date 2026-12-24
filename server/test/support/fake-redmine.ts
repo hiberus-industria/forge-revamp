@@ -19,9 +19,11 @@ export interface FakeRedmineState {
   memberships: Map<number, Membership[]>;
   /** Todas las tareas, por id (el proyecto lo dice la propia tarea). */
   issues: Map<number, Issue>;
-  /** Tareas que existen pero esta instancia oculta (403). */
-  hidden: Set<number>;
+  /** Tareas que existen pero cada clave no ve: 403 al pedirlas y fuera de los listados. */
+  hiddenIssues: Map<string, Set<number>>;
   entries: Entry[];
+  /** Horas que cada clave no ve: no salen en sus listados. */
+  hiddenEntries: Map<string, Set<number>>;
   /** Proyectos cuyas horas da 403 con cada clave. */
   noTimeAccess: Map<string, Set<number>>;
   /** Respuestas forzadas por ruta (p. ej. 503 con Retry-After). */
@@ -57,8 +59,9 @@ export const fakeRedmineState = (): FakeRedmineState => {
       [412, fixture<{ memberships: Membership[] }>("memberships.json").memberships],
     ]),
     issues: new Map(issues.map((i) => [i.id, i])),
-    hidden: new Set(),
+    hiddenIssues: new Map(),
     entries: fixture<{ time_entries: Entry[] }>("time_entries.json").time_entries,
+    hiddenEntries: new Map(),
     noTimeAccess: new Map(),
     failures: new Map(),
     requests: [],
@@ -177,13 +180,15 @@ export const fakeRedmineFetch =
       const id = Number(q.get("project_id"));
       if (!visible.has(id)) return new Response("", { status: 403 });
       const inScope = scope(id);
-      const list = [...state.issues.values()].filter((i) => inScope.has(i.project.id));
+      const list = [...state.issues.values()].filter(
+        (i) => inScope.has(i.project.id) && !state.hiddenIssues.get(key)?.has(i.id),
+      );
       return paged("issues", list, q);
     }
     const one = /^\/issues\/(\d+)\.json$/.exec(path);
     if (one) {
       const id = Number(one[1]);
-      if (state.hidden.has(id)) return new Response("", { status: 403 });
+      if (state.hiddenIssues.get(key)?.has(id)) return new Response("", { status: 403 });
       const issue = state.issues.get(id);
       return issue ? json({ issue }) : new Response("", { status: 404 });
     }
@@ -211,7 +216,9 @@ export const fakeRedmineFetch =
         return new Response("", { status: 403 });
       }
       const inScope = scope(id);
-      const list = state.entries.filter((e) => inScope.has(e.project.id) && inWindow(e));
+      const list = state.entries.filter(
+        (e) => inScope.has(e.project.id) && inWindow(e) && !state.hiddenEntries.get(key)?.has(e.id),
+      );
       return paged("time_entries", list, q);
     }
     return new Response("", { status: 404 });

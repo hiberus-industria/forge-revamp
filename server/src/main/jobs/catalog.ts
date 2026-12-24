@@ -194,6 +194,7 @@ export const registerCatalogJobs = async (
     chargeCodes.add(r.chargeCodesWritten - r.chargeCodesMoved, { "forge.change": "written" });
     chargeCodes.add(r.chargeCodesMoved, { "forge.change": "moved" });
     chargeCodes.add(r.chargeCodesDeleted, { "forge.change": "deleted" });
+    chargeCodes.add(r.chargeCodesRestored, { "forge.change": "restored" });
     timeEntries.add(r.timeEntriesWritten, { "forge.change": "written" });
     timeEntries.add(r.timeEntriesDeleted, { "forge.change": "deleted" });
     unreadable.record(r.unreadableProjects);

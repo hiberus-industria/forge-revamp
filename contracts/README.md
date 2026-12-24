@@ -7,6 +7,7 @@ Fuente de verdad de lo que cruza entre el CLI, la API y la SPA.
 | `usage-event.v1.schema.json` | Contrato `UsageEvent v1` (JSON Schema 2020-12). Ver `docs/architecture/03-domain.md`. |
 | `examples/valid/`, `examples/invalid/` | Eventos de ejemplo. El schema, el Zod del servidor y el Go del CLI deben aceptar los válidos y rechazar los inválidos. |
 | `fixtures/event-id.json` | Vectores fijos de `eventId` (D110). |
+| `fixtures/channels.json` | Respuesta exacta de `GET /v1/ingest/channels` (D58). Un test del servidor exige que coincida con las migraciones. |
 | `openapi.yaml` | API REST. Cada paquete añade sus endpoints. |
 
 ## Cambiar el contrato

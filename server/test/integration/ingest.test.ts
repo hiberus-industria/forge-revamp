@@ -519,11 +519,13 @@ describe("Canales (D58)", () => {
     const body = await json<{ items: { toolKind: string; provider: string }[] }>(
       await call("ana", "GET", "/v1/ingest/channels"),
     );
-    expect(body.items).toContainEqual({ toolKind: "claude_code", provider: "*" });
-    expect(body.items).toContainEqual({ toolKind: "opencode", provider: "litellm" });
-    expect(body.items).toContainEqual({ toolKind: "codex", provider: "openai" });
-    expect(body.items).toContainEqual({ toolKind: "codex", provider: "github-copilot" });
-    expect(body.items).not.toContainEqual(expect.objectContaining({ provider: "opencode-go" }));
+    // El CLI prueba su filtro con este mismo fichero: si cambia un canal, cambia aquí.
+    const fixture = new URL("../../../contracts/fixtures/channels.json", import.meta.url);
+    expect(body).toEqual(JSON.parse(readFileSync(fixture, "utf8")));
+    // Solo Claude Code admite cualquier proveedor. Con el comodín, el CLI enviaría lo que se gasta en
+    // Copilot con una clave propia.
+    const anyProvider = body.items.filter((i) => i.provider === "*").map((i) => i.toolKind);
+    expect(anyProvider).toEqual(["claude_code"]);
   });
 
   it("(claude_code, github-copilot) → Copilot y (claude_code, anthropic) → Claude Enterprise", async () => {
@@ -542,5 +544,11 @@ describe("Canales (D58)", () => {
     expect(await code("codex", "openai")).toBe("codex");
     expect(await code("codex", "github-copilot")).toBe("copilot");
     expect(await usage.subscriptionFor("codex", "azure")).toBeNull();
+    // Copilot CLI y VS Code: solo lo que sirve GitHub; con una clave propia no lo paga Hiberus.
+    for (const tool of ["copilot_cli", "copilot_vscode"]) {
+      expect(await code(tool, "github-copilot")).toBe("copilot");
+      expect(await usage.subscriptionFor(tool, "anthropic")).toBeNull();
+      expect(await usage.subscriptionFor(tool, "openai")).toBeNull();
+    }
   });
 });

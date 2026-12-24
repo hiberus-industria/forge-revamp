@@ -1,0 +1,12 @@
+{
+  "items": [
+    { "toolKind": "claude_code", "provider": "*" },
+    { "toolKind": "claude_code", "provider": "github-copilot" },
+    { "toolKind": "codex", "provider": "github-copilot" },
+    { "toolKind": "codex", "provider": "openai" },
+    { "toolKind": "copilot_cli", "provider": "github-copilot" },
+    { "toolKind": "copilot_vscode", "provider": "github-copilot" },
+    { "toolKind": "opencode", "provider": "github-copilot" },
+    { "toolKind": "opencode", "provider": "litellm" }
+  ]
+}

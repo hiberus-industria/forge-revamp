@@ -25,7 +25,7 @@ func (l *lister) Channels(context.Context) ([]api.Channel, error) {
 func TestFilterExactAndWildcard(t *testing.T) {
 	f := NewFilter([]api.Channel{
 		{ToolKind: "opencode", Provider: "github-copilot"},
-		{ToolKind: "copilot_cli", Provider: AnyProvider},
+		{ToolKind: "claude_code", Provider: AnyProvider},
 	})
 	cases := []struct {
 		tool, provider string
@@ -33,8 +33,8 @@ func TestFilterExactAndWildcard(t *testing.T) {
 	}{
 		{"opencode", "github-copilot", true},
 		{"opencode", "anthropic", false},
-		{"copilot_cli", "github", true},
-		{"claude_code", "anthropic", false},
+		{"claude_code", "anthropic", true},
+		{"copilot_cli", "openai", false},
 	}
 	for _, c := range cases {
 		if got := f.Allows(c.tool, c.provider); got != c.want {

@@ -332,6 +332,7 @@ Leyenda: ⏳ pendiente · 🔨 en curso · ✅ hecho · ⛔ bloqueado
 - 2026-12-24 · P4.4a · El snapshot de cierre guarda las filas de Codex de terminal y el informe de cliente las salta al leer · Proyectos conserva su tarifa API en un mes cerrado.
 - 2026-12-24 · P4.4a · Si falta la fecha de un estado que no es `ok`, Salud y Cierre usan la del heartbeat · Es la única que se sabe, y sin ninguna no se podría decir desde cuándo.
 - 2026-12-24 · P4.4a · Las issues hechas solo con Codex de terminal entran en «lo normal» de su tipo con 0 € · Son issues entregadas como las demás. Se mira con los umbrales, tras el primer mes.
+- 2026-12-24 · P4.4a · Copilot CLI y VS Code solo tienen el canal `github-copilot`, sin comodín (migración `0020`) · Con una clave propia publican el uso igual, y no lo paga Hiberus (D58). Los CLI publicados ya mandan siempre `github-copilot`. La lista de canales está en `contracts/fixtures/channels.json`.
 
 ## Dudas abiertas
 

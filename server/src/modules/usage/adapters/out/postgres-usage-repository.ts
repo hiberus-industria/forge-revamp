@@ -201,7 +201,11 @@ export const postgresUsageRepository = (db: Database): UsageRepository => ({
 
 export const postgresChannelRepository = (db: Database): ChannelRepository => ({
   async all(): Promise<ChannelMapping[]> {
-    const rows = await db.select().from(channelMappings);
+    // Con orden fijo: la lista se publica en `GET /v1/ingest/channels`.
+    const rows = await db
+      .select()
+      .from(channelMappings)
+      .orderBy(channelMappings.toolKind, channelMappings.providerRaw);
     return rows.map((r) => ({ ...r, subscriptionId: r.subscriptionId as SubscriptionId }));
   },
 });

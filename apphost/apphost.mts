@@ -271,9 +271,9 @@ if (isRun) {
 }
 
 // ── forge-daemon: el daemon del CLI contra la API local (solo desarrollo, P1.3b2) ────────────────
-// Usa su propio centro en `.forge-dev/` (FORGE_HOME), no el `~/forge` de quien desarrolla, y
-// genera consumos falsos de Claude Code (canal mapeado, D58). Hasta `make dev-login` no lee
-// nada: sin dispositivo registrado, cada pasada lo dice en el log.
+// Usa su propio centro en `.forge-dev/` (FORGE_HOME), no el `~/forge` de quien desarrolla. Ahí
+// traduce el diario del receptor de más abajo. Hasta `make dev-login` no lee nada: sin
+// dispositivo registrado, cada pasada lo dice en el log.
 if (isRun) {
   const daemon = await builder
     .addExecutable("forge-daemon", "go", "../cli", [
@@ -281,8 +281,6 @@ if (isRun) {
       "./cmd/forge",
       "daemon",
       "--interval=30s",
-      "--fake-collector=anthropic",
-      "--fake-tool=claude_code",
     ])
     .withEnvironment("FORGE_HOME", resolve(import.meta.dirname, "../.forge-dev"))
     .withEnvironment("FORGE_SERVER_URL", await api.getEndpoint("http"))
@@ -294,12 +292,20 @@ if (isRun) {
   // ── forge-receiver: el receptor de telemetría de las herramientas (P4.1a) ──────────────────────
   // En el mismo centro y en 127.0.0.1:47300 (`[telemetry] port` lo cambia): el puerto de un Forge
   // instalado en el mismo equipo es otro. No espera a nadie: solo escribe su diario.
-  await builder
+  const receiver = await builder
     .addExecutable("forge-receiver", "go", "../cli", ["run", "./cmd/forge", "receiver"])
     .withEnvironment("FORGE_HOME", resolve(import.meta.dirname, "../.forge-dev"))
     .withOtlpExporter({ protocol: OtlpProtocol.HttpProtobuf })
     .withEnvironment("OTEL_SERVICE_NAME", "forge-cli")
     .withEnvironment("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment.name=development");
+
+  // ── forge-signals: una sesión inventada de Claude Code (P4.2a) ─────────────────────────────────
+  // Le manda al receptor lo que enviaría la herramienta (canal mapeado, D58), con este repo como
+  // carpeta: el uso falso recorre el mismo camino que uno real.
+  const fakeSignals = await builder
+    .addExecutable("forge-signals", "go", "../cli", ["run", "./tools/devsignals"])
+    .withEnvironment("FORGE_HOME", resolve(import.meta.dirname, "../.forge-dev"));
+  await fakeSignals.waitFor(receiver);
 }
 
 await builder.build().run();

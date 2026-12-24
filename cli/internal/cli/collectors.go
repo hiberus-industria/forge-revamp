@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"database/sql"
+	"log/slog"
 	"os"
 	"runtime"
 
@@ -11,7 +13,9 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/collect/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
+	"github.com/hiberus-industria/forge/cli/internal/home"
 	"github.com/hiberus-industria/forge/cli/internal/service"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 // fakeHarnessEnv añade el harness inventado de ficheros (collect/fake.File)
@@ -26,6 +30,19 @@ func collectors() collect.Registry {
 		reg = append(reg, fake.NewFile(dir))
 	}
 	return reg
+}
+
+// translating dice si el daemon traduce el diario de señales en lugar de ejecutar los
+// recolectores: solo en desarrollo (FORGE_HOME) hasta que Forge active la telemetría de
+// las herramientas en los equipos (P4.3b).
+func translating() bool { return os.Getenv(home.DevEnv) != "" }
+
+// translators es el ejecutor de los traductores, o nil si toca a los recolectores.
+func (l local) translators(db *sql.DB, log *slog.Logger) *translate.Runner {
+	if !translating() {
+		return nil
+	}
+	return translate.NewRunner(translate.Config{DB: db, Dir: l.home.Telemetry(), Env: l.collectEnv(), Hosts: gitctx.NewSSHResolver().Resolve, Log: log, Tools: translate.Tools()})
 }
 
 func (l local) collectEnv() collect.Env {

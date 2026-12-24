@@ -146,7 +146,7 @@ func (r *Runner) Run(ctx context.Context, c Collector, sink Sink) (Outcome, erro
 	if !found {
 		since = MonthStart(now)
 	}
-	resyncs, err := pendingResyncs(ctx, r.db, kind)
+	resyncs, err := PendingResyncs(ctx, r.db, kind)
 	if err != nil {
 		return out, err
 	}
@@ -243,9 +243,9 @@ func (r *Runner) clean(ctx context.Context, cl SourceCleaner, kind string, cur C
 	}
 }
 
-// unassignedDevice ocupa el deviceId, obligatorio en el contrato, hasta que
+// UnassignedDevice ocupa el deviceId, obligatorio en el contrato, hasta que
 // la cola pone el vigente al enviar (08 § Daemon).
-const unassignedDevice = "00000000-0000-0000-0000-000000000000"
+const UnassignedDevice = "00000000-0000-0000-0000-000000000000"
 
 // check aplica las comprobaciones de sentido: lo que no pasa cuenta como
 // malformado (D104).
@@ -253,7 +253,7 @@ func (r *Runner) check(b *Batch, now time.Time) []event.UsageEvent {
 	ok := b.Events[:0]
 	for i := range b.Events {
 		e := b.Events[i]
-		e.DeviceID = unassignedDevice
+		e.DeviceID = UnassignedDevice
 		if reason := Check(&e, now, r.policy.FutureSkew); reason != "" {
 			b.AddMalformed(reason)
 			continue
@@ -279,7 +279,7 @@ func (r *Runner) commit(ctx context.Context, st State, events []event.UsageEvent
 		if err := SaveCursor(ctx, tx, st.Kind, next, since, now); err != nil {
 			return err
 		}
-		if err := completeResyncs(ctx, tx, resyncs, now); err != nil {
+		if err := CompleteResyncs(ctx, tx, resyncs, now); err != nil {
 			return err
 		}
 		return SaveState(ctx, tx, st)

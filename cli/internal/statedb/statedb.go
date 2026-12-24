@@ -93,15 +93,48 @@ var migrations = []string{
 		WHERE excluded.parser_rev > outbox.parser_rev;
 	DELETE FROM dead_letter
 		WHERE reason IN ('http_404', 'http_408') AND json_valid(CAST(payload AS TEXT));`,
+	// 5 · P4.2a: los traductores. cursors pasa a ser la de sus fuentes, y la de los
+	// recolectores cambia de nombre: con las mismas claves, unos pisarían a otros.
+	`ALTER TABLE cursors RENAME TO collector_cursors;
+	CREATE TABLE cursors (
+		source      TEXT PRIMARY KEY,
+		position    TEXT NOT NULL,
+		state       TEXT NOT NULL,
+		updated_at  TEXT NOT NULL
+	);
+	CREATE TABLE waiting_calls (
+		event_id    TEXT PRIMARY KEY,
+		source      TEXT NOT NULL,
+		tool_kind   TEXT NOT NULL,
+		session_id  TEXT NOT NULL,
+		seen_at     TEXT NOT NULL,
+		again_at    TEXT NOT NULL,
+		line        BLOB NOT NULL
+	);
+	CREATE INDEX waiting_calls_again ON waiting_calls (source, again_at);
+	CREATE TABLE session_folders (
+		source      TEXT NOT NULL,
+		session_id  TEXT NOT NULL,
+		agent_id    TEXT NOT NULL,
+		at          TEXT NOT NULL,
+		until       TEXT,
+		path        TEXT,
+		repo        TEXT,
+		branch      TEXT,
+		PRIMARY KEY (source, session_id, agent_id, at)
+	);`,
 }
 
 // Open abre (o crea) la base y la deja en la última versión. Varios procesos
-// (daemon, statusline, status) la comparten: WAL y espera ante bloqueos.
+// (daemon, statusline, status) la comparten: WAL, espera ante bloqueos y
+// transacciones que toman el bloqueo de escritura al empezar, porque una que lee
+// antes de escribir no espera: falla si otro ha escrito entre medias.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "foreign_keys(1)")
+	q.Add("_txlock", "immediate")
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open state db: %w", err)
@@ -113,29 +146,53 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
-	var current int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
-		return fmt.Errorf("read state db version: %w", err)
-	}
-	if current > len(migrations) {
-		return fmt.Errorf("state db version %d is newer than this CLI (%d): update forge", current, len(migrations))
-	}
-	for v := current; v < len(migrations); v++ {
-		tx, err := db.BeginTx(ctx, nil)
+	for {
+		v, err := version(db.QueryRowContext(ctx, readVersion))
 		if err != nil {
-			return fmt.Errorf("begin migration %d: %w", v+1, err)
+			return err
 		}
-		if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
-			return errors.Join(fmt.Errorf("apply migration %d: %w", v+1, err), tx.Rollback())
+		if v > len(migrations) {
+			return fmt.Errorf("state db version %d is newer than this CLI (%d): update forge", v, len(migrations))
 		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
-			return errors.Join(fmt.Errorf("set version %d: %w", v+1, err), tx.Rollback())
+		if v == len(migrations) {
+			return nil
 		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit migration %d: %w", v+1, err)
+		if err := migrateFrom(ctx, db, v); err != nil {
+			return err
 		}
+	}
+}
+
+// migrateFrom aplica la migración que va después de la versión v. No hace nada si otro
+// proceso la ha aplicado mientras este esperaba el bloqueo.
+func migrateFrom(ctx context.Context, db *sql.DB, v int) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration %d: %w", v+1, err)
+	}
+	if now, err := version(tx.QueryRowContext(ctx, readVersion)); err != nil || now != v {
+		return errors.Join(err, tx.Rollback())
+	}
+	if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
+		return errors.Join(fmt.Errorf("apply migration %d: %w", v+1, err), tx.Rollback())
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
+		return errors.Join(fmt.Errorf("set version %d: %w", v+1, err), tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration %d: %w", v+1, err)
 	}
 	return nil
+}
+
+const readVersion = "PRAGMA user_version"
+
+func version(row *sql.Row) (int, error) {
+	var v int
+	if err := row.Scan(&v); err != nil {
+		return 0, fmt.Errorf("read state db version: %w", err)
+	}
+	return v, nil
 }
 
 // ErrNotFound indica que un ajuste no existe.

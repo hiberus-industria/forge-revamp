@@ -3,10 +3,12 @@ package receiver
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/hiberus-industria/forge/cli/internal/journal"
 	"github.com/hiberus-industria/forge/cli/internal/translate/signals"
@@ -81,6 +89,37 @@ func zipped(t *testing.T, b []byte) io.Reader {
 const oneCall = `{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"timeUnixNano":"1798113740000000000","attributes":[
 	{"key":"event.name","value":{"stringValue":"api_request"}},{"key":"session.id","value":{"stringValue":"s1"}},{"key":"input_tokens","value":{"intValue":"7"}}]}]}]}]}`
 
+const oneFolder = `{"hook":"SessionStart","session":"s1","cwd":"/home/dev/a","at":"2026-12-24T09:00:00Z","prompt":"SECRETO"}`
+
+// Un aviso de carpeta cuenta como una señal más, y uno que se rechaza no.
+func TestFolderNoticesAreMeasured(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	t.Cleanup(func() { otel.SetMeterProvider(noop.NewMeterProvider()) })
+	srv, _, _ := newTest(t)
+	if a, b := post(t, srv.URL+"/v1/folder", strings.NewReader(oneFolder)), post(t, srv.URL+"/v1/folder", strings.NewReader("{}")); a != 200 || b != 400 {
+		t.Fatalf("status %d and %d", a, b)
+	}
+	var rm metricdata.ResourceMetrics
+	must(t, reader.Collect(context.Background(), &rm))
+	got := map[string]int64{}
+	for _, m := range rm.ScopeMetrics[0].Metrics {
+		if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
+			for _, p := range sum.DataPoints {
+				got[m.Name+"{"+p.Attributes.Encoded(attribute.DefaultEncoder())+"}"] = p.Value
+			}
+		}
+	}
+	want := map[string]int64{
+		"forge.cli.signals.received{kind=folder,source=claude_code}":                            1,
+		"forge.cli.receiver.requests{http.response.status_code=200,http.route=POST /v1/folder}": 1,
+		"forge.cli.receiver.requests{http.response.status_code=400,http.route=POST /v1/folder}": 1,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("metrics = %v", got)
+	}
+}
+
 func TestRequestsItRejects(t *testing.T) {
 	srv, dir, logs := newTest(t)
 	big := bytes.Repeat([]byte(" "), maxBody+1)
@@ -106,7 +145,11 @@ func TestRequestsItRejects(t *testing.T) {
 		"too big":                {path: "/v1/logs", body: string(big), want: 413},
 		"too big inside":         {path: "/v1/logs", zip: big, headers: []string{"Content-Encoding", "gzip"}, want: 413},
 		"another path":           {path: "/v1/other", body: oneCall, want: 404},
-		"the folder path":        {path: "/v1/folder", body: "{}", want: 404},
+		"a folder from a page":   {path: "/v1/folder", body: oneFolder, headers: []string{"Origin", "https://example.com"}, want: 403},
+		"a folder in a form":     {path: "/v1/folder", body: oneFolder, headers: []string{"Content-Type", "text/plain"}, want: 415},
+		"a folder that is empty": {path: "/v1/folder", body: "{}", want: 400},
+		"a hook with text":       {path: "/v1/folder", body: strings.Replace(oneFolder, "SessionStart", "UserPromptSubmit", 1), want: 400},
+		"a folder in bad JSON":   {path: "/v1/folder", body: oneFolder + "SECRETO", want: 400},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := io.Reader(strings.NewReader(tc.body))
@@ -141,14 +184,18 @@ func TestRequestsItAccepts(t *testing.T) {
 		post(t, srv.URL+"/v1/logs", zipped(t, []byte(oneCall)), "Content-Encoding", "gzip"),
 		post(t, srv.URL+"/v1/metrics", strings.NewReader("{}")),
 		post(t, srv.URL+"/v1/traces", strings.NewReader("{}")),
+		post(t, srv.URL+"/v1/folder", strings.NewReader(oneFolder)),
 	} {
 		if got != http.StatusOK {
 			t.Errorf("request %d: %d", i, got)
 		}
 	}
 	lines := readJournal(t, dir)
-	if len(lines) != 3 || lines[0].Origin != journal.Port || lines[0].Start.IsZero() {
+	if len(lines) != 4 || lines[0].Origin != journal.Port || lines[0].Start.IsZero() {
 		t.Fatalf("lines = %+v", lines)
+	}
+	if f := lines[3]; f.Kind != journal.Folder || f.Source != "claude_code" || f.Origin != journal.Port || len(f.Attrs) != 2 || f.Attrs["cwd"] != "/home/dev/a" {
+		t.Fatalf("folder = %+v", f)
 	}
 }
 
@@ -198,6 +245,9 @@ func TestNoAnswerWithoutAJournal(t *testing.T) {
 		must(t, err)
 		_ = res.Body.Close()
 		return res.StatusCode
+	}
+	if p := post(t, srv.URL+"/v1/folder", strings.NewReader(oneFolder)); p != 503 {
+		t.Fatalf("folder %d", p)
 	}
 	if h, p := health(), post(t, srv.URL+"/v1/logs", strings.NewReader(oneCall)); h != 503 || p != 503 {
 		t.Fatalf("health %d, post %d", h, p)

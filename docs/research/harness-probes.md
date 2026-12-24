@@ -241,6 +241,21 @@ Señales de las cuatro herramientas de terminal, enteras, con y sin fallos, en W
 | Copilot CLI 1.0.124 | `copilot -p "/compact"` no lanza `agentStop` ni `sessionEnd`. En una sesión interactiva, sin comprobar | ⚠️ |
 | Copilot CLI 1.0.124 | `subagentStop` trae la respuesta y `preCompact`, las instrucciones de la persona | ❌ no se usan |
 
+### Traducidas por Forge
+
+Claude Code y Codex contra el modelo simulado, con el receptor de Forge y `forge hook` en sus hooks, en WSL2 el 2026-12-24: `python3 tools/otlp-viability/fixtures.py <destino>`. Las versiones fijadas son los fixtures de `cli/internal/translate`; las últimas pasan los mismos tests (`FORGE_FIXTURES`).
+
+| Harness | Comprobación | Resultado |
+|---|---|---|
+| Claude Code 2.1.345 y 2.1.358 | Cada llamada servida es un uso, con sus tokens y su carpeta: herramienta, subagente, compactación a mano y automática, reanudar, `/clear`, cambio de carpeta, títulos y sugerencias. Solo faltan las cortadas a mitad: en 2.1.358 llega una, estimada | ✅ 39 de 41; en 2.1.358, 40 de 41 |
+| Claude Code 2.1.345 y 2.1.358 | Los mismos tokens que en sus transcripts, llamada a llamada. De más, solo los títulos, las sugerencias y la cortada | ✅ |
+| Claude Code 2.1.345 y 2.1.358 | Un subagente con `isolation: worktree` sale con la carpeta de su worktree, y quien lo lanza, con la suya | ✅ |
+| Claude Code 2.1.345 y 2.1.358 | `request_id` falta si la respuesta del modelo no trae la cabecera `request-id`, acabe o se corte. Con ella, una llamada cortada a mitad lo lleva (2.1.358; en 2.1.345 no llega) | ✅ |
+| Claude Code 2.1.345 y 2.1.358 | Un hook con `args` lanza el binario sin shell, con espacios y `$` en su ruta: saltan `SessionStart`, `CwdChanged` y `SubagentStart`, y la carpeta llega | ✅ en Linux; sin probar en Windows |
+| Claude Code 2.1.355 | Sin `args`, la orden de un hook va a un shell, que en un Windows sin Git Bash es PowerShell (texto de su esquema de ajustes). Allí, una ruta entre comillas seguida de argumentos es un error de sintaxis (probado con `pwsh`) | ⚠️ Forge usa `args`, que existe desde la 2.1.139 |
+| Codex 0.169.0 y 0.180.0 | Cada llamada servida es un uso, con sus tokens y la carpeta de su conversación: herramienta, subagente, dos sesiones a la vez, reanudar, compactación a mano y automática, y el título. Solo falta la cortada | ✅ 34 de 35 |
+| Claude Code 2.1.358 y Codex 0.180.0 | De lo que usa Forge, lo único distinto es `request_status` en la llamada cortada | ✅ |
+
 ## Comprobaciones sobre datos locales reales (sin sesión nueva)
 
 Leídas el 2026-12-09 en la máquina de desarrollo, solo con claves y contadores.

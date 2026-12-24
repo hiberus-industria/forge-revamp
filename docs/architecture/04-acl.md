@@ -34,7 +34,7 @@ Cada herramienta publica su uso con OpenTelemetry; el receptor, el diario, la ac
 
 Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fixtures con la forma de señales reales, sin datos reales, y su `parserRev` (D56).
 
-- **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, descarta los canales que Forge no registra (D58) y guarda en una sola transacción de `state.db` los usos encolados, los que esperan su carpeta y la posición. Repetirlo no duplica (D57).
+- **Ejecutor**: recorre el diario por posición, traduce, aplica las comprobaciones comunes, descarta los canales que Forge no registra (D58) y guarda en una sola transacción de `state.db` los usos encolados, los que esperan su carpeta y la posición. Va por lotes, cada uno con su transacción, y una pasada dura como mucho 20 s por herramienta: lo que quede de un diario largo sigue en la siguiente. Repetirlo no duplica (D57). Una relectura va aparte, con su propia posición: no mueve la de lo nuevo ni vuelve a sumar lo descartado o lo malformado.
 - **Comprobaciones de sentido** (D104): tokens, créditos y coste no negativos; donde la entrada incluye la caché (`12-telemetry.md` § Equivalencias), entrada ≥ caché antes de restarla; `occurredAt` ni en el futuro (más de 1 h) ni anterior a 2024; el evento cumple el schema del contrato. Si falla, el registro se descarta y se cuenta por motivo. El servidor repite la del futuro contra su reloj (rechazo `clock`, D114) y rechaza lo anterior a `FORGE_LAUNCH_DATE` (`before_launch`, D214).
 - **Llamadas sin coste**: las auxiliares a coste 0 de VS Code (títulos, sugerencias de edición) y las que llegan sin tokens, por un fallo o una cancelación, se descartan sin contarlas como malformadas. El fallo y la cancelación se reconocen por `error.type`, `gen_ai.response.finish_reasons` y `effect.fiber.interrupted` (`12-telemetry.md` § Qué se guarda): sin tokens y sin ninguno de ellos, la llamada está malformada. Una cancelada con tokens cuenta.
 
@@ -43,13 +43,14 @@ Un traductor por herramienta en `cli/internal/translate`, puro (sin I/O), con fi
 - El traductor recibe la carpeta de cada llamada (`12-telemetry.md` § Carpeta, repo y rama) y resuelve `context.repo` y `context.branch` con `gitctx`, cacheado por ruta. Si la ruta no existe, `repo = null` y se conserva `path`. Al volver a traducir un uso no se resuelve otra vez: vale lo que se apuntó en el diario la primera (`12-telemetry.md` § El diario). Sin carpeta ni repo, el uso aparece en «Horas» como «Sin tarea», en el grupo «sin carpeta».
 - **Repo canónico** desde `origin`: `host/owner/name`. Tras renombrar o transferir el repo, el clon mantiene el `origin` viejo: el servidor lo casa por `repositories.aliases` (D118). Si el host es un alias SSH (`git@github-trabajo:org/repo.git`), se resuelve con `ssh -G github-trabajo` (campo `hostname`), cacheado por alias (D66).
 - **Rama en el momento de la llamada** (D66): `gitctx.branchAt(repo, t)` la obtiene del reflog local (`.git/logs/HEAD` del worktree: cada `checkout: moving from A to B` con su hora). Solo metadatos de git, nunca código. Sin reflog o con `t` anterior a la entrada más antigua → `branch = null` (el uso queda «Sin tarea» en «Horas», D85).
-- **Ruta normalizada**: home por `~`, separador `/`, sin el nombre de usuario; `pathKind` indica el origen.
+- **Ruta normalizada**: home por `~`, separador `/`, sin el nombre de usuario, tampoco en una carpeta que lleva un home en su nombre, con guiones, como las temporales de Claude Code: el propio se cambia por `~` y se conserva el resto (`/tmp/claude-1000/-home-ana-dev` → `/tmp/claude-1000/~-dev`), y con el de otra raíz u otro usuario (`-mnt-c-Users-ana-dev`) el nombre entero queda en `~`, porque el guion no dice dónde acaba el usuario; `pathKind` indica el origen.
 
 ### Claude Code
 
 - `provider.raw = "anthropic"` en la terminal; en VS Code, según quién pague (§ Quién paga en VS Code); `reported.costUsd = null`: el coste sale de los tokens (D81).
 - Cuenta todas las llamadas que cobra: hilo principal, subagentes, compactación, sugerencias (`prompt_suggestion`) y títulos (`generate_session_title`).
 - Una llamada cortada a mitad llega con `request_status` desde la versión 2.1.349, con la salida estimada: cuenta con esos tokens y `estimated = true`. En las versiones anteriores no llega.
+- El `request_id` de su clave es la cabecera `request-id` de la respuesta del modelo. Si un intermediario la quita, la llamada llega sin él y se cuenta como malformada.
 - Claude Desktop cuenta como Claude Code de terminal; la versión es la de la aplicación.
 - Los subagentes comparten sesión con quien los lanza (D109). `/clear` abre sesión nueva.
 

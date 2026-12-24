@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -69,6 +70,12 @@ func NewReader(dir string, pos Position, since time.Time) *Reader {
 	return r
 }
 
+// Only deja solo los ficheros que escribe un proceso.
+func (r *Reader) Only(process string) *Reader {
+	r.files = slices.DeleteFunc(r.files, func(name string) bool { return fileName.FindStringSubmatch(name)[2] != process })
+	return r
+}
+
 // Next avanza al registro siguiente; false al acabar o si hay un error (Err).
 func (r *Reader) Next() bool {
 	for r.err == nil {
@@ -93,7 +100,7 @@ func (r *Reader) Next() bool {
 		if b = bytes.TrimSpace(b); len(b) == 0 {
 			continue
 		}
-		if r.line, err = decode(b); err != nil {
+		if r.line, err = Decode(b); err != nil {
 			r.broken++
 			continue
 		}
@@ -102,7 +109,8 @@ func (r *Reader) Next() bool {
 	return false
 }
 
-func decode(b []byte) (Line, error) {
+// Decode lee un registro del diario, con sus números tal como llegaron.
+func Decode(b []byte) (Line, error) {
 	var l Line
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()

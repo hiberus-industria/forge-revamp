@@ -60,13 +60,14 @@ func TestLineRoundTrip(t *testing.T) {
 	w := NewWriter(dir, "receiver")
 	now := at("2026-12-24T09:12:03Z")
 	w.now = func() time.Time { return now }
-	n := json.Number("37")
+	n, path := json.Number("37"), "~/a"
 	l := Line{
 		Kind: Call, Source: "tool", Origin: Port, Name: "chat", Start: at("2026-12-24T09:12:01Z"), End: at("2026-12-24T09:12:02Z"),
 		Trace: "aa", Span: "bb", Parent: "cc",
 		Res:     map[string]any{"service.name": "x"},
 		Attrs:   map[string]any{"as_text": "1040", "as_number": json.Number("8.128499999999999e-05"), "flag": true},
 		Unknown: map[string]*json.Number{"new_tokens": &n, "note": nil},
+		Use:     &Use{Event: "sha256:x", Rev: 2, Path: &path, Measures: json.RawMessage(`{"a":1}`)},
 	}
 	must(t, w.Append([]Line{l}))
 	l.At = now
@@ -75,11 +76,11 @@ func TestLineRoundTrip(t *testing.T) {
 	if !r.Next() || !reflect.DeepEqual(r.Line(), l) {
 		t.Fatalf("got %+v, %v\nwant %+v", r.Line(), r.Err(), l)
 	}
-	path := filepath.Join(dir, "2026-12-24.receiver.jsonl")
-	raw, err := os.ReadFile(path)
+	file := filepath.Join(dir, "2026-12-24.receiver.jsonl")
+	raw, err := os.ReadFile(file)
 	must(t, err)
 	// Solo lo lee su dueño. En Windows, lo que manda es la carpeta de la persona.
-	if st, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
+	if st, err := os.Stat(file); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatalf("permissions: %v, %v", st.Mode(), err)
 	}
 	if !strings.Contains(string(raw), `"unknown":{"new_tokens":37,"note":null}`) {
@@ -302,4 +303,17 @@ func BenchmarkAppend(b *testing.B) {
 			wg.Wait()
 		}
 	})
+}
+
+// Los apuntes de los usos se buscan en los ficheros del daemon, sin leer los demás.
+func TestOnlyOneProcess(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"daemon", "receiver"} {
+		must(t, NewWriter(dir, p).Append([]Line{{Kind: Event, Name: p}}))
+	}
+	r := NewReader(dir, nil, time.Time{}).Only("daemon")
+	defer r.Close()
+	if !r.Next() || r.Line().Name != "daemon" || r.Next() || len(r.Position()) != 1 {
+		t.Fatalf("last = %+v, position = %v", r.Line(), r.Position())
+	}
 }

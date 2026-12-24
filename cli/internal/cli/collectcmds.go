@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
@@ -29,6 +31,26 @@ func findCollector(reg collect.Registry, tool string) (collect.Collector, error)
 	return nil, fmt.Errorf("no hay recolector %q (disponibles: %s)", tool, known)
 }
 
+// resyncKind comprueba que --tool se puede releer, por los recolectores o por los
+// traductores, según lo que ejecute el daemon.
+func resyncKind(tool string) (string, error) {
+	if !translating() {
+		c, err := findCollector(collectors(), tool)
+		if err != nil {
+			return "", err
+		}
+		return c.Kind(), nil
+	}
+	var known []string
+	for _, t := range translate.Tools() {
+		known = append(known, t.Kinds...)
+	}
+	if !slices.Contains(known, tool) {
+		return "", fmt.Errorf("no hay traductor %q (disponibles: %s)", tool, strings.Join(known, ", "))
+	}
+	return tool, nil
+}
+
 func newResyncCmd() *cobra.Command {
 	var tool, since string
 	cmd := &cobra.Command{
@@ -39,7 +61,7 @@ func newResyncCmd() *cobra.Command {
 			"su cursor no avanzó.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
-			c, err := findCollector(collectors(), tool)
+			kind, err := resyncKind(tool)
 			if err != nil {
 				return err
 			}
@@ -59,16 +81,16 @@ func newResyncCmd() *cobra.Command {
 				return err
 			}
 			defer func() { err = errors.Join(err, db.Close()) }()
-			st, err := collect.LoadState(cmd.Context(), db, c.Kind(), time.Now())
+			st, err := collect.LoadState(cmd.Context(), db, kind, time.Now())
 			if err != nil {
 				return err
 			}
-			if err := collect.RequestResync(cmd.Context(), db, collect.Resync{Kind: c.Kind(), Since: from}, time.Now()); err != nil {
+			if err := collect.RequestResync(cmd.Context(), db, collect.Resync{Kind: kind, Since: from}, time.Now()); err != nil {
 				return err
 			}
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Relectura de %s desde el %s anotada: el daemon la hará en su próxima pasada.\n",
-				c.Kind(), from.In(collect.Madrid).Format("02/01/2006"))
+				kind, from.In(collect.Madrid).Format("02/01/2006"))
 			if st.Paused() {
 				_, _ = fmt.Fprintln(out, "El recolector está en pausa: se hará cuando vuelva a entender la fuente.")
 			}

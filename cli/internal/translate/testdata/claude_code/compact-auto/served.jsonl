@@ -1,0 +1,5 @@
+{"id":"req_probe00023","what":"answer","code":200,"total":1023,"read":323,"write":73,"out":33,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00024","what":"answer","code":200,"total":990000,"read":324,"write":74,"out":34,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00025","what":"summary","code":200,"total":1025,"read":325,"write":75,"out":35,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00026","what":"answer","code":200,"total":1026,"read":326,"write":76,"out":36,"reasoning":5,"model":"claude-haiku-5-5"}
+{"id":"req_probe00027","what":"answer","code":200,"total":1027,"read":327,"write":77,"out":37,"reasoning":5,"model":"claude-haiku-5-5"}

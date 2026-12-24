@@ -143,7 +143,6 @@ EXTERNAL = {
 # Nombres del diseño que aún no están en el código, con el paquete que los crea. Cuando el
 # código los tiene, dejarlos aquí es un error.
 PENDING = {
-    "P4.2a": "waiting_calls session_folders collector_cursors",
     "P4.2c": "session_totals session_calls total_below_counted activated_at",
     "P4.3b": "last_run_version",
     "P4.3c": "tool_state missing_calls_after",
@@ -152,7 +151,7 @@ PENDING = {
     "P4.6a": "beforeLaunch withDays application_name",
 }
 # Comandos de `forge` que aún no existen, igual.
-PENDING_COMMANDS = {"hook": "P4.2a", "branch": "backlog, D69"}
+PENDING_COMMANDS = {"branch": "backlog, D69"}
 # Columnas que siguen en las migraciones y no en el diseño (phase-4.md § Código que se borra).
 LEGACY_COLUMNS = {"device_status.backfill", "device_status.collectors"}
 

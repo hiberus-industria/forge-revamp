@@ -1,0 +1,8 @@
+{"id":"req_probe00063","what":"answer","code":200,"total":1063,"read":363,"write":113,"out":73,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00064","what":"tool","code":200,"total":60000,"read":364,"write":114,"out":74,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00065","what":"summary","code":200,"total":1065,"read":365,"write":115,"out":75,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00066","what":"tool","code":200,"total":60000,"read":366,"write":116,"out":76,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00067","what":"summary","code":200,"total":1067,"read":367,"write":117,"out":77,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00068","what":"answer","code":200,"total":60000,"read":368,"write":118,"out":78,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00069","what":"summary","code":200,"total":1069,"read":369,"write":119,"out":79,"reasoning":5,"model":"gpt-5.4"}
+{"id":"req_probe00070","what":"answer","code":200,"total":1070,"read":370,"write":120,"out":80,"reasoning":5,"model":"gpt-5.4"}

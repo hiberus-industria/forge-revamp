@@ -54,7 +54,7 @@ func TestSignalsBecomeUsage(t *testing.T) {
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
 	must(t, err)
 	defer func() { _ = db.Close() }()
-	tools := translate.Tools()
+	tools := translate.Tools(nil)
 	r := translate.NewRunner(translate.Config{DB: db, Dir: h.Telemetry(), Tools: tools, Env: translate.Machine{UserHome: "/home/ana"}, Log: slog.New(slog.DiscardHandler)})
 	reports, err := r.Pass(ctx, tools[0], channels.NewFilter([]api.Channel{{ToolKind: "claude_code", Provider: "anthropic"}}), true)
 	must(t, err)

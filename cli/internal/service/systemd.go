@@ -35,10 +35,8 @@ func (e Env) userConfig() string {
 }
 
 // unit es el servicio de usuario: arranca con la sesión y systemd lo relanza
-// si termina con error o por una señal no limpia (Restart=on-failure). La
-// salida limpia por inactividad en WSL no lo relanza (la siguiente terminal o
-// VS Code lo arranca). Sin enable-linger, que exige administrador: el daemon
-// corre mientras haya sesión.
+// si termina con error o por una señal no limpia (Restart=on-failure). Sin
+// enable-linger, que exige administrador: el daemon corre mientras haya sesión.
 func unit(e Env) string {
 	return `# Lo gestiona Forge (forge setup / forge uninstall).
 [Unit]

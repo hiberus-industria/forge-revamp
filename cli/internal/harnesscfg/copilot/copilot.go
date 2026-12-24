@@ -7,7 +7,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
@@ -23,29 +22,10 @@ func (Tool) Kind() string { return "copilot_cli" }
 // Detect lo da por instalado si está su binario. Su carpeta no basta: también la crean
 // VS Code y los avisos de Forge.
 func (Tool) Detect(e harnesscfg.Env) harnesscfg.Detection {
-	if !hasProgram(e) {
+	if _, ok := e.Program("copilot"); !ok {
 		return harnesscfg.Detection{}
 	}
 	return harnesscfg.Detection{Installed: true, Paths: append(variablePlaces(e), HookFile(e))}
-}
-
-// hasProgram busca el binario en el PATH y donde lo dejan sus instaladores: el daemon
-// puede arrancar con un PATH mínimo.
-func hasProgram(e harnesscfg.Env) bool {
-	dirs, names := filepath.SplitList(e.Var("PATH")), []string{"copilot"}
-	dirs = append(dirs, filepath.Join(e.UserHome, ".local", "bin"), filepath.Join(e.UserHome, ".npm-global", "bin"))
-	if e.GOOS == "windows" {
-		names = []string{"copilot.exe", "copilot.cmd"}
-		dirs = append(dirs, filepath.Join(e.UserHome, "AppData", "Roaming", "npm"))
-	} else {
-		dirs = append(dirs, e.System("/opt/homebrew/bin"), e.System("/usr/local/bin"))
-	}
-	return slices.ContainsFunc(dirs, func(dir string) bool {
-		return slices.ContainsFunc(names, func(name string) bool {
-			info, err := os.Stat(filepath.Join(dir, name))
-			return err == nil && info.Mode().IsRegular() && filepath.IsAbs(dir)
-		})
-	})
 }
 
 // file es el fichero donde Copilot CLI deja su telemetría.

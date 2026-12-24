@@ -57,7 +57,7 @@ func TestStatuslineChainsPreviousAndAddsForge(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(person, ".claude", "settings.json"), []byte(`{"statusLine": {"type": "command", "command": "printf '\\033[1mmine\\033[0m\\n'"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claudecfg.ApplyStatusline(harnesscfg.Env{UserHome: person, ForgeHome: forge}); err != nil {
+	if _, err := (claudecfg.Tool{}).Apply(ctx, harnesscfg.Env{UserHome: person, ForgeHome: forge, GOOS: "linux", Port: 47318, Root: person}); err != nil {
 		t.Fatal(err)
 	}
 	// Hora fija: «hoy» de la caché y el de los avisos no pueden caer en días distintos.

@@ -27,7 +27,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
-// Con traductores, el daemon envía lo que hay en el diario y no ejecuta ningún
+// Con la telemetría activada, el daemon envía lo que hay en el diario y no ejecuta ningún
 // recolector; las relecturas que pide el servidor se hacen sobre el diario.
 func TestTranslatesTheJournalInsteadOfCollecting(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
@@ -49,7 +49,7 @@ func TestTranslatesTheJournalInsteadOfCollecting(t *testing.T) {
 	d, err := New(Config{
 		DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: log,
 		Collectors:  collect.Registry{fake.NewGenerator("hiberus", 3)},
-		Translators: translate.NewRunner(translate.Config{DB: db, Dir: journalDir, Tools: translate.Tools(), Log: log, Env: translate.Machine{UserHome: "/home/ana"}}),
+		Translators: translate.NewRunner(translate.Config{DB: db, Dir: journalDir, Tools: translate.Tools(nil), Log: log, Env: translate.Machine{UserHome: "/home/ana"}}),
 	})
 	must(t, err)
 

@@ -3,6 +3,7 @@ package copilotvscode_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
 )
 
 // doctorSetup es un equipo Linux temporal: home, ~/forge, configuración de
@@ -50,6 +52,21 @@ func (d *doctorSetup) file(p, content string, mtime time.Time) {
 	must(d.t, os.Chtimes(p, mtime, mtime))
 }
 
+// configure deja los settings como los dejaba un CLI sin telemetría, con lo que ya tengan.
+func (d *doctorSetup) configure() {
+	d.t.Helper()
+	p := filepath.Join(d.userDir(), "settings.json")
+	raw, err := os.ReadFile(p)
+	must(d.t, err)
+	s := map[string]any{}
+	must(d.t, json.Unmarshal(raw, &s))
+	s[vscode.KeyEnabled], s[vscode.KeyExporterType], s[vscode.KeyCaptureContent] = true, "file", false
+	s[vscode.KeyOutfile] = copilotvscode.File(d.env.ForgeHome)
+	raw, err = json.Marshal(s)
+	must(d.t, err)
+	d.file(p, string(raw), d.now)
+}
+
 func (d *doctorSetup) findings() map[string]harnesscfg.Finding {
 	d.t.Helper()
 	out := map[string]harnesscfg.Finding{}
@@ -67,16 +84,9 @@ func TestDoctorWithoutVSCodeSaysNothing(t *testing.T) {
 	if f := d.c.Diagnose(context.Background(), d.env); len(f) != 0 {
 		t.Fatalf("findings = %+v", f)
 	}
-	if got := d.c.Targets(d.env); len(got) != 0 {
-		t.Fatalf("targets = %v", got)
-	}
-	changed, err := d.c.Configure(d.env)
-	if err != nil || len(changed) != 0 {
-		t.Fatalf("configure changed=%v err=%v", changed, err)
-	}
 }
 
-func TestDoctorDetectsSettingsAndFixReappliesThem(t *testing.T) {
+func TestDoctorChecksTheSettings(t *testing.T) {
 	d := newDoctorSetup(t, "")
 	d.file(filepath.Join(d.userDir(), "settings.json"), `{"editor.fontSize": 14}`, d.now)
 
@@ -84,13 +94,7 @@ func TestDoctorDetectsSettingsAndFixReappliesThem(t *testing.T) {
 	if f.Status != harnesscfg.CheckFail || f.Code != "settings_missing" || !f.Fixable {
 		t.Fatalf("before fix = %+v", f)
 	}
-	if len(d.c.Targets(d.env)) != 1 {
-		t.Fatalf("targets = %v", d.c.Targets(d.env))
-	}
-	changed, err := d.c.Configure(d.env)
-	if err != nil || len(changed) != 1 {
-		t.Fatalf("configure changed=%v err=%v", changed, err)
-	}
+	d.configure()
 	got := d.findings()
 	if got["vscode.settings"].Status != harnesscfg.CheckOK {
 		t.Fatalf("after fix = %+v", got["vscode.settings"])
@@ -98,10 +102,6 @@ func TestDoctorDetectsSettingsAndFixReappliesThem(t *testing.T) {
 	// Sin sesiones de chat todavía, el fichero que falta no es un fallo.
 	if got["vscode.telemetry_file"].Status != harnesscfg.CheckOK {
 		t.Fatalf("telemetry file = %+v", got["vscode.telemetry_file"])
-	}
-	// Idempotente.
-	if changed, err := d.c.Configure(d.env); err != nil || len(changed) != 0 {
-		t.Fatalf("second configure changed=%v err=%v", changed, err)
 	}
 	// Una clave que la persona cambió vuelve a ser un fallo reparable.
 	d.file(filepath.Join(d.userDir(), "settings.json"), `{"github.copilot.chat.otel.enabled": false,
@@ -116,8 +116,7 @@ func TestDoctorDetectsSettingsAndFixReappliesThem(t *testing.T) {
 func TestDoctorWarnsAboutAgentHost(t *testing.T) {
 	d := newDoctorSetup(t, "")
 	d.file(filepath.Join(d.userDir(), "settings.json"), `{"chat.agentHost.otel.enabled": true}`, d.now)
-	_, err := d.c.Configure(d.env)
-	must(t, err)
+	d.configure()
 	f := d.findings()["vscode.agent_host"]
 	if f.Status != harnesscfg.CheckWarn || f.Code != "agent_host_enabled" || f.Fixable {
 		t.Fatalf("agent host = %+v", f)
@@ -127,8 +126,7 @@ func TestDoctorWarnsAboutAgentHost(t *testing.T) {
 func TestDoctorChecksTheTelemetryFileAgainstChatSessions(t *testing.T) {
 	d := newDoctorSetup(t, "")
 	d.file(filepath.Join(d.userDir(), "settings.json"), `{}`, d.now)
-	_, err := d.c.Configure(d.env)
-	must(t, err)
+	d.configure()
 	session := filepath.Join(d.storage, "abc", "chatSessions", "s1.jsonl")
 	d.file(session, "{}", d.now.Add(-time.Hour))
 
@@ -176,17 +174,9 @@ func TestDoctorInWSLChecksServerEnvSetup(t *testing.T) {
 	if f := d.findings()["vscode.server_env"]; f.Status != harnesscfg.CheckFail || f.Code != "server_env_missing" || !f.Fixable {
 		t.Fatalf("before fix = %+v", f)
 	}
-	changed, err := d.c.Configure(d.env)
-	if err != nil || len(changed) != 1 {
-		t.Fatalf("configure changed=%v err=%v", changed, err)
-	}
-	if f := d.findings()["vscode.server_env"]; f.Status != harnesscfg.CheckOK {
-		t.Fatalf("after fix = %+v", f)
-	}
-	// Otro binario (reinstalado en otra ruta): distinto y reparable.
-	d.env.ForgeExe = "/opt/forge/forge"
+	d.file(filepath.Join(d.home, ".vscode-server", "server-env-setup"), "# >>> forge >>>\nexport COPILOT_OTEL_ENABLED=true\n# <<< forge <<<\n", d.now)
 	if f := d.findings()["vscode.server_env"]; f.Code != "server_env_different" || !f.Fixable {
-		t.Fatalf("other exe = %+v", f)
+		t.Fatalf("another block = %+v", f)
 	}
 }
 
@@ -210,8 +200,7 @@ func chatWithoutTelemetry(t *testing.T, settings string) *doctorSetup {
 	t.Helper()
 	d := newDoctorSetup(t, "")
 	d.file(filepath.Join(d.userDir(), "settings.json"), settings, d.now)
-	_, err := d.c.Configure(d.env)
-	must(t, err)
+	d.configure()
 	d.file(filepath.Join(d.storage, "abc", "chatSessions", "s1.jsonl"), "{}", d.now.Add(-time.Hour))
 	return d
 }

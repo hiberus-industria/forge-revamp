@@ -10,6 +10,7 @@ El resultado se copia a docs/research/harness-probes.md.
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -117,7 +118,51 @@ def opencode_totals(rx):
     return out
 
 
-CASES = {"claude-sequence": claude_sequence, "opencode-restart": opencode_restart, "opencode-totals": opencode_totals}
+def opencode_window(rx):
+    """El servicio lo arranca una ventana. ¿Sigue en marcha al cerrarla? De eso depende que llegue lo de `opencode run`,
+    que con él parado va por su cuenta y no lee su configuración."""
+    import pty  # Linux o macOS
+    o = s.Opencode("opencode-window", rx)
+    status = lambda: o.oc("service", "status").stdout.strip()
+    used = lambda: sum(s.Opencode.usage(n, a) is not None for _, n, a in rx.records())
+    run = lambda n: (o.oc("run", "-m", "mock/m", "--title", "x", f"Responde solo: {n}"), time.sleep(8))
+    o.oc("service", "stop")
+    run(1)
+    out = [check("con el servicio parado, el uso de opencode run no llega, y no lo arranca", used() == 0 and status() == "stopped")]
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(o.home)
+        os.execve(shutil.which("opencode"), ["opencode"], {**o.env, "TERM": "xterm-256color"})
+
+    def drain():
+        try:
+            while os.read(fd, 65536):
+                pass
+        except OSError:
+            pass
+    threading.Thread(target=drain, daemon=True).start()
+    for _ in range(60):
+        if status().startswith("http"):
+            break
+        time.sleep(.5)
+    out.append(check("una ventana lo arranca", status().startswith("http")))
+    time.sleep(3)
+    os.kill(pid, signal.SIGHUP)  # cerrar el terminal
+    os.waitpid(pid, 0)
+    os.close(fd)
+    minutes = int(os.environ.get("OPENCODE_WINDOW_MINUTES", "2"))
+    alive = 0
+    for _ in range(minutes):
+        time.sleep(60)
+        alive += status().startswith("http")
+    out.append(check("al cerrarla sigue en marcha", alive == minutes, f"{minutes} min después"))
+    run(2)
+    out.append(check("y el uso de opencode run llega", used() > 0))
+    o.close()
+    return out
+
+
+CASES = {"claude-sequence": claude_sequence, "opencode-restart": opencode_restart, "opencode-totals": opencode_totals, "opencode-window": opencode_window}
 
 
 def main(argv):

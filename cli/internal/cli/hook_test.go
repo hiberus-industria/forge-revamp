@@ -185,28 +185,3 @@ func TestHookIsBuiltIn(t *testing.T) {
 		t.Fatalf("%+v, %v", cmd, err)
 	}
 }
-
-// Los traductores, solo en desarrollo; en un equipo instalado siguen los recolectores.
-func TestTranslatorsRunOnlyInDevelopment(t *testing.T) {
-	l := local{home: home.At(t.TempDir())}
-	t.Setenv(home.DevEnv, "")
-	if l.translators(nil, nil) != nil {
-		t.Error("translators on an installed machine")
-	}
-	if _, err := resyncKind("codex"); err == nil {
-		t.Error("no collector reads codex")
-	}
-	if k, err := resyncKind("opencode"); err != nil || k != "opencode" {
-		t.Errorf("resyncKind = %q, %v", k, err)
-	}
-	t.Setenv(home.DevEnv, t.TempDir())
-	if l.translators(nil, nil) == nil {
-		t.Error("no translators with FORGE_HOME")
-	}
-	if k, err := resyncKind("codex"); err != nil || k != "codex" {
-		t.Errorf("resyncKind = %q, %v", k, err)
-	}
-	if _, err := resyncKind("kiro"); err == nil {
-		t.Error("nobody translates kiro")
-	}
-}

@@ -52,12 +52,13 @@ var askBudget = 20 * time.Second
 // idleMargin es la precisión de las horas de opencode.
 const idleMargin = time.Millisecond
 
-// opencodeActivated es cuándo activó Forge la telemetría de opencode por última vez
-// (settings, en RFC 3339). La escribe quien la activa.
-const opencodeActivated = "activated_at." + opencodeKind
+// ActivatedKey es el ajuste con la hora (RFC 3339) en que Forge activó la telemetría de una
+// herramienta por última vez. La escribe quien la activa (internal/activation), y de ella
+// sale la línea base de opencode.
+func ActivatedKey(kind string) string { return "activated_at." + kind }
 
 func activatedAt(ctx context.Context, db *sql.DB) (time.Time, error) {
-	v, err := statedb.Get(ctx, db, opencodeActivated)
+	v, err := statedb.Get(ctx, db, ActivatedKey(opencodeKind))
 	if errors.Is(err, statedb.ErrNotFound) {
 		return time.Time{}, nil
 	}

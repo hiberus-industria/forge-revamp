@@ -1,8 +1,7 @@
 // Package doctor son las comprobaciones de forge doctor (08 § Comandos):
-// servicio, sesión, servidor, versión mínima, cola, cada recolector (D104) y
-// las propias de cada harness (collect.Diagnoser). El daemon las ejecuta cada
-// hora y envía los fallos en el heartbeat (device_status.doctor); --fix
-// reaplica la configuración de los harnesses y el servicio.
+// servicio, sesión, servidor, versión mínima, cola y las propias de cada
+// herramienta. El daemon las ejecuta cada hora y envía los fallos en el heartbeat
+// (device_status.doctor); lo que arregla --fix lo hace internal/activation.
 package doctor
 
 import (
@@ -18,6 +17,8 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/claudecode"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/semver"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -33,10 +34,14 @@ const (
 // Deps es lo que necesitan las comprobaciones. Las funciones nil se saltan.
 type Deps struct {
 	// Version es la versión de este CLI ("dev" en desarrollo).
-	Version  string
+	Version string
+	DB      *sql.DB
+	// Harness es el equipo cuyas herramientas se comprueban.
+	Harness harnesscfg.Env
+	// Registry y Env son los recolectores, solo mientras son ellos los que leen
+	// (internal/activation): después, sus comprobaciones darían fallos falsos.
 	Registry collect.Registry
 	Env      collect.Env
-	DB       *sql.DB
 	// Service describe el servicio de usuario (service.Check).
 	Service func(ctx context.Context) (service.Status, error)
 	// Session lee las credenciales (credentials.ErrNotLoggedIn, ErrUnreadable).
@@ -107,14 +112,31 @@ func Run(ctx context.Context, d Deps) Report {
 	add(checkVersion(d))
 	if d.DB != nil {
 		add(checkQueue(ctx, d.DB)...)
-		add(checkCollectors(ctx, d)...)
 	}
+	if len(d.Registry) == 0 {
+		add(checkTools(d.Harness)...)
+		return r
+	}
+	add(checkCollectors(ctx, d)...)
 	for _, c := range d.Registry {
 		if dg, ok := c.(collect.Diagnoser); ok {
 			add(dg.Diagnose(ctx, d.Env)...)
 		}
 	}
 	return r
+}
+
+// checkTools es lo que Forge deja en las herramientas además de su telemetría.
+func checkTools(e harnesscfg.Env) []harnesscfg.Finding {
+	var out []harnesscfg.Finding
+	if (claudecode.Tool{}).Detect(e).Installed {
+		out = append(out, claudecode.StatuslineFinding(e))
+	}
+	out = append(out, opencode.PriceFindings(e)...)
+	if (opencode.Tool{}).Detect(e).Installed {
+		out = append(out, opencode.PluginFinding(e))
+	}
+	return out
 }
 
 func checkService(ctx context.Context, d Deps) harnesscfg.Finding {
@@ -419,44 +441,4 @@ func Load(ctx context.Context, db *sql.DB) (map[string]any, time.Time, error) {
 		return nil, time.Time{}, nil //nolint:nilerr // ídem
 	}
 	return out, h.CheckedAt, nil
-}
-
-// --- Arreglo ---
-
-// FixResult es lo que hizo --fix.
-type FixResult struct {
-	// Changed son los ficheros de configuración de los harnesses cambiados.
-	Changed []string
-	// Service: se instaló o arrancó el servicio.
-	Service bool
-}
-
-// Fix reaplica la configuración de los harnesses (collect.Configurer) y,
-// si el servicio falla, lo reinstala (Install es idempotente y arranca el
-// daemon). Sigue aunque falle un paso.
-func Fix(ctx context.Context, d Deps, r Report, installService func(ctx context.Context) error) (FixResult, error) {
-	var res FixResult
-	var errs []error
-	for _, c := range d.Registry {
-		cf, ok := c.(collect.Configurer)
-		if !ok {
-			continue
-		}
-		changed, err := cf.Configure(d.Env)
-		res.Changed = append(res.Changed, changed...)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("configure %s: %w", c.Kind(), err))
-		}
-	}
-	serviceBroken := slices.ContainsFunc(r.Checks, func(c harnesscfg.Finding) bool {
-		return c.ID == "forge.service" && c.Fixable && c.Status != harnesscfg.CheckOK
-	})
-	if serviceBroken && installService != nil {
-		if err := installService(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("servicio: %w", err))
-		} else {
-			res.Service = true
-		}
-	}
-	return res, errors.Join(errs...)
 }

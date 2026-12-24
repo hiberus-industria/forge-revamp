@@ -2,9 +2,16 @@ name: Viabilidad de OpenTelemetry
 
 # Harnesses reales contra un modelo simulado, sin cuentas ni secretos. Ver tools/otlp-viability/suite.py.
 # Solo a mano: gh workflow run otlp-viability.yml --ref <rama> -f receiver=forge
+# Antes de cada versión previa del CLI y del corte, también la activación en los equipos (en Linux va en ci.yml):
+# gh workflow run otlp-viability.yml --ref <rama> -f what=activation
 on:
   workflow_dispatch:
     inputs:
+      what:
+        description: "La batería, la activación tras instalar y actualizar, o solo el proceso de fondo de Codex"
+        type: choice
+        options: [suite, activation, codex]
+        default: suite
       receiver:
         description: "Receptor: el de Forge o el de prueba"
         type: choice
@@ -24,6 +31,7 @@ env:
 
 jobs:
   suite:
+    if: inputs.what == 'suite'
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +73,7 @@ jobs:
   # Escribe en /etc: en un contenedor, como root. La segunda parte, con lo que escribe Forge.
   configuration:
     name: política de empresa y configuración de Forge
+    if: inputs.what == 'suite'
     runs-on: ubuntu-latest
     container: { image: "node:22-bookworm", options: --init }
     timeout-minutes: 20
@@ -86,6 +95,7 @@ jobs:
 
   forge-linux:
     name: binarios para WSL
+    if: inputs.what != 'codex'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -95,11 +105,20 @@ jobs:
       - run: go build -o ../forge-linux ./cmd/forge && go build -o ../translate-linux ./tools/translate
         working-directory: cli
         env: { CGO_ENABLED: "0" }
+      - name: Activación, con el CLI publicado y el de ahora
+        if: inputs.what == 'activation'
+        run: |
+          git fetch --depth 1 origin tag cli-v0.6.0
+          mkdir "$RUNNER_TEMP/published" && git archive cli-v0.6.0:cli | tar x -C "$RUNNER_TEMP/published"
+          cd cli && export FORGE_PUBLISHED_CLI="$RUNNER_TEMP/published" FORGE_ACTIVATION_BIN="$GITHUB_WORKSPACE/activation-linux"
+          go test -count=1 -run TestActivationBinaries ./internal/update && go test -c -o "$FORGE_ACTIVATION_BIN/update.test" ./internal/update
+        env: { CGO_ENABLED: "0" }
       - uses: actions/upload-artifact@v4
         with: { name: forge-linux, path: "*-linux", retention-days: 1 }
 
   wsl:
     needs: forge-linux
+    if: inputs.what == 'suite'
     strategy:
       fail-fast: false
       matrix:
@@ -137,7 +156,7 @@ jobs:
   two-distros:
     name: Windows y dos distros
     needs: forge-linux
-    if: inputs.receiver == 'forge'
+    if: inputs.what == 'suite' && inputs.receiver == 'forge'
     runs-on: windows-2025
     timeout-minutes: 25
     defaults:
@@ -153,3 +172,93 @@ jobs:
       - run: go build -o ../forge-windows/ ./cmd/forge ./cmd/forge-daemon
         working-directory: cli
       - run: tools/otlp-viability/two-distros.ps1 -Windows "$PWD\forge-windows" -Linux "$PWD\forge-linux"
+
+  activation:
+    name: activación (${{ matrix.os }})
+    if: inputs.what == 'activation'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v6
+        with: { go-version-file: cli/go.mod, cache: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - run: tools/otlp-viability/install-tools.sh
+      - name: Código del CLI publicado
+        run: |
+          git fetch --depth 1 origin tag cli-v0.6.0
+          mkdir "$RUNNER_TEMP/published" && git archive -o "$RUNNER_TEMP/published.tar" cli-v0.6.0:cli
+          cd "$RUNNER_TEMP/published" && tar xf ../published.tar
+      - run: FORGE_PUBLISHED_CLI="$RUNNER_TEMP/published" FORGE_ACTIVATION_E2E="$GITHUB_WORKSPACE/tools/otlp-viability" go test -v -count=1 -timeout 25m -run TestActivationEndToEnd ./internal/update
+        working-directory: cli
+
+  # Lo que queda de Codex al cerrar su interfaz, y si basta la orden que pide Forge.
+  codex-background:
+    name: proceso de fondo de Codex (${{ matrix.os }})
+    if: inputs.what == 'activation' || inputs.what == 'codex'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - if: runner.os != 'Windows'
+        run: npm i -g --silent "@openai/codex@$CODEX" && python3 tools/otlp-viability/codex_background.py
+      - if: runner.os == 'Windows'
+        run: |
+          npm i -g --no-fund --no-audit --prefix C:\probe-tools "@openai/codex@$env:CODEX"
+          Get-ChildItem C:\probe-tools
+          pip install -q pywinpty
+          tools/otlp-viability/not-elevated.ps1 codex_background.py
+
+  activation-wsl:
+    name: activación en WSL (systemd=${{ matrix.systemd }})
+    needs: forge-linux
+    if: inputs.what == 'activation'
+    strategy:
+      fail-fast: false
+      matrix:
+        systemd: ["true", "false"]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      WSL_UTF8: "1"
+      WSLENV: CLAUDE:CODEX:COPILOT:OPENCODE:FORGE_HELD:FORGE_ACTIVATION_BIN
+      FORGE_ACTIVATION_BIN: activation-linux
+      FORGE_HELD: ${{ matrix.systemd == 'false' && 'guard' || '' }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v5
+        with: { name: forge-linux }
+      - name: Instalar Ubuntu en WSL
+        run: |
+          wsl --install -d Ubuntu-24.04 --no-launch --web-download
+          wsl -d Ubuntu-24.04 -u root -- bash -c "printf '[boot]\nsystemd=${{ matrix.systemd }}\n' > /etc/wsl.conf"
+          wsl --shutdown
+      - name: Activación dentro de WSL
+        run: wsl -d Ubuntu-24.04 -u root -- bash tools/otlp-viability/wsl.sh
+      # wsl --shutdown apaga la máquina virtual entera. Sin linger, systemd arranca con la sesión, como en un equipo de verdad.
+      - name: Reiniciar WSL y abrir una sesión nueva
+        run: |
+          wsl -d Ubuntu-24.04 -u root -- bash -c "loginctl disable-linger probe 2>/dev/null; true"
+          wsl --shutdown
+          wsl -d Ubuntu-24.04 -u probe -- bash -l /home/probe/suite/after-restart.sh

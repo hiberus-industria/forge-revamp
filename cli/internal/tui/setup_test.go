@@ -3,220 +3,206 @@ package tui
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/hiberus-industria/forge/cli/internal/api"
-	"github.com/hiberus-industria/forge/cli/internal/collect"
-	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
-	"github.com/hiberus-industria/forge/cli/internal/device"
-	"github.com/hiberus-industria/forge/cli/internal/event"
-	"github.com/hiberus-industria/forge/cli/internal/queue"
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
-	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
-type acceptAll struct{}
-
-func (acceptAll) Ingest(_ context.Context, events []json.RawMessage) (api.IngestResult, error) {
-	return api.IngestResult{Accepted: len(events), Rejected: []api.RejectedEvent{}}, nil
+// runSetup son los pasos de forge setup y su final, sin terminal.
+func runSetup(t *testing.T, deps SetupDeps) (string, SetupResult) {
+	t.Helper()
+	t.Setenv("NO_COLOR", "1")
+	deps.ForgeHome = "/home/anon/forge"
+	var out bytes.Buffer
+	res, err := RunSetup(context.Background(), &out, deps)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	theme.Print(&out, RenderSetupEnd(theme.New(true), res, deps.Harnesses))
+	return out.String(), res
 }
 
-func TestPlainSetupWaitsForTheDaemonBackfill(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	ctx := context.Background()
-	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := device.Save(ctx, db, device.Registration{ID: "dev-1"}); err != nil {
-		t.Fatal(err)
-	}
-	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// El «daemon»: al instalar el servicio lee 3 usos de opencode, los envía
-	// y marca la pasada.
-	daemonPass := func() {
-		id, _ := event.ID("opencode", "1")
-		cost := 1.5
-		e := event.UsageEvent{Schema: event.SchemaVersion, EventID: id, OccurredAt: time.Now().UTC(), DeviceID: "d",
-			Tool: event.Tool{Kind: "opencode"}, ParserRev: 1, Session: event.Session{ExternalID: "s"},
-			Provider: event.Provider{Raw: "litellm"}, Model: event.Model{Raw: "m"}, Speed: "standard",
-			Reported: event.Reported{CostUSD: &cost}}
-		q := queue.New(db)
-		if _, err := q.Enqueue(ctx, []event.UsageEvent{e}); err != nil {
-			t.Error(err)
-		}
-		if _, err := queue.NewSender(db, q, acceptAll{}).Flush(ctx); err != nil {
-			t.Error(err)
-		}
-		if err := statedb.Set(ctx, db, "last_pass", time.Now().UTC().Format(time.RFC3339)); err != nil {
-			t.Error(err)
+func contains(t *testing.T, out string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(out, w) {
+			t.Errorf("falta %q en:\n%s", w, out)
 		}
 	}
-	var out bytes.Buffer
-	res, err := RunSetup(ctx, &out, SetupDeps{
-		ForgeHome: "/home/anon/forge",
-		Harnesses: []setup.Harness{{Kind: "opencode", Name: "opencode", Version: "2.4.3", Installed: true}},
-		Configure: func() ([]string, error) { return []string{"/home/anon/.config/Code/User/settings.json"}, nil },
-		InstallService: func(context.Context) (string, error) {
-			go func() { time.Sleep(20 * time.Millisecond); daemonPass() }()
-			return "systemd --user", nil
+}
+
+func lacks(t *testing.T, out string, not ...string) {
+	t.Helper()
+	for _, w := range not {
+		if strings.Contains(out, w) {
+			t.Errorf("sobra %q en:\n%s", w, out)
+		}
+	}
+}
+
+// line dice si s es una línea entera de out, salvo los espacios de alrededor.
+func line(out, s string) bool {
+	for l := range strings.Lines(out) {
+		if strings.TrimSpace(l) == s {
+			return true
+		}
+	}
+	return false
+}
+
+func installed(context.Context) (string, error) { return "systemd --user", nil }
+
+const longPath = "/home/anon/a/very/long/folder/that/does/not/fit/in/a/card/of/this/width/.claude/settings.json"
+
+func TestSetupTellsWhatItDid(t *testing.T) {
+	var order []string
+	out, res := runSetup(t, SetupDeps{
+		Harnesses: []setup.Harness{{Kind: "claude_code", Name: "Claude Code"}, {Kind: "codex", Name: "Codex"}},
+		InstallService: func(ctx context.Context) (string, error) {
+			order = append(order, "service")
+			return installed(ctx)
 		},
-		Watcher: w, Timeout: 5 * time.Second, Poll: 10 * time.Millisecond,
+		Configure: func(context.Context) (activation.Report, error) {
+			order = append(order, "tools")
+			return activation.Report{Tools: []activation.Tool{
+				{Kind: "claude_code", State: activation.Applied, Restart: true, Files: []activation.File{{Path: longPath, Backup: longPath + ".forge-backup"}}},
+				{Kind: "codex", State: activation.Applied, Restart: true},
+				{Kind: "opencode", State: activation.Waiting},
+				{Kind: "copilot_cli", State: activation.OtherDestination, Where: "OTEL_EXPORTER_OTLP_ENDPOINT (entorno)"},
+				{Kind: "copilot_vscode", State: activation.Managed, Where: "/etc/x"},
+			}}, nil
+		},
 		RedmineKey: &setup.KeyOutcome{State: setup.KeySaved, Detail: "Guardada: ana.garcia (…4567)."},
 	})
-	if err != nil || res.Failed {
-		t.Fatalf("res=%+v err=%v\n%s", res, err, out.String())
+	if res.Failed || strings.Join(order, " ") != "service tools" {
+		t.Fatalf("failed %v, order %v", res.Failed, order)
 	}
-	got := out.String()
+	contains(t, out, "✓ Centro Forge", "Claude Code · Codex", "✓ Clave de Redmine", "ana.garcia (…4567)", "✓ Servicio", "systemd --user: Forge está en marcha",
+		"⚠ Telemetría de las herramientas", "Listas: Claude Code, Codex.", "Está respondiendo", "a otro sitio", "OTEL_EXPORTER_OTLP_ENDPOINT (entorno)",
+		"la configura tu empresa", "Cierra Claude Code y vuelve a abrirlo", "Listo")
+	// Lo que se copia va entero en su línea.
+	for _, l := range []string{longPath, "copia: " + longPath + ".forge-backup", "codex app-server daemon restart"} {
+		if !line(out, l) {
+			t.Errorf("%q no está en su línea:\n%s", l, out)
+		}
+	}
 	// En WSL sin systemd no arranca solo, y ahí setup acaba diciendo cuándo lo hace.
-	if strings.Contains(got, "arranca solo") {
-		t.Errorf("no vale en todos los equipos:\n%s", got)
-	}
-	for _, want := range []string{"✓ Centro Forge", "opencode 2.4.3", "settings.json", "✓ Servicio", "systemd --user: Forge está en marcha",
-		"✓ Uso del mes", "1 uso enviado desde el día 1", "1,50 $ según el harness", "Listo",
-		"✓ Clave de Redmine", "ana.garcia (…4567)"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("falta %q en:\n%s", want, got)
-		}
+	lacks(t, out, "arranca solo", "Remote-SSH", "opencode run")
+}
+
+func TestSetupTellsWhatForgeDoesNotCount(t *testing.T) {
+	out, _ := runSetup(t, SetupDeps{
+		Harnesses:      []setup.Harness{{Kind: "opencode", Name: "opencode"}, {Kind: "copilot_vscode", Name: "Copilot en VS Code"}},
+		InstallService: installed,
+		Configure:      func(context.Context) (activation.Report, error) { return activation.Report{}, nil },
+	})
+	contains(t, out, "Remote-SSH")
+	if !line(out, "opencode run, si no has abierto opencode desde este setup o el arranque.") {
+		t.Errorf("opencode run no está en una sola línea:\n%s", out)
 	}
 }
 
-func TestBlockedTextSaysWhatToDo(t *testing.T) {
-	for reason, want := range map[string]string{
-		queue.BlockedSessionExpired: "Envío parado: sesión caducada. Ejecuta forge login.",
-		queue.BlockedDeviceRevoked:  "Envío parado: dispositivo revocado. Ejecuta forge login.",
-		queue.BlockedNoAccess:       "Envío parado. Tu cuenta no tiene acceso a Forge: pide el rol forge-user a quien gestiona Forge y después ejecuta forge login.",
-	} {
-		if got := blockedText(reason); got != want {
-			t.Errorf("%s: %q, want %q", reason, got, want)
-		}
+// Sin puerto no se configura ninguna: su uso iría a un sitio donde no escucha nadie.
+func TestSetupDoesNotConfigureWithoutThePort(t *testing.T) {
+	never := func(context.Context) (activation.Report, error) {
+		t.Error("tools configured")
+		return activation.Report{}, nil
 	}
-}
+	out, res := runSetup(t, SetupDeps{
+		Configure: never,
+		InstallService: func(context.Context) (string, error) {
+			return "systemd --user", &service.ReceiverError{Err: service.ErrPortBusy}
+		},
+	})
+	if res.Failed { // el daemon sí está
+		t.Errorf("failed:\n%s", out)
+	}
+	contains(t, out, "⚠ Servicio", "Forge no puede recibir telemetría en este equipo: otro programa", "Sin configurar: antes tiene que atender el puerto")
+	lacks(t, out, "doctor --fix") // no libera un puerto ocupado
 
-func TestPlainSetupWithoutServiceSkipsTheBackfill(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	var out bytes.Buffer
-	res, err := RunSetup(context.Background(), &out, SetupDeps{
-		ForgeHome:      "/home/anon/forge",
+	out, res = runSetup(t, SetupDeps{
+		Configure:      never,
 		InstallService: func(context.Context) (string, error) { return "", errors.New("systemctl: not found") },
 	})
-	if err != nil || !res.Failed {
-		t.Fatalf("res=%+v err=%v", res, err)
+	if !res.Failed {
+		t.Errorf("not failed:\n%s", out)
 	}
-	for _, want := range []string{"Ninguno detectado", "Sin aplicar", "✗ Servicio", "systemctl: not found", "forge doctor --fix"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("falta %q en:\n%s", want, out.String())
+	contains(t, out, "Ninguna detectada", "✗ Servicio", "systemctl: not found", "antes tiene que funcionar el servicio", "forge doctor dice qué falta")
+}
+
+// Quien dice que no sabe si Forge sigue contando su uso, y con qué.
+func TestSetupWithoutPermissionToConfigure(t *testing.T) {
+	is := func(c activation.Counting) func() activation.Counting {
+		return func() activation.Counting { return c }
+	}
+	const nobody, before, already = "Forge no cuenta su uso", "Forge sigue leyendo su uso como hasta ahora", "sigue contando las que ya estaban configuradas"
+	for c, want := range map[activation.Counting]string{activation.Nobody: nobody, activation.Collectors: before, activation.Tools: already} {
+		out, res := runSetup(t, SetupDeps{InstallService: installed, Counting: is(c)})
+		if res.Failed {
+			t.Errorf("failed:\n%s", out)
+		}
+		contains(t, strings.Join(strings.Fields(out), " "), "✓ Servicio", want)
+		for _, other := range []string{nobody, before, already} {
+			if other != want {
+				lacks(t, strings.Join(strings.Fields(out), " "), other)
+			}
+		}
+		if c != activation.Tools {
+			contains(t, out, "Sin configurar, como has pedido", "Para configurarlas: forge doctor --fix.")
 		}
 	}
+
+	// Tampoco se le dice que Forge lo intentará solo.
+	out, _ := runSetup(t, SetupDeps{Counting: is(activation.Nobody), InstallService: func(context.Context) (string, error) {
+		return "systemd --user", &service.ReceiverError{Err: service.ErrPortBusy}
+	}})
+	contains(t, out, "⚠ Servicio", "Sin configurar, como has pedido")
+	lacks(t, out, "lo vuelve a intentar")
 }
 
-// Unos settings que Forge no puede cambiar los arregla la persona: se le dice cómo, en
-// español, y setup sigue.
-func TestConfigStepSaysWhatToFixByHand(t *testing.T) {
-	home := t.TempDir()
-	settings := filepath.Join(home, ".claude", "settings.json")
-	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
-		t.Fatal(err)
+// Donde aún leían los recolectores lo hace el daemon: si tarda, se dice, y no es un fallo.
+func TestSetupThatTheDaemonFinishes(t *testing.T) {
+	out, res := runSetup(t, SetupDeps{InstallService: installed, Configure: func(context.Context) (activation.Report, error) {
+		return activation.Report{InBackground: true}, nil
+	}})
+	if res.Failed {
+		t.Errorf("failed:\n%s", out)
 	}
-	if err := os.WriteFile(settings, []byte("{\n  // mío\n}"), 0o600); err != nil {
-		t.Fatal(err)
+	contains(t, strings.Join(strings.Fields(out), " "), "⚠ Telemetría de las herramientas Ninguna lista todavía.", "las configura solo en unos minutos", "forge status")
+}
+
+// Lo que hay que escribir a mano se enseña tal cual, sin partir ni sangrar sus líneas.
+func TestManualConfigurationCanBeCopied(t *testing.T) {
+	const write = "[otel]\nexporter = { otlp-http = { endpoint = \"http://127.0.0.1:47318/v1/logs\", protocol = \"json\" } } # una línea larga de verdad\n"
+	report := activation.Report{Tools: []activation.Tool{
+		{Kind: "codex", State: activation.ByHand, Fixes: []activation.Fix{{Help: "Escribe [otel] como una tabla y ejecuta forge doctor --fix", Write: write}}},
+		{Kind: "opencode", State: activation.Failed, Error: "exit status 1"},
+	}}
+	out, res := runSetup(t, SetupDeps{InstallService: installed, Configure: func(context.Context) (activation.Report, error) { return report, nil }})
+	contains(t, out, "\n"+write, "Escribe [otel] como una tabla y ejecuta forge doctor --fix.", "Ninguna lista todavía", "exit status 1")
+	if !res.Failed {
+		t.Error("a tool that fails is a failure")
 	}
-	reg := collect.Registry{&claudecode.Collector{}}
-	_, err := setup.Configure(reg, collect.Env{UserHome: home, ForgeHome: filepath.Join(home, "forge"), GOOS: "linux", Getenv: func(string) string { return "" }})
-	const changed = "Cambiado (con copia .forge-backup): /x"
-	help := "Quita los comentarios y las comas finales de " + settings + " (con ellos, Claude Code lo ignora entero) y ejecuta forge doctor --fix."
-	if s := configStep(setupStep{}, []string{"/x"}, err); s.state != stepWarn || s.detail != changed+"\n"+help {
-		t.Errorf("by hand: %+v", s)
-	}
-	if s := configStep(setupStep{}, nil, errors.Join(err, errors.New("disk full"))); s.state != stepFailed || s.detail != help+"\ndisk full" {
-		t.Errorf("by hand and something else: %+v", s)
-	}
-	steps := newSetupModel(context.Background(), theme.Theme{}, SetupDeps{}).steps
-	steps[stepHarnesses].state, steps[stepConfig].state = stepDone, stepWarn
-	if s := setupSummary(theme.Theme{}, setup.Progress{}, steps); strings.Contains(s, "forge doctor --fix lo arregla") {
-		t.Errorf("doctor --fix does not edit that file:\n%s", s)
+	report.Tools = report.Tools[:1]
+	if _, res := runSetup(t, SetupDeps{InstallService: installed, Configure: func(context.Context) (activation.Report, error) { return report, nil }}); res.Failed {
+		t.Error("a file to fix by hand is not a failure")
 	}
 }
 
-// Sin receptor el daemon sí corre: se dice, y setup sigue.
-func TestPlainSetupGoesOnWithoutTheReceiver(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	ctx := context.Background()
-	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	res, err := RunSetup(ctx, &out, SetupDeps{
-		ForgeHome: "/home/anon/forge",
-		Harnesses: []setup.Harness{{Kind: "opencode", Name: "opencode", Installed: true}},
-		Configure: func() ([]string, error) { return nil, nil },
-		InstallService: func(context.Context) (string, error) {
-			return "systemd --user", errors.Join(&service.ReceiverError{Err: service.ErrPortBusy}, statedb.Set(ctx, db, "last_pass", time.Now().UTC().Format(time.RFC3339)))
-		},
-		Watcher: w, Timeout: 5 * time.Second, Poll: 10 * time.Millisecond,
+func TestSetupWithPendingRedmineKeyDoesNotSendToDoctor(t *testing.T) {
+	out, res := runSetup(t, SetupDeps{
+		InstallService: installed,
+		Configure:      func(context.Context) (activation.Report, error) { return activation.Report{}, nil },
+		RedmineKey:     &setup.KeyOutcome{State: setup.KeyPending, Detail: "Pendiente: ejecuta forge setup cuando la tengas."},
 	})
-	if err != nil || res.Failed {
-		t.Fatalf("res=%+v err=%v\n%s", res, err, out.String())
+	if res.Failed {
+		t.Fatal(out)
 	}
-	for _, want := range []string{"Forge no puede recibir telemetría en este equipo: otro programa", "✓ Uso del mes"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("falta %q en:\n%s", want, out.String())
-		}
-	}
-	if strings.Contains(out.String(), "doctor --fix") {
-		t.Errorf("doctor no libera un puerto ocupado:\n%s", out.String())
-	}
-}
-
-func TestPlainSetupWithPendingRedmineKeyDoesNotSendToDoctor(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	ctx := context.Background()
-	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	w, err := setup.NewWatcher(ctx, db, "last_pass", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	res, err := RunSetup(ctx, &out, SetupDeps{
-		ForgeHome: "/home/anon/forge",
-		Harnesses: []setup.Harness{{Kind: "opencode", Name: "opencode", Installed: true}},
-		Configure: func() ([]string, error) { return nil, nil },
-		InstallService: func(context.Context) (string, error) {
-			return "systemd --user", statedb.Set(ctx, db, "last_pass", time.Now().UTC().Format(time.RFC3339))
-		},
-		Watcher: w, Timeout: 5 * time.Second, Poll: 10 * time.Millisecond,
-		RedmineKey: &setup.KeyOutcome{State: setup.KeyPending, Detail: "Pendiente: ejecuta forge setup cuando la tengas."},
-	})
-	if err != nil || res.Failed {
-		t.Fatalf("res=%+v err=%v\n%s", res, err, out.String())
-	}
-	got := out.String()
-	if !strings.Contains(got, "⚠ Clave de Redmine") || !strings.Contains(got, "Pendiente: ejecuta forge setup") {
-		t.Errorf("falta la clave pendiente en:\n%s", got)
-	}
-	if strings.Contains(got, "forge doctor te dice") {
-		t.Errorf("la clave pendiente no es cosa de doctor:\n%s", got)
-	}
+	contains(t, out, "⚠ Clave de Redmine", "Pendiente: ejecuta forge setup")
+	lacks(t, out, "forge doctor --fix")
 }

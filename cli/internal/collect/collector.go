@@ -145,17 +145,6 @@ type Diagnoser interface {
 	Diagnose(ctx context.Context, env Env) []harnesscfg.Finding
 }
 
-// Configurer lo implementa un recolector cuyo harness necesita
-// configuración para que Forge lo lea (08 § Configuración de harnesses).
-type Configurer interface {
-	// Targets describe lo que Configure tocaría en este equipo (vacío = el
-	// harness no está o no hace falta nada), para pedir confirmación.
-	Targets(env Env) []string
-	// Configure deja la configuración de Forge: cambios mínimos e
-	// idempotentes, con copia de seguridad. Devuelve los ficheros cambiados.
-	Configure(env Env) (changed []string, err error)
-}
-
 // Registry son los recolectores que conoce este CLI.
 type Registry []Collector
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,17 +34,8 @@ func (h *harness) Kind() string                            { return h.kind }
 func (h *harness) Detect(collect.Env) harnesscfg.Detection { return h.det }
 func (h *harness) Tested() collect.VersionRange            { return h.tested }
 func (h *harness) Activity(collect.Env, time.Time) bool    { return false }
-func (h *harness) Targets(collect.Env) []string            { return []string{"settings"} }
 func (h *harness) Collect(context.Context, collect.Env, collect.Cursor, time.Time) (collect.Batch, collect.Cursor, error) {
 	return collect.Batch{}, collect.Cursor{}, nil
-}
-
-func (h *harness) Configure(collect.Env) ([]string, error) {
-	if h.configured {
-		return nil, nil
-	}
-	h.configured = true
-	return []string{"/home/anon/settings.json"}, nil
 }
 
 func (h *harness) Diagnose(context.Context, collect.Env) []harnesscfg.Finding {
@@ -221,39 +213,31 @@ func TestCollectorStates(t *testing.T) {
 	}
 }
 
-func TestFixReappliesHarnessConfigAndService(t *testing.T) {
-	ctx := context.Background()
-	db := openDB(t)
-	h := &harness{kind: "h", det: harnesscfg.Detection{Installed: true}}
-	d := healthy(t, db, collect.Registry{h})
-	d.Service = func(context.Context) (service.Status, error) {
-		return service.Status{Mechanism: "systemd --user", Installed: true}, nil
+// Con la telemetría activada, los recolectores no dicen nada: sus comprobaciones darían
+// fallos falsos. Quedan las de lo que Forge pone en las herramientas.
+func TestToolsWithoutCollectors(t *testing.T) {
+	user := t.TempDir()
+	d := healthy(t, openDB(t), nil)
+	d.Harness = harnesscfg.Env{UserHome: user, ForgeHome: filepath.Join(user, "forge"), GOOS: "linux", Root: user}
+	for _, dir := range []string{".claude", ".config/opencode", ".config/Code/User"} {
+		if err := os.MkdirAll(filepath.Join(user, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	r := doctor.Run(ctx, d)
-	if !r.Fixable() || r.Worst() != harnesscfg.CheckFail {
-		t.Fatalf("report = %+v", r.Checks)
+	r := doctor.Run(context.Background(), d)
+	got := byID(r)
+	for id := range got {
+		if strings.HasPrefix(id, "collector.") || strings.HasPrefix(id, "vscode.") || id == "claude_code.transcripts" {
+			t.Errorf("check of a collector: %s", id)
+		}
 	}
-	installed := false
-	res, err := doctor.Fix(ctx, d, r, func(context.Context) error { installed = true; return nil })
-	if err != nil || !installed || !res.Service || len(res.Changed) != 1 {
-		t.Fatalf("fix = %+v err=%v installed=%v", res, err, installed)
+	for id, code := range map[string]string{"claude_code.statusline": "statusline_missing", "opencode.plugin": "plugin_missing"} {
+		if got[id].Code != code || !got[id].Fixable {
+			t.Errorf("%s = %+v", id, got[id])
+		}
 	}
-	if f := byID(doctor.Run(ctx, d))["h.config"]; f.Status != harnesscfg.CheckOK {
-		t.Fatalf("after fix = %+v", f)
-	}
-}
-
-// Lo que falla al reinstalar lo lee la persona: va en español de principio a fin.
-func TestFixSaysInSpanishWhyTheServiceFailed(t *testing.T) {
-	ctx := context.Background()
-	d := healthy(t, openDB(t), collect.Registry{})
-	d.Service = func(context.Context) (service.Status, error) {
-		return service.Status{Mechanism: "systemd --user", Installed: true}, nil
-	}
-	busy := errors.New("otro programa usa el puerto de telemetría")
-	_, err := doctor.Fix(ctx, d, doctor.Run(ctx, d), func(context.Context) error { return busy })
-	if !errors.Is(err, busy) || err.Error() != "servicio: otro programa usa el puerto de telemetría" {
-		t.Fatalf("fix error = %v", err)
+	if !r.Fixable() {
+		t.Error("forge doctor --fix is not suggested")
 	}
 }
 

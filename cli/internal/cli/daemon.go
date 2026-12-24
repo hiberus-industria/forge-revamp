@@ -18,7 +18,6 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/auth"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
-	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/ctxcache"
@@ -33,13 +32,9 @@ import (
 
 func newDaemonCmd(version string) *cobra.Command {
 	var (
-		interval     time.Duration
-		fakeProvider string
-		fakeTool     string
-		fakeCount    int
-		once         bool
-		ensure       bool
-		idleExit     time.Duration
+		interval time.Duration
+		once     bool
+		ensure   bool
 	)
 	cmd := &cobra.Command{
 		Use:         "daemon",
@@ -52,22 +47,13 @@ func newDaemonCmd(version string) *cobra.Command {
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			reg := collectors()
-			if fakeProvider != "" {
-				g := fake.NewGenerator(fakeProvider, fakeCount)
-				g.Tool = fakeTool
-				reg = append(reg, g)
-			}
-			if !cmd.Flags().Changed("idle-exit") && service.DetectPlatform() == service.WSL {
-				idleExit = wslIdleExit
-			}
 			// La ruta del binario se fija al arrancar: tras forge update, en
 			// ella está el nuevo (en Linux /proc/self/exe ya diría «deleted»).
 			exe, err := service.Executable()
 			if err != nil {
 				return err
 			}
-			err = runDaemon(ctx, version, reg, daemonOpts{interval: interval, once: once, idleExit: idleExit, exe: exe})
+			err = runDaemon(ctx, version, daemonOpts{interval: interval, once: once, exe: exe})
 			if errors.Is(err, errRestart) {
 				return restartDaemon(exe)
 			}
@@ -77,23 +63,9 @@ func newDaemonCmd(version string) *cobra.Command {
 	cmd.Flags().BoolVar(&ensure, "ensure", false, "arranca el daemon en segundo plano si no está corriendo")
 	cmd.Flags().DurationVar(&interval, "interval", time.Minute, "tiempo entre pasadas")
 	cmd.Flags().BoolVar(&once, "once", false, "una sola pasada y salir")
-	cmd.Flags().DurationVar(&idleExit, "idle-exit", 0, "se para tras este tiempo sin uso en las fuentes (WSL: 30m)")
-	_ = cmd.Flags().MarkHidden("idle-exit")
-	// Solo para desarrollo y pruebas (P1.3b1): consumos sintéticos.
-	cmd.Flags().StringVar(&fakeProvider, "fake-collector", "", "genera consumos falsos de este proveedor")
-	cmd.Flags().IntVar(&fakeCount, "fake-count", 1, "consumos falsos por pasada")
-	// p. ej. claude_code: así los consumos falsos pasan el filtro por canal (D58) en desarrollo.
-	cmd.Flags().StringVar(&fakeTool, "fake-tool", fake.Kind, "tool.kind de los consumos falsos")
 	_ = cmd.Flags().MarkHidden("interval")
-	_ = cmd.Flags().MarkHidden("fake-collector")
-	_ = cmd.Flags().MarkHidden("fake-tool")
-	_ = cmd.Flags().MarkHidden("fake-count")
 	return cmd
 }
-
-// wslIdleExit: en WSL el daemon se para tras 30 min sin uso para no mantener
-// encendida la máquina virtual. El guardián lo lanza con --idle-exit=0.
-const wslIdleExit = 30 * time.Minute
 
 // exitAlreadyRunning es el código de salida si otro daemon tiene el lock. No
 // es 0 a propósito: systemd (Restart=on-failure) lo reintenta y toma el
@@ -103,7 +75,6 @@ const exitAlreadyRunning = 3
 type daemonOpts struct {
 	interval time.Duration
 	once     bool
-	idleExit time.Duration
 	exe      string
 }
 
@@ -131,7 +102,7 @@ func restartDaemon(exe string) error {
 // signalPoll es cada cuánto mira el daemon las señales de update y uninstall.
 const signalPoll = 2 * time.Second
 
-func runDaemon(ctx context.Context, version string, reg collect.Registry, o daemonOpts) (err error) {
+func runDaemon(ctx context.Context, version string, o daemonOpts) (err error) {
 	l, err := openLocal()
 	if err != nil {
 		return err
@@ -155,7 +126,7 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	if term.IsTerminal(os.Stderr.Fd()) {
 		out = io.MultiWriter(logs, os.Stderr)
 	}
-	log, shutdown, err := telemetry.Setup(ctx, version, out, slog.LevelInfo)
+	log, shutdown, err := telemetry.Setup(ctx, version, l.cfg.TelemetryPort(service.IsWSL()), out, slog.LevelInfo)
 	if err != nil {
 		return err
 	}
@@ -175,9 +146,18 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	tokens := &credentials.DaemonSource{Store: l.credentials(), Server: l.server, Refresh: refresh}
 	client := api.New(l.server, tokens)
 	contexts := ctxcache.New(l.home.State())
+	activate, err := l.daemonActivation(db, version)
+	if err != nil {
+		return err
+	}
+	var legacy collect.Registry
+	if !devHome() {
+		legacy = collectors()
+	}
 	d, err := daemon.New(daemon.Config{
 		DB: db, API: client, Ingester: client, Version: version, Log: log,
-		Collectors: reg, Translators: l.translators(db, log), Env: l.collectEnv(), Policy: l.cfg.Policy(), IdleExit: o.idleExit,
+		Translators: l.translators(db, log), Activation: activate,
+		Collectors: legacy, Env: l.collectEnv(), Policy: l.cfg.Policy(),
 		Update: selfUpdater(l, version, log), Doctor: daemonDoctor(l, db, version),
 		Contexts: &contexts, ContextAPI: client,
 	})
@@ -188,9 +168,9 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 		log.WarnContext(ctx, "cannot write daemon info", "error", err)
 	}
 	log.InfoContext(ctx, "daemon started", "version", version, "server", l.server, "home", l.home.Root(),
-		"pid", os.Getpid(), "idle_exit", o.idleExit.String())
+		"pid", os.Getpid())
 	if o.once {
-		if err := d.Pass(ctx); err != nil {
+		if err := d.Pass(ctx); err != nil && !errors.Is(err, service.ErrRelay) {
 			return fmt.Errorf("daemon pass: %w", err)
 		}
 		return nil
@@ -212,8 +192,8 @@ func runDaemon(ctx context.Context, version string, reg collect.Registry, o daem
 	cancelRun()
 	<-watched
 	switch {
-	case errors.Is(err, daemon.ErrIdle):
-		return nil // salida limpia: no se relanza (WSL)
+	case errors.Is(err, service.ErrRelay):
+		return nil // salida limpia: su sitio lo ocupa el del servicio
 	case err != nil:
 		return err
 	case got == control.Restart:
@@ -251,7 +231,7 @@ func selfUpdater(l local, version string, log *slog.Logger) func(context.Context
 }
 
 // ensureDaemon arranca el daemon si no corre (forge daemon --ensure). Sin
-// salida: lo llaman los ficheros de arranque del shell y VS Code.
+// salida: lo llaman los ficheros de arranque del shell.
 func ensureDaemon(ctx context.Context) error {
 	h, err := home.Default()
 	if err != nil {

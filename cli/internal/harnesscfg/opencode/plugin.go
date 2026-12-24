@@ -39,12 +39,7 @@ func Source(forgeExe string) string {
 	return strings.ReplaceAll(pluginJS, "__FORGE_EXE__", string(exe))
 }
 
-// ApplyPlugin instala o actualiza solo el plugin, sin la telemetría.
-func ApplyPlugin(e harnesscfg.Env) (changed bool, err error) {
-	c, err := applyPlugin(e)
-	return len(c.Files) > 0, err
-}
-
+// applyPlugin instala o actualiza el plugin.
 func applyPlugin(e harnesscfg.Env) (harnesscfg.Change, error) {
 	if err := e.Valid(); err != nil {
 		return harnesscfg.Change{}, err

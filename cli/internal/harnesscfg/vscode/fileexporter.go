@@ -3,15 +3,14 @@ package vscode
 import (
 	"fmt"
 
-	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/jsonc"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
 )
 
-// El exportador a fichero, que leen los recolectores: Copilot Chat escribe su telemetría en
-// el centro Forge. En una distro WSL va en server-env-setup, que VS Code Server ejecuta al
-// arrancar, porque los ajustes de Windows no se pueden cambiar en remoto. Es lo que usan
-// los equipos mientras forge setup no active la telemetría por el puerto (P4.3b).
+// El exportador a fichero que ponían versiones anteriores: Copilot Chat escribía su
+// telemetría en el centro Forge. En una distro WSL iba en server-env-setup, que VS Code
+// Server ejecuta al arrancar. Aquí solo se comprueba, mientras el equipo no pasa a la
+// telemetría por el puerto (internal/activation).
 
 // Claves de los settings de usuario que deja Forge (scope application).
 const (
@@ -36,7 +35,7 @@ type Status struct {
 	// Different son las que están con otro valor.
 	Different []string
 	// Forbidden son las que están y no deberían (chat.agentHost.otel.enabled
-	// a true, D60). Apply no las toca: lo decide la persona.
+	// a true, D60). Lo decide la persona.
 	Forbidden []string
 	// AIDisabled dice si chat.disableAIFeatures está a true. Solo
 	// informativo: no cuenta en OK.
@@ -60,39 +59,9 @@ type setting struct {
 	value any
 }
 
-// wanted son los settings de Forge, en el orden en que se añaden.
+// wanted son los settings de Forge.
 func wanted(outfile string) []setting {
 	return []setting{{KeyEnabled, true}, {KeyExporterType, "file"}, {KeyOutfile, outfile}, {KeyCaptureContent, false}}
-}
-
-// ApplySettings deja en los settings de usuario de VS Code (path) el
-// exportador OTEL a fichero hacia outfile, sin contenido. Sin cambios no
-// escribe (changed = false). Un JSONC inválido es un error y no se toca.
-func ApplySettings(path, outfile string) (changed bool, err error) {
-	return textfile.Edit(path, 0o644, jsonc.Format, func(data, _ []byte) (next, clean []byte, err error) {
-		d, err := jsonc.Parse(data)
-		if err != nil {
-			return nil, nil, &harnesscfg.ManualError{Path: path, Err: err}
-		}
-		d.Indent("    ")
-		if !(config{}).own(d) && d.Text(KeyOutfile) != outfile {
-			clean = data
-		}
-		same := true
-		for _, s := range wanted(outfile) {
-			if v, _ := d.Get(s.key); v != s.value {
-				same = false
-				if err := d.Set(s.value, s.key); err != nil {
-					return nil, nil, err
-				}
-			}
-		}
-		if same {
-			return data, clean, nil
-		}
-		next, err = d.Checked()
-		return next, clean, err
-	})
 }
 
 // CheckSettings compara los settings de usuario (path) con los de Forge. Un
@@ -138,20 +107,6 @@ func serverEnvBlock(outfile, forgeExe string) string {
 		"export COPILOT_OTEL_CAPTURE_CONTENT=false\n" +
 		"[ -x " + exe + " ] && (" + exe + " daemon --ensure >/dev/null 2>&1 &)\n" +
 		textfile.ShellMarkers.End + "\n"
-}
-
-// ApplyServerEnv deja el bloque de Forge en server-env-setup (path): lo crea
-// al final si no está y lo sustituye si cambió; el resto del fichero se
-// conserva. Sin cambios no escribe (changed = false). forgeExe es la ruta
-// absoluta del binario forge de la distro.
-func ApplyServerEnv(path, outfile, forgeExe string) (changed bool, err error) {
-	return textfile.Edit(path, 0o644, textfile.Shell, func(data, _ []byte) (next, clean []byte, err error) {
-		next, err = textfile.ShellMarkers.WithBlock(data, serverEnvBlock(outfile, forgeExe))
-		if err != nil {
-			err = &harnesscfg.ManualError{Path: path, Fix: "Quita el bloque «" + textfile.ShellMarkers.Start + "» de " + path, Err: err}
-		}
-		return next, textfile.WithoutBlocks(data), err
-	})
 }
 
 // CheckServerEnv comprueba que server-env-setup tiene el bloque de Forge

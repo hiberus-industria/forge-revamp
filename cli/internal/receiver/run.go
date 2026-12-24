@@ -32,7 +32,7 @@ var ErrRestart = errors.New("restart requested")
 type Options struct {
 	Home    home.Home
 	Version string
-	// Socket es quién tiene el puerto; Port solo se usa con Own.
+	// Socket es quién tiene el puerto, y Port, el de este equipo: con Own, el que abre.
 	Socket Socket
 	Port   int
 	Tools  []signals.Tool
@@ -134,7 +134,7 @@ func (r *running) openLog(ctx context.Context) {
 	if term.IsTerminal(os.Stderr.Fd()) {
 		out = io.MultiWriter(file, os.Stderr)
 	}
-	log, flush, err := telemetry.Setup(ctx, r.o.Version, out, slog.LevelInfo)
+	log, flush, err := telemetry.Setup(ctx, r.o.Version, r.o.Port, out, slog.LevelInfo)
 	if err != nil {
 		r.log = slog.New(slog.NewTextHandler(out, nil))
 		r.log.WarnContext(ctx, "own telemetry is off", "error", err)

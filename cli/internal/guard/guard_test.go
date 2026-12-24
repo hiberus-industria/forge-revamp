@@ -196,14 +196,13 @@ func kill(t *testing.T, pid int) {
 }
 
 func TestNothingIsLostWhenTheReceiverFails(t *testing.T) {
-	// En lo que parece una distro de WSL, donde un daemon suelto se para tras 30 min sin uso.
+	// En lo que parece una distro de WSL.
 	t.Setenv("WSL_DISTRO_NAME", "test")
 	b := newBench(t, t.TempDir())
 	buildForge(t, b.exe, "1.0.0", Revision)
 	b.run(t)
 	waitFor(t, "receiver and daemon up", func() bool { return b.probe(t) == nil && b.daemon() != 0 })
 	daemon := b.daemon()
-	waitFor(t, "a daemon that does not stop on its own", func() bool { return strings.Contains(b.log("daemon"), "idle_exit=0s") })
 
 	stop := b.Keep(t)
 	for range 5 {
@@ -716,7 +715,7 @@ func TestGreeting(t *testing.T) {
 }
 
 // sources es la huella del código del guardián que lleva Revision.
-const sources = "51e024f728ebfa2f"
+const sources = "9de63fa2c4e6d9b6"
 
 // El guardián que está en marcha solo se cambia si sube Revision, y al hacerlo cierra
 // el puerto un instante.

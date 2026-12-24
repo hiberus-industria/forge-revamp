@@ -91,8 +91,8 @@ func TestLineRoundTrip(t *testing.T) {
 func TestRotatesByUTCDayAndPrunesOnlyItsOwn(t *testing.T) {
 	dir := t.TempDir()
 	for _, n := range []string{
-		"2026-11-23.receiver.jsonl",                               // 31 días: fuera
-		"2026-11-24.receiver.jsonl",                               // 30 días: se queda
+		"2026-11-22.receiver.jsonl",                               // 32 días: fuera
+		"2026-11-23.receiver.jsonl",                               // 31 días: lleva las primeras horas en Madrid de hace 30
 		"2026-11-01.daemon.jsonl",                                 // de otro proceso
 		"copilot-cli.jsonl", "2026-11-01.receiver.jsonl.bak", "x", // no son del diario
 	} {
@@ -104,13 +104,13 @@ func TestRotatesByUTCDayAndPrunesOnlyItsOwn(t *testing.T) {
 		must(t, w.Append([]Line{{Kind: Call, Name: name}}))
 	}
 	write("2026-12-25T00:30:00+01:00", "a") // aún 24 en UTC
-	if want := []string{"2026-11-01.daemon.jsonl", "2026-11-01.receiver.jsonl.bak", "2026-11-24.receiver.jsonl", "2026-12-24.receiver.jsonl", "copilot-cli.jsonl", "x"}; !slices.Equal(files(t, dir), want) {
+	if want := []string{"2026-11-01.daemon.jsonl", "2026-11-01.receiver.jsonl.bak", "2026-11-23.receiver.jsonl", "2026-12-24.receiver.jsonl", "copilot-cli.jsonl", "x"}; !slices.Equal(files(t, dir), want) {
 		t.Fatalf("files = %v", files(t, dir))
 	}
 	write("2026-12-25T00:00:00Z", "b")
 	write("2026-12-24T23:59:00Z", "c") // el reloj se atrasa: sigue en el fichero nuevo
 	got := files(t, dir)
-	if slices.Contains(got, "2026-11-24.receiver.jsonl") || !slices.Contains(got, "2026-12-25.receiver.jsonl") {
+	if slices.Contains(got, "2026-11-23.receiver.jsonl") || !slices.Contains(got, "2026-12-25.receiver.jsonl") {
 		t.Fatalf("files = %v", got)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "2026-12-25.receiver.jsonl"))

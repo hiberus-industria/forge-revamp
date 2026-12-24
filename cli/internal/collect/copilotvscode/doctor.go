@@ -53,45 +53,6 @@ func isDir(p string) bool {
 
 func (c *Collector) outFile(env collect.Env) string { return vscode.OutFile(env.GOOS, env.ForgeHome) }
 
-// Targets describe lo que Configure cambiaría (collect.Configurer).
-func (c *Collector) Targets(env collect.Env) []string {
-	t := c.targets(env)
-	var out []string
-	if t.settings != "" {
-		out = append(out, "VS Code: settings de usuario (telemetría de Copilot Chat a ~/forge, sin contenido) — "+t.settings)
-	}
-	if t.serverEnv != "" {
-		out = append(out, "VS Code Remote-WSL: "+t.serverEnv)
-	}
-	return out
-}
-
-// Configure activa la telemetría de Copilot Chat hacia el centro Forge
-// (collect.Configurer): settings de usuario y, en WSL, server-env-setup.
-func (c *Collector) Configure(env collect.Env) ([]string, error) {
-	t := c.targets(env)
-	var changed []string
-	if t.settings != "" {
-		ok, err := vscode.ApplySettings(t.settings, c.outFile(env))
-		if err != nil {
-			return changed, err
-		}
-		if ok {
-			changed = append(changed, t.settings)
-		}
-	}
-	if t.serverEnv != "" {
-		ok, err := vscode.ApplyServerEnv(t.serverEnv, c.outFile(env), env.ForgeExe)
-		if err != nil {
-			return changed, err
-		}
-		if ok {
-			changed = append(changed, t.serverEnv)
-		}
-	}
-	return changed, nil
-}
-
 // Diagnose son las comprobaciones de VS Code de forge doctor (D30, D76).
 //
 // Con Copilot Chat apagado en VS Code (chat.disableAIFeatures, o la extensión

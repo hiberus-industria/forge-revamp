@@ -117,6 +117,59 @@ func TestUninstallKeepsForgeHome(t *testing.T) {
 	}
 }
 
+// Mientras se quita el servicio y hasta borrar los binarios, el daemon no puede activar nada: lo
+// volvería a instalar. Si está activando y no acaba, se desinstala igual.
+func TestNothingIsActivatedWhileUninstalling(t *testing.T) {
+	s := newSetup(t)
+	lock := s.env.Forge.ActivationLock()
+	run, stopped := s.env.Run, false
+	s.env.Run = func(ctx context.Context, name string, args ...string) error {
+		if held, err := service.Held(lock); err != nil || !held {
+			t.Errorf("%s %v without the activation lock (%v)", name, args, err)
+		}
+		stopped = true
+		return run(ctx, name, args...)
+	}
+	o := s.options()
+	o.Tools = append(o.Tools, watched{func() {
+		if held, err := service.Held(lock); err != nil || !held {
+			t.Errorf("the tools are cleaned without the activation lock (%v)", err)
+		}
+	}})
+	if _, err := Run(context.Background(), o); err != nil || !stopped {
+		t.Fatalf("Run = %v, service stopped %v", err, stopped)
+	}
+	if held, err := service.Held(lock); err != nil || held {
+		t.Errorf("the activation lock is still taken (%v)", err)
+	}
+
+	s = newSetup(t)
+	busy, err := service.TryLock(s.env.Forge.ActivationLock())
+	must(t, err)
+	defer func() { _ = busy.Unlock() }()
+	if r, err := Run(context.Background(), s.options()); err != nil || len(r.Removed) != 1 || !contains(s.cmds, "systemctl --user stop forge.service") {
+		t.Errorf("with the daemon activating: %+v, %v", r, err)
+	}
+}
+
+// watched avisa cuando se quita su configuración.
+type watched struct{ removed func() }
+
+func (watched) Kind() string                                   { return "claude_code" }
+func (watched) Detect(harnesscfg.Env) (d harnesscfg.Detection) { return d }
+func (watched) Inspect(context.Context, harnesscfg.Env) (i harnesscfg.Inspection, err error) {
+	return i, nil
+}
+
+func (watched) Apply(context.Context, harnesscfg.Env) (c harnesscfg.Change, err error) {
+	return c, nil
+}
+
+func (w watched) Remove(context.Context, harnesscfg.Env) (c harnesscfg.Change, err error) {
+	w.removed()
+	return c, nil
+}
+
 // La statusline de una sesión abierta llama a forge también mientras se desinstala: no
 // trae nada de vuelta.
 func TestNothingComesBackWhileUninstalling(t *testing.T) {
@@ -207,6 +260,20 @@ func TestUninstallGoesOnIfAToolFails(t *testing.T) {
 	}
 	if got := read(t, s.settings); got != s.original || len(r.Removed) != 1 {
 		t.Fatalf("report %+v, settings:\n%s", r, got)
+	}
+}
+
+// Con state.db ilegible se desinstala igual, y se dice; si se borra con ~/forge, da lo mismo.
+func TestUninstallWithABrokenStateDB(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		s := newSetup(t)
+		write(t, s.env.Forge.StateDB(), strings.Repeat("not a database", 100))
+		o := s.options()
+		o.Purge = purge
+		r, err := Run(context.Background(), o)
+		if (err == nil) != purge || r.Purged != purge || len(r.Removed) != 1 || read(t, s.settings) != s.original {
+			t.Errorf("purge %v: %+v, %v", purge, r, err)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 	"os"
@@ -10,39 +11,33 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/collect/claudecode"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotcli"
 	"github.com/hiberus-industria/forge/cli/internal/collect/copilotvscode"
-	"github.com/hiberus-industria/forge/cli/internal/collect/fake"
-	"github.com/hiberus-industria/forge/cli/internal/collect/opencode"
+	opencodedb "github.com/hiberus-industria/forge/cli/internal/collect/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/gitctx"
-	"github.com/hiberus-industria/forge/cli/internal/home"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
-// fakeHarnessEnv añade el harness inventado de ficheros (collect/fake.File)
-// sobre esa carpeta. Solo para desarrollo y pruebas a mano de la política de
-// D104, de forge resync y de forge debug; no se documenta a las personas.
-const fakeHarnessEnv = "FORGE_DEV_FAKE_HARNESS"
-
-// collectors son los recolectores de este CLI.
+// collectors son los recolectores de un CLI sin telemetría. Leen mientras el equipo no pasa
+// a ella (internal/activation), y nunca en desarrollo: los ficheros son de quien desarrolla.
 func collectors() collect.Registry {
-	reg := collect.Registry{claudecode.New(), opencode.New(), copilotcli.New(), copilotvscode.New()}
-	if dir := os.Getenv(fakeHarnessEnv); dir != "" {
-		reg = append(reg, fake.NewFile(dir))
-	}
-	return reg
+	return collect.Registry{claudecode.New(), opencodedb.New(), copilotcli.New(), copilotvscode.New()}
 }
 
-// translating dice si el daemon traduce el diario de señales en lugar de ejecutar los
-// recolectores: solo en desarrollo (FORGE_HOME) hasta que Forge active la telemetría de
-// las herramientas en los equipos (P4.3b).
-func translating() bool { return os.Getenv(home.DevEnv) != "" }
-
-// translators es el ejecutor de los traductores, o nil si toca a los recolectores.
+// translators es el ejecutor de los traductores.
 func (l local) translators(db *sql.DB, log *slog.Logger) *translate.Runner {
-	if !translating() {
-		return nil
+	// El equipo se lee en cada orden: forge setup puede guardar otro opencode con el daemon en
+	// marcha.
+	run := func(ctx context.Context, env []string, args ...string) ([]byte, error) {
+		h, err := l.harness(ctx, db)
+		if err != nil {
+			return nil, err
+		}
+		return opencode.Exec(h.Env, h.opencodeBin)(ctx, env, args...)
 	}
-	return translate.NewRunner(translate.Config{DB: db, Dir: l.home.Telemetry(), Env: l.collectEnv().Machine(), Hosts: gitctx.NewSSHResolver().Resolve, Log: log, Tools: translate.Tools()})
+	return translate.NewRunner(translate.Config{
+		DB: db, Dir: l.home.Telemetry(), Env: l.collectEnv().Machine(), Hosts: gitctx.NewSSHResolver().Resolve, Log: log, Tools: translate.Tools(run),
+	})
 }
 
 func (l local) collectEnv() collect.Env {

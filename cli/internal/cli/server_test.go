@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
@@ -75,6 +78,9 @@ type tokenServer struct {
 	*httptest.Server
 	mu   sync.Mutex
 	seen map[string]int
+	// channels es lo que contesta a esa lista, y uses, las herramientas de los usos que recibe.
+	channels []api.Channel
+	uses     []string
 }
 
 func newTokenServer(t *testing.T) *tokenServer {
@@ -87,10 +93,40 @@ func newTokenServer(t *testing.T) *tokenServer {
 			s.mu.Unlock()
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{}`)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		switch r.URL.Path {
+		case "/v1/ingest/channels":
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": s.channels})
+		case "/v1/ingest/events":
+			var batch struct {
+				Events []struct{ Tool struct{ Kind string } }
+			}
+			z, err := gzip.NewReader(r.Body)
+			if err == nil {
+				err = json.NewDecoder(z).Decode(&batch)
+			}
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			for _, e := range batch.Events {
+				s.uses = append(s.uses, e.Tool.Kind)
+			}
+			_ = json.NewEncoder(w).Encode(api.IngestResult{Accepted: len(batch.Events), Rejected: []api.RejectedEvent{}})
+		default:
+			_, _ = fmt.Fprint(w, `{}`)
+		}
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// received son las herramientas de los usos recibidos.
+func (s *tokenServer) received() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.Join(s.uses, " ")
 }
 
 func (s *tokenServer) count(token string) int {

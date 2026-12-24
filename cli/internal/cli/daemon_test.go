@@ -25,7 +25,7 @@ func TestDaemonRemovesTheOldBinaries(t *testing.T) {
 	for _, p := range append(old, exe) {
 		must(t, os.WriteFile(p, nil, 0o755))
 	}
-	if err := runDaemon(context.Background(), "0.2.0", nil, daemonOpts{once: true, exe: exe}); !errors.Is(err, device.ErrNotRegistered) {
+	if err := runDaemon(context.Background(), "0.2.0", daemonOpts{once: true, exe: exe}); !errors.Is(err, device.ErrNotRegistered) {
 		t.Fatal(err) // sin sesión, la pasada acaba ahí
 	}
 	for _, p := range old {

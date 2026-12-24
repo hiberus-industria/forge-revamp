@@ -17,13 +17,14 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/journal"
 )
 
-// Tools son las herramientas que Forge traduce, una por línea.
-func Tools() []Tool {
+// Tools son las herramientas que Forge traduce, una por línea. run ejecuta opencode, a cuyo
+// servicio se le pregunta lo que no dicen sus señales.
+func Tools(run opencode.Run) []Tool {
 	return []Tool{
 		claudeCode,
 		codex,
 		copilot,
-		openCode(opencode.Service{Run: opencode.Exec}, time.Now),
+		openCode(opencode.Service{Run: run}, time.Now),
 	}
 }
 

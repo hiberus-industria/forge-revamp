@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/hint"
@@ -30,7 +31,10 @@ type Status struct {
 	Running       bool      // hay un daemon con el lock del centro
 	LastPass      time.Time // cero: el daemon aún no ha pasado
 	LastSent      time.Time
-	// Collectors son los recolectores con el harness instalado (D104).
+	// Activation es lo que se ha configurado en las herramientas los últimos días.
+	Activation activation.Report
+	// Collectors son los recolectores con el harness instalado, mientras son ellos los que
+	// leen (D104).
 	Collectors []Collector
 	// Context es el último contexto que guardó el daemon (gasto del mes,
 	// días sin confirmar, cierre); nil si aún no hay. ContextAt, cuándo.
@@ -112,6 +116,9 @@ func RenderStatus(th theme.Theme, s Status, now time.Time) string {
 		cards = append(cards, card(th, "Harnesses", collectorRows(th, s.Collectors, now)))
 	}
 	b.WriteString(lipgloss.JoinVertical(lipgloss.Left, cards...))
+	if news := RenderActivation(th, s.Activation); news != "" {
+		b.WriteString("\n" + news)
+	}
 	return b.String()
 }
 

@@ -130,7 +130,9 @@ func syncDir(dir string) {
 	}
 }
 
-// prune borra los ficheros de este proceso de más de Keep días. Solo mira los que
+// prune borra los ficheros de este proceso de más de Keep días, y deja uno más: los días de la
+// persona son los de Madrid, y las primeras horas del más antiguo están en el fichero UTC del día
+// anterior (forge resync). Solo mira los que
 // se llaman como los del diario: en la carpeta hay otros. Un fallo se deja para
 // el día siguiente.
 func (w *Writer) prune(now time.Time) {
@@ -138,7 +140,7 @@ func (w *Writer) prune(now time.Time) {
 	if err != nil {
 		return
 	}
-	oldest := now.AddDate(0, 0, -Keep).Format(time.DateOnly)
+	oldest := now.AddDate(0, 0, -Keep-1).Format(time.DateOnly)
 	for _, e := range entries {
 		if m := fileName.FindStringSubmatch(e.Name()); m != nil && m[2] == w.process && m[1] < oldest {
 			_ = os.Remove(filepath.Join(w.dir, e.Name()))

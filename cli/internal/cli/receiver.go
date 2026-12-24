@@ -36,12 +36,11 @@ func newReceiverCmd(version string) *cobra.Command {
 				return err
 			}
 			o := receiver.Options{Home: h, Version: version, Socket: receiver.Socket(socket), Tools: signals.Tools()}
-			switch o.Socket {
-			case receiver.Own:
-				if o.Port, err = service.TelemetryPort(h); err != nil {
-					return err
-				}
-			case receiver.Guard:
+			// Con config.toml ilegible, quien tiene el puerto ya lo ha abierto: se sigue.
+			if o.Port, err = service.TelemetryPort(h); err != nil && o.Socket == receiver.Own {
+				return err
+			}
+			if o.Socket == receiver.Guard {
 				o.Ready = guard.SayHello(cmd.OutOrStdout())
 				// Sin su guardián no le llega nada, y el siguiente lanza el suyo.
 				var gone context.CancelFunc

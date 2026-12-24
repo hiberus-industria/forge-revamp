@@ -5,7 +5,7 @@
 //   - Linux: systemd --user; el puerto del receptor lo guarda su .socket.
 //   - WSL2: como en Linux y, si la distro no tiene systemd, el guardián (forge guard),
 //     que guarda el puerto y lanza los dos; lo arranca forge daemon --ensure desde los
-//     ficheros de arranque del shell y desde server-env-setup de VS Code.
+//     ficheros de arranque del shell y desde los avisos de Claude Code.
 //   - Windows: valor Forge en HKCU\…\Run → forge-daemon.exe, el guardián.
 //
 // Ensure es la segunda red: cualquier comando forge lo llama y arranca lo que

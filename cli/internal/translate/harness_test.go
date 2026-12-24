@@ -58,7 +58,7 @@ func newHarness(t testing.TB) *harness {
 // restart es otro daemon sobre el mismo diario.
 func (h *harness) restart() {
 	h.runner = NewRunner(Config{
-		DB: h.db, Dir: h.dir, Tools: Tools(), Log: slog.New(slog.DiscardHandler),
+		DB: h.db, Dir: h.dir, Tools: Tools(nil), Log: slog.New(slog.DiscardHandler),
 		Env: Machine{UserHome: "/home/ana", Git: gitctx.NewResolver("/home/ana", nil)},
 		Hosts: func(_ context.Context, alias string) string {
 			return strings.Replace(alias, "github-trabajo", "github.com", 1)

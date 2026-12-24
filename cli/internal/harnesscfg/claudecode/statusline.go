@@ -47,11 +47,6 @@ func IsForge(command string) bool {
 	return false
 }
 
-// ApplyStatusline deja solo la statusline de Forge, sin la telemetría.
-func ApplyStatusline(e harnesscfg.Env) (changed bool, err error) {
-	return edit(e, func(d, _ *jsonc.Doc) error { return setStatusline(e, d) })
-}
-
 // hasStatusline dice si la statusline es la de Forge.
 func hasStatusline(d *jsonc.Doc) bool { return IsForge(d.Text(keyStatusLine, "command")) }
 

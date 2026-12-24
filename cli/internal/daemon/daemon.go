@@ -1,10 +1,10 @@
 // Package daemon es el bucle de fondo del CLI (08 § Daemon): en cada pasada
 // lee las fuentes, filtra por canal, encola, envía y manda el heartbeat.
 //
-// Los recolectores los ejecuta collect.Runner con la política de D104: el
-// daemon le da el sink que filtra por canal y encola en la misma transacción
-// que guarda el cursor. Con Config.Translators, en su lugar traduce el diario de
-// señales (translate.Runner). Nunca las dos cosas: contarían dos veces.
+// El uso sale del diario de señales (translate.Runner). En un equipo que viene de un
+// CLI sin telemetría siguen los recolectores (collect.Runner) hasta que el puerto
+// atiende; entonces hacen su última pasada y se activan las herramientas
+// (internal/activation). Nunca las dos cosas: contarían dos veces.
 package daemon
 
 import (
@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/channels"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
@@ -30,6 +31,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/event"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/semver"
+	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/telemetry"
 	"github.com/hiberus-industria/forge/cli/internal/translate"
@@ -44,17 +46,7 @@ const (
 	// MinCLIVersionKey es la última versión mínima del CLI que dio el
 	// servidor en el heartbeat (forge doctor la compara sin red).
 	MinCLIVersionKey = "min_cli_version"
-	// BackfillSinceKey es el día (AAAA-MM-DD) desde el que lee la primera
-	// pasada: el 1 del mes en que se instaló (D25, D168).
-	BackfillSinceKey = "backfill_since"
-	// BackfillDoneKey es cuándo (RFC 3339) terminó la recuperación del mes:
-	// la primera pasada completa con la cola vacía (D168).
-	BackfillDoneKey = "backfill_done_at"
 )
-
-// ErrIdle indica que el daemon se para por inactividad (WSL, 08 § Servicio
-// sin administrador): no hubo uso en las fuentes durante Config.IdleExit.
-var ErrIdle = errors.New("no harness activity: daemon stops until the next terminal or forge command")
 
 // channelsMaxAge es cada cuánto se pide de nuevo la lista de canales.
 const channelsMaxAge = 15 * time.Minute
@@ -75,19 +67,20 @@ type Daemon struct {
 	queue  *queue.Queue
 	sender *queue.Sender
 	// beat espacia los heartbeats que fallan, como el envío.
-	beat     queue.Backoff
-	channels *channels.Store
-	api      API
-	runner   *collect.Runner
-	registry collect.Registry
-	// translators sustituye a los recolectores (nil = recolectores).
+	beat        queue.Backoff
+	channels    *channels.Store
+	api         API
+	runner      *collect.Runner
+	registry    collect.Registry
 	translators *translate.Runner
-	env         collect.Env
 	version     string
-	// idleExit > 0: Run termina con ErrIdle tras ese tiempo sin uso en las
-	// fuentes; lastActive es el último uso visto (o el arranque).
-	idleExit   time.Duration
-	lastActive time.Time
+	// activation deja el equipo al día tras actualizarse (nil = nunca);
+	// nextActivation espacia los intentos si falla una herramienta.
+	activation     Activation
+	nextActivation time.Time
+	lastPortError  string
+	// failedReads son las pasadas seguidas en que ha fallado algún recolector.
+	failedReads int
 	// update instala la última versión del CLI (nil = nunca); wantUpdate lo
 	// pide el heartbeat y lastUpdate limita los intentos a uno por hora.
 	update     func(ctx context.Context) error
@@ -112,19 +105,18 @@ type Config struct {
 	DB       *sql.DB
 	API      API
 	Ingester queue.Ingester
-	// Collectors son los recolectores de este CLI.
-	Collectors collect.Registry
-	// Translators traduce el diario de señales en lugar de ejecutar los
-	// recolectores. nil = recolectores.
+	// Translators traduce el diario de señales.
 	Translators *translate.Runner
-	Env         collect.Env
-	Policy      collect.Policy
-	Version     string
-	Log         *slog.Logger
-	// IdleExit > 0 para el daemon tras ese tiempo sin uso en las fuentes de
-	// los harnesses (WSL: 30 min, para no mantener encendida su máquina
-	// virtual). 0 = nunca.
-	IdleExit time.Duration
+	// Collectors, Env y Policy son lo que leía un CLI sin telemetría: solo se usan
+	// mientras el equipo no pasa a ella. Sin recolectores, nunca.
+	Collectors collect.Registry
+	Env        collect.Env
+	Policy     collect.Policy
+	Version    string
+	Log        *slog.Logger
+	// Activation deja al día el servicio y las herramientas tras actualizarse el CLI
+	// (08 § Actualización, paso 7). nil = nunca (desarrollo).
+	Activation Activation
 	// Update instala la última versión del CLI y avisa del reinicio
 	// (internal/update). Se llama cuando el heartbeat trae un minCliVersion
 	// mayor o una relectura que pide un CLI más nuevo. nil = sin
@@ -141,10 +133,24 @@ type Config struct {
 	ContextAPI ctxcache.Fetcher
 }
 
+// Activation es lo que el daemon usa de internal/activation.
+type Activation interface {
+	// Lock retiene la activación; service.ErrLocked si la tiene otro.
+	Lock(ctx context.Context) (*service.Lock, error)
+	// Run activa lo que falte. service.ErrRelay: hay otro daemon listo, y este sale.
+	Run(ctx context.Context) (activation.Report, error)
+}
+
 // doctorEvery es cada cuánto comprueba el daemon lo mismo que forge doctor.
 const doctorEvery = time.Hour
 
-// updateRetry es cada cuánto se reintenta una auto-actualización fallida.
+// maxFailedReads son las pasadas seguidas que se espera a que los recolectores lean lo último sin
+// fallos antes de retirarlos. Después se retiran igual: uno que falla siempre no puede dejar el
+// equipo sin activar.
+const maxFailedReads = 5
+
+// updateRetry es cada cuánto se reintenta una auto-actualización fallida, y configurar una
+// herramienta que falla.
 const updateRetry = time.Hour
 
 // New crea un daemon.
@@ -163,9 +169,8 @@ func New(c Config) (*Daemon, error) {
 		runner:      collect.NewRunner(c.DB, c.Env, c.Policy, c.Log),
 		registry:    c.Collectors,
 		translators: c.Translators,
-		env:         c.Env,
 		version:     c.Version,
-		idleExit:    c.IdleExit,
+		activation:  c.Activation,
 		update:      c.Update,
 		diagnose:    c.Doctor,
 		contexts:    c.Contexts,
@@ -174,25 +179,23 @@ func New(c Config) (*Daemon, error) {
 		tracer:      otel.Tracer(telemetry.Scope),
 		m:           m,
 		now:         time.Now,
-		// El arranque cuenta como actividad: lo arrancó un terminal, VS
-		// Code o un comando forge.
-		lastActive: time.Now(),
 	}, nil
 }
 
 // Run hace una pasada al arrancar y otra cada interval hasta que se cancela
-// ctx (nil) o, con IdleExit, hasta que no hay uso en las fuentes (ErrIdle).
+// ctx o hay otro daemon listo para ocupar su sitio (service.ErrRelay).
 func (d *Daemon) Run(ctx context.Context, interval time.Duration) error {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	quick := time.NewTicker(QuickContextEvery)
 	defer quick.Stop()
 	for {
-		if err := d.Pass(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			d.log.WarnContext(ctx, "daemon pass failed", "error", err)
+		err := d.Pass(ctx)
+		if errors.Is(err, service.ErrRelay) {
+			return err
 		}
-		if d.Idle(ctx) {
-			return ErrIdle
+		if err != nil && !errors.Is(err, context.Canceled) {
+			d.log.WarnContext(ctx, "daemon pass failed", "error", err)
 		}
 	wait:
 		for {
@@ -253,11 +256,11 @@ func (d *Daemon) refreshContexts(ctx context.Context, onlyMissing bool) {
 // writeContextStatus guarda en la caché los recolectores en pausa o sin
 // probar (D104) y el bloqueo del envío: la statusline los enseña sin abrir
 // state.db.
-func (d *Daemon) writeContextStatus(ctx context.Context, blocked *queue.Blocked) {
+func (d *Daemon) writeContextStatus(ctx context.Context, collecting bool, blocked *queue.Blocked) {
 	if d.contexts == nil {
 		return
 	}
-	states, err := collect.ListStates(ctx, d.db)
+	states, err := d.collectorStates(ctx, collecting)
 	if err != nil {
 		d.log.WarnContext(ctx, "cannot read collector states", "error", err)
 		return
@@ -288,15 +291,11 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 
-	if err := d.startBackfill(ctx); err != nil {
-		return err
-	}
-	complete, err := d.collect(ctx)
+	collecting, err := d.read(ctx)
 	if err != nil {
 		return err
 	}
 	d.flush(ctx)
-	d.finishBackfill(ctx, complete)
 	d.doctor(ctx)
 	// Con el envío bloqueado (sesión, dispositivo o cuenta, D216) el
 	// heartbeat también fallaría: se espera al próximo forge login.
@@ -305,14 +304,14 @@ func (d *Daemon) Pass(ctx context.Context) (err error) {
 		return err
 	}
 	if b == nil {
-		d.heartbeat(ctx)
+		d.heartbeat(ctx, collecting)
 		d.refreshContexts(ctx, false)
 	}
 	// El heartbeat puede haber bloqueado el envío (sesión caducada).
 	if b, err = d.sender.Blocked(ctx); err != nil {
 		return err
 	}
-	d.writeContextStatus(ctx, b)
+	d.writeContextStatus(ctx, collecting, b)
 	if s, err := d.queue.Stats(ctx); err == nil {
 		d.m.queueSize.Record(ctx, s.Pending)
 	}
@@ -364,27 +363,6 @@ func (d *Daemon) needs(minVersion string) bool {
 	return ok && c < 0
 }
 
-// Idle dice si toca parar por inactividad: con IdleExit, ningún recolector
-// ha visto uso en su fuente (Activity, D104: barato y sin leer contenido) ni
-// ha leído consumos desde hace IdleExit.
-func (d *Daemon) Idle(ctx context.Context) bool {
-	if d.idleExit <= 0 {
-		return false
-	}
-	now := d.now()
-	for _, c := range d.registry {
-		if c.Activity(d.env, d.lastActive) {
-			d.lastActive = now
-			return false
-		}
-	}
-	if now.Sub(d.lastActive) < d.idleExit {
-		return false
-	}
-	d.log.InfoContext(ctx, "no harness activity, stopping", "since", d.lastActive.UTC().Format(time.RFC3339))
-	return true
-}
-
 // mark guarda la hora de un hito para forge status.
 func (d *Daemon) mark(ctx context.Context, key string) error {
 	return statedb.Set(ctx, d.db, key, d.now().UTC().Format(time.RFC3339))
@@ -394,74 +372,153 @@ func (d *Daemon) mark(ctx context.Context, key string) error {
 func (d *Daemon) SetClock(now func() time.Time) {
 	d.now = now
 	d.runner.SetClock(now)
-	if d.translators != nil {
-		d.translators.SetClock(now)
-	}
-	d.lastActive = now()
+	d.translators.SetClock(now)
 }
 
-// collect lee las fuentes y encola lo que paga Hiberus. Sin lista de canales
-// no lee nada: así nada se descarta por error (08 § Daemon, D58).
-// collect pasa por todos los recolectores. complete dice si todos leyeron:
-// sin lista de canales o con algún recolector fallido, la pasada no cuenta
-// para dar por terminada la recuperación del mes.
-func (d *Daemon) collect(ctx context.Context) (complete bool, err error) {
-	rereads, err := d.rereads(ctx)
+// read encola el uso nuevo y, si a esta versión le falta algo por activar, lo activa.
+// collecting dice si lo siguen leyendo los recolectores.
+func (d *Daemon) read(ctx context.Context) (collecting bool, err error) {
+	if err := activation.Adopt(ctx, d.db); err != nil {
+		return false, err
+	}
+	stage, err := activation.Load(ctx, d.db, d.version)
 	if err != nil {
 		return false, err
+	}
+	collecting = stage.Collecting && len(d.registry) > 0
+	if !collecting {
+		if err := d.translate(ctx); err != nil {
+			return false, err
+		}
+	}
+	if !collecting && !stage.Pending || d.activation == nil {
+		if collecting {
+			_, err = d.collect(ctx)
+		}
+		return collecting, err
+	}
+	// Con los recolectores, el bloqueo va de antes de leer a después de activar: nadie
+	// configura una herramienta mientras leen, y activar viene justo detrás de su última pasada.
+	lock, err := d.activation.Lock(ctx)
+	if errors.Is(err, service.ErrLocked) {
+		d.log.InfoContext(ctx, "forge setup is configuring the tools: waiting for the next pass")
+		return collecting, nil
+	}
+	if err != nil {
+		return collecting, err
+	}
+	defer func() { err = errors.Join(err, lock.Unlock()) }()
+	if collecting {
+		// Otro pudo activar mientras se esperaba.
+		if stage, err = activation.Load(ctx, d.db, d.version); err != nil || !stage.Collecting {
+			return false, err
+		}
+		if read, err := d.collect(ctx); err != nil || !read {
+			return true, err
+		}
+	}
+	if stage.Pending {
+		if err := d.activate(ctx); err != nil {
+			return collecting, err
+		}
+		stage, err = activation.Load(ctx, d.db, d.version)
+	}
+	return collecting && stage.Collecting, err
+}
+
+// activate deja el equipo al día. Un fallo solo se registra: se repite en la pasada
+// siguiente o, si es de una herramienta, en una hora. Solo devuelve service.ErrRelay.
+func (d *Daemon) activate(ctx context.Context) error {
+	if d.now().Before(d.nextActivation) {
+		return nil
+	}
+	ctx, span := d.tracer.Start(ctx, "forge.activation.run")
+	r, err := d.activation.Run(ctx)
+	if errors.Is(err, service.ErrRelay) {
+		endSpan(span, nil)
+		d.log.InfoContext(ctx, "leaving the place to the daemon of the service")
+		return err
+	}
+	endSpan(span, err)
+	if err != nil {
+		if err.Error() != d.lastPortError { // una vez, no en cada pasada
+			d.log.WarnContext(ctx, "tools not configured, will retry", "error", err)
+			d.lastPortError = err.Error()
+		}
+		return nil
+	}
+	d.lastPortError = ""
+	for _, t := range r.Tools {
+		d.log.InfoContext(ctx, "tool configuration", "tool", t.Kind, "state", string(t.State), "files", len(t.Files))
+		d.m.configured.Add(ctx, 1, metric.WithAttributes(attribute.String("forge.tool", t.Kind), attribute.String("forge.state", string(t.State))))
+	}
+	if r.Failed() && !r.Waiting() {
+		d.nextActivation = d.now().Add(updateRetry)
+	}
+	return nil
+}
+
+// channelFilter es la lista de canales: sin ella no se lee nada (ok = false), para no
+// descartar uso por error (08 § Daemon, D58). fresh = recién traída.
+func (d *Daemon) channelFilter(ctx context.Context, maxAge time.Duration) (f channels.Filter, fresh, ok bool, err error) {
+	f, fresh, err = d.channels.Refresh(ctx, d.api, maxAge)
+	if errors.Is(err, channels.ErrNoList) {
+		d.log.InfoContext(ctx, "no channel list yet: nothing is read", "error", err)
+		return f, false, false, nil
+	}
+	return f, fresh, err == nil, err
+}
+
+// collect pasa por todos los recolectores. read dice si han leído todo lo que había, o si ya se ha
+// esperado bastante al que falla (maxFailedReads).
+func (d *Daemon) collect(ctx context.Context) (read bool, err error) {
+	filter, _, ok, err := d.channelFilter(ctx, channelsMaxAge)
+	if err != nil || !ok {
+		return false, err
+	}
+	failed := false
+	for _, c := range d.registry {
+		if err := d.collectOne(ctx, c, filter); err != nil {
+			failed = true
+			// Un fallo pasajero de un recolector no para a los demás; su
+			// cursor no se movió.
+			d.log.WarnContext(ctx, "collector failed", "collector", c.Kind(), "error", err)
+		}
+	}
+	if !failed {
+		d.failedReads = 0
+		return true, nil
+	}
+	d.failedReads++
+	return d.failedReads >= maxFailedReads, nil
+}
+
+// translate pasa por todas las herramientas del diario de señales. Una relectura puede
+// pedirse por un canal recién mapeado (D58): necesita la lista recién traída y, si no se
+// puede traer, espera a otra pasada.
+func (d *Daemon) translate(ctx context.Context) error {
+	rereads, err := d.translators.Rereads(ctx)
+	if err != nil {
+		return err
 	}
 	maxAge := channelsMaxAge
 	if rereads {
 		maxAge = 0
 	}
-	filter, fresh, err := d.channels.Refresh(ctx, d.api, maxAge)
-	if errors.Is(err, channels.ErrNoList) {
-		d.log.InfoContext(ctx, "no channel list yet: collection deferred", "error", err)
-		return false, nil
+	filter, fresh, ok, err := d.channelFilter(ctx, maxAge)
+	if err != nil || !ok {
+		return err
 	}
-	if err != nil {
-		return false, err
+	if rereads && !fresh {
+		d.log.InfoContext(ctx, "cannot update the channel list: rereads wait for the next pass")
 	}
-	if d.translators != nil {
-		if rereads && !fresh {
-			d.log.InfoContext(ctx, "cannot update the channel list: rereads wait for the next pass")
-		}
-		return d.translate(ctx, filter, rereads && fresh), nil
-	}
-	complete = true
-	for _, c := range d.registry {
-		if err := d.collectOne(ctx, c, filter); err != nil {
-			// Un fallo pasajero de un recolector no para a los demás; su
-			// cursor no se movió.
-			d.log.WarnContext(ctx, "collector failed", "collector", c.Kind(), "error", err)
-			complete = false
-		}
-	}
-	return complete, nil
-}
-
-// rereads dice si hay relecturas del diario pendientes. Una puede pedirse por un canal
-// recién mapeado (D58): necesita la lista de canales recién traída y, si no se puede
-// traer, espera a otra pasada.
-func (d *Daemon) rereads(ctx context.Context) (bool, error) {
-	if d.translators == nil {
-		return false, nil
-	}
-	return d.translators.Rereads(ctx)
-}
-
-// translate pasa por todas las herramientas del diario de señales. complete dice si
-// ninguna ha fallado.
-func (d *Daemon) translate(ctx context.Context, filter channels.Filter, rereads bool) (complete bool) {
-	complete = true
 	for _, t := range d.translators.Tools() {
-		if err := d.translateOne(ctx, t, filter, rereads); err != nil {
+		if err := d.translateOne(ctx, t, filter, rereads && fresh); err != nil {
 			// El fallo de una no para a las demás: lo suyo sigue en el diario.
 			d.log.WarnContext(ctx, "translation failed", "source", t.Source, "error", err)
-			complete = false
 		}
 	}
-	return complete
+	return nil
 }
 
 func (d *Daemon) translateOne(ctx context.Context, t translate.Tool, filter channels.Filter, rereads bool) (err error) {
@@ -469,9 +526,6 @@ func (d *Daemon) translateOne(ctx context.Context, t translate.Tool, filter chan
 	defer func() { endSpan(span, err) }()
 	reports, err := d.translators.Pass(ctx, t, filter, rereads)
 	for _, r := range reports {
-		if !r.LastSignal.IsZero() {
-			d.lastActive = d.now()
-		}
 		d.m.translated(ctx, r)
 		if len(r.Malformed)+len(r.Unknown)+r.Missing > 0 {
 			d.log.WarnContext(ctx, "signals that Forge does not understand or did not get", "tool", r.Kind,
@@ -479,57 +533,6 @@ func (d *Daemon) translateOne(ctx context.Context, t translate.Tool, filter chan
 		}
 	}
 	return err
-}
-
-// startBackfill anota, en la primera pasada, desde qué día se recupera el mes
-// (D168). Un CLI que se actualiza a esta versión lo anota en su primera pasada.
-func (d *Daemon) startBackfill(ctx context.Context) error {
-	if _, err := statedb.Get(ctx, d.db, BackfillSinceKey); !errors.Is(err, statedb.ErrNotFound) {
-		return err
-	}
-	return statedb.Set(ctx, d.db, BackfillSinceKey, translate.MonthStart(d.now()).Format(time.DateOnly))
-}
-
-// finishBackfill da por terminada la recuperación del mes con la primera
-// pasada completa que deja la cola vacía: el mismo criterio que sigue forge
-// setup (D168). Un fallo solo se registra: se reintenta en la siguiente.
-func (d *Daemon) finishBackfill(ctx context.Context, complete bool) {
-	if !complete {
-		return
-	}
-	if _, err := statedb.Get(ctx, d.db, BackfillDoneKey); !errors.Is(err, statedb.ErrNotFound) {
-		return
-	}
-	s, err := d.queue.Stats(ctx)
-	if err != nil || s.Pending > 0 {
-		return
-	}
-	if err := d.mark(ctx, BackfillDoneKey); err != nil {
-		d.log.WarnContext(ctx, "cannot record backfill end", "error", err)
-		return
-	}
-	d.log.InfoContext(ctx, "month backfill done")
-}
-
-// backfill es el avance de la recuperación del mes para el heartbeat; nil si
-// aún no ha empezado.
-func (d *Daemon) backfill(ctx context.Context) (*api.Backfill, error) {
-	since, err := statedb.Get(ctx, d.db, BackfillSinceKey)
-	if errors.Is(err, statedb.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	b := &api.Backfill{Since: since}
-	done, err := statedb.Get(ctx, d.db, BackfillDoneKey)
-	switch {
-	case err == nil:
-		b.DoneAt = &done
-	case !errors.Is(err, statedb.ErrNotFound):
-		return nil, err
-	}
-	return b, nil
 }
 
 func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, filter channels.Filter) (err error) {
@@ -554,9 +557,6 @@ func (d *Daemon) collectOne(ctx context.Context, c collect.Collector, filter cha
 	span.SetAttributes(attribute.String("forge.collector.status", out.Status), attribute.Bool("forge.collector.ran", out.Ran))
 	if err != nil {
 		return err
-	}
-	if out.Events > 0 {
-		d.lastActive = d.now()
 	}
 	attrs := metric.WithAttributes(kind)
 	d.m.read.Add(ctx, int64(out.Events), attrs)
@@ -598,7 +598,7 @@ func (d *Daemon) flush(ctx context.Context) {
 
 // heartbeat envía el estado del dispositivo. Un fallo sigue las reglas del
 // envío (D216): lo para solo por sus tres motivos; el resto espera y se repite.
-func (d *Daemon) heartbeat(ctx context.Context) {
+func (d *Daemon) heartbeat(ctx context.Context, collecting bool) {
 	if !d.beat.Ready(d.now()) {
 		return
 	}
@@ -612,7 +612,7 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
-	statuses, err := d.collectorStatuses(ctx)
+	statuses, err := d.collectorStatuses(ctx, collecting)
 	if err != nil {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
@@ -627,11 +627,6 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
 		return
 	}
-	backfill, err := d.backfill(ctx)
-	if err != nil {
-		d.log.WarnContext(ctx, "heartbeat skipped", "error", err)
-		return
-	}
 	// Se lee aquí y no al empezar la pasada: forge login puede haberlo cambiado.
 	deviceID, err := device.ID(ctx, d.db)
 	if err != nil {
@@ -639,7 +634,6 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 		return
 	}
 	reply, err := d.api.SendHeartbeat(ctx, api.Heartbeat{
-		Backfill:          backfill,
 		DeviceID:          deviceID,
 		CLIVersion:        d.version,
 		Collectors:        statuses,
@@ -677,10 +671,19 @@ func (d *Daemon) heartbeat(ctx context.Context) {
 	}
 }
 
+// collectorStates es el estado de los recolectores, si son los que leen: después se queda
+// como estaba y no dice nada.
+func (d *Daemon) collectorStates(ctx context.Context, collecting bool) ([]collect.State, error) {
+	if !collecting {
+		return nil, nil
+	}
+	return collect.ListStates(ctx, d.db)
+}
+
 // collectorStatuses es el estado de cada recolector de este CLI para el
 // heartbeat (08 § Daemon, D104).
-func (d *Daemon) collectorStatuses(ctx context.Context) ([]api.CollectorStatus, error) {
-	states, err := collect.ListStates(ctx, d.db)
+func (d *Daemon) collectorStatuses(ctx context.Context, collecting bool) ([]api.CollectorStatus, error) {
+	states, err := d.collectorStates(ctx, collecting)
 	if err != nil {
 		return nil, err
 	}
@@ -736,38 +739,29 @@ func CollectorStatus(st collect.State, tested collect.VersionRange) api.Collecto
 }
 
 // acceptResyncs anota las relecturas que pide el servidor (D104): las aplica
-// el ejecutor en la siguiente pasada del recolector y se confirman en el
+// el ejecutor en la siguiente pasada y se confirman en el
 // heartbeat siguiente. Las que exigen un CLI más nuevo esperan a que el
 // daemon se actualice (el servidor las repite hasta que se confirman).
 func (d *Daemon) acceptResyncs(ctx context.Context, reqs []api.ResyncRequest) {
 	for _, r := range reqs {
-		if !d.knows(r.ToolKind) {
-			d.log.WarnContext(ctx, "resync for unknown collector ignored", "collector", r.ToolKind)
+		if !d.translators.Knows(r.ToolKind) {
+			d.log.WarnContext(ctx, "resync for unknown tool ignored", "tool", r.ToolKind)
 			continue
 		}
 		if d.needs(r.MinCLIVersion) {
-			d.log.InfoContext(ctx, "resync needs a newer CLI", "collector", r.ToolKind, "minCliVersion", r.MinCLIVersion)
+			d.log.InfoContext(ctx, "resync needs a newer CLI", "tool", r.ToolKind, "minCliVersion", r.MinCLIVersion)
 			d.wantUpdate = true
 			continue
 		}
 		since, err := translate.ParseSince(r.Since)
 		if err != nil {
-			d.log.WarnContext(ctx, "resync with invalid date ignored", "collector", r.ToolKind, "error", err)
+			d.log.WarnContext(ctx, "resync with invalid date ignored", "tool", r.ToolKind, "error", err)
 			continue
 		}
 		if err := translate.RequestResync(ctx, d.db, translate.Resync{ID: r.ID, Kind: r.ToolKind, Since: since}, d.now()); err != nil {
 			d.log.WarnContext(ctx, "cannot record resync", "error", err)
 		}
 	}
-}
-
-// knows dice si alguien puede releer esa herramienta.
-func (d *Daemon) knows(kind string) bool {
-	if d.translators != nil {
-		return d.translators.Knows(kind)
-	}
-	_, ok := d.registry.Find(kind)
-	return ok
 }
 
 func endSpan(span trace.Span, err error) {
@@ -782,7 +776,7 @@ func endSpan(span trace.Span, err error) {
 // atributos de persona.
 type metrics struct {
 	read, malformed, enqueued, discarded, sent, rejected metric.Int64Counter
-	missing, unknown                                     metric.Int64Counter
+	missing, unknown, configured                         metric.Int64Counter
 	queueSize, waiting                                   metric.Int64Gauge
 }
 
@@ -823,6 +817,7 @@ func newMetrics() (metrics, error) {
 	out.rejected = counter("forge.cli.events.rejected", "Consumos rechazados por el servidor")
 	out.missing = count("forge.cli.signals.missing", "Señales que la herramienta numeró y no han llegado (D104)", "{signal}")
 	out.unknown = count("forge.cli.signals.unknown_attributes", "Atributos de una llamada que la lista blanca no conoce (D104)", "{attribute}")
+	out.configured = count("forge.cli.tools.configured", "Herramientas revisadas tras actualizar el CLI, por cómo quedan (D211)", "{tool}")
 	gauge := func(name, desc string) metric.Int64Gauge {
 		g, err := m.Int64Gauge(name, metric.WithDescription(desc), metric.WithUnit("{event}"))
 		errs = append(errs, err)

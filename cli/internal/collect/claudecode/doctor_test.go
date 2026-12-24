@@ -61,26 +61,3 @@ func TestDoctorWarnsWhenTranscriptsAreDisabled(t *testing.T) {
 func contains(f harnesscfg.Finding, s string) bool {
 	return strings.Contains(f.Title+f.Detail+f.Fix+f.Code, s)
 }
-
-func TestConfigureInstallsTheStatusline(t *testing.T) {
-	home := t.TempDir()
-	env := collect.Env{UserHome: home, ForgeHome: filepath.Join(home, "forge"), GOOS: "linux", Getenv: func(string) string { return "" }}
-	c := claudecode.New()
-	if got := c.Targets(env); got != nil {
-		t.Fatalf("Targets without Claude Code = %v", got)
-	}
-	if err := os.MkdirAll(filepath.Join(home, ".claude", "projects"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	changed, err := c.Configure(env)
-	if err != nil || len(changed) != 1 {
-		t.Fatalf("Configure = %v, %v", changed, err)
-	}
-	f := c.Diagnose(context.Background(), env)
-	if f[1].ID != "claude_code.statusline" || f[1].Status != harnesscfg.CheckOK {
-		t.Fatalf("after Configure = %+v", f)
-	}
-	if changed, _ := c.Configure(env); len(changed) != 0 {
-		t.Fatal("Configure is not idempotent")
-	}
-}

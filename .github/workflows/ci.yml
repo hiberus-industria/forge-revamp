@@ -94,6 +94,32 @@ jobs:
         if: runner.os == 'macOS'
         env: { FORGE_LAUNCHCTL_E2E: "1" }
 
+  # El CLI publicado se actualiza solo y activa las herramientas de verdad, contra un modelo simulado; después,
+  # desinstalar e instalar de cero. En macOS, Windows y WSL, a mano: otlp-viability.yml.
+  activation:
+    name: activación tras actualizar (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - run: tools/otlp-viability/install-tools.sh
+      - name: Sesión de systemd del usuario
+        run: |
+          sudo loginctl enable-linger "$USER" && sleep 2
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Código del CLI publicado
+        run: |
+          git fetch --depth 1 origin tag cli-v0.6.0
+          mkdir "$RUNNER_TEMP/published" && git archive cli-v0.6.0:cli | tar x -C "$RUNNER_TEMP/published"
+      - run: FORGE_PUBLISHED_CLI="$RUNNER_TEMP/published" FORGE_ACTIVATION_E2E="$GITHUB_WORKSPACE/tools/otlp-viability" go test -v -count=1 -timeout 20m -run TestActivationEndToEnd ./internal/update
+        working-directory: cli
+
   go-windows:
     name: cli en Windows (credenciales DPAPI, id de máquina, registro del instalador, receptor, guardián, actualización)
     runs-on: windows-latest

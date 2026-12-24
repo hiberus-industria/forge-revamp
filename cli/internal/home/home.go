@@ -81,6 +81,10 @@ func (h Home) SupervisorLock() string { return filepath.Join(h.State(), "supervi
 // una sola actualización a la vez.
 func (h Home) UpdateLock() string { return filepath.Join(h.State(), "update.lock") }
 
+// ActivationLock lo retiene quien configura las herramientas (forge setup, forge doctor
+// --fix o el daemon tras actualizarse), y el daemon mientras lee como antes de activarlas.
+func (h Home) ActivationLock() string { return filepath.Join(h.State(), "activation.lock") }
+
 // RestartSignal y StopSignal son las señales al daemon, al receptor y al guardián
 // (internal/control): reiniciarse con el binario nuevo tras forge update, o
 // pararse en forge uninstall.

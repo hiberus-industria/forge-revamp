@@ -13,6 +13,8 @@ import (
 
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/collect/schema"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/journal"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/translate"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
@@ -31,46 +33,32 @@ func findCollector(reg collect.Registry, tool string) (collect.Collector, error)
 	return nil, fmt.Errorf("no hay recolector %q (disponibles: %s)", tool, known)
 }
 
-// resyncKind comprueba que --tool se puede releer, por los recolectores o por los
-// traductores, según lo que ejecute el daemon.
-func resyncKind(tool string) (string, error) {
-	if !translating() {
-		c, err := findCollector(collectors(), tool)
-		if err != nil {
-			return "", err
-		}
-		return c.Kind(), nil
+// resyncKinds son las herramientas cuyo diario se puede volver a traducir.
+func resyncKinds() []string {
+	var out []string
+	for _, t := range translate.Tools(nil) {
+		out = append(out, t.Kinds...)
 	}
-	var known []string
-	for _, t := range translate.Tools() {
-		known = append(known, t.Kinds...)
-	}
-	if !slices.Contains(known, tool) {
-		return "", fmt.Errorf("no hay traductor %q (disponibles: %s)", tool, strings.Join(known, ", "))
-	}
-	return tool, nil
+	return out
 }
 
 func newResyncCmd() *cobra.Command {
 	var tool, since string
+	kinds := strings.Join(resyncKinds(), ", ")
 	cmd := &cobra.Command{
 		Use:   "resync --tool X --since AAAA-MM-DD",
-		Short: "Vuelve a leer un harness desde una fecha (lo hace el daemon en su próxima pasada)",
-		Long: "Reinicia el cursor de un recolector y vuelve a leer desde la fecha mientras el harness " +
-			"conserve los datos (D56). Lo ya enviado no se duplica. Un recolector en pausa no lo necesita: " +
-			"su cursor no avanzó.",
+		Short: "Vuelve a traducir lo que envió una herramienta desde una fecha (lo hace el daemon en su próxima pasada)",
+		Long: "Lee otra vez el diario de este equipo desde el inicio de ese día (Europe/Madrid), que guarda 30 días, " +
+			"con las reglas de esta versión de Forge (D56). Lo ya enviado no se duplica: solo se corrige.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
-			kind, err := resyncKind(tool)
+			if !slices.Contains(resyncKinds(), tool) {
+				return fmt.Errorf("--tool %q no es una herramienta de Forge (disponibles: %s)", tool, kinds)
+			}
+			now := time.Now()
+			from, err := resyncSince(since, now)
 			if err != nil {
 				return err
-			}
-			from, err := translate.ParseSince(since)
-			if err != nil {
-				return fmt.Errorf("--since %q no es una fecha AAAA-MM-DD válida", since)
-			}
-			if from.After(time.Now()) {
-				return errors.New("--since no puede ser una fecha futura")
 			}
 			l, err := openLocal()
 			if err != nil {
@@ -81,27 +69,38 @@ func newResyncCmd() *cobra.Command {
 				return err
 			}
 			defer func() { err = errors.Join(err, db.Close()) }()
-			st, err := collect.LoadState(cmd.Context(), db, kind, time.Now())
-			if err != nil {
+			if err := translate.RequestResync(cmd.Context(), db, translate.Resync{Kind: tool, Since: from}, now); err != nil {
 				return err
 			}
-			if err := translate.RequestResync(cmd.Context(), db, translate.Resync{Kind: kind, Since: from}, time.Now()); err != nil {
-				return err
-			}
-			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "Relectura de %s desde el %s anotada: el daemon la hará en su próxima pasada.\n",
-				kind, from.In(translate.Madrid).Format("02/01/2006"))
-			if st.Paused() {
-				_, _ = fmt.Fprintln(out, "El recolector está en pausa: se hará cuando vuelva a entender la fuente.")
-			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Relectura de %s desde el %s anotada: el daemon la hará en su próxima pasada.\n",
+				harnesscfg.DisplayName(tool), from.In(translate.Madrid).Format("02/01/2006"))
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&tool, "tool", "", "recolector (tool.kind), p. ej. claude_code")
-	cmd.Flags().StringVar(&since, "since", "", "fecha desde la que releer (AAAA-MM-DD)")
+	cmd.Flags().StringVar(&tool, "tool", "", "herramienta: "+kinds)
+	cmd.Flags().StringVar(&since, "since", "", "fecha desde la que releer (AAAA-MM-DD), como mucho hace 30 días")
 	_ = cmd.MarkFlagRequired("tool")
 	_ = cmd.MarkFlagRequired("since")
 	return cmd
+}
+
+// resyncSince es el inicio de ese día, si el diario llega hasta él.
+func resyncSince(since string, now time.Time) (time.Time, error) {
+	from, err := translate.ParseSince(since)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("--since %q no es una fecha AAAA-MM-DD válida", since)
+	}
+	if from.After(now) {
+		return time.Time{}, errors.New("--since no puede ser una fecha futura")
+	}
+	today, err := translate.ParseSince(now.In(translate.Madrid).Format(time.DateOnly))
+	if err != nil {
+		return time.Time{}, err
+	}
+	if oldest := today.In(translate.Madrid).AddDate(0, 0, -journal.Keep); from.Before(oldest) {
+		return time.Time{}, fmt.Errorf("el diario guarda %d días: --since puede ser, como pronto, %s", journal.Keep, oldest.Format(time.DateOnly))
+	}
+	return from, nil
 }
 
 func newDebugCmd() *cobra.Command {

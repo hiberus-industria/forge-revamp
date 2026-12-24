@@ -1,8 +1,8 @@
 // Package telemetry configura la telemetría propia del CLI (D130): trazas,
 // métricas y logs por OTLP con las variables estándar OTEL_*. Solo exporta si
-// OTEL_EXPORTER_OTLP_ENDPOINT está definido (desarrollo con Aspire); en los
-// equipos de la gente no sale nada y el diagnóstico es ~/forge/logs, status y
-// el heartbeat (08 § Errores y telemetría propia).
+// OTEL_EXPORTER_OTLP_ENDPOINT está definido y no es el propio receptor (desarrollo
+// con Aspire); en los equipos de la gente no sale nada y el diagnóstico es
+// ~/forge/logs, status y el heartbeat (08 § Errores y telemetría propia).
 package telemetry
 
 import (
@@ -11,7 +11,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
@@ -33,15 +38,34 @@ const Scope = "github.com/hiberus-industria/forge/cli"
 // Shutdown vacía y cierra los exportadores.
 type Shutdown func(context.Context) error
 
-// Enabled dice si hay destino OTLP configurado.
-func Enabled() bool { return os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" }
+// endpointVars son las variables que dicen adónde va cada señal, la general primero.
+var endpointVars = []string{
+	"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+}
+
+// Enabled dice si hay destino OTLP configurado y ninguna señal va al receptor de Forge, que
+// atiende en port: la herramienta que lanza un proceso le pasa las variables que le puso
+// Forge, y Forge se enviaría su telemetría a sí mismo.
+func Enabled(port int) bool {
+	return os.Getenv(endpointVars[0]) != "" && !slices.ContainsFunc(endpointVars, func(name string) bool { return toReceiver(os.Getenv(name), port) })
+}
+
+func toReceiver(endpoint string, port int) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Port() != strconv.Itoa(port) {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return strings.EqualFold(u.Hostname(), "localhost") || ip != nil && ip.IsLoopback()
+}
 
 // Setup instala los proveedores globales de OpenTelemetry y devuelve el logger
-// de la aplicación: siempre escribe en out y, con OTLP, también en OTel.
+// de la aplicación: siempre escribe en out y, con OTLP, también en OTel. port es el del
+// receptor de Forge en este equipo.
 // Sin OTLP los proveedores globales siguen siendo no-op.
-func Setup(ctx context.Context, version string, out io.Writer, level slog.Level) (*slog.Logger, Shutdown, error) {
+func Setup(ctx context.Context, version string, port int, out io.Writer, level slog.Level) (*slog.Logger, Shutdown, error) {
 	local := slog.NewTextHandler(out, &slog.HandlerOptions{Level: level})
-	if !Enabled() {
+	if !Enabled(port) {
 		return slog.New(local), func(context.Context) error { return nil }, nil
 	}
 	// Sin schema propio: así no choca con el del SDK al actualizarlo (Merge falla si difieren).

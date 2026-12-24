@@ -9,12 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/hiberus-industria/forge/cli/internal/semver"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // runTimeout es lo que puede tardar cualquier orden del binario.
@@ -27,35 +25,48 @@ var callTimeout = 10 * time.Second
 // al entorno. nil = no está instalado.
 type Run func(ctx context.Context, env []string, args ...string) ([]byte, error)
 
-// Installed es Exec, o nil si no se encuentra el binario.
-func Installed() Run {
-	if _, ok := Find(); !ok {
-		return nil
+// Find busca el binario de opencode: el que guardó forge setup (saved), si sigue ahí, o
+// donde lo encuentre Env.
+func Find(e harnesscfg.Env, saved string) (string, bool) {
+	if info, err := os.Stat(saved); err == nil && info.Mode().IsRegular() && filepath.IsAbs(saved) {
+		return saved, true
 	}
-	return Exec
+	return e.Program("opencode")
 }
 
-// Exec ejecuta el binario que da Find. Su salida de errores no pasa a los de Forge: puede
-// llevar texto, y con una configuración rota la copia entera, con claves de la persona.
-func Exec(ctx context.Context, env []string, args ...string) ([]byte, error) {
-	bin, ok := Find()
-	if !ok {
-		return nil, ErrNoBinary
+// Installed es Exec, o nil si no se encuentra el binario.
+func Installed(e harnesscfg.Env, saved string) Run {
+	if _, ok := Find(e, saved); !ok {
+		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, runTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = append(os.Environ(), env...)
-	cmd.WaitDelay = time.Second
-	hide(cmd)
-	out, err := cmd.Output()
-	if ctx.Err() != nil {
-		err = ctx.Err()
+	return Exec(e, saved)
+}
+
+// Exec ejecuta el binario que da Find, que se busca en cada orden: puede instalarse o
+// cambiar de sitio con el daemon en marcha. Su salida de errores no pasa a los de Forge:
+// puede llevar texto, y con una configuración rota la copia entera, con claves de la
+// persona.
+func Exec(e harnesscfg.Env, saved string) Run {
+	return func(ctx context.Context, env []string, args ...string) ([]byte, error) {
+		bin, ok := Find(e, saved)
+		if !ok {
+			return nil, ErrNoBinary
+		}
+		ctx, cancel := context.WithTimeout(ctx, runTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Env = append(os.Environ(), env...)
+		cmd.WaitDelay = time.Second
+		hide(cmd)
+		out, err := cmd.Output()
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			return out, fmt.Errorf("run opencode: %w", err)
+		}
+		return out, nil
 	}
-	if err != nil {
-		return out, fmt.Errorf("run opencode: %w", err)
-	}
-	return out, nil
 }
 
 // sessionID es la forma de sus ids. El que llega en una señal puede haberlo escrito
@@ -209,6 +220,9 @@ func (s Service) api(ctx context.Context, c Conn, into any, operation string, ar
 
 // run hace una pregunta y devuelve lo que contesta, también si falla.
 func (s Service) run(ctx context.Context, env []string, args ...string) ([]byte, error) {
+	if s.Run == nil {
+		return nil, ErrNoBinary
+	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	out, err := s.Run(ctx, env, args...)
@@ -216,59 +230,4 @@ func (s Service) run(ctx context.Context, env []string, args ...string) ([]byte,
 		return out, fmt.Errorf("opencode %s %s: %w", args[0], args[1], err)
 	}
 	return out, nil
-}
-
-// Find busca el binario de opencode: en el PATH y donde lo dejan sus instaladores,
-// porque el daemon arranca con un PATH mínimo (launchd) o con el que había al
-// instalarlo.
-func Find() (string, bool) {
-	for _, dir := range append([]string{""}, installDirs()...) {
-		if p, err := exec.LookPath(filepath.Join(dir, "opencode")); err == nil {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-func installDirs() []string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	in := func(parts ...string) string { return filepath.Join(append([]string{home}, parts...)...) }
-	dirs := []string{
-		in(".opencode", "bin"), // su instalador
-		in(".local", "bin"), in(".bun", "bin"), in(".local", "share", "mise", "shims"),
-		in(".volta", "bin"), in(".npm-global", "bin"), in(".yarn", "bin"),
-	}
-	switch runtime.GOOS {
-	case "windows": // la de Chocolatey no: ya está en el PATH, y si falta puede crearla cualquiera
-		dirs = append(dirs, in("scoop", "shims"), in("AppData", "Roaming", "npm"), in("AppData", "Local", "mise", "shims"),
-			in("AppData", "Local", "Volta", "bin"), in("AppData", "Local", "pnpm"), in("AppData", "Local", "pnpm", "bin"), in("AppData", "Local", "Yarn", "bin"))
-		// Con fnm, npm deja los globales junto a node.exe. El nvm de Windows sí está en el PATH.
-		dirs = append(dirs, nodeBins(in("AppData", "Roaming", "fnm", "node-versions"), "installation")...)
-		return append(dirs, nodeBins(in(".fnm", "node-versions"), "installation")...)
-	case "darwin":
-		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", in("Library", "pnpm"), in("Library", "pnpm", "bin"))
-		dirs = append(dirs, nodeBins(in("Library", "Application Support", "fnm", "node-versions"), "installation", "bin")...)
-	default:
-		dirs = append(dirs, "/home/linuxbrew/.linuxbrew/bin", "/usr/local/bin", in(".local", "share", "pnpm"), in(".local", "share", "pnpm", "bin"))
-	}
-	dirs = append(dirs, nodeBins(in(".local", "share", "fnm", "node-versions"), "installation", "bin")...)
-	dirs = append(dirs, nodeBins(in(".fnm", "node-versions"), "installation", "bin")...) // la de versiones antiguas
-	return append(dirs, nodeBins(in(".nvm", "versions", "node"), "bin")...)
-}
-
-// nodeBins son las carpetas de npm global de cada versión de node que hay en dir, la
-// última primero. No se sabe cuál usa la persona.
-func nodeBins(dir string, bin ...string) (out []string) {
-	versions, _ := os.ReadDir(dir) // si no está, no hay ninguna
-	slices.SortStableFunc(versions, func(x, y os.DirEntry) int {
-		c, _ := semver.Compare(y.Name(), x.Name())
-		return c
-	})
-	for _, v := range versions {
-		out = append(out, filepath.Join(append([]string{dir, v.Name()}, bin...)...))
-	}
-	return out
 }

@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/control"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/installreg"
 	"github.com/hiberus-industria/forge/cli/internal/service"
+	"github.com/hiberus-industria/forge/cli/internal/statedb"
 	"github.com/hiberus-industria/forge/cli/internal/update"
 )
 
@@ -36,6 +38,8 @@ type Options struct {
 	// StopTimeout es lo que se espera a que el daemon pare (el guardián da
 	// 30 s al daemon antes de matarlo).
 	StopTimeout time.Duration
+	// LockTimeout es lo que se espera a que el daemon termine lo que esté activando.
+	LockTimeout time.Duration
 }
 
 // Report es lo que se hizo.
@@ -68,6 +72,10 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	var errs []error
 	e := o.Service
 
+	// Nadie activa nada mientras tanto: el daemon volvería a instalar el servicio a mitad. Sin el
+	// bloqueo se sigue igual.
+	activating, aerr := activation.Lock(ctx, e.Forge, o.LockTimeout)
+
 	// 1. Servicio fuera (launchd y systemd además paran el receptor y el daemon) y
 	// señal de parada para el resto (el guardián de Windows y de WSL).
 	errs = append(errs, service.Uninstall(ctx, e))
@@ -87,11 +95,20 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		errs = append(errs, ErrByHand)
 	}
 
+	// Con ~/forge se queda lo que decía de ellas: sin esto, tras reinstalar, Forge las daría por
+	// configuradas y la versión siguiente las volvería a configurar sin que nadie lo pida.
+	if err := deactivate(ctx, e); err != nil && !o.Purge {
+		errs = append(errs, err)
+	}
+
 	// 3. Binarios.
 	r.Removed, r.Leftover, err = removeBinaries(e.Exe, o.GOOS == "windows")
 	errs = append(errs, err)
 	if lerr == nil {
 		_ = guard.Unlock()
+	}
+	if aerr == nil { // antes de borrar el centro: Windows no borra un fichero abierto
+		_ = activating.Unlock()
 	}
 
 	// 4. Lo que registró install.ps1: carpeta en el PATH del usuario y entrada
@@ -111,6 +128,15 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		}
 	}
 	return r, errors.Join(errs...)
+}
+
+// deactivate apunta en state.db que ya no hay herramientas configuradas.
+func deactivate(ctx context.Context, e service.Env) error {
+	db, err := statedb.Open(ctx, e.Forge.StateDB())
+	if err != nil {
+		return err //nolint:wrapcheck // ya dice que es la base de datos
+	}
+	return errors.Join(activation.Deactivate(ctx, db), db.Close())
 }
 
 // removeHarnessConfig quita lo que Forge puso en cada herramienta. Sigue aunque una falle.

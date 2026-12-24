@@ -5,38 +5,34 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
-	"time"
 
-	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
-	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/setup"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
 // SetupDeps son los pasos de forge setup tras el login (la sesión ya está
-// iniciada y la configuración de los harnesses, confirmada).
+// iniciada y la configuración de las herramientas, confirmada).
 type SetupDeps struct {
 	// ForgeHome es la ruta del centro Forge.
 	ForgeHome string
-	// Harnesses son los detectados.
+	// Harnesses son las herramientas detectadas.
 	Harnesses []setup.Harness
-	// Configure aplica la configuración; nil = la persona no quiso.
-	Configure func() ([]string, error)
-	// InstallService instala el servicio y espera al daemon; devuelve el
-	// mecanismo («systemd --user»…).
+	// InstallService instala el servicio, espera al daemon y comprueba que el puerto
+	// atiende; devuelve el mecanismo («systemd --user»…).
 	InstallService func(ctx context.Context) (string, error)
-	// Watcher sigue el backfill que hace el daemon.
-	Watcher *setup.Watcher
-	// Timeout es lo máximo que se espera al backfill: después sigue solo.
-	Timeout time.Duration
-	// Poll es cada cuánto se mira el avance.
-	Poll time.Duration
+	// Configure activa las herramientas; nil = la persona no quiso. Solo se llama si el
+	// puerto atiende.
+	Configure func(ctx context.Context) (activation.Report, error)
+	// Counting dice quién cuenta el uso si la persona no quiso. Se llama tras InstallService.
+	Counting func() activation.Counting
 	// RedmineKey es cómo acabó el paso de la clave de Redmine (nil = no se
 	// muestra).
 	RedmineKey *setup.KeyOutcome
@@ -64,14 +60,14 @@ const (
 	stepHome = iota
 	stepHarnesses
 	stepRedmine
-	stepConfig
 	stepService
-	stepBackfill
+	stepConfig
 )
 
 // SetupResult es cómo terminó setup.
 type SetupResult struct {
-	Progress setup.Progress
+	// Report es cómo han quedado las herramientas.
+	Report activation.Report
 	// Failed: algún paso falló (el comando sale con 1).
 	Failed bool
 }
@@ -79,9 +75,6 @@ type SetupResult struct {
 // RunSetup ejecuta los pasos con Bubble Tea en un terminal y en texto plano
 // si no lo es (instalador sin terminal, CI).
 func RunSetup(ctx context.Context, out io.Writer, deps SetupDeps) (SetupResult, error) {
-	if deps.Poll == 0 {
-		deps.Poll = 500 * time.Millisecond
-	}
 	if !theme.IsTerminal(out) {
 		return runPlainSetup(ctx, out, theme.New(true), deps)
 	}
@@ -99,66 +92,47 @@ func RunSetup(ctx context.Context, out io.Writer, deps SetupDeps) (SetupResult, 
 }
 
 type setupModel struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	th       theme.Theme
-	deps     SetupDeps
-	steps    []setupStep
-	spin     spinner.Model
-	bar      progress.Model
-	progress setup.Progress
-	started  time.Time
-	done     bool
+	ctx    context.Context
+	cancel context.CancelFunc
+	th     theme.Theme
+	deps   SetupDeps
+	steps  []setupStep
+	spin   spinner.Model
+	report activation.Report
+	done   bool
 }
 
 func newSetupModel(ctx context.Context, th theme.Theme, deps SetupDeps) setupModel {
 	m := setupModel{
 		ctx: ctx, th: th, deps: deps,
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(th.Muted)),
-		bar:  progress.New(progress.WithWidth(40), progress.WithColors(th.Ink), progress.WithFillCharacters('━', '─')),
 		steps: []setupStep{
 			{title: "Centro Forge", state: stepDone, detail: deps.ForgeHome},
-			{title: "Harnesses", state: stepDone, detail: harnessList(deps.Harnesses)},
+			{title: "Herramientas", state: stepDone, detail: harnessList(deps.Harnesses)},
 			redmineStep(deps.RedmineKey),
-			{title: "Configuración de los harnesses"},
-			{title: "Servicio"},
-			{title: "Uso del mes"},
+			{title: "Servicio", state: stepRunning},
+			{title: "Telemetría de las herramientas"},
 		},
 	}
 	if len(deps.Harnesses) == 0 {
 		m.steps[stepHarnesses].state = stepWarn
 	}
-	m.steps[stepConfig].state = stepRunning
 	return m
 }
 
 type (
-	configDoneMsg struct {
-		changed []string
-		err     error
-	}
 	serviceDoneMsg struct {
 		mechanism string
 		err       error
 	}
-	progressMsg struct {
-		p   setup.Progress
-		err error
+	configDoneMsg struct {
+		report activation.Report
+		err    error
 	}
 )
 
 func (m setupModel) Init() tea.Cmd {
-	return tea.Batch(m.spin.Tick, tea.RequestBackgroundColor, m.configure())
-}
-
-func (m setupModel) configure() tea.Cmd {
-	return func() tea.Msg {
-		if m.deps.Configure == nil {
-			return configDoneMsg{changed: nil, err: errSkipped}
-		}
-		ch, err := m.deps.Configure()
-		return configDoneMsg{changed: ch, err: err}
-	}
+	return tea.Batch(m.spin.Tick, tea.RequestBackgroundColor, m.installService())
 }
 
 func (m setupModel) installService() tea.Cmd {
@@ -168,15 +142,12 @@ func (m setupModel) installService() tea.Cmd {
 	}
 }
 
-func (m setupModel) poll(after time.Duration) tea.Cmd {
-	return tea.Tick(after, func(time.Time) tea.Msg {
-		p, err := m.deps.Watcher.Progress(m.ctx)
-		return progressMsg{p: p, err: err}
-	})
+func (m setupModel) configure() tea.Cmd {
+	return func() tea.Msg {
+		r, err := m.deps.Configure(m.ctx)
+		return configDoneMsg{report: r, err: err}
+	}
 }
-
-// errSkipped marca la configuración que la persona no quiso aplicar.
-var errSkipped = errors.New("skipped")
 
 func (m setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -192,71 +163,72 @@ func (m setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
-	case configDoneMsg:
-		m.steps[stepConfig] = configStep(m.steps[stepConfig], msg.changed, msg.err)
-		m.steps[stepService].state = stepRunning
-		return m, m.installService()
 	case serviceDoneMsg:
-		m.steps[stepService] = serviceStep(m.steps[stepService], msg.mechanism, msg.err)
-		if m.steps[stepService].state == stepFailed {
-			m.steps[stepBackfill].state, m.steps[stepBackfill].detail = stepWarn, "Sin daemon no se lee: ejecuta forge doctor --fix."
-			m.done = true
+		if m.onService(msg); m.done {
 			return m, tea.Quit
 		}
-		m.steps[stepBackfill].state = stepRunning
-		m.started = time.Now()
-		return m, m.poll(0)
-	case progressMsg:
-		return m.onProgress(msg)
+		return m, m.configure()
+	case configDoneMsg:
+		m.onConfig(msg)
+		return m, tea.Quit
 	}
 	return m, nil
 }
 
-func (m setupModel) onProgress(msg progressMsg) (tea.Model, tea.Cmd) {
-	st := &m.steps[stepBackfill]
-	if msg.err != nil {
-		st.state, st.detail, m.done = stepFailed, msg.err.Error(), true
-		return m, tea.Quit
-	}
-	m.progress = msg.p
+// onService anota el servicio. Sin puerto no se configura ninguna herramienta: su uso se
+// perdería.
+func (m *setupModel) onService(msg serviceDoneMsg) {
+	m.steps[stepService] = serviceStep(m.steps[stepService], msg.mechanism, msg.err)
+	config := &m.steps[stepConfig]
 	switch {
-	case msg.p.Blocked != nil:
-		st.state, st.detail, m.done = stepFailed, blockedText(msg.p.Blocked.Reason), true
-		return m, tea.Quit
-	case msg.p.Done():
-		st.state, st.detail, m.done = stepDone, backfillText(msg.p), true
-		return m, tea.Quit
-	case time.Since(m.started) > m.deps.Timeout:
-		st.state, st.detail, m.done = stepWarn, "Sigue en segundo plano: "+backfillText(msg.p)+" Mira el avance con forge status.", true
-		return m, tea.Quit
+	case m.steps[stepService].state == stepFailed:
+		config.state, config.detail, m.done = stepWarn, "Sin configurar: antes tiene que funcionar el servicio.", true
+	case m.deps.Configure == nil:
+		config.state, config.detail, m.done = stepWarn, declined(m.deps.Counting()), true
+	case msg.err != nil:
+		config.state, config.detail, m.done = stepWarn, "Sin configurar: antes tiene que atender el puerto. Forge lo vuelve a intentar solo.", true
+	default:
+		config.state = stepRunning
 	}
-	return m, m.poll(m.deps.Poll)
+}
+
+// declined es lo que pasa con el uso de las herramientas cuando la persona no quiere que Forge las
+// configure.
+func declined(c activation.Counting) string {
+	const how = "\nPara configurarlas: forge doctor --fix."
+	switch c {
+	case activation.Collectors:
+		return "Sin configurar, como has pedido: Forge sigue leyendo su uso como hasta ahora." + how
+	case activation.Tools:
+		return "No se ha cambiado nada: Forge sigue contando las que ya estaban configuradas."
+	case activation.Nobody:
+	}
+	return "Sin configurar, como has pedido: Forge no cuenta su uso." + how
+}
+
+func (m *setupModel) onConfig(msg configDoneMsg) {
+	m.report, m.done = msg.report, true
+	m.steps[stepConfig] = configStep(m.steps[stepConfig], msg.report, msg.err)
 }
 
 func (m setupModel) View() tea.View {
 	th := m.th
 	var b strings.Builder
 	b.WriteString(header(th, "setup"))
-	for i, s := range m.steps {
+	for _, s := range m.steps {
 		if s.state == stepSkipped {
 			continue
 		}
 		b.WriteString(stepLine(th, s, m.spin.View()) + "\n")
-		if i == stepBackfill && s.state == stepRunning {
-			b.WriteString("    " + m.bar.ViewAs(m.progress.Fraction()) + "  " +
-				th.Muted.Render(backfillCounts(m.progress)) + "\n")
-		}
 	}
-	if m.done {
-		b.WriteString("\n" + setupSummary(th, m.progress, m.steps))
-	} else {
-		b.WriteString("\n" + th.Muted.Render("Esc para salir: el daemon sigue solo") + "\n")
+	if !m.done {
+		b.WriteString("\n" + th.Muted.Render("Esc para salir: Forge sigue solo") + "\n")
 	}
 	return tea.NewView(b.String())
 }
 
 func (m setupModel) result() SetupResult {
-	r := SetupResult{Progress: m.progress}
+	r := SetupResult{Report: m.report}
 	for _, s := range m.steps {
 		if s.state == stepFailed {
 			r.Failed = true
@@ -303,38 +275,44 @@ func redmineStep(k *setup.KeyOutcome) setupStep {
 
 func harnessList(hs []setup.Harness) string {
 	if len(hs) == 0 {
-		return "Ninguno detectado: instala Claude Code, opencode, Copilot CLI o VS Code y ejecuta forge setup otra vez."
+		return "Ninguna detectada: instala Claude Code, Codex, Copilot CLI, opencode o VS Code y ejecuta forge setup otra vez."
 	}
 	parts := make([]string, len(hs))
 	for i, h := range hs {
 		parts[i] = h.Name
-		if h.Version != "" {
-			parts[i] += " " + h.Version
-		}
 	}
 	return strings.Join(parts, " · ")
 }
 
-func configStep(s setupStep, changed []string, err error) setupStep {
+// configStep resume cómo han quedado las herramientas; el detalle, con sus ficheros, lo da
+// RenderActivation al terminar.
+func configStep(s setupStep, r activation.Report, err error) setupStep {
+	if err != nil {
+		s.state, s.detail = stepFailed, err.Error()
+		return s
+	}
+	s.state, s.detail = stepDone, "Ninguna que configurar."
+	if r.InBackground {
+		s.state = stepWarn
+	}
+	var ready []string
+	for _, t := range r.Tools {
+		switch state, _ := toolText(t); state {
+		case stepDone:
+			ready = append(ready, harnesscfg.DisplayName(t.Kind))
+		case stepFailed:
+			s.state = stepFailed
+		default:
+			if s.state == stepDone {
+				s.state = stepWarn
+			}
+		}
+	}
 	switch {
-	case errors.Is(err, errSkipped):
-		s.state, s.detail = stepWarn, "Sin aplicar: forge doctor --fix la aplica cuando quieras."
-	case len(changed) == 0 && err == nil:
-		s.state, s.detail = stepDone, "Ya estaba lista."
-	default:
-		s.state = stepDone
-		var lines []string
-		if len(changed) > 0 {
-			lines = append(lines, "Cambiado (con copia .forge-backup): "+strings.Join(changed, ", "))
-		}
-		manual, rest := harnesscfg.ByHand(err)
-		for _, m := range manual { // lo arregla la persona, y setup sigue
-			s.state, lines = stepWarn, append(lines, m.Help()+".")
-		}
-		for _, e := range rest {
-			s.state, lines = stepFailed, append(lines, e.Error())
-		}
-		s.detail = strings.Join(lines, "\n")
+	case len(ready) > 0:
+		s.detail = "Listas: " + strings.Join(ready, ", ") + "."
+	case len(r.Tools) > 0 || r.InBackground:
+		s.detail = "Ninguna lista todavía."
 	}
 	return s
 }
@@ -352,118 +330,51 @@ func serviceStep(s setupStep, mechanism string, err error) setupStep {
 	return s
 }
 
-func blockedText(reason string) string {
-	switch reason {
-	case queue.BlockedDeviceRevoked:
-		return "Envío parado: dispositivo revocado. Ejecuta forge login."
-	case queue.BlockedNoAccess:
-		return "Envío parado. " + queue.NoAccessText + " y después ejecuta forge login."
+// RenderSetupEnd cierra forge setup: cómo ha quedado cada herramienta, lo que Forge no puede
+// contar y qué hacer después.
+func RenderSetupEnd(th theme.Theme, res SetupResult, hs []setup.Harness) string {
+	out := RenderActivation(th, res.Report)
+	has := func(kind string) bool {
+		return slices.ContainsFunc(hs, func(h setup.Harness) bool { return h.Kind == kind })
 	}
-	return "Envío parado: sesión caducada. Ejecuta forge login."
-}
-
-func backfillCounts(p setup.Progress) string {
-	return theme.Count(p.SentEvents(), "uso enviado", "usos enviados") + " · " + theme.Int(p.Pending) + " en cola"
-}
-
-// backfillText resume lo enviado desde el día 1 del mes.
-func backfillText(p setup.Progress) string {
-	if p.SentEvents() == 0 {
-		return "Nada que enviar desde el día 1: lo que uses a partir de ahora llegará solo."
+	var limits []string
+	if has("copilot_vscode") {
+		limits = append(limits, "VS Code conectado a otro equipo por SSH (Remote-SSH).")
 	}
-	return theme.Count(p.SentEvents(), "uso enviado", "usos enviados") + " desde el día 1 del mes."
-}
-
-// setupSummary es la tarjeta final: lo enviado por harness con el coste que
-// informa cada uno (la valoración la hace el servidor) y qué hacer después.
-func setupSummary(th theme.Theme, p setup.Progress, steps []setupStep) string {
-	var rows []row
-	for _, t := range p.Sent {
-		v := theme.Count(t.Events, "uso", "usos")
-		if c := reportedCost(t.CostUSD, t.Credits); c != "" {
-			v += th.Muted.Render(" · " + c)
+	if has("opencode") {
+		limits = append(limits, "opencode run, si no has abierto opencode desde este setup o el arranque.")
+	}
+	if len(limits) > 0 {
+		out += "\n" + th.Title.Render("Lo que Forge no cuenta") + "\n"
+		for _, l := range limits {
+			out += indented(th.Text, l) + "\n"
 		}
-		rows = append(rows, row{harnesscfg.DisplayName(t.ToolKind), th.Text.Render(v)})
 	}
 	next := "forge status para ver el envío; forge doctor si algo no cuadra."
-	for i, s := range steps {
-		// La clave de Redmine pendiente, la configuración y el receptor ya dicen qué hacer en su
-		// línea.
-		if s.state == stepFailed || s.state == stepWarn && i != stepRedmine && i != stepConfig && i != stepService {
-			next = "forge doctor te dice qué falta y forge doctor --fix lo arregla."
-		}
+	if res.Failed {
+		next = "forge doctor dice qué falta y qué hacer."
 	}
-	rows = append(rows, row{"Siguiente", th.Text.Render(next)})
-	return card(th, "Listo", rows) + "\n"
-}
-
-// reportedCost es el coste que informa el propio harness (opencode en USD,
-// Copilot en créditos); Claude Code no lo da y lo valora el servidor.
-func reportedCost(usd, credits float64) string {
-	var parts []string
-	if usd > 0 {
-		parts = append(parts, money(usd)+" $ según el harness")
-	}
-	if credits > 0 {
-		parts = append(parts, money(credits)+" créditos")
-	}
-	return strings.Join(parts, " · ")
-}
-
-// money formatea con dos decimales en es-ES (1.234,56).
-func money(v float64) string {
-	cents := int64(v*100 + 0.5)
-	return theme.Int(cents/100) + "," + fmt.Sprintf("%02d", cents%100)
+	return out + "\n" + card(th, "Listo", []row{{"Siguiente", th.Text.Render(next)}}) + "\n"
 }
 
 // runPlainSetup es setup sin terminal: una línea por paso.
 func runPlainSetup(ctx context.Context, out io.Writer, th theme.Theme, deps SetupDeps) (SetupResult, error) {
 	m := newSetupModel(ctx, th, deps)
-	show := func(i int) {
-		if m.steps[i].state != stepSkipped {
-			theme.Print(out, stepLine(th, m.steps[i], "…")+"\n")
+	show := func(steps ...int) {
+		for _, i := range steps {
+			if m.steps[i].state != stepSkipped {
+				theme.Print(out, stepLine(th, m.steps[i], "…")+"\n")
+			}
 		}
 	}
-	show(stepHome)
-	show(stepHarnesses)
-	show(stepRedmine)
-
-	var cerr error
-	var changed []string
-	if deps.Configure == nil {
-		cerr = errSkipped
-	} else {
-		changed, cerr = deps.Configure()
-	}
-	m.steps[stepConfig] = configStep(m.steps[stepConfig], changed, cerr)
-	show(stepConfig)
-
+	show(stepHome, stepHarnesses, stepRedmine)
 	mech, err := deps.InstallService(ctx)
-	m.steps[stepService] = serviceStep(m.steps[stepService], mech, err)
+	m.onService(serviceDoneMsg{mechanism: mech, err: err})
 	show(stepService)
-	if m.steps[stepService].state == stepFailed {
-		m.steps[stepBackfill].state, m.steps[stepBackfill].detail = stepWarn, "Sin daemon no se lee: ejecuta forge doctor --fix."
-		show(stepBackfill)
-		return m.result(), nil
+	if !m.done {
+		r, err := deps.Configure(ctx)
+		m.onConfig(configDoneMsg{report: r, err: err})
 	}
-
-	m.started = time.Now()
-	m.steps[stepBackfill].state = stepRunning
-	theme.Print(out, "  … Uso del mes: esperando al daemon (lee desde el día 1)\n")
-	for !m.done {
-		p, err := deps.Watcher.Progress(ctx)
-		next, _ := m.onProgress(progressMsg{p: p, err: err})
-		m = next.(setupModel)
-		if m.done {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return m.result(), ctx.Err()
-		case <-time.After(deps.Poll):
-		}
-	}
-	show(stepBackfill)
-	theme.Print(out, "\n"+setupSummary(th, m.progress, m.steps))
+	show(stepConfig)
 	return m.result(), nil
 }

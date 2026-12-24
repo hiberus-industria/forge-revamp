@@ -496,16 +496,23 @@ func TestRereadsFromTheOldestDate(t *testing.T) {
 	}
 }
 
-func TestFoldersLastThirtyDays(t *testing.T) {
+// Una carpeta dura lo que el diario, con su día de más: quien relee desde el día más antiguo la necesita.
+func TestFoldersLastAsLongAsTheJournal(t *testing.T) {
 	h := newHarness(t)
 	h.receive(claudeFolder("SessionStart", "old", "", "/home/ana/a", h.now), claudeFolder("SessionStart", "new", "", "/home/ana/a", h.now.AddDate(0, 0, 5)))
 	h.pass(claudeCode)
-	h.now = h.now.AddDate(0, 0, 31)
-	h.receive(claudeCall("new", "r", h.now, nil))
-	h.pass(claudeCode)
-	h.pass(claudeCode)
-	if got := one[string](h, "SELECT group_concat(session_id) FROM session_folders"); got != "new" {
-		t.Fatalf("folders of %s", got)
+	start := h.now
+	for _, tc := range []struct {
+		days int
+		want string
+	}{{31, "new old"}, {32, "new"}} {
+		h.now = start.AddDate(0, 0, tc.days)
+		h.receive(claudeCall("new", itoa(tc.days), h.now, nil))
+		h.pass(claudeCode)
+		h.pass(claudeCode)
+		if got := one[string](h, "SELECT group_concat(session_id, ' ') FROM (SELECT session_id FROM session_folders ORDER BY session_id)"); got != tc.want {
+			t.Fatalf("after %d days: folders of %s", tc.days, got)
+		}
 	}
 }
 

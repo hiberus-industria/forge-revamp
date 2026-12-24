@@ -12,6 +12,11 @@ import (
 
 func check(e harnesscfg.Env) bool { return PluginFinding(e).Status == harnesscfg.CheckOK }
 
+func apply(e harnesscfg.Env) (bool, error) {
+	c, err := applyPlugin(e)
+	return len(c.Files) > 0, err
+}
+
 func remove(e harnesscfg.Env) (bool, error) {
 	c, err := removePlugin(e)
 	return len(c.Files) > 0, err
@@ -24,7 +29,7 @@ func TestApplyCheckRemove(t *testing.T) {
 	if check(e) {
 		t.Fatal("Check before Apply")
 	}
-	if changed, err := ApplyPlugin(e); err != nil || !changed {
+	if changed, err := apply(e); err != nil || !changed {
 		t.Fatalf("Apply = %v, %v", changed, err)
 	}
 	if !check(e) {
@@ -34,7 +39,7 @@ func TestApplyCheckRemove(t *testing.T) {
 	if !strings.Contains(string(src), `const FORGE = "C:\\Users\\Ana \"A\"\\forge.exe"`) {
 		t.Fatalf("exe not escaped:\n%s", src)
 	}
-	if changed, _ := ApplyPlugin(e); changed {
+	if changed, _ := apply(e); changed {
 		t.Fatal("second Apply must not change")
 	}
 	other := e
@@ -60,7 +65,7 @@ func TestDoesNotTouchSomeoneElsesPlugin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tui.js"), []byte("export default {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyPlugin(e); err == nil {
+	if _, err := apply(e); err == nil {
 		t.Fatal("Apply over a foreign plugin must fail")
 	}
 	if changed, err := remove(e); err != nil || changed {

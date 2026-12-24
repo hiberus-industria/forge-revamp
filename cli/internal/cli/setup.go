@@ -8,14 +8,13 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"charm.land/huh/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/api"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
-	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/service"
@@ -25,19 +24,18 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
-// backfillTimeout es lo máximo que setup espera al backfill del mes; después
-// el daemon sigue solo y forge status muestra el avance.
-const backfillTimeout = 10 * time.Minute
-
-func newSetupCmd() *cobra.Command {
+func newSetupCmd(version string) *cobra.Command {
 	var yes, noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Deja Forge listo en este equipo: sesión, harnesses, servicio y el uso del mes",
+		Short: "Deja Forge listo en este equipo: sesión, servicio y telemetría de tus herramientas",
 		Args:  cobra.NoArgs,
 		// setup instala el servicio él mismo.
 		Annotations: map[string]string{noEnsure: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
+			if devHome() {
+				return errDevActivation
+			}
 			ctx := cmd.Context()
 			l, err := openLocal()
 			if err != nil {
@@ -65,33 +63,31 @@ func newSetupCmd() *cobra.Command {
 			// 2. Clave de Redmine (posponible): con el token vigente, sin refrescarlo.
 			key := redmineKeyStep(ctx, api.New(l.server, credentials.CurrentSource{Store: l.credentials(), Server: l.server}), !yes && interactive())
 
-			// 3. Harnesses y confirmación de lo que se va a cambiar.
-			reg, env := collectors(), l.collectEnv()
-			hs := setup.Detect(reg, env)
-			configure := func() ([]string, error) { return setup.Configure(reg, env) }
-			if targets := setup.Targets(hs); len(targets) > 0 && !yes && interactive() {
-				ok, err := confirmConfig(ctx, targets)
-				if err != nil {
+			// 3. Herramientas, y confirmación de lo que se va a cambiar.
+			h, err := l.harness(ctx, db)
+			if err != nil {
+				return err
+			}
+			if err := savePlaces(ctx, db, h.Env); err != nil {
+				return err
+			}
+			if h, err = l.harness(ctx, db); err != nil {
+				return err
+			}
+			hs := setup.Detect(h.tools(), h.Env)
+			accepted := true
+			if len(hs) > 0 && !yes && interactive() {
+				if accepted, err = confirmConfig(ctx, setup.Targets(hs)); err != nil {
 					return err
-				}
-				if !ok {
-					configure = nil
 				}
 			}
 
-			// 4. Servicio y backfill del mes (lo hace el daemon).
-			w, err := setup.NewWatcher(ctx, db, daemon.LastPassKey, time.Now())
+			// 4. Servicio y, con el puerto ya atendiendo, las herramientas.
+			res, err := runActivation(ctx, l, db, version, hs, &key, accepted)
 			if err != nil {
 				return err
 			}
-			res, err := tui.RunSetup(ctx, os.Stdout, tui.SetupDeps{
-				ForgeHome: l.home.Root(), Harnesses: hs, Configure: configure,
-				InstallService: setupService(l), Watcher: w, Timeout: backfillTimeout,
-				RedmineKey: &key,
-			})
-			if err != nil {
-				return err
-			}
+			theme.Print(os.Stdout, tui.RenderSetupEnd(theme.Detect(os.Stdout), res, hs))
 			if res.Failed {
 				return tui.SilentError{Err: errors.New("setup did not finish")}
 			}
@@ -104,9 +100,52 @@ func newSetupCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "configurar los harnesses sin preguntar")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "configurar las herramientas sin preguntar")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "no abrir el navegador en el login")
 	return cmd
+}
+
+// runActivation instala el servicio y configura las herramientas enseñando los pasos. Lo que
+// no termine lo sigue el daemon.
+func runActivation(ctx context.Context, l local, db *sql.DB, version string, hs []setup.Harness, key *setup.KeyOutcome, accepted bool) (tui.SetupResult, error) {
+	mechanism := ""
+	a := l.activation(db, version, func(ctx context.Context) (err error) {
+		mechanism, err = setupService(l)(ctx)
+		return err
+	})
+	var lock *service.Lock
+	var counting activation.Counting
+	defer func() {
+		if lock != nil {
+			_ = lock.Unlock()
+		}
+	}()
+	deps := tui.SetupDeps{
+		ForgeHome: l.home.Root(), Harnesses: hs, RedmineKey: key,
+		InstallService: func(ctx context.Context) (string, error) {
+			var err error
+			if lock, err = l.lockActivation(ctx); err != nil {
+				return "", err
+			}
+			// Antes de instalar el servicio: su daemon lo lee al arrancar.
+			if accepted {
+				err = a.Request(ctx)
+			} else {
+				counting, err = a.Decline(ctx)
+			}
+			if err != nil {
+				return "", err
+			}
+			err = a.OpenPort(ctx)
+			return mechanism, err
+		},
+	}
+	if accepted {
+		deps.Configure = func(ctx context.Context) (activation.Report, error) { return l.configureTools(ctx, a, lock) }
+	} else {
+		deps.Counting = func() activation.Counting { return counting }
+	}
+	return tui.RunSetup(ctx, os.Stdout, deps)
 }
 
 // printSystemdHint enseña cómo activar systemd en una distro de WSL que no lo tiene.
@@ -140,11 +179,11 @@ func needsLogin(ctx context.Context, l local, db *sql.DB) (bool, error) {
 
 func interactive() bool { return theme.IsTerminal(os.Stdin) && theme.IsTerminal(os.Stdout) }
 
-// confirmConfig pregunta antes de tocar la configuración de los harnesses.
+// confirmConfig pregunta antes de tocar la configuración de las herramientas.
 func confirmConfig(ctx context.Context, targets []string) (bool, error) {
 	ok := true
 	desc := "· " + strings.Join(targets, "\n· ") +
-		"\n\nSolo se añade lo de Forge y se guarda una copia (.forge-backup). forge uninstall lo quita."
+		"\n\nSolo se añade lo de Forge, para que le envíen su uso (nunca lo que escribes), y se guarda una copia (.forge-backup). forge uninstall lo quita."
 	err := huh.NewForm(huh.NewGroup(
 		huh.NewConfirm().Title("Forge va a configurar:").Description(desc).
 			Affirmative("Sí, configurar").Negative("Ahora no").Value(&ok),

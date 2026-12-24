@@ -22,7 +22,6 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/jsonc"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/textfile"
-	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/vscode"
 )
 
 const (
@@ -67,6 +66,7 @@ func newMachine(t *testing.T, files map[string]string) *machine {
 		m.must(os.MkdirAll(m.path(d), 0o755))
 	}
 	m.write(".local/bin/copilot", "")
+	m.must(os.Chmod(m.path(".local/bin/copilot"), 0o755))
 	for name, s := range files {
 		m.write(name, s)
 	}
@@ -188,9 +188,7 @@ func (m *machine) apply() (c harnesscfg.Change, manual []*harnesscfg.ManualError
 
 // previousVersion deja lo que ponía Forge antes de la telemetría por el puerto.
 func (m *machine) previousVersion() error {
-	_, serr := vscode.ApplySettings(m.path(codeFile), vscode.OutFile("linux", m.env.ForgeHome))
-	_, cerr := claudecode.ApplyStatusline(m.env)
-	return errors.Join(serr, cerr)
+	return errors.Join(m.previousClaude(), m.previousVSCode())
 }
 
 func (m *machine) remove() {
@@ -1059,11 +1057,8 @@ func TestVSCodeFileExporterIsReplaced(t *testing.T) {
 	const mine = "{\n    \"github.copilot.chat.otel.exporterType\": \"console\",\n    \"a\": 1\n}\n"
 	m := newMachine(t, map[string]string{codeFile: mine, serverEnv: "export A=1"})
 	before := m.snapshot()
-	outfile := vscode.OutFile("linux", m.env.ForgeHome)
-	_, err := vscode.ApplySettings(m.path(codeFile), outfile)
-	m.must(err)
-	_, err = vscode.ApplyServerEnv(m.path(serverEnv), outfile, m.env.ForgeExe)
-	m.must(err)
+	m.must(m.previousVSCode())
+	m.previousServerEnv()
 	if s := m.state("copilot_vscode"); s.State != harnesscfg.Missing {
 		t.Fatalf("state = %+v", s)
 	}

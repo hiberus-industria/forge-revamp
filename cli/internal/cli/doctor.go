@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/daemon"
 	"github.com/hiberus-industria/forge/cli/internal/device"
 	"github.com/hiberus-industria/forge/cli/internal/doctor"
@@ -35,6 +37,9 @@ func newDoctorCmd(version string) *cobra.Command {
 		// Sin --ensure previo: doctor tiene que ver el daemon tal como está.
 		Annotations: map[string]string{noEnsure: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
+			if fix && devHome() {
+				return errDevActivation
+			}
 			ctx := cmd.Context()
 			l, err := openLocal()
 			if err != nil {
@@ -51,9 +56,15 @@ func newDoctorCmd(version string) *cobra.Command {
 			}
 			th := theme.Detect(os.Stdout)
 			r := doctor.Run(ctx, deps)
-			if fix && r.Fixable() {
-				res, ferr := doctor.Fix(ctx, deps, r, installService(l))
-				theme.Print(os.Stdout, "\n"+fixLines(th, res, ferr))
+			if fix {
+				report, err := fixMachine(ctx, l, db, version, r)
+				if err != nil {
+					return err
+				}
+				theme.Print(os.Stdout, tui.RenderActivation(th, report))
+				if deps, err = doctorDeps(ctx, l, db, version, doctor.SourceCommand); err != nil {
+					return err
+				}
 				r = doctor.Run(ctx, deps)
 			}
 			if err := doctor.Save(ctx, db, r); err != nil {
@@ -66,29 +77,42 @@ func newDoctorCmd(version string) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&fix, "fix", false, "reaplica la configuración de los harnesses y el servicio")
+	cmd.Flags().BoolVar(&fix, "fix", false, "repara el servicio y la configuración de tus herramientas")
 	return cmd
 }
 
-func fixLines(th theme.Theme, res doctor.FixResult, err error) string {
-	var b strings.Builder
-	for _, p := range res.Changed {
-		b.WriteString(th.OK.Render(theme.IconDone+" Configurado ") + th.Code.Render(p) + "\n")
+// fixMachine repara el servicio, si hace falta, y vuelve a configurar las herramientas. Que
+// el servicio o el puerto fallen no es un error: lo dice el informe.
+func fixMachine(ctx context.Context, l local, db *sql.DB, version string, r doctor.Report) (activation.Report, error) {
+	lock, err := l.lockActivation(ctx)
+	if err != nil {
+		return activation.Report{}, err
 	}
-	if res.Service {
-		b.WriteString(th.OK.Render(theme.IconDone+" Servicio instalado y daemon en marcha") + "\n")
+	defer func() { _ = lock.Unlock() }()
+	a := l.activation(db, version, func(ctx context.Context) error { return repairService(ctx, l, r) })
+	if err := a.Request(ctx); err != nil {
+		return activation.Report{}, err
 	}
-	manual, rest := harnesscfg.ByHand(err)
-	for _, m := range manual {
-		b.WriteString(th.Highlight.Render(theme.IconWarn) + " " + th.Text.Render(m.Help()+".") + "\n")
+	if err := a.OpenPort(ctx); err != nil {
+		return activation.LoadReport(ctx, db)
 	}
-	for _, e := range rest {
-		b.WriteString(th.Error.Render(theme.IconFail+" "+e.Error()) + "\n")
+	return l.configureTools(ctx, a, lock)
+}
+
+// repairService reinstala el servicio si algo suyo falla. Si está bien no lo toca: el daemon
+// se reiniciaría.
+func repairService(ctx context.Context, l local, r doctor.Report) error {
+	e, err := serviceEnv(l.home)
+	if err != nil {
+		return err
 	}
-	if b.Len() == 0 {
-		b.WriteString(th.Muted.Render("Nada que reaplicar.") + "\n")
+	broken := slices.ContainsFunc(r.Checks, func(c harnesscfg.Finding) bool {
+		return c.ID == "forge.service" && c.Status != harnesscfg.CheckOK
+	})
+	if st, err := service.CheckReceiver(ctx, e); err == nil && st.Installed && st.Err == nil && !broken {
+		return nil
 	}
-	return b.String()
+	return installService(l)(ctx)
 }
 
 // doctorDeps monta las comprobaciones. Desde el daemon (SourceDaemon) no
@@ -106,12 +130,23 @@ func doctorDeps(ctx context.Context, l local, db *sql.DB, version, source string
 	if err != nil {
 		return doctor.Deps{}, err
 	}
+	h, err := l.harness(ctx, db)
+	if err != nil {
+		return doctor.Deps{}, err
+	}
+	stage, err := activation.Load(ctx, db, version)
+	if err != nil {
+		return doctor.Deps{}, err
+	}
 	store := l.credentials()
 	d := doctor.Deps{
-		Version: version, Registry: collectors(), Env: l.collectEnv(), DB: db,
+		Version: version, DB: db, Harness: h.Env,
 		Service:  func(ctx context.Context) (service.Status, error) { return service.Check(ctx, svc) },
 		Session:  store.Load,
 		DeviceID: deviceID, MinCLIVersion: minVersion, Server: l.server, Source: source,
+	}
+	if stage.Collecting && !devHome() {
+		d.Registry, d.Env = collectors(), l.collectEnv()
 	}
 	if source == doctor.SourceCommand {
 		d.Ping = func(ctx context.Context) error { return ping(ctx, l.server) }
@@ -136,7 +171,7 @@ func ping(ctx context.Context, server string) error {
 	return nil
 }
 
-// serviceEnv es el sistema que ven setup y doctor --fix. Es var solo para las pruebas.
+// serviceEnv es el sistema que ven setup, doctor --fix y uninstall. Es var solo para las pruebas.
 var serviceEnv = service.DefaultEnv
 
 // installService instala (o reinstala) el receptor y el daemon y espera a que este

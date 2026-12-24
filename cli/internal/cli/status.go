@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/collect"
 	"github.com/hiberus-industria/forge/cli/internal/config"
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
@@ -22,7 +24,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
 
-func newStatusCmd() *cobra.Command {
+func newStatusCmd(version string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Estado de la sesión, del daemon y del envío",
@@ -37,7 +39,7 @@ func newStatusCmd() *cobra.Command {
 				return err
 			}
 			defer func() { err = errors.Join(err, db.Close()) }()
-			s, err := readStatus(cmd.Context(), l, db)
+			s, err := readStatus(cmd.Context(), l, db, version)
 			if err != nil {
 				return err
 			}
@@ -48,7 +50,7 @@ func newStatusCmd() *cobra.Command {
 }
 
 // readStatus lee el estado local, sin red (08 § Comandos).
-func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
+func readStatus(ctx context.Context, l local, db *sql.DB, version string) (tui.Status, error) {
 	var s tui.Status
 	if l.server != config.DefaultServerURL {
 		s.Server = l.server
@@ -85,15 +87,33 @@ func readStatus(ctx context.Context, l local, db *sql.DB) (tui.Status, error) {
 	if s.LastSent, err = optionalTime(statedb.Get(ctx, db, daemon.LastSentKey)); err != nil {
 		return s, err
 	}
-	states, err := collect.ListStates(ctx, db)
+	report, err := activation.LoadReport(ctx, db)
 	if err != nil {
 		return s, err
+	}
+	stage, err := activation.Load(ctx, db, version)
+	if err != nil {
+		return s, err
+	}
+	s.Activation = report.News(time.Now())
+	if !stage.Pending { // ya no lo intenta: la persona dijo que no
+		s.Activation.Port = ""
+		s.Activation.Tools = slices.DeleteFunc(s.Activation.Tools, func(t activation.Tool) bool {
+			return t.State == activation.Waiting || t.State == activation.Failed
+		})
 	}
 	// El gasto y los días sin confirmar salen de la caché del daemon (sin red).
 	if file, err := ctxcache.New(l.home.State()).Read(); err == nil {
 		if e := file.General(); e != nil {
 			s.Context, s.ContextAt = &e.Context, e.FetchedAt
 		}
+	}
+	if !stage.Collecting { // los recolectores ya no leen: su estado no dice nada
+		return s, nil
+	}
+	states, err := collect.ListStates(ctx, db)
+	if err != nil {
+		return s, err
 	}
 	for _, st := range states {
 		if st.Detected {

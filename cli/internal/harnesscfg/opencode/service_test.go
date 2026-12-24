@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 )
 
 // fakeEnv convierte el binario de los tests en un opencode que contesta lo que lleva.
@@ -73,8 +75,7 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
-// install pone el binario falso en dir y deja un PATH como el de launchd. Devuelve dónde
-// apunta con qué argumentos lo llaman.
+// install pone el binario falso en dir. Devuelve dónde apunta con qué argumentos lo llaman.
 func install(t *testing.T, dir, mode string) string {
 	t.Helper()
 	name := "opencode"
@@ -104,68 +105,44 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// cleanHome es un equipo sin nada en el PATH.
-func cleanHome(t *testing.T) string {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("PATH", t.TempDir())
-	return home
+// cleanMachine es un equipo sin nada en el PATH.
+func cleanMachine(t *testing.T) harnesscfg.Env {
+	home, path := t.TempDir(), t.TempDir()
+	return harnesscfg.Env{UserHome: home, GOOS: runtime.GOOS, Root: t.TempDir(), Getenv: func(k string) string { return map[string]string{"PATH": path}[k] }}
 }
 
-// El daemon arranca con un PATH mínimo: el binario se busca también donde lo dejan sus
-// instaladores.
+// Vale el que guardó forge setup, si sigue ahí; si no, donde lo encuentre Env.
 func TestFind(t *testing.T) {
-	home := cleanHome(t)
-	if p, ok := Find(); ok && strings.HasPrefix(p, home) {
+	e := cleanMachine(t)
+	if p, ok := Find(e, ""); ok {
 		t.Fatalf("found %s", p)
 	}
-	dir := filepath.Join(home, ".opencode", "bin")
-	install(t, dir, "x")
-	if p, ok := Find(); !ok || filepath.Dir(p) != dir {
-		t.Fatalf("Find = %s, %v", p, ok)
+	own, saved := filepath.Join(e.UserHome, ".opencode", "bin"), filepath.Join(t.TempDir(), "my prefix")
+	install(t, own, "x")
+	install(t, saved, "x")
+	found := filepath.Join(saved, filepath.Base(program(t, own)))
+	if p, ok := Find(e, found); !ok || p != found {
+		t.Fatalf("Find = %s, %v; forge setup saved %s", p, ok, found)
 	}
-	for _, d := range []struct{ os, dir string }{
-		{"", ".local/bin"}, {"", ".bun/bin"}, {"", ".volta/bin"}, {"", ".npm-global/bin"}, {"", ".yarn/bin"},
-		{"unix", ".nvm/versions/node/v22.22.0/bin"}, {"unix", ".local/share/fnm/node-versions/v22.22.0/installation/bin"},
-		{"unix", ".fnm/node-versions/v22.22.0/installation/bin"},
-		{"linux", ".local/share/pnpm"}, {"linux", ".local/share/pnpm/bin"},
-		{"darwin", "Library/pnpm"}, {"darwin", "Library/pnpm/bin"}, {"darwin", "Library/Application Support/fnm/node-versions/v22.22.0/installation/bin"},
-		{"windows", "AppData/Roaming/npm"}, {"windows", "scoop/shims"}, {"windows", "AppData/Local/mise/shims"}, {"windows", "AppData/Local/Volta/bin"},
-		{"windows", "AppData/Local/pnpm"}, {"windows", "AppData/Local/pnpm/bin"}, {"windows", "AppData/Local/Yarn/bin"},
-		{"windows", "AppData/Roaming/fnm/node-versions/v22.22.0/installation"}, {"windows", ".fnm/node-versions/v22.22.0/installation"},
-	} {
-		if d.os != "" && d.os != runtime.GOOS && (d.os != "unix" || runtime.GOOS == "windows") {
-			continue
-		}
-		dir := filepath.Join(cleanHome(t), filepath.FromSlash(d.dir))
-		install(t, dir, "x")
-		if p, ok := Find(); !ok || filepath.Dir(p) != dir {
-			t.Errorf("Find = %s, %v; it is in %s", p, ok, dir)
+	for _, gone := range []string{"", filepath.Join(t.TempDir(), "opencode"), "opencode"} {
+		if p, ok := Find(e, gone); !ok || filepath.Dir(p) != own {
+			t.Errorf("saved %q: Find = %s, %v", gone, p, ok)
 		}
 	}
-	// Con varias versiones de node, la última.
-	node, bin := filepath.Join(cleanHome(t), ".fnm", "node-versions"), filepath.Join("installation", "bin")
-	if runtime.GOOS == "windows" {
-		bin = "installation"
-	}
-	for _, v := range []string{"v9.11.2", "v22.22.0", "v22.3.0"} {
-		install(t, filepath.Join(node, v, bin), "x")
-	}
-	if p, ok := Find(); !ok || filepath.Dir(p) != filepath.Join(node, "v22.22.0", bin) {
-		t.Errorf("Find = %s, %v; it is not the last one", p, ok)
-	}
-	first := t.TempDir()
-	install(t, first, "x")
-	t.Setenv("PATH", first)
-	if p, ok := Find(); !ok || filepath.Dir(p) != first {
-		t.Fatalf("Find = %s, %v; the one in PATH goes first", p, ok)
-	}
+}
+
+// program es el binario que hay en una carpeta.
+func program(t *testing.T, dir string) string {
+	t.Helper()
+	files, err := os.ReadDir(dir)
+	must(t, err)
+	return filepath.Join(dir, files[0].Name())
 }
 
 func TestService(t *testing.T) {
-	ctx, s := context.Background(), Service{Run: Exec}
-	args := install(t, filepath.Join(cleanHome(t), ".opencode", "bin"), "running")
+	e := cleanMachine(t)
+	ctx, s := context.Background(), Service{Run: Exec(e, "")}
+	args := install(t, filepath.Join(e.UserHome, ".opencode", "bin"), "running")
 	c, on, err := s.Running(ctx)
 	if want := (Conn{url: fakeURL, password: fakePassword}); err != nil || !on || c != want || strings.Contains(fmt.Sprintf("%v %+v", c, c), "CENTINELA") {
 		t.Fatalf("Running = %v, %v, %v", c, on, err)
@@ -215,9 +192,10 @@ func ran(t *testing.T, args string) []string {
 // El id llega en una señal, que puede enviar cualquier proceso del equipo: uno que no es
 // de opencode no pasa a la línea de órdenes, que en Windows puede leer cmd.exe.
 func TestSessionIDsAreNotTrusted(t *testing.T) {
-	args := install(t, filepath.Join(cleanHome(t), ".opencode", "bin"), "running")
+	e := cleanMachine(t)
+	args := install(t, filepath.Join(e.UserHome, ".opencode", "bin"), "running")
 	for _, id := range []string{"", "ses_", "ses_x&calc.exe", `ses_x" & calc.exe`, "ses_x y", "ses_%PATH%", "ses_x\n", "x\nses_x", "--server=http://example.com"} {
-		if _, err := (Service{Run: Exec}).Session(context.Background(), Conn{url: fakeURL, password: fakePassword}, id); !errors.Is(err, ErrNoSession) {
+		if _, err := (Service{Run: Exec(e, "")}).Session(context.Background(), Conn{url: fakeURL, password: fakePassword}, id); !errors.Is(err, ErrNoSession) {
 			t.Errorf("%q: %v", id, err)
 		}
 	}
@@ -227,18 +205,17 @@ func TestSessionIDsAreNotTrusted(t *testing.T) {
 }
 
 func TestServiceNotRunning(t *testing.T) {
-	home := cleanHome(t)
+	e := cleanMachine(t)
+	run := Exec(e, "") // el mismo antes y después de instalarlo: el daemon ya está en marcha
 	running := func() (bool, error) {
-		_, on, err := Service{Run: Exec}.Running(context.Background())
+		_, on, err := Service{Run: run}.Running(context.Background())
 		return on, err
 	}
-	if _, found := Find(); !found { // si el equipo tiene uno en una carpeta del sistema, no se toca
-		if on, err := running(); !errors.Is(err, ErrNoBinary) || on || Installed() != nil {
-			t.Errorf("without opencode: %v, %v", on, err)
-		}
+	if on, err := running(); !errors.Is(err, ErrNoBinary) || on || Installed(e, "") != nil {
+		t.Errorf("without opencode: %v, %v", on, err)
 	}
-	args := install(t, filepath.Join(home, ".opencode", "bin"), "stopped")
-	if on, err := running(); err != nil || on || len(ran(t, args)) != 1 || Installed() == nil {
+	args := install(t, filepath.Join(e.UserHome, ".opencode", "bin"), "stopped")
+	if on, err := running(); err != nil || on || len(ran(t, args)) != 1 || Installed(e, "") == nil {
 		t.Errorf("stopped: %v, %v", on, err)
 	}
 	t.Setenv(fakeEnv, "hang")

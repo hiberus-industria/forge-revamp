@@ -171,7 +171,7 @@ Casos en los que no se puede perder nada: `kill` (receptor muerto antes de cada 
 
 **Sin probar**
 - VS Code con una cuenta real: modelos de Copilot, y los agentes Codex y Claude (P4.2d).
-- Que la variable de Copilot CLI sobreviva a un reinicio en macOS, Linux, Windows y WSL (P4.3b).
+- Que la variable de Copilot CLI sobreviva a un reinicio de verdad de un Mac y de un Windows (P4.3b). Lo demás, en *Activación tras instalar y actualizar*.
 - WSL con red *mirrored*, donde Windows y la distro comparten `127.0.0.1` (P4.5). VS Code con Remote-WSL (P4.2d).
 - La batería con las versiones publicadas después de las de la tabla. Sus señales sí se han mirado, en Linux (*Captura en Linux*).
 
@@ -193,10 +193,32 @@ A quién hace caso cada herramienta si Forge no es el único que le dice adónde
 | Copilot CLI | Con `OTEL_EXPORTER_OTLP_ENDPOINT` ajeno y `COPILOT_OTEL_FILE_EXPORTER_PATH`, solo escribe en el fichero | ❌ el destino de la persona se queda sin nada: Forge no pone la suya |
 | opencode | `OTEL_EXPORTER_OTLP_ENDPOINT` en el shell que arranca el servicio | ✅ el servicio lo hereda y exporta allí |
 | opencode | Con otra en la configuración del servicio (`service set env`) | ⚠️ el servicio, que es quien informa del uso, hace caso a su configuración; quien lo llama, a su shell |
-| opencode | `opencode run` con el servicio parado | ❌ no lo arranca ni lee su configuración: el uso no llega. Con él en marcha (lo arranca una ventana), sí |
+| opencode | `opencode run` con el servicio parado | ❌ no lo arranca ni lee su configuración: el uso no llega. Con él en marcha (lo arranca una ventana, y sigue al cerrarla), sí |
 | opencode | Arrancar el servicio escribe una contraseña en `service.json` | ⚠️ `unset env` la deja |
 
 **Con la configuración que escribe Forge** (`TestRealTools` de `cli/internal/harnesscfg/tools`, en el mismo contenedor): llega una llamada de Claude Code, Codex y opencode al receptor, con el aviso de carpeta de Claude Code, y la de Copilot CLI a su fichero, con la variable tomada de `~/.profile`; reaplicar no para el servicio de opencode, y con una respuesta en curso se aplaza y la respuesta acaba; `codex mcp add` y `codex features enable` con lo de Forge puesto, y al quitarlo queda lo de Codex y nada de Forge. El bloque del shell, probado en `sh`, `bash`, `zsh` y `fish`.
+
+## Activación tras instalar y actualizar (2026-12-24)
+
+El CLI publicado (0.6.0), instalado con su `forge setup`, se actualiza solo porque el servidor pide una versión más nueva y activa las herramientas; después se desinstala y se instala de cero. Con el servicio del sistema y las cuatro herramientas de terminal de verdad (Claude Code 2.1.345, Codex 0.169.0, Copilot CLI 1.0.124, opencode 2.5.0), contra el modelo simulado y un servidor de Forge falso: `TestActivationEndToEnd` de `cli/internal/update`. En CI, `gh workflow run otlp-viability.yml -f what=activation`; Linux, en `ci.yml`.
+
+| Sistema | Comprobación | Resultado |
+|---|---|---|
+| Linux (Ubuntu, CI), macOS (Intel y Apple Silicon, CI), Windows Server (CI), WSL con y sin systemd (CI) | Sin ejecutar ningún comando de `forge`: la versión nueva corre, el puerto atiende, cada herramienta apunta a Forge, VS Code sin el exportador a fichero, y llega un uso de cada herramienta de terminal | ✅ en los seis |
+| Los mismos | Desinstalar deja los ficheros de la persona como estaban antes de Forge, byte a byte | ✅ en los seis |
+| Los mismos | Instalar de cero con `forge setup --yes`: llega un uso de cada herramienta | ✅ en los seis |
+| WSL sin systemd | El daemon del 0.6.0 pasa a la versión nueva, lanza el guardián y sale; el guardián lanza el siguiente, que activa | ✅ 5 s después de actualizarse |
+| WSL con y sin systemd (CI) | Tras `wsl --shutdown`, en una sesión nueva: variable de Copilot CLI, puerto y un mensaje de Copilot CLI y otro de Claude Code (`after-restart.sh`) | ✅ |
+| Linux con systemd (contenedor, sin *linger*) | Lo mismo tras arrancar el contenedor de cero y abrir una sesión de login | ✅ |
+| macOS (CI) | Con la variable quitada de la sesión, launchd carga el agente, como al iniciar sesión, y un programa nuevo de la sesión la tiene | ✅. No prueba el orden de un arranque de verdad |
+| opencode 2.5.0, Linux | Su servicio, tras cerrar la única ventana (`behavior.py opencode-window`) | ✅ sigue en marcha 15 min después, y `opencode run` llega. Solo se escapa el uso de quien no ha abierto ninguna ventana desde que arrancó el equipo o desde que Forge lo configuró, que lo para |
+
+**Proceso de fondo de Codex** (0.169.0, `codex_background.py`), con la interfaz abierta y con ella cerrada antes de activar:
+
+| Sistema | Al cerrar la interfaz | Cerrar y abrir | Tras `codex app-server daemon restart` |
+|---|---|---|---|
+| Linux, macOS y Windows | Queda `codex app-server` | ❌ no llega | ✅ llega |
+| Windows, con permisos de administrador | No queda nada | ✅ llega | La orden falla: «start the Windows daemon from a non-elevated terminal». No hace falta |
 
 ## Comportamientos que el diseño da por hechos (2026-12-23)
 

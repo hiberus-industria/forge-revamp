@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
+	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/jsonc"
 )
 
 func setup(t *testing.T, settings string) (e harnesscfg.Env, path, prev string) {
@@ -45,6 +46,11 @@ func check(e harnesscfg.Env) (bool, error) {
 	return err == nil && hasStatusline(d), err
 }
 
+// apply deja solo la statusline.
+func apply(e harnesscfg.Env) (bool, error) {
+	return edit(e, func(d, _ *jsonc.Doc) error { return setStatusline(e, d) })
+}
+
 func remove(e harnesscfg.Env) (bool, error) {
 	c, err := Tool{}.Remove(context.Background(), e)
 	return len(c.Files) > 0, err
@@ -52,7 +58,7 @@ func remove(e harnesscfg.Env) (bool, error) {
 
 func TestApplyWithoutPreviousAndRemove(t *testing.T) {
 	e, path, prev := setup(t, "{\n  \"model\": \"opus\",\n  \"env\": {\"A\": \"1\"}\n}\n")
-	changed, err := ApplyStatusline(e)
+	changed, err := apply(e)
 	if err != nil || !changed {
 		t.Fatalf("Apply = %v, %v", changed, err)
 	}
@@ -70,7 +76,7 @@ func TestApplyWithoutPreviousAndRemove(t *testing.T) {
 	if ok, _ := check(e); !ok {
 		t.Fatal("Check after Apply")
 	}
-	if changed, _ := ApplyStatusline(e); changed {
+	if changed, _ := apply(e); changed {
 		t.Fatal("second Apply must not change")
 	}
 	if cmd, _ := Previous(prev); cmd != "" {
@@ -89,7 +95,7 @@ func TestApplyWithoutPreviousAndRemove(t *testing.T) {
 
 func TestApplyChainsPreviousAndRestoresIt(t *testing.T) {
 	e, path, prev := setup(t, `{"statusLine": {"type": "command", "command": "~/.claude/mine.sh", "padding": 2}}`)
-	if _, err := ApplyStatusline(e); err != nil {
+	if _, err := apply(e); err != nil {
 		t.Fatal(err)
 	}
 	sl := values(t, path)["statusLine"].(map[string]any)
@@ -114,7 +120,7 @@ func TestApplyChainsPreviousAndRestoresIt(t *testing.T) {
 
 func TestApplyWithoutSettingsFile(t *testing.T) {
 	e, _, _ := setup(t, "")
-	if _, err := ApplyStatusline(e); err != nil {
+	if _, err := apply(e); err != nil {
 		t.Fatal(err)
 	}
 	if ok, _ := check(e); !ok {
@@ -131,7 +137,7 @@ func TestRemoveLeavesSomeoneElsesStatusline(t *testing.T) {
 
 func TestInvalidJSONIsNotTouched(t *testing.T) {
 	e, _, _ := setup(t, `{"statusLine": `)
-	if _, err := ApplyStatusline(e); err == nil {
+	if _, err := apply(e); err == nil {
 		t.Fatal("want error")
 	}
 }

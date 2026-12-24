@@ -143,9 +143,8 @@ EXTERNAL = {
 # Nombres del diseño que aún no están en el código, con el paquete que los crea. Cuando el
 # código los tiene, dejarlos aquí es un error.
 PENDING = {
-    "P4.3b": "last_run_version",
     "P4.3c": "tool_state missing_calls_after",
-    "P4.4a": "paid_by_company no_telemetry missing_calls config_missing port_closed other_destination "
+    "P4.4a": "paid_by_company no_telemetry missing_calls config_missing port_closed "
     "sessions_without_signals no_tokens sequence_gaps",
     "P4.6a": "beforeLaunch withDays application_name",
 }

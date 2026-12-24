@@ -219,12 +219,12 @@ func (o options) receiver(f *forwarder, hello func(Hello)) supervisor.Child {
 	}
 }
 
-// daemon es «forge daemon»: 1 s → 5 min. Con guardián no se para por falta de uso.
+// daemon es «forge daemon»: 1 s → 5 min.
 func (o options) daemon() supervisor.Child {
 	return supervisor.Child{
 		Name:   "daemon",
 		Policy: supervisor.Policy{Healthy: time.Minute, Again: time.Second, Min: time.Second, Max: 5 * time.Minute},
-		Start:  func() (supervisor.Process, error) { return launch(exec.Command(o.forge, "daemon", "--idle-exit=0")) },
+		Start:  func() (supervisor.Process, error) { return launch(exec.Command(o.forge, "daemon")) },
 		// Al morir un guardián, su daemon sigue en marcha: el nuevo espera a que termine.
 		Busy: func() bool {
 			held, err := service.Held(o.home.DaemonLock())

@@ -14,8 +14,9 @@ import (
 // Tablas de state.db (08-cli.md § Centro Forge): cursors, waiting_calls y
 // session_folders.
 
-// folderLife es lo que se recuerda una carpeta: lo mismo que el diario.
-const folderLife = journal.Keep * 24 * time.Hour
+// folderLife es lo que se recuerda una carpeta: lo mismo que el diario, que guarda un día más de los
+// que promete.
+const folderLife = (journal.Keep + 1) * 24 * time.Hour
 
 // stamp escribe una hora de ancho fijo: SQLite las compara como texto.
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000000Z") }

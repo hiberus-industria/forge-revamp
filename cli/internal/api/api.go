@@ -318,14 +318,6 @@ type Heartbeat struct {
 	Rejected          []RejectedUsage    `json:"rejected"`
 	Doctor            map[string]any     `json:"doctor"`
 	ResyncDone        []string           `json:"resyncDone,omitempty"`
-	Backfill          *Backfill          `json:"backfill"`
-}
-
-// Backfill es la recuperación del mes (D168): desde qué día lee la primera
-// pasada y cuándo terminó (nil mientras sigue).
-type Backfill struct {
-	Since  string  `json:"since"`
-	DoneAt *string `json:"doneAt"`
 }
 
 // ResyncRequest es una relectura pendiente (D104).

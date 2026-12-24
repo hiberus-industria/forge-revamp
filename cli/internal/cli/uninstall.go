@@ -16,8 +16,6 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/credentials"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/opencode"
-	"github.com/hiberus-industria/forge/cli/internal/harnesscfg/tools"
-	"github.com/hiberus-industria/forge/cli/internal/service"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 	"github.com/hiberus-industria/forge/cli/internal/uninstall"
 )
@@ -37,14 +35,13 @@ func newUninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			harness, err := l.harnessEnv()
+			h, err := l.savedHarness(cmd.Context())
 			if err != nil {
 				return err
 			}
-			opencodeRun := opencode.Installed()
 			th := theme.Detect(os.Stdout)
 			if !yes {
-				ok, err := confirm(uninstallQuestion(cmd.Context(), opencode.Tool{Run: opencodeRun}, harness, purge))
+				ok, err := confirm(uninstallQuestion(cmd.Context(), opencode.Tool{Run: h.opencode()}, h.Env, purge))
 				if err != nil {
 					return err
 				}
@@ -53,7 +50,7 @@ func newUninstallCmd() *cobra.Command {
 					return nil
 				}
 			}
-			env, err := service.DefaultEnv(l.home)
+			env, err := serviceEnv(l.home)
 			if err != nil {
 				return err
 			}
@@ -66,8 +63,8 @@ func newUninstallCmd() *cobra.Command {
 				}
 			}
 			r, err := uninstall.Run(cmd.Context(), uninstall.Options{
-				Service: env, GOOS: runtime.GOOS, Purge: purge, StopTimeout: 40 * time.Second,
-				Tools: tools.All(opencodeRun), Harness: harness,
+				Service: env, GOOS: runtime.GOOS, Purge: purge, StopTimeout: 40 * time.Second, LockTimeout: activationWait,
+				Tools: h.tools(), Harness: h.Env,
 			})
 			theme.Print(os.Stdout, uninstallSummary(th, l.home.Root(), purge, r))
 			if err != nil {

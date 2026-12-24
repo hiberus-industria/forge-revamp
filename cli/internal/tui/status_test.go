@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hiberus-industria/forge/cli/internal/activation"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/tui/theme"
 )
@@ -95,4 +96,18 @@ func TestStatusServer(t *testing.T) {
 			t.Errorf("falta %q en:\n%s", want, out)
 		}
 	}
+}
+
+// Tras actualizar, forge status cuenta lo que se ha configurado; y sin puerto, por qué no.
+func TestStatusTellsTheActivation(t *testing.T) {
+	out := render(t, Status{LoggedIn: true, DeviceID: "d", Activation: activation.Report{Port: "el puerto está ocupado", Tools: []activation.Tool{
+		{Kind: "codex", State: activation.Applied, Restart: true, Files: []activation.File{{Path: longPath, Backup: longPath + ".forge-backup"}}},
+	}}})
+	contains(t, out, "Sin configurar", "el puerto está ocupado. Forge lo vuelve a intentar solo.")
+	for _, l := range []string{longPath, "copia: " + longPath + ".forge-backup", "codex app-server daemon restart"} {
+		if !line(out, l) {
+			t.Errorf("%q no está en su línea:\n%s", l, out)
+		}
+	}
+	lacks(t, render(t, Status{LoggedIn: true, DeviceID: "d"}), "Telemetría de las herramientas")
 }

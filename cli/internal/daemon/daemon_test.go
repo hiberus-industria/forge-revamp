@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -20,6 +19,7 @@ import (
 	"github.com/hiberus-industria/forge/cli/internal/harnesscfg"
 	"github.com/hiberus-industria/forge/cli/internal/queue"
 	"github.com/hiberus-industria/forge/cli/internal/statedb"
+	"github.com/hiberus-industria/forge/cli/internal/translate"
 )
 
 const deviceID = "0193f2a1-7c4e-7b2a-9d3f-5e6a7b8c9d0e"
@@ -62,22 +62,37 @@ func (f *fakeServer) Ingest(_ context.Context, events []json.RawMessage) (api.In
 	return api.IngestResult{Accepted: len(events), Rejected: []api.RejectedEvent{}}, nil
 }
 
-func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon, *sql.DB) {
+// legacy abre la base de datos de un equipo que viene de un CLI sin telemetría, donde aún
+// leen los recolectores.
+func legacy(t *testing.T) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
 	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	if err := device.Save(ctx, db, device.Registration{ID: deviceID}); err != nil {
-		t.Fatal(err)
+	must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
+	must(t, statedb.Set(ctx, db, LastPassKey, "2026-12-01T09:00:00Z"))
+	return db
+}
+
+// collecting es la configuración de un daemon que lee con sources.
+func collecting(db *sql.DB, srv *fakeServer, version string, sources ...collect.Collector) Config {
+	log := slog.New(slog.DiscardHandler)
+	if len(sources) == 0 {
+		sources = []collect.Collector{fake.NewGenerator("hiberus", 0)}
 	}
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: sources, Policy: collect.DefaultPolicy(), Version: "test",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	if err != nil {
-		t.Fatal(err)
+	return Config{
+		DB: db, API: srv, Ingester: srv, Collectors: sources, Policy: collect.DefaultPolicy(), Version: version, Log: log,
+		// Aún no traduce; el servidor puede pedir releer lo de estas herramientas.
+		Translators: translate.NewRunner(translate.Config{DB: db, Log: log, Tools: []translate.Tool{{Source: "fake", Kinds: []string{fake.Kind, fake.FileKind}}}}),
 	}
+}
+
+func setup(t *testing.T, srv *fakeServer, sources ...collect.Collector) (*Daemon, *sql.DB) {
+	t.Helper()
+	db := legacy(t)
+	d, err := New(collecting(db, srv, "test", sources...))
+	must(t, err)
 	return d, db
 }
 
@@ -174,7 +189,7 @@ func TestWithoutChannelListNothingIsReadNorDiscarded(t *testing.T) {
 func TestUnregisteredDeviceReadsNothing(t *testing.T) {
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
 	d, db := setup(t, srv, fake.NewGenerator("x", 1))
-	if _, err := db.Exec("DELETE FROM settings"); err != nil {
+	if _, err := db.Exec("DELETE FROM settings WHERE key <> ?", LastPassKey); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Pass(context.Background()); !errors.Is(err, device.ErrNotRegistered) {
@@ -372,12 +387,8 @@ func TestHeartbeatReportsCollectorsAndRunsServerResyncs(t *testing.T) {
 			{ID: "r-unknown", ToolKind: "kiro", Since: since, MinCLIVersion: "1.0.0"},
 		}}},
 	}
-	db, err := statedb.Open(context.Background(), filepath.Join(dir, "state.db"))
-	must(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	must(t, device.Save(context.Background(), db, device.Registration{ID: deviceID}))
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{fake.NewFile(harness)},
-		Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	db := legacy(t)
+	d, err := New(collecting(db, srv, "1.2.3", fake.NewFile(harness)))
 	must(t, err)
 
 	ctx := context.Background()
@@ -441,54 +452,6 @@ func must(t *testing.T, err error) {
 	}
 }
 
-func TestIdleExitAfterNoActivity(t *testing.T) {
-	harness := filepath.Join(t.TempDir(), "harness")
-	must(t, os.MkdirAll(filepath.Join(harness, "usage"), 0o755))
-	src := fake.NewFile(harness)
-	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.FileKind, Provider: "*"}}}
-	db, err := statedb.Open(context.Background(), filepath.Join(t.TempDir(), "state.db"))
-	must(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{src},
-		Policy: collect.DefaultPolicy(), Version: "test", IdleExit: 30 * time.Minute,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	must(t, err)
-	now := time.Now()
-	d.SetClock(func() time.Time { return now })
-	ctx := context.Background()
-
-	now = now.Add(29 * time.Minute)
-	if d.Idle(ctx) {
-		t.Fatal("idle before 30 min")
-	}
-	// Uso en la fuente a los 29 min: el plazo vuelve a empezar.
-	f := filepath.Join(harness, "usage", "a.jsonl")
-	must(t, os.WriteFile(f, nil, 0o644))
-	must(t, os.Chtimes(f, now, now))
-	now = now.Add(time.Second)
-	if d.Idle(ctx) {
-		t.Fatal("activity must reset the idle timer")
-	}
-	now = now.Add(29 * time.Minute)
-	if d.Idle(ctx) {
-		t.Fatal("idle before 30 min since the last activity")
-	}
-	now = now.Add(time.Minute)
-	if !d.Idle(ctx) {
-		t.Fatal("want idle after 30 min without activity")
-	}
-}
-
-func TestNoIdleExitByDefault(t *testing.T) {
-	d, _ := setup(t, &fakeServer{})
-	now := time.Now()
-	d.SetClock(func() time.Time { return now })
-	now = now.Add(24 * time.Hour)
-	if d.Idle(context.Background()) {
-		t.Fatal("idle exit must be off without IdleExit")
-	}
-}
-
 // El heartbeat pide un CLI más nuevo (minCliVersion o una relectura): el
 // daemon se actualiza tras la pasada; si falla, lo reintenta en una hora.
 func TestSelfUpdateWhenServerRequiresANewerCLI(t *testing.T) {
@@ -501,21 +464,17 @@ func TestSelfUpdateWhenServerRequiresANewerCLI(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}, replies: []api.HeartbeatReply{reply}}
-			db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-			must(t, err)
-			t.Cleanup(func() { _ = db.Close() })
-			must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
 			calls := 0
 			fail := true
-			d, err := New(Config{DB: db, API: srv, Ingester: srv, Collectors: collect.Registry{fake.NewGenerator("hiberus", 1)},
-				Policy: collect.DefaultPolicy(), Version: "1.2.3", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-				Update: func(context.Context) error {
-					calls++
-					if fail {
-						return errors.New("download failed")
-					}
-					return nil
-				}})
+			c := collecting(legacy(t), srv, "1.2.3", fake.NewGenerator("hiberus", 1))
+			c.Update = func(context.Context) error {
+				calls++
+				if fail {
+					return errors.New("download failed")
+				}
+				return nil
+			}
+			d, err := New(c)
 			must(t, err)
 			now := time.Now()
 			d.SetClock(func() time.Time { return now })
@@ -546,14 +505,10 @@ func TestNoSelfUpdateWhenUpToDateOrDevBuild(t *testing.T) {
 	for _, version := range []string{"1.3.0", "dev"} {
 		srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}},
 			replies: []api.HeartbeatReply{{MinCLIVersion: "1.3.0"}}}
-		db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-		must(t, err)
-		t.Cleanup(func() { _ = db.Close() })
-		must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
 		calls := 0
-		d, err := New(Config{DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: version,
-			Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
-			Update: func(context.Context) error { calls++; return nil }})
+		c := collecting(legacy(t), srv, version)
+		c.Update = func(context.Context) error { calls++; return nil }
+		d, err := New(c)
 		must(t, err)
 		must(t, d.Pass(ctx))
 		if calls != 0 {
@@ -566,23 +521,20 @@ func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
 	ctx := context.Background()
 	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}},
 		replies: []api.HeartbeatReply{{MinCLIVersion: "0.5.0"}}}
-	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-	must(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
+	db := legacy(t)
 	runs := 0
 	running := false // el servicio está parado hasta la segunda comprobación
-	d, err := New(Config{DB: db, API: srv, Ingester: srv, Policy: collect.DefaultPolicy(), Version: "0.4.0",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Doctor: func(ctx context.Context) error {
-			runs++
-			r := doctor.Report{CheckedAt: time.Now().UTC(), Source: doctor.SourceDaemon, Version: "0.4.0",
-				Checks: []harnesscfg.Finding{{ID: "forge.service", Status: harnesscfg.CheckOK}}}
-			if !running {
-				r.Checks[0] = harnesscfg.Finding{ID: "forge.service", Status: harnesscfg.CheckFail, Code: "service_not_installed"}
-			}
-			return doctor.Save(ctx, db, r)
-		}})
+	c := collecting(db, srv, "0.4.0")
+	c.Doctor = func(ctx context.Context) error {
+		runs++
+		r := doctor.Report{CheckedAt: time.Now().UTC(), Source: doctor.SourceDaemon, Version: "0.4.0",
+			Checks: []harnesscfg.Finding{{ID: "forge.service", Status: harnesscfg.CheckOK}}}
+		if !running {
+			r.Checks[0] = harnesscfg.Finding{ID: "forge.service", Status: harnesscfg.CheckFail, Code: "service_not_installed"}
+		}
+		return doctor.Save(ctx, db, r)
+	}
+	d, err := New(c)
 	must(t, err)
 	now := time.Now()
 	d.SetClock(func() time.Time { return now })
@@ -608,60 +560,5 @@ func TestDoctorRunsHourlyAndTravelsInTheHeartbeat(t *testing.T) {
 	checks, _ = srv.heartbeats[2].Doctor["checks"].([]any)
 	if runs != 2 || len(checks) != 0 {
 		t.Fatalf("after an hour runs=%d doctor=%v", runs, srv.heartbeats[2].Doctor)
-	}
-}
-
-// failingIngest no acepta lotes: la cola no se vacía.
-type failingIngest struct{ *fakeServer }
-
-func (failingIngest) Ingest(context.Context, []json.RawMessage) (api.IngestResult, error) {
-	return api.IngestResult{}, errors.New("connection refused")
-}
-
-func TestBackfillIsDoneAfterACompletePassThatEmptiesTheQueue(t *testing.T) {
-	srv := &fakeServer{channels: []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}}
-	d, _ := setup(t, srv, fake.NewGenerator("hiberus", 3))
-	now := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
-	d.SetClock(func() time.Time { return now })
-	must(t, d.Pass(context.Background()))
-	b := srv.heartbeats[0].Backfill
-	if b == nil || b.Since != "2026-12-01" || b.DoneAt == nil || *b.DoneAt != "2026-12-15T09:30:00Z" {
-		t.Fatalf("backfill = %+v, want since 2026-12-01 and done at the pass", b)
-	}
-	// Ya terminada, no se vuelve a anotar.
-	now = now.Add(time.Hour)
-	must(t, d.Pass(context.Background()))
-	if b := srv.heartbeats[1].Backfill; b == nil || *b.DoneAt != "2026-12-15T09:30:00Z" {
-		t.Fatalf("second pass backfill = %+v, want the first end", b)
-	}
-}
-
-func TestBackfillIsNotDoneWithoutChannelListOrWithQueuedEvents(t *testing.T) {
-	srv := &fakeServer{channelsErr: errors.New("connection refused")}
-	ingest := failingIngest{srv}
-	ctx := context.Background()
-	db, err := statedb.Open(ctx, filepath.Join(t.TempDir(), "state.db"))
-	must(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	must(t, device.Save(ctx, db, device.Registration{ID: deviceID}))
-	now := func() time.Time { return time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC) } // 1 de diciembre en Madrid
-	gen := fake.NewGenerator("hiberus", 2)
-	gen.Now = now
-	d, err := New(Config{DB: db, API: srv, Ingester: ingest, Collectors: []collect.Collector{gen},
-		Policy: collect.DefaultPolicy(), Version: "test", Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	must(t, err)
-	d.SetClock(now)
-
-	// Sin lista de canales no se lee nada: la pasada no cuenta.
-	must(t, d.Pass(ctx))
-	if b := srv.heartbeats[0].Backfill; b == nil || b.Since != "2026-12-01" || b.DoneAt != nil {
-		t.Fatalf("without channels backfill = %+v, want started and not done", b)
-	}
-	// Con lista, pero el envío falla: la cola sigue con usos.
-	srv.channelsErr = nil
-	srv.channels = []api.Channel{{ToolKind: fake.Kind, Provider: "*"}}
-	must(t, d.Pass(ctx))
-	if b := srv.heartbeats[1].Backfill; b == nil || b.DoneAt != nil {
-		t.Fatalf("with queued events backfill = %+v, want not done", b)
 	}
 }

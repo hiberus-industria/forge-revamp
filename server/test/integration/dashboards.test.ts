@@ -22,6 +22,7 @@ const ana = newId<"Person">();
 const bea = newId<"Person">();
 const carla = newId<"Person">();
 const carlaRoot = randomUUID();
+const carlaMid = randomUUID();
 const carlaSub = randomUUID();
 const ongoing = randomUUID();
 const delivered = randomUUID();
@@ -110,9 +111,10 @@ beforeAll(async () => {
   );
   await pool.query(
     `INSERT INTO usage.sessions (id, device_id, tool_kind, external_id, parent_external_id, started_at, last_event_at)
-     VALUES ($1, $3, 'claude_code', 'c-root', NULL, now(), now()),
-            ($2, $3, 'claude_code', 'c-sub', 'c-root', now(), now())`,
-    [carlaRoot, carlaSub, device],
+     VALUES ($1, $4, 'claude_code', 'c-root', NULL, now(), now()),
+            ($2, $4, 'claude_code', 'c-mid', 'c-root', now(), now()),
+            ($3, $4, 'claude_code', 'c-sub', 'c-mid', now(), now())`,
+    [carlaRoot, carlaMid, carlaSub, device],
   );
   const repo = randomUUID();
   await pool.query(
@@ -128,7 +130,7 @@ beforeAll(async () => {
   );
   await onIssue("2026-12-10T09:00:00Z", "1", ongoing);
   await onIssue("2026-12-01T10:00:00Z", "2", delivered);
-  await onIssue("2026-12-09T08:00:00Z", "3", delivered, carlaSub); // subagente: suma en su raíz
+  await onIssue("2026-12-09T08:00:00Z", "3", delivered, carlaSub); // subagente de un subagente: suma en la raíz
   await onIssue("2026-11-10T08:00:00Z", "1", delivered); // fuera del calendario: solo en el coste
   await onIssue("2026-12-08T09:00:00Z", "1", dropped);
   // «Horas» de Carla (las lee timesheets, como en producción): los días con usos confirmados salvo
@@ -283,7 +285,7 @@ describe("GET /v1/dashboards/home (Tu trabajo, D165)", () => {
         type: "Bug",
         delivered: true,
         costEur: "5.540742", // 2 + 3 + 1 USD a 0,923457; el del 10 de noviembre también cuenta
-        // El subagente del día 9 suma en su sesión raíz, que empezó el día 1.
+        // El subagente de un subagente del día 9 suma en su sesión raíz, que empezó el día 1.
         sessions: [{ day: "2026-12-01", costEur: "4.617285", highContext: false }],
       }),
       expect.objectContaining({

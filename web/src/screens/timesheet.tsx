@@ -133,7 +133,7 @@ export function TimesheetScreen() {
     );
   }
   const waiting = (shownMonth.data ?? []).some(
-    (d) => d.status === "confirmed" && d.export === "pending",
+    (d) => d.status === "confirmed" && (d.export === "pending" || d.export === "retrying"),
   );
   return (
     <DayView
@@ -483,6 +483,7 @@ function DayView(props: {
                     minutes={minutesOf(line)}
                     editable={editable}
                     confirmed={confirmed}
+                    keyState={props.keyState}
                     animate={justConfirmed}
                     selected={editable && i === row}
                     onAdjust={(delta) => adjust(line, delta)}
@@ -586,6 +587,7 @@ function LineRow(props: {
   minutes: number;
   editable: boolean;
   confirmed: boolean;
+  keyState: KeyState;
   animate: boolean;
   selected: boolean;
   onAdjust: (delta: number) => void;
@@ -593,7 +595,7 @@ function LineRow(props: {
 }) {
   const { line } = props;
   const code = line.chargeCode;
-  const exportNote = props.confirmed ? lineExportNote(line.export) : null;
+  const exportNote = props.confirmed ? lineExportNote(line.export, props.keyState) : null;
   // Lápiz → tinta al confirmar (DESIGN.md › Motion), fila a fila.
   const pen = cn("pen", props.confirmed ? "ink" : "pencil");
   const delay = { transitionDelay: props.animate ? `${props.index * 110}ms` : "0ms" };
@@ -614,8 +616,8 @@ function LineRow(props: {
       </span>
       <span className="flex items-center gap-1 text-graphite @max-xl:hidden">
         {exportNote ? (
-          <span className="flex items-center text-red-pencil">
-            No enviada <Hint label="Por qué">{exportNote}</Hint>
+          <span className={cn("flex items-center", exportNote.rejected && "text-red-pencil")}>
+            No enviada <Hint label="Por qué">{exportNote.text}</Hint>
           </span>
         ) : (
           lineOrigins(line)

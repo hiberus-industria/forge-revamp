@@ -2785,10 +2785,10 @@ export interface components {
       /** @description Jornada del día según el calendario laboral (D108). */
       workHours: number;
       /**
-       * @description Envío del día confirmado a Redmine (D160); `none` si no está confirmado.
+       * @description Envío del día confirmado a Redmine (D160), con los valores de `TimesheetDay.export`; `none` si no está confirmado.
        * @enum {string}
        */
-      export: "none" | "pending" | "sent" | "failed";
+      export: "none" | "pending" | "sent" | "retrying" | "failed";
     };
     TimesheetDay: {
       /** Format: date */
@@ -2855,10 +2855,10 @@ export interface components {
         }[];
       };
       /**
-       * @description Envío del día a Redmine (D160): `failed` si alguna línea falló, `pending` si queda alguna por enviar (sin clave, clave inválida o en cola), `sent` si todo está enviado y `none` si el día nunca se confirmó.
+       * @description Envío del día a Redmine (D160): `failed` si Redmine rechazó alguna línea; `retrying` si solo hay fallos pasajeros, que Forge repite cada hora; `pending` si queda alguna por enviar (sin clave, clave inválida o en cola); `sent` si todo está enviado, y `none` si el día nunca se confirmó.
        * @enum {string}
        */
-      export: "none" | "pending" | "sent" | "failed";
+      export: "none" | "pending" | "sent" | "retrying" | "failed";
       /** @description Usos llegados después de confirmar; no cambian las horas (05). */
       newSinceConfirm: {
         uses: number;

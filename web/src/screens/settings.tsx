@@ -149,10 +149,9 @@ export function SettingsScreen() {
 function AccountTab() {
   const me = useCurrentMe();
   const { api } = useApp();
-  const queryClient = useQueryClient();
   const { query, state } = useRedmineKey();
   const [editing, setEditing] = useState(false);
-  const [askRemove, setAskRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [saved, setSaved] = useState(false);
   const year = madridDate(new Date()).year;
   const calendar = useQuery({
@@ -160,18 +159,6 @@ function AccountTab() {
     queryFn: async () =>
       unwrap(await api.GET("/v1/work-calendar", { params: { query: { year } } })),
     staleTime: 3_600_000,
-  });
-  const remove = useMutation({
-    mutationFn: async () => {
-      const result = await api.DELETE("/v1/me/credentials/redmine");
-      if (!result.response.ok && result.response.status !== 404) unwrap(result);
-    },
-    onSuccess: async () => {
-      queryClient.setQueryData(KEY_QUERY, null);
-      setAskRemove(false);
-      setSaved(false);
-      await queryClient.invalidateQueries({ queryKey: ["me"] });
-    },
   });
   const { data: key, failed: keyFailed } = reading(query);
   const { data: workYear, failed: calendarFailed } = reading(calendar);
@@ -218,49 +205,29 @@ function AccountTab() {
               </p>
             ) : null}
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              {askRemove ? (
-                <>
-                  <span className="type-caption basis-full text-graphite">
-                    Las horas que confirmes esperarán a que pongas otra.
-                  </span>
-                  <Button
-                    variant="danger"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate()}
-                  >
-                    Quitar la clave
-                  </Button>
-                  <Button variant="ghost" onClick={() => setAskRemove(false)}>
-                    Mantener
-                  </Button>
-                  {remove.error ? (
-                    <span role="alert" className="type-caption basis-full text-red-pencil">
-                      {problemText(remove.error, "No se pudo quitar la clave.")}
-                    </span>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant={key.invalid ? "primary" : "secondary"}
-                    onClick={() => {
-                      setEditing(true);
-                      setSaved(false);
-                    }}
-                  >
-                    Cambiar clave
-                  </Button>
-                  <Button variant="ghost" onClick={() => setAskRemove(true)}>
-                    Quitar
-                  </Button>
-                </>
-              )}
+              <Button
+                variant={key.invalid ? "primary" : "secondary"}
+                onClick={() => {
+                  setEditing(true);
+                  setSaved(false);
+                }}
+              >
+                Cambiar clave
+              </Button>
+              <Button variant="ghost" onClick={() => setRemoving(true)}>
+                Quitar
+              </Button>
             </div>
             {saved ? (
               <div className="mt-4">
                 <Notice>Clave guardada y comprobada.</Notice>
               </div>
             ) : null}
+            <RemoveKeyDialog
+              open={removing}
+              onOpenChange={setRemoving}
+              onRemoved={() => setSaved(false)}
+            />
           </>
         ) : (
           <RedmineKeyForm
@@ -298,6 +265,48 @@ function AccountTab() {
         )}
       </Section>
     </Columns>
+  );
+}
+
+function RemoveKeyDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRemoved: () => void;
+}) {
+  const { api } = useApp();
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: async () => {
+      const result = await api.DELETE("/v1/me/credentials/redmine");
+      if (!result.response.ok && result.response.status !== 404) unwrap(result);
+    },
+    onSuccess: async () => {
+      toast("Clave de Redmine quitada.");
+      props.onOpenChange(false);
+      props.onRemoved();
+      queryClient.setQueryData(KEY_QUERY, null);
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+    onError: (error) => toast(problemText(error, "No se pudo quitar la clave."), true),
+  });
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent
+        alert
+        title="Quitar la clave de Redmine"
+        description="Las horas que confirmes esperarán a que pongas otra."
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button variant="ghost">Cancelar</Button>
+            </DialogClose>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+              Quitar la clave
+            </Button>
+          </>
+        }
+      />
+    </Dialog>
   );
 }
 

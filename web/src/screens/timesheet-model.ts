@@ -64,11 +64,12 @@ export const dayStatus = (day: TimesheetDay, key: KeyState): string => {
     case "failed":
       return "Confirmado, pero Redmine no aceptó parte de las horas";
     case "pending":
-      return key === "ok"
-        ? "Confirmado, enviando a Redmine…"
-        : key === "unavailable"
-          ? "Confirmado"
-          : "Confirmado, a la espera de tu clave de Redmine";
+      if (waitsForKey(key)) return "Confirmado, a la espera de tu clave de Redmine";
+      return key === "ok" ? "Confirmado, enviando a Redmine…" : "Confirmado";
+    case "retrying":
+      return waitsForKey(key)
+        ? "Confirmado, a la espera de tu clave de Redmine"
+        : "Confirmado, reintentando el envío a Redmine";
     case "none":
       return "Confirmado";
   }
@@ -79,6 +80,9 @@ export const dayStatus = (day: TimesheetDay, key: KeyState): string => {
  * no tiene Redmine, y lo dice el `type` del error: otro 503 no habla de Redmine (D216).
  */
 export type KeyState = "ok" | "missing" | "invalid" | "unavailable";
+
+/** Sin una clave que valga no se envía ni se repite nada: las horas esperan a la persona. */
+const waitsForKey = (key: KeyState): boolean => key === "missing" || key === "invalid";
 
 export const keyState = (
   key: RedmineKey | null | undefined,
@@ -109,21 +113,25 @@ export const lineOrigins = (line: Line): string => line.origins.map(originText).
 export const hasManual = (line: Line): boolean =>
   line.origins.some((o) => o.manualUsageEventIds.length > 0);
 
-/** Nota del envío de una línea confirmada (D160); nada si ya está enviada. */
-export const lineExportNote = (e: Line["export"]): string | null => {
-  if (!e) return null;
-  switch (e.status) {
-    case "sent":
-    case "deleted":
-      return null;
-    case "pending":
-      // El estado del día ya lo dice; la línea solo habla si algo falla.
-      return null;
-    case "failed":
-      return e.errorKind === "rejected"
-        ? `Redmine no la acepta${e.error ? `: ${e.error}` : ""}. Reabre el día para corregirla.`
-        : "No se pudo enviar. Forge lo reintenta cada hora.";
+/**
+ * Por qué no se envió una línea confirmada (D160); nada si ya está enviada, en cola o a la espera de
+ * la clave: eso lo dice el estado del día. `rejected`: Redmine no la acepta y toca corregirla; si no, Forge la repite solo.
+ */
+export const lineExportNote = (
+  e: Line["export"],
+  key: KeyState,
+): { readonly rejected: boolean; readonly text: string } | null => {
+  if (e?.status !== "failed") return null;
+  if (e.errorKind === "rejected") {
+    const why = e.error ? `: ${e.error}` : "";
+    return {
+      rejected: true,
+      text: `Redmine no la acepta${why}. Reabre el día para corregirla.`,
+    };
   }
+  return waitsForKey(key)
+    ? null
+    : { rejected: false, text: "No se pudo enviar. Forge lo reintenta cada hora." };
 };
 
 /** Nombre del grupo «Sin tarea»: la rama, la carpeta o «Sin carpeta». */
@@ -208,8 +216,12 @@ export const confirmedNote = (day: TimesheetDay, key: KeyState): string => {
       return key === "ok"
         ? `${total} en ${tasks}, enviándose a Redmine.`
         : `${total} en ${tasks}, sin enviar a Redmine.`;
+    case "retrying":
+      return waitsForKey(key)
+        ? `${total} en ${tasks}, sin enviar a Redmine.`
+        : `${total} en ${tasks}. Parte no se pudo enviar: Forge lo reintenta cada hora.`;
+    // Lo rechazado es quitar la entrada de una tarea que ya no está en el día.
     case "failed":
-      return `${total} en ${tasks}. Parte no se pudo enviar: Forge lo reintenta cada hora.`;
     case "none":
       return `${total} en ${tasks}.`;
   }

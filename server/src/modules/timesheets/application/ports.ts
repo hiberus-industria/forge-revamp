@@ -1,7 +1,7 @@
 import type { Transaction } from "../../../shared/db/client.ts";
 import type { AsyncResult, Day, Id } from "../../../shared/kernel/index.ts";
 import type { WindowShare } from "../domain/suggested-hours.ts";
-import type { TrackerEntry } from "../domain/time-entry-export.ts";
+import type { DayExportStatus, TrackerEntry } from "../domain/time-entry-export.ts";
 
 export type PersonId = Id<"Person">;
 export type LineId = Id<"TimesheetLine">;
@@ -116,17 +116,11 @@ export interface ExportRepository {
   hasSentEntries(personId: PersonId): Promise<boolean>;
   lastSentAt(personId: PersonId): Promise<Date | null>;
   /**
-   * Estado del envío de cada día confirmado del rango (D160): `failed` si alguna fila falló,
-   * `pending` si queda alguna por enviar y `sent` si no; `rejected` si alguna fila fue rechazada.
+   * Estado del envío de cada día confirmado del rango que tiene algo enviado o por enviar (D160).
    */
-  dayExports(personId: PersonId, from: Day, to: Day): Promise<ReadonlyMap<Day, DayExport>>;
+  dayExports(personId: PersonId, from: Day, to: Day): Promise<ReadonlyMap<Day, DayExportStatus>>;
   /** Días confirmados con algún envío rechazado (contador de «Horas», D167). */
   rejectedDays(personId: PersonId): Promise<Day[]>;
-}
-
-export interface DayExport {
-  readonly status: "pending" | "sent" | "failed";
-  readonly rejected: boolean;
 }
 
 export type SinkError =

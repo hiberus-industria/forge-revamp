@@ -26,9 +26,20 @@ interface State {
   readonly name: string;
   readonly path: string;
   readonly user?: typeof USER | typeof NON_MANAGER;
+  /** Lo que se contesta desde el navegador porque el entorno local no lo tiene. */
+  readonly answers?: Readonly<Record<string, unknown>>;
   /** Lo que hay que hacer en la pantalla antes de medir. */
   readonly act?: (page: Page) => Promise<void>;
 }
+
+/** En local no hay Redmine, así que tampoco hay clave que quitar. */
+const KEY = {
+  login: "marta.ibanez",
+  last4: "9f3c",
+  invalid: false,
+  updatedAt: "2026-12-01T08:00:00Z",
+  lastExportAt: "2026-12-16T16:05:00Z",
+};
 
 const states = async (): Promise<State[]> => {
   const t = await token(USER);
@@ -44,6 +55,10 @@ const states = async (): Promise<State[]> => {
   );
   const project = projects.clients[0]?.projects[0]?.id ?? "none";
   const day = (n: number) => madridDay(new Date(Date.now() + n * 86_400_000));
+  const { days } = await get<{ days: { day: string; export: string }[] }>(
+    `/v1/me/timesheets?from=${day(-45)}&to=${day(0)}`,
+  );
+  const exported = (status: string) => days.findLast((d) => d.export === status)?.day ?? day(0);
   const people = await get<{ facets: { persons: { id: string; name: string }[] | null } }>(
     "/v1/dashboards/team",
   );
@@ -87,6 +102,8 @@ const states = async (): Promise<State[]> => {
     { name: "team-filters", path: "/team", act: openFilters },
     { name: "timesheet", path: `/timesheet?day=${home.pending.unconfirmed.at(-1) ?? day(0)}` },
     { name: "timesheet-confirmed", path: `/timesheet?day=${day(-7)}` },
+    { name: "timesheet-rejected", path: `/timesheet?day=${exported("failed")}` },
+    { name: "timesheet-retrying", path: `/timesheet?day=${exported("retrying")}` },
     { name: "timesheet-future", path: `/timesheet?day=${day(1)}` },
     {
       name: "timesheet-picker",
@@ -149,6 +166,15 @@ const states = async (): Promise<State[]> => {
       },
     },
     { name: "settings-account", path: "/settings?tab=account" },
+    {
+      name: "settings-key-dialog",
+      path: "/settings?tab=account",
+      answers: { "/v1/me/credentials/redmine": KEY },
+      act: async (page) => {
+        await page.getByRole("button", { name: "Quitar", exact: true }).click();
+        await page.getByRole("alertdialog").waitFor();
+      },
+    },
     { name: "settings-devices", path: "/settings?tab=devices" },
     {
       name: "settings-add-device-dialog",
@@ -476,6 +502,12 @@ const main = async () => {
           note("console", m.text().slice(0, 160));
       });
       try {
+        for (const [path, json] of Object.entries(state.answers ?? {})) {
+          await page.route(
+            (url) => url.pathname === path,
+            (route) => route.fulfill({ json }),
+          );
+        }
         await page.goto(`${WEB}${state.path}`);
         await settle(page);
         if (state.act) {

@@ -41,6 +41,20 @@ const KEY = {
   lastExportAt: "2026-12-16T16:05:00Z",
 };
 
+/** Con un mes cerrado, «Cambiar de cliente» avisa del ajuste (D194). */
+const CLOSED_MONTH = {
+  period: "2026-11",
+  status: "closed",
+  snapshotVersion: 1,
+  closedAt: "2026-12-02T09:00:00Z",
+  closedBy: "Marta",
+  reopenedAt: null,
+  reopenedBy: null,
+  reopenReason: null,
+  target: "2026-12-02",
+  closeBlockedBy: null,
+};
+
 /** Uno que nunca se ha conectado y otro recién añadido (D172). */
 const NEW_DEVICES = [
   { label: "HIB-LT-04512", createdAt: "2026-12-01T08:00:00Z", connection: "offline" },
@@ -209,6 +223,20 @@ const states = async (): Promise<State[]> => {
           .click();
         await page.getByRole("menuitem", { name: "Archivar…" }).click();
         await page.getByRole("alertdialog").waitFor();
+      },
+    },
+    {
+      name: "catalog-change-client",
+      path: "/catalog",
+      answers: { "/v1/periods": { items: [CLOSED_MONTH] } },
+      act: async (page) => {
+        await tab("Proyectos")(page);
+        await page
+          .getByRole("button", { name: /^Acciones de/ })
+          .first()
+          .click();
+        await page.getByRole("menuitem", { name: "Cambiar de cliente…" }).click();
+        await page.getByText("Las horas de esos meses no se mueven.").waitFor();
       },
     },
     { name: "health", path: "/health" },

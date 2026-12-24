@@ -30,7 +30,7 @@ Una **suscripción** es la vía por la que se paga el uso de modelos; casi siemp
 | `subscriptions(id, code, name, unit, fallback_price_provider?, paid_by_company)` | seed | rara vez |
 | `subscription_unit_prices(subscription, unit_price_usd, valid_from)` | seed + SPA (manager), solo suscripciones `credits` | rara vez |
 
-`api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye). Se fija al crear el modelo con la regla de D139.
+`api_price_provider` del modelo: el proveedor "de primera mano" para la tarifa API. Modelos Anthropic → `anthropic`; OpenAI → `openai`; modelos de pesos abiertos servidos por LiteLLM → `tensorx` (D29, models.dev lo incluye). Se fija al crear el modelo con la regla de D139: el proveedor de respaldo es el de la suscripción del canal o, si lo crea un manager al decidir un alias, el de la suscripción que más lo usa.
 
 `fallback_price_provider` de la suscripción: proveedor de models.dev con el que se valora cuando no hay coste reportado (o es 0). Seed: Copilot → `github-copilot`, LiteLLM → `tensorx`. Así el dominio no nombra herramientas.
 
@@ -75,7 +75,7 @@ El **coste** de un uso es estable desde que se valora: no depende de lo que la p
 
 1. **Lo nuevo**: los usos nuevos o con medidas sustituidas (D56, en cualquier mes) que devuelve `usage.changedAfter(cursor)`; el cursor (`value_cursor`) avanza en la misma transacción que las valoraciones.
 2. **Lo pendiente**: los usos de `pending_valuations`, por si ya se pueden valorar (un alias decidido, un tipo publicado…).
-3. **La revaloración** de los meses abiertos, si cambió la huella de pricing (alias decididos, suscripciones, precios por crédito, versiones de precio) o de `channel_mappings` desde la última pasada que terminó bien (D117). Solo se escribe lo que cambia (`version + 1`).
+3. **La revaloración** de los meses abiertos, si cambió la huella de pricing (alias decididos, con el proveedor de la tarifa API de su modelo; suscripciones, precios por crédito, versiones de precio) o de `channel_mappings` desde la última pasada que terminó bien (D117). Solo se escribe lo que cambia (`version + 1`).
 
 Motivos de un uso sin valorar (lista cerrada, D144): `no_subscription`, `model_pending`, `no_price`, `no_unit_price`, `no_fx`. Se dispara cada 5 min, al arrancar el worker y cuando la ingesta guarda algo nuevo o corregido (cola `stately`: nunca dos a la vez). Repetirlo no cambia nada. Si quedan pendientes `no_fx` (usos más antiguos que el FX cargado), encola `pricing.snapshot`, como mucho una vez por hora, para rellenar el hueco.
 

@@ -333,6 +333,43 @@ describe("cierre de mes (P3.3a)", () => {
     expect(await snapshotSum("2027-01", "2026-11")).toBe("2.700000");
   });
 
+  it("un proyecto que cambia de cliente ajusta los dos informes y no sale en el cierre (D194)", async () => {
+    const app = await appAt();
+    const token = await managerToken(app);
+    await json(await app.call(token, "POST", "/v1/periods/2026-11/close"));
+    const other = await json<{ id: string }>(
+      await app.call(token, "POST", "/v1/clients", { name: "Talleres Ebro" }),
+    );
+    await json(await app.call(token, "PATCH", `/v1/projects/${picking}`, { clientId: other.id }));
+
+    now = new Date("2027-01-10T10:00:00Z");
+    const adjustments = async (period: string) =>
+      (await json<Checklist>(await app.call(token, "GET", `/v1/periods/${period}/checklist`)))
+        .adjustments;
+    await use("2026-12-02T09:00:00Z", "1", { chargeCode: otra });
+    expect(await adjustments("2026-12")).toEqual([]);
+    await json(await app.call(token, "POST", "/v1/periods/2026-12/close"));
+    expect(await adjustments("2026-12")).toEqual([]);
+    const adjusted = async (id: string) =>
+      (
+        await json<Report>(await app.call(token, "GET", `/v1/reports/clients/${id}?period=2026-12`))
+      ).adjustments.map((a) => [a.adjustsPeriod, a.projectName, a.costEur]);
+    expect(await adjusted(client)).toEqual([["2026-11", "Picking", "-13.500000"]]);
+    expect(await adjusted(other.id)).toEqual([["2026-11", "Picking", "13.500000"]]);
+
+    // Otro cambio de cliente y, en la misma suscripción, un uso tardío: solo sale este.
+    await json(await app.call(token, "PATCH", `/v1/projects/${picking}`, { clientId: client }));
+    await use("2026-11-20T09:00:00Z", "2");
+    await use("2027-01-04T09:00:00Z", "1", { chargeCode: otra });
+    now = new Date("2027-02-10T10:00:00Z");
+    const late = [
+      expect.objectContaining({ adjustsPeriod: "2026-11", costEur: "1.800000", events: 1 }),
+    ];
+    expect(await adjustments("2027-01")).toEqual(late);
+    await json(await app.call(token, "POST", "/v1/periods/2027-01/close"));
+    expect(await adjustments("2027-01")).toEqual(late);
+  });
+
   it("reabrir solo el último mes cerrado; recerrar da la versión +1 con sus ajustes (D192)", async () => {
     const app = await appAt();
     const token = await managerToken(app);

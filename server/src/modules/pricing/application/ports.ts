@@ -49,6 +49,12 @@ export interface UnvaluedUses {
   countByAlias(): Promise<ReadonlyMap<string, number>>;
 }
 
+/** Quién usa una cadena de modelo (módulo valuation). */
+export interface AliasUses {
+  /** La suscripción con más usos de este alias (D139); `null` si no lo usa ningún canal de pago. */
+  mainSubscription(alias: Pick<ModelAlias, "raw" | "toolKind">): Promise<SubscriptionId | null>;
+}
+
 /** Meses cerrados (módulo periods). */
 export interface ClosedPeriods {
   isClosed(period: Period): Promise<boolean>;

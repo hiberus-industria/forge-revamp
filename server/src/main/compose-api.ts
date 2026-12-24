@@ -124,6 +124,7 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     // Archivar o recuperar un proyecto cambia qué partidas admiten imputación (D147).
     chargeCodesChanged: (ids) => signals.recompute({ kind: "charge_codes", ids }),
   });
+  const valuationReads = createValuationReads(db);
   const pricing = createPricingModule({
     db,
     audit,
@@ -134,7 +135,8 @@ export const composeApi = (ports: ApiPorts): ComposedApi => {
     // `usage` se crea después (necesita identity, que necesita pricing): se lee al llamar.
     usage: { oldestOccurredAt: () => usage.oldestOccurredAt() },
     closedPeriods: periods,
-    unvalued: createValuationReads(db),
+    unvalued: valuationReads,
+    aliasUses: valuationReads,
   });
   const tracker = ports.tracker;
   const identity = createIdentityModule({

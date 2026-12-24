@@ -1,8 +1,11 @@
 // Aceptación de P2.2a con Postgres real: el barrido `valuation.value` valora lo ingerido sin pasos
 // manuales, no cambia nada al repetirlo, no mueve el coste de un uso al llegar otros, revalora al
 // decidir un alias o cambiar un precio por crédito, usa el FX publicado del viernes en fin de
-// semana (D141) y no pierde un uso cuya transacción confirma tarde (cursor por xid, D143).
+// semana (D141) y no pierde un uso cuya transacción confirma tarde (cursor por xid, D143). Y de
+// P5.6b: un modelo decidido a mano tiene la tarifa API del que se reconoce solo (D139).
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Hono } from "hono";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +13,7 @@ import { createPeriodsModule } from "../../src/modules/periods/index.ts";
 import type { PricingModule } from "../../src/modules/pricing/index.ts";
 import { createValuationModule, type ValuationModule } from "../../src/modules/valuation/index.ts";
 import { postgresAuditRecorder } from "../../src/shared/audit/postgres.ts";
-import { createDatabase, type Database } from "../../src/shared/db/client.ts";
+import { createDatabase, type Database, MIGRATIONS_FOLDER } from "../../src/shared/db/client.ts";
 import { type Clock, type Id, newId, periodOf } from "../../src/shared/kernel/index.ts";
 import { postgresSweepRecorder } from "../../src/shared/sweeps/postgres.ts";
 import { startTestDb, stopTestDb, type TestDb } from "../support/postgres.ts";
@@ -18,6 +21,7 @@ import { testPricingModule } from "../support/pricing.ts";
 import { settledUsageHistory } from "../support/usage.ts";
 
 const COPILOT = "01938000-0000-7000-8000-000000000001";
+const LITELLM = "01938000-0000-7000-8000-000000000003";
 const MANAGER = newId<"Person">();
 
 /** Rutas de alias de Catálogo con una persona manager ya autenticada (lo hace `requirePerson`). */
@@ -153,6 +157,7 @@ beforeAll(async () => {
     clock,
     oldest: async () => new Date("2026-11-23T09:00:00Z"),
     unvalued: { countByAlias: () => valuation.countByAlias() },
+    aliasUses: { mainSubscription: (alias) => valuation.mainSubscription(alias) },
   });
   valuation = createValuationModule({
     db,
@@ -182,6 +187,148 @@ const claude = (at: string, model = "claude-sonnet-5.5"): EventInput => ({
   provider: "anthropic",
   model,
   at,
+});
+
+const litellm = (model: string, costUsd: string | null = "0.5"): EventInput => ({
+  tool: "opencode",
+  provider: "litellm",
+  model,
+  at: "2026-12-09T12:00:00Z",
+  ...(costUsd === null ? {} : { costUsd }),
+});
+
+/** Un modelo que publican su fabricante (1 $ y 2 $ por millón) y TensorX (3 $ y 4 $). */
+const publishModel = async (key: string, openWeights: boolean): Promise<string> => {
+  const id = `acme/${key}`;
+  for (const [provider, input, output] of [
+    ["acme", 1, 2],
+    ["tensorx", 3, 4],
+  ] as const) {
+    await pool.query(
+      `INSERT INTO pricing.catalog_models (provider, model_key, match_key, model_id, canonical_raw,
+         canonical_declared, name, open_weights, priced, last_seen_on)
+       VALUES ($1, $2, $2, $3, $3, true, $2, $4, true, '2026-12-10')`,
+      [provider, key, id, openWeights],
+    );
+    await pool.query(
+      `INSERT INTO pricing.price_versions (id, provider, model_key, input, output, valid_from, source_hash)
+       VALUES ($1, $2, $3, $4, $5, '2026-06-01', 'test')`,
+      [randomUUID(), provider, key, input, output],
+    );
+  }
+  return id;
+};
+
+const providerOf = async (modelId: string) =>
+  (
+    await pool.query<{ p: string }>(
+      "SELECT api_price_provider AS p FROM pricing.models WHERE id = $1",
+      [modelId],
+    )
+  ).rows[0]?.p;
+
+const confirmAlias = async (raw: string, modelId: string) => {
+  const alias = await pendingAlias(raw);
+  const res = await catalog().request(`/${alias?.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "confirmed", modelId }),
+    headers: { "content-type": "application/json" },
+  });
+  expect(res.status).toBe(200);
+};
+
+describe("tarifa API de un modelo decidido a mano (D139)", () => {
+  it("es la misma que si se reconoce solo, y no cambia el coste que reporta la herramienta", async () => {
+    const { suffix, insertEvent } = await world();
+    const auto = await publishModel(`auto-${suffix}`, true);
+    const decided = await publishModel(`decided-${suffix}`, true);
+    const recognized = await insertEvent(litellm(`auto-${suffix}`));
+    const byHand = await insertEvent(litellm(`team-model-${suffix}`));
+    const unreported = await insertEvent(litellm(`team-model-${suffix}`, null));
+    // Otra suscripción con menos usos no decide.
+    await insertEvent({ ...copilot("2026-12-09T10:00:00Z", "1"), model: `team-model-${suffix}` });
+    await drain();
+    await confirmAlias(`team-model-${suffix}`, decided);
+    await drain();
+    expect(await providerOf(auto)).toBe("tensorx");
+    expect(await providerOf(decided)).toBe("tensorx");
+    // 1 M × 3 $ + 0,1 M × 4 $.
+    expect(await row(recognized)).toMatchObject({ cost_usd: "0.500000", api_cost_usd: "3.400000" });
+    expect(await row(byHand)).toMatchObject({ cost_usd: "0.500000", api_cost_usd: "3.400000" });
+    expect(await row(unreported)).toMatchObject({ cost_usd: "3.400000", api_cost_usd: "3.400000" });
+  });
+
+  it("es la del fabricante si la suscripción que más lo usa no tiene proveedor de respaldo", async () => {
+    const { suffix, insertEvent } = await world();
+    const model = await publishModel(`claude-side-${suffix}`, true);
+    const raw = `side-model-${suffix}`;
+    await insertEvent(claude("2026-12-09T10:00:00Z", raw));
+    await insertEvent(claude("2026-12-09T11:00:00Z", raw));
+    await insertEvent(litellm(raw));
+    await drain();
+    await confirmAlias(raw, model);
+    expect(await providerOf(model)).toBe("acme");
+  });
+
+  it("un alias propio de una herramienta no cuenta en el general, y al revés", async () => {
+    const { suffix, insertEvent } = await world();
+    const raw = `split-model-${suffix}`;
+    await insertEvent(litellm(raw));
+    await insertEvent({ ...copilot("2026-12-09T10:00:00Z", "1"), model: raw });
+    await insertEvent({ ...copilot("2026-12-09T11:00:00Z", "1"), model: raw });
+    await pool.query(
+      `INSERT INTO pricing.model_aliases (id, raw, tool_kind, status)
+       VALUES ($1, $2, 'copilot_cli', 'unpriced')`,
+      [randomUUID(), raw],
+    );
+    expect(await valuation.mainSubscription({ raw, toolKind: null })).toBe(LITELLM);
+    expect(await valuation.mainSubscription({ raw, toolKind: "copilot_cli" })).toBe(COPILOT);
+    expect(await valuation.mainSubscription({ raw: `nadie-${suffix}`, toolKind: null })).toBeNull();
+  });
+
+  it("la migración 0019 la corrige en los ya decididos y revalora los meses abiertos", async () => {
+    const { suffix, insertEvent } = await world();
+    /** Un modelo decidido con la tarifa de su fabricante, y un uso suyo. */
+    const decidedBefore = async (name: string, openWeights: boolean, use: EventInput) => {
+      const id = await publishModel(`${name}-${suffix}`, openWeights);
+      await pool.query(
+        `INSERT INTO pricing.models (id, vendor, display_name, api_price_provider)
+         VALUES ($1, 'acme', $1, 'acme')`,
+        [id],
+      );
+      await pool.query(
+        `INSERT INTO pricing.model_aliases (id, raw, model_id, status) VALUES ($1, $2, $3, 'confirmed')`,
+        [randomUUID(), use.model, id],
+      );
+      return { id, use: await insertEvent(use) };
+    };
+    const open = await decidedBefore("open", true, litellm(`raw-open-${suffix}`));
+    const closed = await decidedBefore("closed", false, litellm(`raw-closed-${suffix}`));
+    const viaClaude = await decidedBefore(
+      "claude",
+      true,
+      claude("2026-12-09T10:00:00Z", `raw-claude-${suffix}`),
+    );
+    await drain();
+    expect(await row(open.use)).toMatchObject({ cost_usd: "0.500000", api_cost_usd: "1.200000" });
+
+    const migration = readFileSync(
+      join(MIGRATIONS_FOLDER, "0019_decided_models_price_provider.sql"),
+      "utf8",
+    );
+    await pool.query(migration);
+    expect(await providerOf(open.id)).toBe("tensorx");
+    expect(await providerOf(closed.id)).toBe("acme");
+    expect(await providerOf(viaClaude.id)).toBe("acme");
+
+    expect((await valuation.sweep()).revalued).toBeGreaterThan(0);
+    expect(await row(open.use)).toMatchObject({
+      cost_usd: "0.500000",
+      api_cost_usd: "3.400000",
+      version: 2,
+    });
+    expect(await row(closed.use)).toMatchObject({ api_cost_usd: "1.200000", version: 1 });
+  });
 });
 
 describe("barrido valuation.value", () => {

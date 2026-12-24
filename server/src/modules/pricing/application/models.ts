@@ -15,16 +15,24 @@ import {
   reevaluate,
 } from "../domain/model.ts";
 import type { SubscriptionId } from "../domain/subscription.ts";
-import type { PricingRepository, UnvaluedUses } from "./ports.ts";
+import type { AliasUses, PricingRepository, UnvaluedUses } from "./ports.ts";
 
 interface Deps {
   readonly repository: PricingRepository;
   readonly audit: AuditRecorder;
   readonly unvalued: UnvaluedUses;
+  readonly aliasUses: AliasUses;
 }
 
 const matchFor = async (repository: PricingRepository, raw: string): Promise<ModelMatch> =>
   matchModel(raw, await repository.catalogByMatchKey(normalizeModelKey(raw)));
+
+/** Proveedor de respaldo de una suscripción: decide la tarifa API de un modelo nuevo (D139). */
+const fallbackOf = async (
+  repository: PricingRepository,
+  id: SubscriptionId | null,
+): Promise<string | null> =>
+  id ? ((await repository.getSubscription(id))?.fallbackPriceProvider ?? null) : null;
 
 /** Crea el modelo si aún no existe, con los datos de la fuente. `false` si la fuente no lo conoce. */
 const ensureModel = async (
@@ -58,9 +66,7 @@ export const resolveModel =
   async ({ raw, toolKind, subscriptionId }) => {
     const existing = await repository.findAlias(raw, toolKind);
     if (existing && existing.status !== "pending") return existing;
-    const fallback = subscriptionId
-      ? ((await repository.getSubscription(subscriptionId))?.fallbackPriceProvider ?? null)
-      : null;
+    const fallback = await fallbackOf(repository, subscriptionId);
     const match = await matchFor(repository, raw);
     if (existing) {
       const next = reevaluate(existing, match);
@@ -127,7 +133,7 @@ const viewOf = async (
 export type ListAliases = (status: AliasStatus | null) => Promise<AliasView[]>;
 
 export const listAliases =
-  ({ repository, unvalued }: Deps): ListAliases =>
+  ({ repository, unvalued }: Pick<Deps, "repository" | "unvalued">): ListAliases =>
   async (status) => {
     const counts = await unvalued.countByAlias();
     return Promise.all(
@@ -145,20 +151,21 @@ export type DecideAlias = (
 
 /**
  * Lo que decide un manager en Catálogo (09 § Modelos, D140): asignar un modelo conocido por la
- * fuente, o marcarlo «sin precio» (D103). Se audita. La revaloración de los meses abiertos la
+ * fuente, o marcarlo «sin precio» (D103). Un modelo nuevo toma su tarifa API como si se hubiera
+ * reconocido solo, por la suscripción que más usa el alias (D139). Se audita. La revaloración de los meses abiertos la
  * hace la valoración al ver cambiada la huella de pricing (D117, D143); hasta su siguiente pasada,
  * `unvaluedUses` sigue contando los usos que esperaban al alias.
  */
 export const decide =
-  ({ repository, audit, unvalued }: Deps): DecideAlias =>
+  ({ repository, audit, unvalued, aliasUses }: Deps): DecideAlias =>
   async (id, decision, actor) => {
     const alias = await repository.getAlias(id);
     if (!alias) return err({ kind: "not_found" });
-    if (
-      decision.status === "confirmed" &&
-      !(await ensureModel(repository, decision.modelId, null))
-    ) {
-      return err({ kind: "unknown_model" });
+    if (decision.status === "confirmed") {
+      const fallback = await fallbackOf(repository, await aliasUses.mainSubscription(alias));
+      if (!(await ensureModel(repository, decision.modelId, fallback))) {
+        return err({ kind: "unknown_model" });
+      }
     }
     const next = decideAlias(alias, decision);
     await repository.updateAlias(next);

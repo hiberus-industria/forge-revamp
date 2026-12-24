@@ -4,7 +4,7 @@ import type { Database } from "../../shared/db/client.ts";
 import type { Clock, Decimal, Id, Period, WorkCalendar } from "../../shared/kernel/index.ts";
 import type { SweepRecorder } from "../../shared/sweeps/index.ts";
 import type { ClosedGuard } from "../periods/index.ts";
-import type { ReferenceData, ResolveModel } from "../pricing/index.ts";
+import type { AliasUses, ReferenceData, ResolveModel } from "../pricing/index.ts";
 import { periodRoutes } from "./adapters/in/period-close-http.ts";
 import { postgresEventCosts } from "./adapters/out/postgres-event-costs.ts";
 import { postgresPeriodCloseRepository } from "./adapters/out/postgres-period-close-repository.ts";
@@ -26,12 +26,19 @@ export interface ValuationModule {
   readonly sweep: () => Promise<ValuationRunResult>;
   /** Usos sin valorar por alias por decidir: el efecto en Catálogo (pricing.UnvaluedUses). */
   countByAlias(): Promise<ReadonlyMap<string, number>>;
+  /** Suscripción que más usa un alias: la tarifa API de un modelo decidido (pricing.AliasUses). */
+  readonly mainSubscription: AliasUses["mainSubscription"];
 }
 
 /** Valoración sin el barrido: lo que lee la API (Catálogo). */
-export const createValuationReads = (db: Database): Pick<ValuationModule, "countByAlias"> => {
+export const createValuationReads = (
+  db: Database,
+): Pick<ValuationModule, "countByAlias" | "mainSubscription"> => {
   const repository = postgresValuationRepository(db);
-  return { countByAlias: () => repository.pendingByAlias() };
+  return {
+    countByAlias: () => repository.pendingByAlias(),
+    mainSubscription: repository.mainSubscription,
+  };
 };
 
 /** Coste en euros de cada uso valorado (los sin valorar no salen): lo lee «Horas» (timesheets → valuation). */
@@ -53,6 +60,7 @@ export const createValuationModule = (deps: {
   return {
     sweep: runValuation({ ...deps, repository }),
     countByAlias: () => repository.pendingByAlias(),
+    mainSubscription: repository.mainSubscription,
   };
 };
 

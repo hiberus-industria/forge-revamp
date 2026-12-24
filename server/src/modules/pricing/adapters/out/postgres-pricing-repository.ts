@@ -423,12 +423,16 @@ export const postgresPricingRepository = (db: Database): PricingRepository => ({
   async fingerprint() {
     // Solo lo que cambia un importe ya calculado. Los alias `auto` y `pending` y los modelos nuevos
     // no: los crea la propia valoración para usos nuevos o pendientes, que ya se valoran sin esto.
+    // De los modelos decididos cuenta también su proveedor de tarifa API, que puede corregir una
+    // migración (D139).
     // Los precios de todos los proveedores: cualquier cambio de models.dev revalora (una vez al día).
     const result = await db.execute<{ hash: string }>(sql`
       SELECT md5(concat_ws('|',
-        (SELECT string_agg(concat_ws(',', raw, tool_kind, model_id, status), ';'
-           ORDER BY raw, tool_kind NULLS FIRST)
-           FROM pricing.model_aliases WHERE status IN ('confirmed', 'unpriced')),
+        (SELECT string_agg(concat_ws(',', a.raw, a.tool_kind, a.model_id, a.status,
+                                     m.api_price_provider), ';'
+           ORDER BY a.raw, a.tool_kind NULLS FIRST)
+           FROM pricing.model_aliases a LEFT JOIN pricing.models m ON m.id = a.model_id
+           WHERE a.status IN ('confirmed', 'unpriced')),
         (SELECT string_agg(concat_ws(',', code, unit, fallback_price_provider), ';'
            ORDER BY code) FROM pricing.subscriptions),
         (SELECT string_agg(concat_ws(',', subscription_id, unit_price_usd, valid_from), ';'

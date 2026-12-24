@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { translateEcb } from "../../src/integrations/ecb/translator.ts";
 import { translateModelsDev } from "../../src/integrations/modelsdev/translator.ts";
 import {
+  type AliasUses,
   type ClosedPeriods,
   createPricingModule,
   type FxSource,
@@ -44,6 +45,7 @@ export const testPricingModule = (deps: {
   oldest?: () => Promise<Date | null>;
   closedPeriods?: ClosedPeriods;
   unvalued?: UnvaluedUses;
+  aliasUses?: AliasUses;
 }): PricingModule => {
   const clock = deps.clock ?? systemClock;
   return createPricingModule({
@@ -56,5 +58,6 @@ export const testPricingModule = (deps: {
     usage: { oldestOccurredAt: deps.oldest ?? (async () => null) },
     closedPeriods: deps.closedPeriods ?? { isClosed: async () => false },
     unvalued: deps.unvalued ?? { countByAlias: async () => new Map() },
+    aliasUses: deps.aliasUses ?? { mainSubscription: async () => null },
   });
 };

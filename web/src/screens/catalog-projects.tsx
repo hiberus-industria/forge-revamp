@@ -26,6 +26,7 @@ import {
 } from "./catalog-model.ts";
 import { refreshCatalog, statusOf, useClients, useProjects } from "./catalog-queries.ts";
 import { ClientDialog } from "./client-dialog.tsx";
+import { usePeriods } from "./period-queries.ts";
 
 type View = "forge" | "redmine";
 
@@ -209,7 +210,15 @@ function ProjectRow(props: { project: Project; justAdded: boolean }) {
               }
             />
           ) : (
-            <DialogContent title="Cambiar de cliente" description={project.name}>
+            <DialogContent
+              title="Cambiar de cliente"
+              description={
+                <>
+                  {project.name}
+                  <ClosedMonthsNote />
+                </>
+              }
+            >
               <ClientOptions
                 current={project.clientId}
                 onPick={(client) =>
@@ -227,6 +236,18 @@ function ProjectRow(props: { project: Project; justAdded: boolean }) {
         </Dialog>
       </TableCell>
     </TableRow>
+  );
+}
+
+/** Lo que pasa con los meses cerrados al cambiar de cliente (D194); si no hay ninguno, nada. */
+function ClosedMonthsNote() {
+  const periods = reading(usePeriods());
+  if (!periods.data?.some((p) => p.status === "closed")) return null;
+  return (
+    <span className="mt-2 block">
+      Si este proyecto tiene gasto en meses cerrados, pasará al cliente nuevo como ajuste en el
+      próximo cierre. Las horas de esos meses no se mueven.
+    </span>
   );
 }
 

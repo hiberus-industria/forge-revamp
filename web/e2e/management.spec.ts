@@ -1,5 +1,5 @@
 // Aceptación de P5.4e (docs/phases/phase-5.md): Cierre de mes, el Informe, Catálogo, Salud y Ajustes
-// no dicen nada falso. Contra `make dev`; ver e2e/README.md. No siembra nada: las respuestas salen
+// no dicen nada falso; y de P5.6b: cambiar un proyecto de cliente avisa del ajuste. Contra `make dev`; ver e2e/README.md. No siembra nada: las respuestas salen
 // del navegador.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/api/schema.gen.ts";
@@ -158,6 +158,43 @@ test("Catálogo nombra el mes que bloquean los modelos y qué pasa sin precio (D
   await expect(page.getByRole("option", { name: /^Sin precio/ })).toContainText(
     "Sin tarifa API; sin coste si la herramienta no lo reporta.",
   );
+});
+
+test("cambiar un proyecto de cliente avisa del ajuste si hay meses cerrados (D194)", async ({
+  page,
+}) => {
+  await signIn(page);
+  const project: Schemas["Project"] = {
+    id: "0193e2e0-0000-7000-8000-000000000761",
+    name: "Portal de pedidos",
+    clientId: ACTIVE.id,
+    archived: false,
+    redmineProjectId: 412,
+    redmineClosed: false,
+    openChargeCodes: 3,
+    members: 2,
+  };
+  await answer(page, "/v1/clients", { items: [ACTIVE] });
+  await answer(page, "/v1/projects", { items: [project] });
+  await answer(page, "/v1/model-aliases", { items: [] });
+  await answer(page, "/v1/redmine/candidates", { items: [], lastSyncAt: null });
+  const december = period("2026-12", { closeBlockedBy: "not_finished" });
+  const dialog = page.getByRole("dialog", { name: "Cambiar de cliente" });
+  const open = async (periods: Schemas["PeriodSummary"][]) => {
+    await answer(page, "/v1/periods", { items: periods });
+    await page.goto("/catalog");
+    await page.getByRole("tab", { name: "Proyectos" }).click();
+    await page.getByRole("button", { name: `Acciones de ${project.name}` }).click();
+    await page.getByRole("menuitem", { name: "Cambiar de cliente…" }).click();
+    await expect(dialog.getByRole("option", { name: ACTIVE.name })).toBeVisible();
+  };
+  await open([december, period("2026-11", { status: "closed", snapshotVersion: 1 })]);
+  await expect(dialog).toContainText(
+    "Si este proyecto tiene gasto en meses cerrados, pasará al cliente nuevo como ajuste en el próximo cierre. Las horas de esos meses no se mueven.",
+  );
+  // Sin ningún mes cerrado no hay ajuste que avisar.
+  await open([december]);
+  await expect(dialog).not.toContainText("meses cerrados");
 });
 
 test("un dispositivo que nunca se ha conectado cuenta también en Ajustes (D172)", async ({
